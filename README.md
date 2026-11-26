@@ -19,14 +19,15 @@ from one source, so its age and market are consistent.
 
 Phase 1c: profit beside every recipe, and a panel docked to the profession window's right edge
 with the selected recipe's full breakdown and material shopping (craft count, owned materials,
-what to buy, cost), a saved list and an export line for AHledger. The panel collapses to a
-small tab. No live Auction House search or settings window yet.
+what to buy, cost) and a saved shopping list grouped by recipe that buys from the auction house.
+The panel collapses to a small tab. No settings window yet.
 
 In game:
 - `/meye list` opens the shopping list (also the "View list" button in the recipe panel, and it opens
   by itself beside the auction house when the list has items). The list is grouped by recipe: change a
-  recipe's craft count and its materials follow; Search (per recipe) and Search all step through the
-  materials in the game's auction house with a "Next item" button and fetch live prices. `/meye list reset` forgets where you dragged it.
+  recipe's craft count and its materials follow. Buy (per material), a recipe's "Buy all", or the
+  window's Buy all search the cheapest listings; Buy asks the auction house for the exact price and
+  Confirm pays it. Purchases waiting in the mailbox count as owned. `/meye list reset` forgets where you dragged it.
 - `/meye status` lists sources, the recipe column state and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.

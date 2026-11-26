@@ -46,9 +46,9 @@ local function record(id)
   return true
 end
 
-local function isCommodity(id)
+function Live.IsCommodity(id)
   local AH = C_AuctionHouse
-  if not (AH.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus) then return true end
+  if not (AH and AH.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus) then return true end
   return AH.GetItemCommodityStatus(id) ~= Enum.ItemCommodityStatus.Item
 end
 
@@ -74,6 +74,12 @@ pump = function()
   C_Timer.After(TIMEOUT, function() if gen == myGen then finish(id) end end)
 end
 
+-- A live walk for exactly qty, at most maxAge seconds old, or nil.
+function Live.Fresh(id, qty, maxAge, now)
+  local w = Live.results[id]
+  if w and w.need == qty and (now or time()) - (w.at or 0) <= (maxAge or 60) then return w end
+end
+
 -- Searches each commodity on the list (items: { {id, qty} }). Returns how many were queued.
 function Live.Check(items)
   if not Live.open then return 0 end
@@ -81,7 +87,7 @@ function Live.Check(items)
   queue, busy = {}, nil
   for _, it in ipairs(items) do
     wanted[it.id] = it.qty
-    if isCommodity(it.id) then queue[#queue + 1] = it.id end
+    if Live.IsCommodity(it.id) then queue[#queue + 1] = it.id end
   end
   local n = #queue
   pump()

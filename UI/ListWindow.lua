@@ -1,25 +1,28 @@
--- The shopping list window, grouped by what the materials are for. Each recipe on the list has
--- a header with the item it makes, an editable craft count (its materials follow it) and a
--- Search button; loose items sit under "Other items". With the auction house open, Search and
--- Search all show each material in turn in the game's own auction house window, where the
--- player buys it, and fetch live prices for the exact quantity. It opens from the recipe
--- panel's "View list", /meye list, and by itself when the auction house opens with items on the
--- list (never when the list is empty).
+-- The shopping list window, grouped by what the materials are for, with buying built in.
+-- Each recipe has a header with the item it makes, an editable craft count (its materials
+-- follow it) and a Buy button for all its materials; each material has its own Buy button, and
+-- Buy all works through the whole list. Loose items sit under "Other items".
+-- Buying one material: search its live listings, show "buy N for X", Buy asks the auction house
+-- for the exact price, Confirm pays it (ns.Buyer). Nothing is paid without the Confirm click.
+-- Opens from the recipe panel's "View list", /meye list, and by itself when the auction house
+-- opens with something on the list (never when the list is empty).
 local _, ns = ...
 local W = ns.Widgets
 local C = ns.Currency
 local LW = {}
 ns.ListWindow = LW
 
-local WIDTH, HEIGHT = 400, 440
-local HEAD, ROW = 26, 18
+local WIDTH, HEIGHT = 420, 460
+local HEAD, ROW = 26, 20
 local INDENT = 12
-local COLS = { qty = 44, cost = 74, x = 20 }
+local COLS = { qty = 44, cost = 74, buy = 44, x = 20 }
+local FRESH = 60 -- seconds a live search counts for buying
 
 local frame, content
 local heads, mats = {}, {}
 local autoOpened, clearArmed = false, false
-local seq, seqIndex = nil, 0 -- the current step-through search: { {id, qty} }
+local queue, qi = nil, 0        -- materials being bought, in order (item ids)
+local message = nil             -- last result line ("Bought 17 Copper Ore ...")
 local lastNeeds, lastMerged = {}, {}
 
 local function S() return ns.db.settings end
@@ -28,11 +31,10 @@ local function listName() return ns.Lists.DEFAULT end
 local function itemName(id)
   local name = id and C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
   if id and not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-  return name
+  return name or (id and ("item " .. id)) or "?"
 end
 
-local function owned(id)
-  local bank = S().shopping.includeBank
+local function count(id, bank)
   if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, bank) or 0 end
   return GetItemCount and GetItemCount(id, bank) or 0
 end
@@ -42,75 +44,121 @@ local function tooltipItem(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   GameTooltip:SetItemByID(self.itemID)
   if self.note then GameTooltip:AddLine(self.note, 1, 0.82, 0, true) end
-  if self.hint then GameTooltip:AddLine(self.hint, 0.6, 0.6, 0.6, true) end
   GameTooltip:Show()
 end
 
--- Search steps ---------------------------------------------------------------------------
-local function showStep()
-  local it = seq and seq[seqIndex]
-  if not it then
-    seq, seqIndex = nil, 0
-    if frame then frame.next:Hide(); LW.Refresh() end
-    return
-  end
-  local name = itemName(it.id) or ("item " .. it.id)
-  ns.LiveAH.ShowInAH(name)
-  frame.next:SetShown(seqIndex < #seq)
-  frame.status:SetText(string.format("Showing %d of %d in the auction house: %s (buy %d)", seqIndex, #seq, name, it.qty))
+local function simpleTip(self)
+  if not self.tip then return end
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+  GameTooltip:Show()
 end
 
--- auxForever has no way for another addon to start a search, so the search goes in a copy
--- box: one paste into aux's search box lists every item at once.
-local function auxSearch(list)
-  local names, missing = {}, 0
-  for _, it in ipairs(list) do
-    local n = itemName(it.id)
-    if n then names[#names + 1] = n else missing = missing + 1 end
+-- Buying queue ------------------------------------------------------------------------------
+local function current() return queue and queue[qi] end
+
+local step
+step = function()
+  if not queue then return end
+  while queue[qi] and ((lastNeeds[queue[qi]] or 0) <= 0 or not ns.LiveAH.IsCommodity(queue[qi])) do qi = qi + 1 end
+  local id = queue[qi]
+  if not id then
+    queue, qi = nil, 0
+    message = message or "Nothing left to buy"
+  else
+    local need = lastNeeds[id]
+    if not ns.LiveAH.Fresh(id, need, FRESH) then ns.LiveAH.Check({ { id = id, qty = need } }) end
   end
-  local query, skipped = ns.Lists.AuxQuery(names)
-  if not query then
-    frame.status:SetText("Item names are still loading: try again in a moment")
-    return
-  end
-  LW.ShowCopy(query, "Ctrl+C, click aux's search box, Ctrl+A, Ctrl+V, Enter")
-  local left = missing + #skipped
-  frame.status:SetText(#names - #skipped .. " items in one aux search" .. (left > 0 and (" (" .. left .. " left out: name not loaded or unusable)") or ""))
+  LW.Refresh()
 end
 
--- Searches the given items ({id, qty}, qty = the whole list's need): all at once in auxForever
--- when it is open, else one after another in the game's own auction house window. Live prices
--- for all of them load either way.
-function LW.Search(items)
-  if not ns.LiveAH.IsOpen() then
-    frame.status:SetText("Open the auction house to search")
-    return
+-- Starts buying the given materials (item ids), one after another.
+function LW.BuyItems(ids)
+  if not ns.LiveAH.IsOpen() then message = "Open the auction house to buy"; LW.Refresh(); return end
+  if ns.Buyer.Busy() then return end
+  queue, qi, message = {}, 1, nil
+  local seen = {}
+  for _, id in ipairs(ids) do
+    if not seen[id] then seen[id] = true; queue[#queue + 1] = id end
   end
-  local list = {}
-  for _, it in ipairs(items) do if it.qty > 0 then list[#list + 1] = it end end
-  if #list == 0 then
-    frame.status:SetText("Nothing left to buy here")
-    return
-  end
-  if ns.LiveAH.AuxShown() then
-    -- aux shows the prices itself; our own queries could cut into its search, so none are sent.
-    seq, seqIndex = nil, 0
-    frame.next:Hide()
-    auxSearch(list)
-    return
-  end
-  ns.LiveAH.Check(list)
-  seq, seqIndex = list, 1
-  showStep()
+  step()
 end
 
-function LW.Next()
-  if not seq then return end
-  seqIndex = seqIndex + 1
-  showStep()
+function LW.Stop()
+  ns.Buyer.Cancel()
+  queue, qi = nil, 0
+  LW.Refresh()
+end
+
+local function skip()
+  if ns.Buyer.Busy() then ns.Buyer.Cancel() end
+  qi = qi + 1
+  step()
+end
+
+-- What the buy bar shows and does for the current material: text, primary, secondary.
+local function barState()
+  local o = ns.Buyer.order
+  if o then
+    local name = itemName(o.id)
+    if o.phase == "quoting" then
+      return "Asking for the exact price of " .. o.qty .. " " .. name .. "...", nil, { "Cancel", function() ns.Buyer.Cancel() end }
+    elseif o.phase == "quoted" then
+      local text = "Pay " .. C.Format(o.total) .. " for " .. o.qty .. " " .. name .. "?"
+      if ns.Buyer.Rose(o) then
+        text = "|cffff5555" .. text .. " That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% above the search.|r"
+      end
+      return text, { "Confirm", function()
+        local ok, why = ns.Buyer.Confirm()
+        if not ok then message = why; LW.Refresh() end
+      end }, { "Cancel", function() ns.Buyer.Cancel() end }
+    else
+      return "Buying " .. o.qty .. " " .. name .. "...", nil, nil
+    end
+  end
+  local id = current()
+  if not id then return nil end
+  local need = lastNeeds[id] or 0
+  local w = ns.LiveAH.Fresh(id, need, FRESH)
+  local pos = #queue > 1 and (" (" .. qi .. " of " .. #queue .. ")") or ""
+  if not w then
+    return "Getting listings for " .. itemName(id) .. pos .. "...", nil, { "Skip", skip }
+  end
+  if w.bought <= 0 then
+    return "None of " .. itemName(id) .. " listed right now" .. pos, nil, { "Skip", skip }
+  end
+  local text = "Buy " .. w.bought .. " " .. itemName(id) .. " for " .. C.Format(w.total) .. pos
+  if w.bought < need then text = text .. " (only " .. w.bought .. " of " .. need .. " " .. (w.partial and "loaded" or "listed") .. ")" end
+  return text, { "Buy", function()
+    local ok, why = ns.Buyer.Start(id, w.bought, w.total)
+    if not ok then message = why end
+    LW.Refresh()
+  end }, { "Skip", skip }
+end
+
+ns.Buyer.onUpdate = function(kind, id, extra)
+  if kind == "bought" then
+    message = "Bought " .. extra .. " " .. itemName(id) .. ": it is in your mailbox"
+    LW.Refresh() -- the receipt lowers what is left to buy
+    qi = qi + 1
+    step()
+  elseif kind == "failed" then
+    message = extra
+    step() -- searches the same material again
+  else
+    LW.Refresh()
+  end
 end
 
 -- Rows --------------------------------------------------------------------------------------
+local function buyButton(parent, width, label)
+  local b = W.Button(parent, label, width, nil)
+  b:SetHeight(18)
+  b:SetScript("OnEnter", simpleTip)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
 local function headRow(i)
   if heads[i] then return heads[i] end
   local h = CreateFrame("Button", nil, content)
@@ -122,11 +170,13 @@ local function headRow(i)
     if h.recipeID then ns.Lists.SetCrafts(ns.db.lists, listName(), h.recipeID, 0) end
     LW.Refresh()
   end)
-  h.search = W.Button(h, "Search", 62, function() LW.Search(h.items or {}) end)
-  h.search:SetPoint("RIGHT", h.remove, "LEFT", -4, 0)
+  h.buy = buyButton(h, 62, "Buy all")
+  h.buy:SetHeight(20)
+  h.buy:SetPoint("RIGHT", h, "RIGHT", -(COLS.x + W.GAP), 0)
+  h.buy:SetScript("OnClick", function() LW.BuyItems(h.ids or {}) end)
   h.crafts = CreateFrame("EditBox", nil, h, "InputBoxTemplate")
   h.crafts:SetSize(40, 18); h.crafts:SetAutoFocus(false); h.crafts:SetNumeric(true); h.crafts:SetJustifyH("CENTER")
-  h.crafts:SetPoint("RIGHT", h.search, "LEFT", -8, 0)
+  h.crafts:SetPoint("RIGHT", h.buy, "LEFT", -8, 0)
   h.crafts:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   h.crafts:SetScript("OnEscapePressed", function(self) self:SetText(h.craftsValue or ""); self:ClearFocus() end)
   h.crafts:SetScript("OnEditFocusLost", function(self)
@@ -155,8 +205,11 @@ local function matRow(i)
   r.remove:SetSize(COLS.x, COLS.x)
   r.remove:SetPoint("RIGHT", r, "RIGHT", 0, 0)
   r.remove:SetScript("OnClick", function() ns.Lists.Set(ns.db.lists, listName(), r.itemID, 0); LW.Refresh() end)
+  r.buy = buyButton(r, COLS.buy, "Buy")
+  r.buy:SetPoint("RIGHT", r, "RIGHT", -(COLS.x + W.GAP), 0)
+  r.buy:SetScript("OnClick", function() LW.BuyItems({ r.itemID }) end)
   r.cost = W.Text(r, nil, "RIGHT"); r.cost:SetWidth(COLS.cost)
-  r.cost:SetPoint("RIGHT", r, "RIGHT", -(COLS.x + W.GAP), 0)
+  r.cost:SetPoint("RIGHT", r.buy, "LEFT", -W.GAP, 0)
   r.qtyText = W.Text(r, nil, "RIGHT"); r.qtyText:SetWidth(COLS.qty)
   r.qtyText:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP, 0)
   r.qty = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
@@ -172,10 +225,6 @@ local function matRow(i)
   r.name = W.Text(r, nil, "LEFT")
   r.name:SetPoint("LEFT", r, "LEFT", INDENT, 0)
   r.name:SetPoint("RIGHT", r.qtyText, "LEFT", -W.GAP - 6, 0)
-  r:SetScript("OnClick", function(self)
-    if not self.itemID then return end
-    LW.Search({ { id = self.itemID, qty = lastNeeds[self.itemID] or 0 } })
-  end)
   r:SetScript("OnEnter", tooltipItem)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)
   mats[i] = r
@@ -201,6 +250,7 @@ local function build()
   frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
   frame:Hide()
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeList") end -- Esc closes it
+  frame:SetScript("OnHide", function() ns.Buyer.Cancel(); queue, qi = nil, 0 end)
 
   frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
@@ -218,33 +268,41 @@ local function build()
   head:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 38))
   head:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(W.PAD + 22), -(W.PAD + 38))
   head.cost = W.Text(head, nil, "RIGHT"); head.cost:SetWidth(COLS.cost)
-  head.cost:SetPoint("RIGHT", head, "RIGHT", -(COLS.x + W.GAP), 0); head.cost:SetText("Cost")
+  head.cost:SetPoint("RIGHT", head, "RIGHT", -(COLS.x + COLS.buy + 2 * W.GAP), 0); head.cost:SetText("Cost")
   head.qty = W.Text(head, nil, "RIGHT"); head.qty:SetWidth(COLS.qty)
-  head.qty:SetPoint("RIGHT", head.cost, "LEFT", -W.GAP, 0); head.qty:SetText("Buy")
+  head.qty:SetPoint("RIGHT", head.cost, "LEFT", -W.GAP, 0); head.qty:SetText("To buy")
   head.name = W.Text(head, nil, "LEFT"); head.name:SetPoint("LEFT", head, "LEFT", 0, 0); head.name:SetText("For / material")
   for _, k in ipairs({ "name", "qty", "cost" }) do head[k]:SetTextColor(1, 0.82, 0) end
   frame.head = head
 
   local sf
-  sf, content = W.Scroll(frame, W.PAD, W.PAD + 38 + W.LINE + 2, W.PAD + 22, W.PAD + 92)
+  sf, content = W.Scroll(frame, W.PAD, W.PAD + 38 + W.LINE + 2, W.PAD + 22, W.PAD + 100)
   frame.scroll = sf
 
   frame.total = W.ValueRow(frame)
-  frame.total:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 72)
-  frame.total:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 72)
-  frame.status = W.Text(frame, "GameFontDisableSmall")
-  frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 56)
+  frame.total:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 80)
+  frame.total:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 80)
+  frame.status = W.Text(frame, "GameFontHighlightSmall")
+  if frame.status.SetWordWrap then frame.status:SetWordWrap(true) end
+  frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 50)
   frame.status:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+  frame.status:SetHeight(28)
+  frame.status:SetJustifyV("MIDDLE")
 
-  frame.searchAll = W.Button(frame, "Search all", 100, function() LW.Search(lastMerged) end)
-  frame.searchAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 24)
-  frame.next = W.Button(frame, "Next item", 80, function() LW.Next() end)
-  frame.next:SetPoint("LEFT", frame.searchAll, "RIGHT", 6, 0)
-  frame.next:Hide()
-  frame.clear = W.Button(frame, "Clear", 70, function() LW.Clear() end)
-  frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 24)
-  frame.export = W.Button(frame, "AHL export", 84, function() LW.Export() end)
-  frame.export:SetPoint("RIGHT", frame.clear, "LEFT", -6, 0)
+  frame.buyAll = W.Button(frame, "Buy all", 90, function()
+    if queue then LW.Stop() else LW.BuyItems((function()
+      local ids = {}
+      for _, it in ipairs(lastMerged) do ids[#ids + 1] = it.id end
+      return ids
+    end)()) end
+  end)
+  frame.buyAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 20)
+  frame.primary = W.Button(frame, "Buy", 100, function() if frame.primary.run then frame.primary.run() end end)
+  frame.primary:SetPoint("LEFT", frame.buyAll, "RIGHT", 6, 0)
+  frame.secondary = W.Button(frame, "Skip", 70, function() if frame.secondary.run then frame.secondary.run() end end)
+  frame.secondary:SetPoint("LEFT", frame.primary, "RIGHT", 6, 0)
+  frame.clear = W.Button(frame, "Clear", 64, function() LW.Clear() end)
+  frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 20)
 
   frame.credit = W.Text(frame, "GameFontDisableSmall")
   frame.credit:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
@@ -267,19 +325,24 @@ local function place()
   end
 end
 
--- The list's plan: groups and the merged quantities to buy. Vendor goods are left off.
+-- The list's plan. Owned = bags (and bank, by setting) plus purchases still in the mailbox;
+-- vendor goods are left off.
 local function plan()
-  local ownedMap, skip = {}, {}
+  local ownedMap, skipSet, mailMap = {}, {}, {}
+  local now = time()
   local function note(id)
     if ownedMap[id] == nil then
-      ownedMap[id] = owned(id)
-      if ns.Vendor.Price(id) then skip[id] = true end
+      local inMail = ns.Lists.InMail(ns.db.mail, id, count(id, true), now)
+      mailMap[id] = inMail
+      ownedMap[id] = count(id, S().shopping.includeBank) + inMail
+      if ns.Vendor.Price(id) then skipSet[id] = true end
     end
   end
   for _, g in ipairs(ns.Lists.Groups(ns.db.lists, listName())) do
     for _, r in ipairs(g.reagents) do note(r.id) end
   end
-  return ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skip, { missingOnly = S().shopping.missingOnly })
+  local groups, needs = ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skipSet, { missingOnly = S().shopping.missingOnly })
+  return groups, needs, mailMap
 end
 
 local function hasItems()
@@ -290,16 +353,17 @@ end
 function LW.Refresh()
   if not frame then return end
   local now = time()
-  local groups, needs = plan()
+  local groups, needs, mailMap = plan()
   local merged = ns.Lists.Needs(groups, needs)
   lastNeeds, lastMerged = needs, merged
   for _, it in ipairs(merged) do ns.LiveAH.Want(it.id, it.qty) end
   local estimate = function(id) return ns.Market.BuyPrice(ns.Market.Quote(id, now)) end
   local open = ns.LiveAH.IsOpen()
+  local busy = ns.Buyer.Busy() or queue ~= nil
 
   local y, hi, mi = 0, 0, 0
-  local total, unknown, liveRows, shortIDs = 0, 0, 0, {}
-  local function place_(f, h)
+  local total, unknown, liveRows = 0, 0, 0
+  local function put(f, h)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
     f:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y)
@@ -310,22 +374,22 @@ function LW.Refresh()
     hi = hi + 1
     local h = headRow(hi)
     h.recipeID, h.itemID, h.craftsValue = g.recipeID, g.outputID, g.crafts
-    h.items = {}
-    for _, r in ipairs(g.rows) do
-      if r.buy > 0 then h.items[#h.items + 1] = { id = r.id, qty = needs[r.id] or r.buy } end
-    end
+    h.ids = {}
+    for _, r in ipairs(g.rows) do if r.buy > 0 then h.ids[#h.ids + 1] = r.id end end
     if g.recipeID then
-      h.name:SetText(itemName(g.outputID) or ("Recipe " .. g.recipeID))
+      h.name:SetText(itemName(g.outputID))
       if not h.crafts:HasFocus() then h.crafts:SetText(g.crafts) end
       h.crafts:Show(); h.label:Show(); h.remove:Show()
-      h.hint = "Materials below are for this many crafts"
+      h.note = "Materials below are for this many crafts"
     else
       h.name:SetText("Other items")
       h.crafts:Hide(); h.label:Hide(); h.remove:Hide()
+      h.note = nil
     end
-    h.search:SetEnabled(open and #h.items > 0)
+    h.buy:SetEnabled(open and not busy and #h.ids > 0)
+    h.buy.tip = open and "Buy every material of this recipe, one after another" or "Open the auction house to buy"
     if y > 0 then y = y + 4 end
-    place_(h, HEAD)
+    put(h, HEAD)
 
     local rowsIn = {}
     for _, r in ipairs(g.rows) do rowsIn[#rowsIn + 1] = { id = r.id, qty = r.buy } end
@@ -335,42 +399,50 @@ function LW.Refresh()
       mi = mi + 1
       local r = matRow(mi)
       r.itemID, r.qtyValue = row.id, row.buy
-      r.name:SetText(itemName(row.id) or ("item " .. row.id))
+      local isCur = current() == row.id
+      r.name:SetText((isCur and "> " or "") .. itemName(row.id))
       if row.loose then
         if not r.qty:HasFocus() then r.qty:SetText(row.buy) end
         r.qty:Show(); r.qtyText:Hide(); r.remove:Show()
       else
         r.qtyText:SetText(row.buy)
-        r.qtyText:SetTextColor(row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5)
+        local v = row.buy > 0 and 1 or 0.5
+        r.qtyText:SetTextColor(v, v, v)
         r.qty:Hide(); r.qtyText:Show(); r.remove:Hide()
       end
-      local note = row.loose and nil or ("Need " .. row.need .. ", have " .. row.owned .. " counted here")
+      local notes = {}
+      if not row.loose then notes[#notes + 1] = "Need " .. row.need .. ", have " .. row.owned .. " counted here" end
+      if (mailMap[row.id] or 0) > 0 then notes[#notes + 1] = mailMap[row.id] .. " bought and waiting in your mailbox" end
       if row.buy == 0 then
         r.cost:SetText("--"); r.cost:SetTextColor(0.5, 0.5, 0.5)
-        note = (note and note .. ". " or "") .. "Nothing to buy"
+        notes[#notes + 1] = "Nothing to buy"
       elseif c.cost then
         total = total + c.cost
         r.cost:SetText((c.how == "median" and "~" or "") .. C.Format(c.cost, { compact = 1 }))
         if c.how == "live" and c.short then
-          shortIDs[row.id] = true
           r.cost:SetTextColor(1, 0.5, 0.1)
-          note = (note and note .. ". " or "") .. (c.partial and "Only the first listings loaded" or ("The auction house is " .. c.short .. " short of the list's total"))
+          notes[#notes + 1] = c.partial and "Only the first listings loaded" or ("The auction house is " .. c.short .. " short")
         elseif c.how == "live" then
           liveRows = liveRows + 1
           r.cost:SetTextColor(1, 1, 1)
-          note = (note and note .. ". " or "") .. "Live price from the cheapest listings"
+          notes[#notes + 1] = "Live price from the cheapest listings"
         else
           r.cost:SetTextColor(0.75, 0.75, 0.75)
-          note = (note and note .. ". " or "") .. (c.how == "median" and "Estimate from the median price" or "Estimate from the last scan's lowest price")
+          notes[#notes + 1] = c.how == "median" and "Estimate from the median price" or "Estimate from the last scan's lowest price"
         end
       else
         unknown = unknown + 1
         r.cost:SetText("--"); r.cost:SetTextColor(0.75, 0.75, 0.75)
-        note = (note and note .. ". " or "") .. "No price known"
+        notes[#notes + 1] = "No price known"
       end
-      r.note = note
-      r.hint = open and "Click to find it in the auction house" or "Open the auction house to search for it"
-      place_(r, ROW)
+      r.note = table.concat(notes, ". ")
+      local commodity = ns.LiveAH.IsCommodity(row.id)
+      r.buy:SetShown(row.buy > 0)
+      r.buy:SetEnabled(open and not busy and commodity)
+      r.buy.tip = not open and "Open the auction house to buy"
+        or (not commodity and "Not sold by the stack: buy it in the auction house window")
+        or "Search the cheapest listings, then buy with a Confirm click"
+      put(r, ROW)
     end
   end
   for i = hi + 1, #heads do heads[i]:Hide() end
@@ -386,34 +458,32 @@ function LW.Refresh()
   end
 
   local recipes = #ns.Lists.Groups(ns.db.lists, listName())
-  local shortCount = 0
-  for _ in pairs(shortIDs) do shortCount = shortCount + 1 end
-  if #groups == 0 then
-    frame.sub:SetText("Empty: use \"Add to list\" in a recipe's panel")
-  else
-    frame.sub:SetText(recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy")
-  end
-  frame.total:Set(liveRows > 0 and "Total (live where shown in white)" or "Estimated total", C.Format(total) .. (unknown > 0 and " +?" or ""))
+  frame.sub:SetText(#groups == 0 and "Empty: use \"Add to list\" in a recipe's panel"
+    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"))
+  frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Format(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)
 
-  if not clearArmed and not seq then
-    local pending = ns.LiveAH.Pending()
-    if pending > 0 then
-      frame.status:SetText("Checking live prices... " .. pending .. " to go")
-    elseif shortCount > 0 then
-      frame.status:SetText(shortCount .. (shortCount == 1 and " material has" or " materials have") .. " fewer listed than you need (orange)")
-    elseif #merged == 0 then
-      frame.status:SetText(#groups > 0 and "You have everything on the list" or "")
-    elseif open then
-      frame.status:SetText(ns.LiveAH.AuxShown() and "Search or Search all gives one aux search for every material"
-        or "Search a recipe, Search all, or click one material")
-    else
-      frame.status:SetText("Open the auction house to search and get live prices")
-    end
+  -- Buy bar
+  local text, primary, secondary = barState()
+  frame.primary:SetShown(primary ~= nil); frame.secondary:SetShown(secondary ~= nil)
+  if primary then frame.primary:SetText(primary[1]); frame.primary.run = primary[2] end
+  if secondary then frame.secondary:SetText(secondary[1]); frame.secondary.run = secondary[2] end
+  frame.buyAll:SetText(queue and "Stop" or "Buy all")
+  frame.buyAll:SetEnabled(queue ~= nil or (open and not ns.Buyer.Busy() and #merged > 0))
+  if clearArmed then
+    -- keeps "Click Sure? to empty the list"
+  elseif text then
+    frame.status:SetText(message and (message .. "\n" .. text) or text)
+  elseif message then
+    frame.status:SetText(message)
+  elseif #merged == 0 then
+    frame.status:SetText(#groups > 0 and "You have everything on the list" or "")
+  elseif open then
+    frame.status:SetText("Buy one material, a recipe's materials, or Buy all")
+  else
+    frame.status:SetText("Open the auction house to buy")
   end
-  frame.searchAll:SetEnabled(open and #merged > 0)
-  frame.export:SetEnabled(#merged > 0)
-  frame.clear:SetEnabled(#groups > 0)
+  frame.clear:SetEnabled(#groups > 0 and not busy)
   frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
 end
 
@@ -430,43 +500,10 @@ function LW.Clear()
   end
   clearArmed = false
   frame.clear:SetText("Clear")
-  seq, seqIndex = nil, 0
-  frame.next:Hide()
   ns.Lists.Clear(ns.db.lists, listName())
   ns.LiveAH.ClearWants()
+  message = nil
   LW.Refresh()
-end
-
--- What is still to buy, as an AHledger import line in a copy box (Ctrl+C, /ahl list import).
-function LW.Export()
-  local line = ns.Lists.ExportLine(ns.db.lists, listName(), lastMerged)
-  if not line then return end
-  LW.ShowCopy(line, "Ctrl+C, then type /ahl list import and paste")
-end
-
--- A copy box under the window with text selected for Ctrl+C.
-function LW.ShowCopy(text, help)
-  if not frame.copy then
-    local box = W.Panel(nil, frame)
-    box:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
-    box:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -2)
-    box:SetHeight(70)
-    box.help = W.Text(box, "GameFontDisableSmall")
-    box.help:SetPoint("TOPLEFT", box, "TOPLEFT", W.PAD, -10)
-    box.edit = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
-    box.edit:SetPoint("TOPLEFT", box.help, "BOTTOMLEFT", 4, -6)
-    box.edit:SetPoint("RIGHT", box, "RIGHT", -W.PAD - 24, 0)
-    box.edit:SetHeight(20); box.edit:SetAutoFocus(true)
-    box.edit:SetScript("OnEscapePressed", function() box:Hide() end)
-    box.close = CreateFrame("Button", nil, box, "UIPanelCloseButton")
-    box.close:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
-    frame.copy = box
-  end
-  frame.copy.help:SetText(help)
-  frame.copy.edit:SetText(text)
-  frame.copy:Show()
-  frame.copy.edit:SetFocus()
-  frame.copy.edit:HighlightText()
 end
 
 function LW.Open()
@@ -478,8 +515,7 @@ end
 
 function LW.Hide()
   autoOpened = false
-  seq, seqIndex = nil, 0
-  if frame then frame.next:Hide(); frame:Hide() end
+  if frame then frame:Hide() end
 end
 
 function LW.Toggle()
@@ -495,6 +531,7 @@ function LW.ResetPosition()
 end
 
 ns.On("AUCTION_HOUSE_SHOW", function()
+  message = nil
   if LW.IsShown() then place(); LW.Refresh(); return end
   -- Opens with the auction house only when something is on the list.
   if S().shopping.openWithAH and hasItems() then
@@ -503,8 +540,7 @@ ns.On("AUCTION_HOUSE_SHOW", function()
   end
 end)
 ns.On("AUCTION_HOUSE_CLOSED", function()
-  seq, seqIndex = nil, 0
-  if frame then frame.next:Hide() end
+  queue, qi = nil, 0
   if autoOpened then LW.Hide() elseif LW.IsShown() then LW.Refresh() end
 end)
 local pending = false
@@ -514,6 +550,7 @@ local function soon()
   C_Timer.After(0.2, function() pending = false; LW.Refresh() end)
 end
 ns.On("GET_ITEM_INFO_RECEIVED", soon)
-ns.On("BAG_UPDATE_DELAYED", soon) -- bought materials come off what is left to buy
+ns.On("BAG_UPDATE_DELAYED", soon) -- mail collected: receipts resolve against the bags
+ns.On("MAIL_INBOX_UPDATE", soon)
 
 return LW

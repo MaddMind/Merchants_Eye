@@ -144,19 +144,19 @@ check(#ns.Diagnostics.Errors() == 0, "no errors after panel refresh: " .. tostri
 ns.DetailPanel.AddToList()
 local groups = ns.Lists.Groups(ns.db.lists, "Shopping")
 check(#groups == 1 and groups[1].recipeID == 77 and groups[1].crafts == 5, "add to list stores the recipe with 5 crafts")
--- Shopping list window: grouped by recipe, crafts editable, searches, live AH walk, clear
+-- Shopping list window: grouped by recipe, crafts editable, buy with a Confirm click
 panel.buttons.view.scripts.OnClick()
 local lw = _G.MerchantsEyeList
 check(lw ~= nil and lw.shown, "View list opens the list window")
 check(lw.sub.text == "1 recipe, 1 materials to buy", "list window summary: " .. tostring(lw.sub.text))
 check(lw.total.value.text == "7s 00c", "estimated total 7 x 1s: " .. tostring(lw.total.value.text))
-check(lw.searchAll.enabled == false, "search off while the AH is closed")
-ns.ListWindow.Export()
-check(lw.copy and lw.copy.edit.text == "AHL-LIST:1:Shopping:2589x7", "export line: " .. tostring(lw.copy and lw.copy.edit.text))
--- the group header's craft box rescales its materials: 10 crafts need 20, own 3, buy 17
+check(lw.buyAll.enabled == false, "buying off while the AH is closed")
+-- 10 crafts need 20, own 3, buy 17
 ns.Lists.SetCrafts(ns.db.lists, "Shopping", 77, 10); ns.ListWindow.Refresh()
-check(lw.sub.text == "1 recipe, 1 materials to buy", "rescaled list still one material")
-local sent, searched = {}, {}
+local sent, started, confirmed = {}, nil, nil
+local quoteLeft = 10
+function GetMoney() return 10000000 end
+function GetTime() return 500 end
 C_AuctionHouse = {
   MakeItemKey = function(id) return { itemID = id } end,
   SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end,
@@ -166,28 +166,44 @@ C_AuctionHouse = {
     return i == 1 and { unitPrice = 90, quantity = 5, numOwnerItems = 0 } or { unitPrice = 150, quantity = 20, numOwnerItems = 0 }
   end,
   HasFullCommoditySearchResults = function() return true end,
+  GetQuoteDurationRemaining = function() return started and quoteLeft or 0 end,
+  StartCommoditiesPurchase = function(id, qty, unit) started = { id, qty, unit } end,
+  ConfirmCommoditiesPurchase = function(id, qty) confirmed = { id, qty } end,
+  CancelCommoditiesPurchase = function() started = nil end,
 }
-AuctionHouseFrame = newObject("AuctionHouseFrame")
-AuctionHouseFrame.SearchBar = newObject("SearchBar")
-AuctionHouseFrame.SearchBar.SearchBox = newObject("SearchBox")
-function AuctionHouseFrame.SearchBar.StartSearch() searched[#searched + 1] = AuctionHouseFrame.SearchBar.SearchBox.text end
 Enum.AuctionHouseSortOrder = { Price = 0 }
 C_Timer.After = function() end -- timeouts never fire in this test
 fire("AUCTION_HOUSE_SHOW")
-check(lw.searchAll.enabled == true, "search on at the AH")
-lw.searchAll.scripts.OnClick()
-check(searched[1] == "Item2589", "search all shows the material in the game's AH: " .. tostring(searched[1]))
-check(sent[1] == 2589, "live price query sent")
+check(lw.buyAll.enabled == true, "buy all on at the AH")
+lw.buyAll.scripts.OnClick()
+check(sent[1] == 2589, "buying searches the material first")
+check(lw.buyAll.text == "Stop", "buy all turns into Stop")
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 -- 17 to buy: 5 at 90c + 12 at 150c = 22s 50c
 check(lw.total.value.text == "22s 50c", "live total for 17: " .. tostring(lw.total.value.text))
--- With auxForever's window open: one aux search line for everything, no queries of our own
-aux_frame = newObject("aux_frame")
-local before = #sent
-lw.searchAll.scripts.OnClick()
-check(lw.copy.edit.text == "item2589/exact", "aux search line: " .. tostring(lw.copy.edit.text))
-check(#sent == before, "no own queries while aux is open")
-aux_frame = nil
+check(lw.primary.shown and lw.primary.text == "Buy", "Buy offered after the search")
+check(lw.status.text:find("Buy 17 Item2589 for 22s 50c", 1, true), "buy line: " .. tostring(lw.status.text))
+lw.primary.scripts.OnClick()
+check(started and started[1] == 2589 and started[2] == 17 and started[3] == 133, "asks the exact price for 17: " .. tostring(started and started[3]))
+check(confirmed == nil, "nothing bought before Confirm")
+fire("COMMODITY_PRICE_UPDATED", 150, 2600)
+check(lw.primary.text == "Confirm", "Confirm offered on the quote")
+check(lw.status.text:find("16%% above"), "price rise warned: " .. tostring(lw.status.text))
+lw.primary.scripts.OnClick()
+check(confirmed and confirmed[1] == 2589 and confirmed[2] == 17, "Confirm pays for 17")
+fire("COMMODITY_PURCHASE_SUCCEEDED")
+check(ns.db.mail[2589] and ns.db.mail[2589].qty == 17, "receipt kept while the items are in the mail")
+check(lw.sub.text == "1 recipe, 0 materials to buy", "bought materials come off the list: " .. tostring(lw.sub.text))
+check(lw.buyAll.text == "Buy all", "queue done")
+-- a failed quote never buys
+ns.Lists.SetCrafts(ns.db.lists, "Shopping", 77, 20); ns.ListWindow.Refresh()
+started, confirmed = nil, nil
+lw.buyAll.scripts.OnClick(); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+lw.primary.scripts.OnClick()
+fire("COMMODITY_PRICE_UNAVAILABLE")
+check(confirmed == nil and not ns.Buyer.Busy(), "unavailable price ends the order without buying")
+lw.buyAll.scripts.OnClick() -- Stop
+check(lw.buyAll.text == "Buy all", "Stop ends the queue")
 fire("AUCTION_HOUSE_CLOSED")
 ns.ListWindow.Clear()
 check(#ns.Lists.Groups(ns.db.lists, "Shopping") == 1, "first clear click only arms")

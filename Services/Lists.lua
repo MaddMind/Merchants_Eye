@@ -119,7 +119,7 @@ function Lists.Plan(lists, name, owned, skip, opts)
   return out, needs
 end
 
--- The total to buy as { {id, qty} } in first-seen order, for searches and export.
+-- The total to buy as { {id, qty} } in first-seen order, for buying.
 function Lists.Needs(groups, needs)
   local out, seen = {}, {}
   for _, g in ipairs(groups) do
@@ -209,29 +209,27 @@ function Lists.Cost(items, live, estimate, now, needOf)
   return out, total, liveCount, unknown
 end
 
--- One auxForever search for several items: "linen cloth/exact;wool cloth/exact". Names holding
--- "/" or ";" would break the search text and are left out (returned in skipped).
-function Lists.AuxQuery(names)
-  local parts, skipped = {}, {}
-  for _, name in ipairs(names) do
-    if type(name) == "string" and name ~= "" then
-      if name:find("[/;]") then skipped[#skipped + 1] = name
-      else parts[#parts + 1] = name:lower() .. "/exact" end
-    end
-  end
-  if #parts == 0 then return nil, skipped end
-  return table.concat(parts, ";"), skipped
+-- Purchases waiting in the mailbox. mail[id] = { qty, bagBefore, at }: bought qty while the
+-- bags held bagBefore. Stacking receipts keep the oldest bag count.
+function Lists.AddReceipt(mail, id, qty, bagBefore, now)
+  local r = mail[id]
+  if r then r.qty = r.qty + qty else mail[id] = { qty = qty, bagBefore = bagBefore or 0, at = now } end
 end
 
--- A line AHledger accepts with /ahl list import: AHL-LIST:1:<name>:<id>x<qty>,...
--- (AHledger keeps at most 100 items and 10000 of each.)
-function Lists.ExportLine(lists, name, items)
-  local parts = {}
-  for _, it in ipairs(items or Lists.Items(lists, name)) do
-    if #parts < 100 then parts[#parts + 1] = it.id .. "x" .. it.qty end
+-- Units of a receipt not yet in the bags (bagNow: the bag and bank count now). A receipt whose
+-- items have all arrived is removed. Items used meanwhile make this an overestimate until the
+-- receipt is dropped (30 days, when the game returns unopened mail).
+Lists.MAIL_DAYS = 30
+function Lists.InMail(mail, id, bagNow, now)
+  local r = mail[id]
+  if not r then return 0 end
+  local arrived = math.max(0, bagNow - r.bagBefore)
+  local left = r.qty - arrived
+  if left <= 0 or (now and r.at and now - r.at > Lists.MAIL_DAYS * 86400) then
+    mail[id] = nil
+    return 0
   end
-  if #parts == 0 then return nil end
-  return "AHL-LIST:1:" .. Lists.CleanName(name) .. ":" .. table.concat(parts, ",")
+  return left
 end
 
 return Lists

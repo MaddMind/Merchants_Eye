@@ -45,3 +45,12 @@ open, Search and Search all build one aux search, `name/exact;name/exact;...`, i
 paste into aux's search box; aux lists every item at once and handles buying. auxForever has no
 public API to start a search and its modules are private, so nothing in aux is called or changed.
 No live queries of our own are sent while aux is open, so they cannot cut into its scans.
+
+## 2026-11-26 Buying inside Merchant's Eye (reverses "buying is not")
+Aj chose Buy buttons in our own window over pasting a search into auxForever. Every purchase is
+two clicks: Buy asks for the exact price (StartCommoditiesPurchase), Confirm pays it
+(ConfirmCommoditiesPurchase); both run straight from the click, one purchase at a time, with a
+warning when the quote is over 10% above the search. Only commodities are bought. Purchases
+arrive by mail, so each is kept as a receipt (MerchantsEyeDB.mail) and counted as owned until the
+bag count rises by that much (dropped after 30 days). The AHledger export and the aux search line
+were removed at Aj's request.

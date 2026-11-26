@@ -26,6 +26,7 @@ Integrations\AuxForeverSource.lua
 Integrations\ProfessionAdapter.lua
 Integrations\VendorAdapter.lua
 Integrations\LiveAH.lua
+Integrations\Buyer.lua
 UI\RecipeColumn.lua
 UI\Widgets.lua
 UI\DetailPanel.lua

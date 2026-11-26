@@ -67,6 +67,7 @@ function Config.Load(db)
   fill(db.settings, Config.DEFAULTS)
   db.lists = type(db.lists) == "table" and db.lists or {}
   db.vendor = type(db.vendor) == "table" and db.vendor or {}
+  db.mail = type(db.mail) == "table" and db.mail or {}
   return db
 end
 
