@@ -3,6 +3,7 @@
 ## Notes: Auction house window for WoW: Forever: search with filters and stats, buy, and post with suggested prices. Works with Merchant's Eye for market data and your costs.
 ## Author: MaddMind
 ## Version: 0.3.0-dev
+## IconTexture: Interface\AddOns\MerchantsHand\Media\Icon
 ## OptionalDeps: MerchantsEye
 ## SavedVariables: MerchantsHandDB
 ## X-Category: Auction & Economy

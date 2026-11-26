@@ -81,14 +81,17 @@ local function build()
     end
   end)
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", 12, -12); title:SetText("Merchant's Hand")
+  local icon = f:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(26, 26); icon:SetPoint("TOPLEFT", 8, -6)
+  icon:SetTexture("Interface\\AddOns\\MerchantsHand\\Media\\Icon")
+  title:SetPoint("TOPLEFT", 40, -12); title:SetText("Merchant's Hand")
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
   f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.gameAH:SetSize(90, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
   f.gameAH:SetScript("OnClick", function() Window.ToggleGameAH() end)
   f.tabs = {}
-  local x = 130
+  local x = 160
   for _, name in ipairs(Window.order) do
     local p = Window.panels[name]
     local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
