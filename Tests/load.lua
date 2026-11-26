@@ -518,6 +518,36 @@ table.remove(owned, 2)
 fire("AUCTION_CANCELED", 502)
 fire("OWNED_AUCTIONS_UPDATED")
 check(#ns.Owned.rows == 2 and ns.AuctionsPanel.Selected() == nil, "cancelled auction gone")
+
+-- Cancel next undercut: one click each, the most undercut first; Cancel & repost queues it for the Sell tab
+local savedUndercut = MerchantsHandDB.settings.post.undercut
+MerchantsHandDB.settings.post.undercut = 1
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+ns.AuctionsPanel.Draw()
+check(ns.Owned.Undercut()[1] and ns.Owned.Undercut()[1].auctionID == 501, "linen still undercut")
+check(ap.cancelAll.text == "Cancel next undercut (1)" and ap.repostAll.text == "Cancel & repost next (1)", "buttons count what's left: " .. ap.cancelAll.text)
+cancelled = nil
+check(ns.AuctionsPanel.CancelNext(true) and cancelled == 501, "one click cancels it, no Confirm step")
+check(#ns.Owned.Undercut() == 0 and ap.cancelAll.text == "Cancel next undercut", "and it's not offered again while cancelling")
+check(not ns.AuctionsPanel.CancelNext(false), "nothing left to cancel")
+fire("AUCTION_CANCELED", 501)
+local rp = ns.Reposts.Get(2589)
+check(rp and rp.qty == 3 and rp.unit == 49, "queued to repost 3 at 1 under the lowest: " .. tostring(rp and rp.unit))
+MerchantsHandDB.settings.watch.repost = "match"
+check(ns.Reposts.PriceFor({ unit = 52 }, 50) == 50 and ns.Reposts.PriceFor({ unit = 52 }, false) == 52, "match setting, and own price when nobody else sells it")
+MerchantsHandDB.settings.watch.repost = "undercut"
+ns.Window.Show("post")
+local pw = _G.MerchantsHandPost
+check(pw.list[1].head.text:find("To repost", 1, true) and pw.list[2].row and pw.list[2].row.id == 2589, "the Sell tab lists it first under To repost")
+local srp = ns.PostWindow.SuggestFor(pw.list[2].row)
+check(srp.repost and srp.qty == 3 and srp.price == 49, "priced to repost: " .. tostring(srp.price) .. " x" .. tostring(srp.qty))
+ns.PostWindow.Select(pw.list[2].row)
+check(pw.why.text:find("Reposting 3 you cancelled", 1, true), "says it's a repost: " .. pw.why.text)
+ns.PostWindow.Post()
+fire("AUCTION_HOUSE_AUCTION_CREATED")
+check(ns.Reposts.Get(2589) == nil, "posting it clears the repost")
+MerchantsHandDB.settings.post.undercut = savedUndercut
+ns.Window.Show("auctions")
 check(ns.Window.Frame().tabs.auctions.text == "My Auctions" and ns.Window.Frame().tabs.post.text == "Sell", "tabs named")
 fire("AUCTION_HOUSE_CLOSED")
 check(not ns.Owned.loaded and not ns.Owned.Checking(), "forgotten on close")

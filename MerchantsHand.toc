@@ -21,6 +21,7 @@ Integrations\Search.lua
 Integrations\Poster.lua
 Integrations\Browse.lua
 Integrations\Buy.lua
+Integrations\Reposts.lua
 Integrations\Owned.lua
 Integrations\Scan.lua
 UI\Widgets.lua

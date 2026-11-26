@@ -171,6 +171,17 @@ function P.Draw()
     f.cancel:SetText(armed.cost and armed.cost > 0 and ("Confirm (fee " .. C.Short(armed.cost) .. ")") or "Confirm cancel")
   else f.cancel:SetText("Cancel auction") end
   if f.cancel.SetEnabled then f.cancel:SetEnabled(sel ~= nil and not sel.sold) end
+  if f.repost.SetEnabled then f.repost:SetEnabled(sel ~= nil and not sel.sold and not sel.cancelling) end
+  local uc = ns.Owned.Undercut()
+  local nx = uc[1]
+  if nx then
+    local dep = ns.Owned.DepositFor(nx)
+    f.nextUC:SetText(#uc .. " undercut.  Next: " .. coloured(nx.name or "?", nx.quality) .. " x" .. (nx.qty or 1)
+      .. (dep and ("  |cffff7755-" .. C.Short(dep) .. "|r") or ""))
+  else f.nextUC:SetText("|cff888888No undercut auctions|r") end
+  f.cancelAll:SetText("Cancel next undercut" .. (#uc > 0 and (" (" .. #uc .. ")") or ""))
+  f.repostAll:SetText("Cancel & repost next" .. (#uc > 0 and (" (" .. #uc .. ")") or ""))
+  if f.cancelAll.SetEnabled then f.cancelAll:SetEnabled(#uc > 0); f.repostAll:SetEnabled(#uc > 0) end
   drawDetail()
   f.status:SetText(status)
 end
@@ -214,6 +225,35 @@ function P.Cancel()
     setStatus("Click Confirm to cancel " .. (sel.name or "") .. "; it goes back to your mailbox"
       .. (dep and (" and the " .. C.Short(dep) .. " deposit is lost") or ""))
   end
+  P.Draw()
+  return ok, why
+end
+
+local function cancelled(r, repost)
+  local dep = ns.Owned.DepositFor(r)
+  return "Cancelling " .. (r.name or "") .. (dep and (", " .. C.Short(dep) .. " deposit lost") or "")
+    .. (repost and (r.commodity and ": take it from the mail and it waits in the Sell tab to repost" or
+      ": Hand can't post gear yet, so repost it in the game's AH") or ": it comes back by mail")
+end
+
+-- Cancel & repost the picked auction, in one click: it comes back by mail and waits in the Sell
+-- tab, priced by the repost setting.
+function P.CancelRepost()
+  if not sel then return false end
+  local r = sel
+  local ok, why = ns.Owned.CancelNow(r, true)
+  setStatus(ok and cancelled(r, true) or ("|cffff5555" .. why .. "|r"))
+  P.Draw()
+  return ok, why
+end
+
+-- Cancels the next undercut auction (the most undercut first); click again for the next one.
+-- repost = queue each to post again.
+function P.CancelNext(repost)
+  local r = ns.Owned.Undercut()[1]
+  if not r then setStatus("No undercut auctions left"); P.Draw(); return false, "none" end
+  local ok, why = ns.Owned.CancelNow(r, repost)
+  setStatus(ok and cancelled(r, repost) or ("|cffff5555" .. why .. "|r"))
   P.Draw()
   return ok, why
 end
@@ -312,10 +352,21 @@ local function build(parent)
   end
   d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -164); d.lose:SetWidth(848 - DX - 24)
   if d.lose.SetWordWrap then d.lose:SetWordWrap(true) end
-  f.cancel = W.Button(db, "Cancel auction", 848 - DX - 24, function() P.Cancel() end)
-  f.cancel:SetHeight(28); f.cancel:SetPoint("TOPLEFT", 12, -196)
+  local half = math.floor((848 - DX - 28) / 2)
+  f.cancel = W.Button(db, "Cancel auction", half, function() P.Cancel() end)
+  f.cancel:SetPoint("TOPLEFT", 12, -196)
+  f.repost = W.Button(db, "Cancel & repost", half, function() P.CancelRepost() end)
+  f.repost:SetPoint("LEFT", f.cancel, "RIGHT", 4, 0)
   d.sell = W.Button(db, "Sell more", 848 - DX - 24, function() P.SellMore() end)
-  d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -6)
+  d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -4)
+  -- Every undercut auction: one click each (the game allows one cancel per click)
+  local div0 = db:CreateTexture(nil, "ARTWORK"); div0:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  div0:SetPoint("TOPLEFT", 10, -254); div0:SetPoint("TOPRIGHT", -10, -254); div0:SetHeight(1)
+  f.nextUC = W.Text(db); f.nextUC:SetPoint("TOPLEFT", 12, -262); f.nextUC:SetWidth(848 - DX - 24)
+  f.cancelAll = W.Button(db, "Cancel next undercut", half, function() P.CancelNext(false) end)
+  f.cancelAll:SetPoint("TOPLEFT", 12, -280)
+  f.repostAll = W.Button(db, "Cancel & repost next", half, function() P.CancelNext(true) end)
+  f.repostAll:SetPoint("LEFT", f.cancelAll, "RIGHT", 4, 0)
   local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
   div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
   f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 76); f.summary:SetWidth(848 - DX - 24)

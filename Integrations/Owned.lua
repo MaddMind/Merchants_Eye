@@ -164,6 +164,41 @@ end
 
 function Owned.Armed() return armed end
 
+local reposting = {} -- [auctionID] = { id, qty, unit, name } waiting for AUCTION_CANCELED
+
+-- Cancels at once (the click that calls it is the confirmation: its button names the auction
+-- and what cancelling loses). repost = also queue it to post again, at the repost price.
+-- Returns true, or false and why.
+function Owned.CancelNow(row, repost)
+  if row and row.cancelling then return false, "Already cancelling that one" end
+  local AH = C_AuctionHouse
+  if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
+    return false, "The auction house is busy: click again in a moment"
+  end
+  local ok, why = Owned.ArmCancel(row)
+  if not ok then return false, why end
+  if repost and row.commodity then -- gear can't be posted from Hand yet
+    reposting[row.auctionID] = { id = row.id, qty = row.qty or 1, name = row.name,
+      unit = ns.Reposts.PriceFor(row, Owned.Lowest(row)) }
+  end
+  ok, why = Owned.ConfirmCancel()
+  if ok then row.cancelling = true else reposting[row.auctionID] = nil end
+  return ok, why
+end
+
+-- Your undercut auctions, the most undercut first.
+function Owned.Undercut()
+  local out = {}
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold and r.status and r.status.state == "undercut" and not r.cancelling then out[#out + 1] = r end
+  end
+  table.sort(out, function(a, b)
+    if a.status.by ~= b.status.by then return a.status.by > b.status.by end
+    return (a.auctionID or 0) < (b.auctionID or 0)
+  end)
+  return out
+end
+
 -- The shortest posting duration (1 = 12h, 2 = 24h, 3 = 48h) that fits the time an auction has left.
 local function durationFor(r)
   local s = r.timeLeftSeconds
@@ -206,6 +241,8 @@ ns.On("OWNED_AUCTIONS_UPDATED", function()
   notify("rows")
 end)
 ns.On("AUCTION_CANCELED", function(_, auctionID)
+  local rp = reposting[auctionID]
+  if rp then reposting[auctionID] = nil; ns.Reposts.Add(rp.id, rp.qty, rp.unit, rp.name) end
   for i, r in ipairs(Owned.rows) do if r.auctionID == auctionID then table.remove(Owned.rows, i); break end end
   notify("canceled", auctionID)
   Owned.Refresh()

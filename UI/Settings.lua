@@ -51,6 +51,9 @@ function SP.Entries()
     set = function(v) watch().onOpen = v end })
   add({ kind = "check", label = "Only say something when one is undercut", get = function() return watch().quiet end,
     set = function(v) watch().quiet = v end })
+  add({ kind = "cycle", label = "Repost cancelled auctions at", values = { "undercut", "match" },
+    text = { undercut = "Undercut the lowest", match = "The lowest price" },
+    get = function() return watch().repost end, set = function(v) watch().repost = v end })
 
   add({ kind = "header", label = "Search" })
   add({ kind = "button", label = "Recent searches", button = "Clear recent", run = function()

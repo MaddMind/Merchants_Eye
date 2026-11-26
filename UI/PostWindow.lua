@@ -62,6 +62,17 @@ function Win.SuggestFor(row)
   local q = ns.Eye.Quote(row.id)
   local market = q and (q.median or q.minBuyout)
   local mode = Win.ModeFor(row.id)
+  local rp = ns.Reposts.Get(row.id)
+  if rp then
+    -- A cancelled auction to post again: priced by the repost setting against the live listings,
+    -- or at the price planned when it was cancelled until the search comes in.
+    mode = ns.Reposts.Mode()
+    if not res and rp.unit then
+      local s = { price = rp.unit, qty = math.min(rp.qty, row.count), basis = "repost", early = true, notes = {},
+        floor = ns.Pricing.Floor(ns.Eye.CostBasis(row.id, row.name), row.vendorSell, cutBps()), cheaper = 0, repost = rp }
+      return s, nil
+    end
+  end
   if not res then
     if NEEDS_LISTINGS[mode] then mode = "market" end
     if mode ~= "margin" and not market then return nil end
@@ -77,6 +88,7 @@ function Win.SuggestFor(row)
     if s.basis == "none" then return nil end
     s.early, s.notes = true, {}
   end
+  if rp then s.repost, s.qty = rp, math.min(rp.qty, row.count) end
   return s, res
 end
 
@@ -246,15 +258,23 @@ end
 -- The left list, with a header for each kind of item.
 local function buildEntries()
   local groups, order = {}, {}
+  local reposts = {}
   for _, r in ipairs(rows) do
     local name = CLASS_NAME[classOf(r.id) or -1] or "Other"
-    if not groups[name] then groups[name] = {}; order[#order + 1] = name end
-    table.insert(groups[name], r)
+    if ns.Reposts.Get(r.id) then reposts[#reposts + 1] = r; name = nil end
+    if name then
+      if not groups[name] then groups[name] = {}; order[#order + 1] = name end
+      table.insert(groups[name], r)
+    end
   end
   table.sort(order)
   entries = {}
+  if #reposts > 0 then -- cancelled to post again cheaper: first
+    entries[#entries + 1] = { header = "|cff6fb7d4To repost|r" }
+    for _, r in ipairs(reposts) do entries[#entries + 1] = { row = r } end
+  end
   for _, name in ipairs(order) do
-    if #order > 1 then entries[#entries + 1] = { header = name } end
+    if #order > 1 or #reposts > 0 then entries[#entries + 1] = { header = name } end
     for _, r in ipairs(groups[name]) do entries[#entries + 1] = { row = r } end
   end
 end
@@ -365,7 +385,8 @@ function Win.DrawDetail()
   end
   if s.early then
     -- Our price for now; the search replaces it (unless you typed one) when it comes in.
-    f.why:SetText(waiting .. "\n|cffaaaaaaUntil then: " .. (MODE_LABEL[s.basis] or "our price") .. "|r")
+    f.why:SetText(waiting .. "\n|cffaaaaaaUntil then: " .. (s.repost and "the price planned at the cancel"
+      or MODE_LABEL[s.basis] or "our price") .. "|r")
     f.price:SetText(edited.price or C.Format(s.price))
     f.qty:SetText(edited.qty or tostring(s.qty))
     f.post:Disable()
@@ -379,6 +400,10 @@ function Win.DrawDetail()
   why[#why + 1] = "Floor " .. C.Coins(s.floor) .. (cost and (" (you paid " .. C.Coins(cost) .. ")") or (sel.vendorSell and sel.vendorSell > 0 and " (vendor)" or ""))
   if perDay then why[#why + 1] = string.format("Sells about %.1f a day", perDay) end
   if res.ownQty > 0 then why[#why + 1] = "You have " .. res.ownQty .. " listed" end
+  if s.repost then
+    table.insert(why, 1, "|cff6fb7d4Reposting " .. s.repost.qty .. " you cancelled: "
+      .. (ns.Reposts.Mode() == "match" and "at the lowest price" or "under the lowest") .. "|r")
+  end
   f.why:SetText(table.concat(why, "\n"))
   f.price:SetText(edited.price or (s.price and C.Format(s.price) or ""))
   f.qty:SetText(edited.qty or tostring(s.qty))
@@ -541,6 +566,7 @@ ns.Poster.onUpdate = function(kind, id, info)
   f.post:SetText("Post")
   if kind == "posted" then
     status = "|cff55ff55Posted " .. info.qty .. " at " .. C.Coins(info.unitPrice) .. " each|r"
+    ns.Reposts.Posted(id, info.qty)
     edited = {}
     if ns.Search.IsOpen() then ns.Search.Queue({ id }, true) end
   elseif kind == "warning" then
