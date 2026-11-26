@@ -28,6 +28,7 @@ Config.DEFAULTS = {
     detailKey = "shift",   -- shift, alt, ctrl, always or never
     historyKey = "alt",
     hints = true,          -- "Shift: more   Alt: history" line
+    layout = "table",      -- "table" (label left, value right, one fact a line) or "compact"
     hideWhenAHledgerTooltip = true,
     lines = { market = true, trend = true, pace = true, vendor = true, ledger = true, freshness = true, owned = true, history = true },
     categories = { reagent = true, equipment = true, consumable = true, other = true, crate = true },

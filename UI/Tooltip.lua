@@ -140,7 +140,7 @@ function Tip.Add(tooltip, itemID, data)
   local owned = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemID, true) or nil
   local credits = ns.Sources.Credits(ns.db.settings.sources)
   local lines = ns.TooltipLines.Build(q, {
-    level = level, lines = s.lines, now = now, owned = owned, vendorSell = sell,
+    level = level, lines = s.lines, now = now, owned = owned, vendorSell = sell, layout = s.layout,
     vendorBuy = ns.Vendor and ns.Vendor.Price(itemID) or nil,
     trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID)) or nil,
     sourceLabel = sourceLabel(q),

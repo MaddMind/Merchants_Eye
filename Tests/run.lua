@@ -558,5 +558,21 @@ do
   eq(two.options[1].need, 40, "two crates need double"); eq(two.options[1].cost, 20 * 30, "buy the rest for two crates")
 end
 
+
+-- Tooltip table layout
+do
+  local plainT = function(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local q = { minBuyout = 900, median = 1595, quantity = 1100, median7d = 2259, soldPerDay = 1100, updated = 1, low30d = 100, high30d = 3367 }
+  local lines = ns.TooltipLines.Build(q, { layout = "table", now = 1, lines = {}, level = "detail", vendorSell = 25, money = function(c) return C.Format(c) end })
+  local all = {}
+  for _, l in ipairs(lines) do all[#all + 1] = plainT(l.left) .. (l.right and ("=" .. plainT(l.right)) or "") end
+  local s = table.concat(all, "|")
+  eq(s:find("|Lowest=9s 00c|Median=15s 95c|Listed=1.1k|", 1, true) ~= nil, true, "one fact a line: " .. s)
+  eq(s:find("7-day trend=down 29% from 22s 59c", 1, true) ~= nil, true, "trend row: " .. s)
+  eq(s:find("Sells steadily=~1.1k a day, clears about a day", 1, true) ~= nil, true, "pace row: " .. s)
+  eq(s:find("Vendor pays=25c", 1, true) ~= nil, true, "vendor row"); eq(s:find("30-day range=1s 00c - 33s 67c", 1, true) ~= nil, true, "range row: " .. s)
+  eq(lines[2].r, 0.62, "labels are dim"); eq(lines[2].rr, 1, "values are bright")
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

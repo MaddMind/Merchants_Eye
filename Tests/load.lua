@@ -344,7 +344,7 @@ local function plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 function tip:AddLine(t) self.lines[#self.lines + 1] = plain(t) end
 function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = plain(l) .. "=" .. plain(r) end
 postCalls[1](tip, { id = 2589, lines = { { leftText = "Item2589" } } })
-check(tip.lines[2]:find("^Merchant's Eye \194\183 PvP Horde %(US%)=") and tip.lines[3] == "Lowest 1s 00c   median 1s 10c", "tooltip block: " .. table.concat(tip.lines, " | "))
+check(tip.lines[2]:find("^Merchant's Eye \194\183 PvP Horde %(US%)=") and tip.lines[3] == "Lowest=1s 00c" and tip.lines[4] == "Median=1s 10c", "tooltip block (table layout): " .. table.concat(tip.lines, " | "))
 check(tip.lines[#tip.lines] == "Prices from AHledger (ahledger.com)", "AHledger credit last: " .. tostring(tip.lines[#tip.lines]))
 local crateTip = { lines = {} }; crateTip.AddLine = tip.AddLine; crateTip.AddDoubleLine = tip.AddDoubleLine
 ns.Items.Name(5000)
@@ -404,7 +404,7 @@ check(e2.kind == "sell" and e2.src == "vendor" and e2.total == 20 and e2.qty == 
 local vt = { lines = {} }; vt.AddLine = tip.AddLine; vt.AddDoubleLine = tip.AddDoubleLine
 postCalls[1](vt, { id = 5000 })
 local vtext = table.concat(vt.lines, " | ")
-check(vtext:find("Vendor sells for 20c", 1, true) and vtext:find("You bought 3 at 20c", 1, true), "tooltip shows vendor price and what you paid: " .. vtext)
+check(vtext:find("Vendor sells for=20c", 1, true) and vtext:find("You bought=3 at 20c", 1, true), "tooltip shows vendor price and what you paid: " .. vtext)
 fire("MERCHANT_CLOSED")
 check(not axe.shown and ns.Vendor.Current(5000) == nil, "markers and current prices cleared on close")
 local ctip = { lines = {} }; ctip.AddLine = tip.AddLine; ctip.AddDoubleLine = tip.AddDoubleLine

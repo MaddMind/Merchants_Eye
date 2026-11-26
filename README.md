@@ -37,6 +37,9 @@ In game:
   recipe's craft count and its materials follow. Buy (per material), a recipe's "Buy all", or the
   window's Buy all search the cheapest listings; Buy asks the auction house for the exact price and
   Confirm pays it. Purchases waiting in the mailbox count as owned. `/meye list reset` forgets where you dragged it.
+- Tooltips use a table layout by default: one fact a line, a dim label on the left and the value
+  on the right ("Lowest ... 9s 00c"), so the numbers line up in one column. Settings > Tooltips >
+  Layout switches back to the compact block below.
 - Item tooltips get a compact Merchant's Eye block: market and data age, lowest / median / listed on
   one line, the 7-day trend, how fast it sells ("~13k a day, clears in about a day") and the vendor
   price; hold Shift for the 30-day range and what yours are worth, Alt for the 7/30-day medians.

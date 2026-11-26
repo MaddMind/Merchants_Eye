@@ -59,6 +59,7 @@ end
 -- hints = { detail = "Shift", history = "Alt" } or nil, credit }.
 -- Returns { {left, right, r, g, b, rr, rg, rb} }; a line with only left is a full-width line.
 function T.Build(q, ctx)
+  if ctx.layout == "table" then return T.BuildTable(q, ctx) end
   local on = ctx.lines or {}
   local level = T.LEVELS[ctx.level] or 1
   local money = ctx.money or function(c) return ns.Currency.Format(c, { compact = 100 }) end
@@ -134,6 +135,87 @@ function T.Build(q, ctx)
     if #h > 0 then add(gray(table.concat(h, "  \194\183  "))) end
   end
   if q and ctx.credit then add(gray(ctx.credit)) end
+  return out
+end
+
+-- The same facts as a two-column table: one fact per line, a short dim label on the left and the
+-- value on the right, so the eye can run down the numbers. Same ctx and return shape as Build.
+local LABEL = { 0.62, 0.62, 0.62 }
+local VALUE = { 1, 1, 1 }
+function T.BuildTable(q, ctx)
+  local on = ctx.lines or {}
+  local level = T.LEVELS[ctx.level] or 1
+  local money = ctx.money or function(c) return ns.Currency.Format(c, { compact = 100 }) end
+  local out = {}
+  local function row(label, value, vcolor)
+    local v = vcolor or VALUE
+    out[#out + 1] = { left = label, right = value, r = LABEL[1], g = LABEL[2], b = LABEL[3], rr = v[1], rg = v[2], rb = v[3] }
+  end
+  local function line(text, c)
+    c = c or LABEL
+    out[#out + 1] = { left = text, r = c[1], g = c[2], b = c[3] }
+  end
+  local function tone(t) return ns.RowFormat.COLORS[t] end
+
+  local head = "Merchant's Eye" .. (q and q.marketLabel and (" \194\183 " .. q.marketLabel) or "")
+  local when
+  if q and on.freshness ~= false then
+    when = q.snapshot and "shipped snapshot" or ns.Freshness.Age(q.updated, ctx.now)
+    if ctx.sourceLabel then when = ctx.sourceLabel .. ", " .. when end
+  end
+  out[#out + 1] = { left = head, right = when, r = 1, g = 0.6, b = 0.1, rr = LABEL[1], rg = LABEL[2], rb = LABEL[3] }
+  if not q then
+    line("No market price for this item")
+  else
+    if on.market ~= false then
+      if q.minBuyout then row("Lowest", money(q.minBuyout)) end
+      if q.median then row("Median", money(q.median)) end
+      if q.quantity then row("Listed", T.Count(q.quantity)) end
+    end
+    if on.trend ~= false then
+      local text, t = T.TrendText(q.median, q.median7d, money)
+      if text then row("7-day trend", (text:gsub("^7 days: ", "")), tone(t)) end
+    end
+    if on.pace ~= false then
+      local text, t = T.PaceText(q.soldPerDay, q.quantity)
+      if text then
+        local label, rest = text:match("^(.-):%s*(.+)$")
+        if label then row(label, (rest:gsub("clears in ", "clears ")), tone(t))
+        else row("Sales", text, tone(t)) end
+      end
+    end
+  end
+  if on.vendor ~= false then
+    if ctx.vendorBuy and ctx.vendorBuy > 0 then row("Vendor sells for", money(ctx.vendorBuy)) end
+    if ctx.vendorSell and ctx.vendorSell > 0 then row("Vendor pays", money(ctx.vendorSell)) end
+  end
+  local tr = ctx.trades
+  if on.ledger ~= false and tr and (tr.bought > 0 or tr.sold > 0) then
+    if tr.bought > 0 then row("You bought", T.Count(tr.bought) .. " at " .. money(tr.avgCost)) end
+    if tr.sold > 0 then row("You sold", T.Count(tr.sold) .. " at " .. money(tr.avgSale)) end
+    if tr.profit then
+      row(tr.costKnown and "Your profit" or "Your sales after cut", (tr.profit >= 0 and "+" or "-") .. money(math.abs(tr.profit)),
+        tone(tr.profit >= 0 and "good" or "bad"))
+    end
+  end
+  if level >= 2 and q then
+    if on.history ~= false and q.low30d and q.high30d then row("30-day range", money(q.low30d) .. " - " .. money(q.high30d)) end
+    if on.owned ~= false and ctx.owned and ctx.owned > 0 then
+      local unit = q.minBuyout or q.median
+      if unit then row("Your " .. ctx.owned .. " are worth", money(unit * ctx.owned)) end
+    end
+  end
+  if level >= 3 and q and on.history ~= false then
+    if q.median7d then row("7-day median", money(q.median7d)) end
+    if q.median30d then row("30-day median", money(q.median30d)) end
+  end
+  if ctx.hints and level < 3 then
+    local h = {}
+    if level < 2 and ctx.hints.detail then h[#h + 1] = ctx.hints.detail .. ": more" end
+    if ctx.hints.history then h[#h + 1] = ctx.hints.history .. ": history" end
+    if #h > 0 then line(table.concat(h, "  \194\183  ")) end
+  end
+  if q and ctx.credit then line(ctx.credit) end
   return out
 end
 
