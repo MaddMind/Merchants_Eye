@@ -29,6 +29,7 @@ Services\Appraisal.lua
 Services\Restock.lua
 Services\Report.lua
 Services\Crates.lua
+Services\Disenchant.lua
 UI\RowFormat.lua
 Integrations\AHledgerSource.lua
 Integrations\AuctionatorSource.lua

@@ -479,6 +479,34 @@ local ftip = { lines = {} }; ftip.AddLine = tip.AddLine; ftip.AddDoubleLine = ti
 postCalls[1](ftip, { id = 5000 })
 check(ftip.lines[2] == "Merchant's Eye" and ftip.lines[3] == "Flip on the AH=+4s 36c each", "flip shows even beside AHledger's tooltip: " .. table.concat(ftip.lines, " | "))
 AHledgerAPI.IsTooltipOn = function() return false end
+-- Disenchanting: gear worth more as materials gets a "Disenchant:" line in the plain view
+do
+  local oldPrice, oldInfo, oldLvl = AHledgerAPI.GetPrice, C_Item.GetItemInfo, C_Item.GetDetailedItemLevelInfo
+  AHledgerAPI.GetPrice = function(id)
+    if id == 10940 then return { minBuyout = 2000, median = 2000, updated = 999000, soldPerDay = 50, quantity = 200 } end
+    if id == 7001 then return { minBuyout = 300, median = 300, updated = 999000, soldPerDay = 2, quantity = 20 } end
+    return oldPrice(id)
+  end
+  C_Item.GetItemInfo = function(id)
+    if id == 7001 then return "Item7001", nil, 2, 18, 13, "Armor", "Cloth", 1, "INVTYPE_CHEST", nil, 25, 4, 1 end
+    return oldInfo(id)
+  end
+  C_Item.GetDetailedItemLevelInfo = nil
+  ns.Market.Invalidate()
+  IsShiftKeyDown = function() return false end
+  local det = { lines = {} }; det.AddLine = tip.AddLine; det.AddDoubleLine = tip.AddDoubleLine
+  postCalls[1](det, { id = 7001, lines = { { leftText = "Item7001" } } })
+  local all = table.concat(det.lines, " | ")
+  check(all:find("Disenchant: ", 1, true) and all:find("best, +", 1, true), "plain tooltip shows disenchant as best use: " .. all)
+  IsShiftKeyDown = function() return true end
+  local det2 = { lines = {} }; det2.AddLine = tip.AddLine; det2.AddDoubleLine = tip.AddDoubleLine
+  postCalls[1](det2, { id = 7001, lines = { { leftText = "Item7001" } } })
+  local all2 = table.concat(det2.lines, " | ")
+  check(all2:find("Disenchant (expected)", 1, true) and all2:find("2-3 Item10940 (75%)", 1, true), "Shift shows the materials: " .. all2)
+  IsShiftKeyDown = function() return false end
+  AHledgerAPI.GetPrice, C_Item.GetItemInfo, C_Item.GetDetailedItemLevelInfo = oldPrice, oldInfo, oldLvl
+  ns.Market.Invalidate()
+end
 ns.db.settings.vendor.minProfit = 1000
 check(ns.VendorMarkers.Update() == 0 and not axe.shown, "raising the minimum hides the marker")
 ns.db.settings.vendor.minProfit = 100

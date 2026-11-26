@@ -38,7 +38,8 @@ function AW.Collect(now)
           local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(info.itemID))
           e = { id = info.itemID, name = ns.Items.Label(info.itemID), count = 0, sell = (not info.hasNoValue) and sell or nil,
             bound = info.isBound or nil, quality = info.quality, keep = keep[info.itemID] or nil,
-            quote = ns.Market.Quote(info.itemID, now) }
+            quote = ns.Market.Quote(info.itemID, now),
+            de = (info.quality or 0) >= 2 and ns.Disenchant and ns.Disenchant.ForItem(info.itemID, now) or nil }
           by[info.itemID] = e; out[#out + 1] = e
         end
         e.count = e.count + (info.stackCount or 1)
@@ -96,9 +97,11 @@ function AW.AddCrateFills()
   return #fills
 end
 
-local GROUP_TONE = { keep = { 0.6, 0.8, 1 }, ah = { 0.25, 0.85, 0.35 }, vendor = { 1, 0.82, 0.2 }, none = { 0.6, 0.6, 0.6 } }
-local GROUP_SHORT = { keep = "Keep", ah = "Sell on AH", vendor = "Vendor", none = "No value" }
-local SHOWS = { { "all", "All" }, { "ah", "Sell on AH" }, { "vendor", "Vendor" }, { "keep", "Keep" }, { "none", "No value" } }
+local GROUP_TONE = { keep = { 0.6, 0.8, 1 }, ah = { 0.25, 0.85, 0.35 }, disenchant = { 0.75, 0.5, 1 }, vendor = { 1, 0.82, 0.2 },
+  none = { 0.6, 0.6, 0.6 } }
+local GROUP_SHORT = { keep = "Keep", ah = "Sell on AH", disenchant = "Disenchant", vendor = "Vendor", none = "No value" }
+local SHOWS = { { "all", "All" }, { "ah", "Sell on AH" }, { "disenchant", "Disenchant" }, { "vendor", "Vendor" }, { "keep", "Keep" },
+  { "none", "No value" } }
 local show, filter, sel = "all", "", nil
 
 local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
@@ -151,7 +154,7 @@ local function drawDetail()
     sel.value > 0 and money(sel.value) or "|cff888888--|r",
   }
   for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
-  d.why:SetText(sel.why and ("Why: " .. sel.why) or "")
+  d.why:SetText((sel.why and ("Why: " .. sel.why) or "") .. (sel.deUnit and ("\nDisenchant: " .. money(sel.deUnit) .. " each, expected") or ""))
 end
 
 -- Redraws; returns the appraisal (for tests).
@@ -159,7 +162,8 @@ function AW.Refresh()
   if not frame then return end
   local now = time()
   local result = ns.Appraisal.Appraise(AW.Collect(now), {
-    feeBps = ns.db.settings.profit.feeBps, minGain = S().minGain, allowUnknownPace = S().allowUnknownPace })
+    feeBps = ns.db.settings.profit.feeBps, minGain = S().minGain, allowUnknownPace = S().allowUnknownPace,
+    disenchant = S().disenchant ~= false })
   local rows = AW.Rows(result)
   if sel then
     local still
@@ -180,7 +184,7 @@ function AW.Refresh()
   local t = result.totals
   frame.totals[1]:Set("Sell on the AH", money(t.ah), 0.25, 0.85, 0.35)
   frame.totals[2]:Set("Sell to a vendor", money(t.vendor), 1, 0.82, 0.2)
-  frame.totals[3]:Set("Best value, all of it", money(t.ah + t.vendor))
+  frame.totals[3]:Set("Best value, all of it" .. (t.disenchant > 0 and " (incl. disenchanting)" or ""), money(t.ah + t.vendor + t.disenchant))
   local fills = AW.CrateFills(now)
   frame.crates:SetText("Crate fills to list" .. (#fills > 0 and (" (" .. #fills .. ")") or ""))
   frame.crates:SetEnabled(#fills > 0)
@@ -216,7 +220,7 @@ local function build()
   frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
   frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
   frame.list:SetWidth(LIST_W)
-  frame.shows = W.BoxTabs(frame.list, SHOWS, 104, function(k) AW.ShowGroup(k) end)
+  frame.shows = W.BoxTabs(frame.list, SHOWS, 90, function(k) AW.ShowGroup(k) end)
   frame.search = W.Search(frame, 150, "Search your bags", function(t) AW.SetFilter(t) end)
   frame.search:SetPoint("BOTTOMRIGHT", frame.list, "TOPRIGHT", -4, 4)
 

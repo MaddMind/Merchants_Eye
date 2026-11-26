@@ -70,7 +70,12 @@ In game:
   shopping list needs it), Sell on the auction house, Sell to a vendor and No sale value, with
   each group's worth (a tab per group, and the picked item's AH price, vendor price, sales pace
   and why in the detail box). An item goes to the AH only when it sells and beats the vendor by at least
-  1s a stack (Settings > Bag appraisal). It never sells anything for you.
+  1s a stack (Settings > Bag appraisal). Gear worth more as enchanting materials goes to
+  Disenchant (soulbound gear too). It never sells anything for you.
+- Disenchant values: uncommon, rare and epic gear shows "Disenchant:" in the plain tooltip when
+  disenchanting pays more than the AH or a vendor (Settings > Tooltips > Disenchant value: only
+  then, on all gear, or off); Shift lists the expected dust, essences and shards with their
+  chances and AH prices. Uses the standard pre-Outland disenchant tables by item level.
 - `/meye restock` lists your regular vendor flips (bought at a vendor and sold on the AH, from the
   ledger) with what you hold and how many to keep (a day's sales unless you set it). A merchant
   that sells one you are short of marks it "buy N" and names it under its window, and the tooltip

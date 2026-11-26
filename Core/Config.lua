@@ -30,6 +30,7 @@ Config.DEFAULTS = {
     hints = true,          -- "Shift: more   Alt: history" line
     layout = "table",      -- "table" (label left, value right, one fact a line) or "compact"
     hideWhenAHledgerTooltip = true,
+    disenchant = "best",   -- "best" (only when disenchanting pays most), "always" or "off"
     lines = { market = true, trend = true, pace = true, vendor = true, ledger = true, freshness = true, owned = true, history = true },
     categories = { reagent = true, equipment = true, consumable = true, other = true, crate = true },
   },
@@ -39,7 +40,7 @@ Config.DEFAULTS = {
     minProfit = 100,       -- copper per unit; 1s. Raise it as the small flips get crowded
     minPerDay = 1,         -- sales a day the market must show; 0 also marks unknown pace
   },
-  appraisal = { minGain = 100, allowUnknownPace = false, keepListItems = true, merchantButton = true },
+  appraisal = { minGain = 100, allowUnknownPace = false, keepListItems = true, merchantButton = true, disenchant = true },
   restock = { enabled = true },
   ledger = { record = true, tooltip = true, period = "7" }, -- period: all, 90, 30, 7, 1 (days)
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },

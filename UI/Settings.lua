@@ -72,6 +72,8 @@ local function entries()
   cycle("Details layout", { "table", "compact" }, { table = "Table (one fact a line)", compact = "Compact (fewer lines)" }, T, "layout")
   check("Remind me which key shows more", T, "hints", "A small \"Alt: history\" line in the details")
   check("Stay hidden while AHledger shows its own prices", T, "hideWhenAHledgerTooltip", "So the same prices never show twice")
+  cycle("Disenchant value", { "best", "always", "off" }, { best = "Only when disenchanting pays most", always = "On all gear",
+    off = "Off" }, T, "disenchant")
   grid("In the details, show", ns.TooltipLines.LINES, LINE_TEXT, TL)
   grid("Price these kinds of items", { "reagent", "equipment", "consumable", "other", "crate" }, CAT_TEXT, TC)
 
@@ -86,6 +88,7 @@ local function entries()
   add({ kind = "button", label = "See where your bags are worth most", button = "Appraise bags", run = function() ns.AppraisalWindow.Show() end })
   silver("AH must beat the vendor by", AP, "minGain", "Per stack, after the auction house cut. Below that, the vendor is suggested")
   check("Keep what your shopping list needs", AP, "keepListItems")
+  check("Suggest disenchanting gear worth more as materials", AP, "disenchant", "Adds a Disenchant group, soulbound gear included")
   check("Count items with unknown sales pace as sellable", AP, "allowUnknownPace", "Off: items with no sales data go to the vendor")
   check("Show an \"Appraise bags\" button under merchants", AP, "merchantButton")
 

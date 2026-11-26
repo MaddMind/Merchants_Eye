@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "Services/Disenchant.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -584,7 +584,33 @@ do
   eq(s:find("Vendor pays=25c", 1, true) ~= nil, true, "vendor row"); eq(s:find("30-day range=1s 00c - 33s 67c", 1, true) ~= nil, true, "range row: " .. s)
   eq(lines[2].r, 0.62, "labels are dim"); eq(lines[2].rr, 1, "values are bright")
 end
-
+-- Disenchanting
+do
+  local DE = ns.Disenchant
+  local y = DE.Yield({ quality = 2, ilvl = 18, classID = 4, equipLoc = "INVTYPE_CHEST" })
+  eq(#y, 3, "uncommon armour ilvl 18: dust, essence, shard")
+  eq(y[1].id, 10940, "mostly Strange Dust"); eq(y[1].chance, 0.75, "75% dust"); eq(y[1].avg, 2.5, "2-3 dust")
+  local w = DE.Yield({ quality = 2, ilvl = 18, classID = 2, equipLoc = "INVTYPE_WEAPON" })
+  eq(w[2].id, 10939, "weapons: essence"); eq(w[2].chance, 0.75, "weapons: 75% essence")
+  eq(DE.Yield({ quality = 3, ilvl = 33, classID = 4, equipLoc = "INVTYPE_FINGER" })[1].id, 11138, "rare ring: Small Glowing Shard")
+  eq(DE.Yield({ quality = 4, ilvl = 60, classID = 2, equipLoc = "INVTYPE_2HWEAPON" })[1].id, 20725, "epic 60: Nexus Crystal")
+  eq(DE.Yield({ quality = 2, ilvl = 18, classID = 4, equipLoc = "INVTYPE_BODY" }), nil, "shirts can't be disenchanted")
+  eq(DE.Yield({ quality = 1, ilvl = 18, classID = 4, equipLoc = "INVTYPE_CHEST" }), nil, "white items can't")
+  eq(DE.Yield({ quality = 2, ilvl = 18, classID = 7 }), nil, "trade goods can't")
+  -- 75% x 2.5 x 40c + 20% x 1.5 x 100c + 5% x 1 x 200c = 75 + 30 + 10
+  local prices = { [10940] = 40, [10939] = 100, [10978] = 200 }
+  eq(DE.Value(y, function(id) return prices[id] end), 115, "expected value")
+  eq(DE.Value(y, function(id) return id ~= 10940 and prices[id] or nil end), nil, "no value without the main material's price")
+  eq(DE.BestUse(115, 50, 20), "disenchant", "disenchant pays most")
+  local _, gain, close = DE.BestUse(115, 110, 20); eq(gain, 5, "gain over the AH"); eq(close, true, "within 10% is about equal")
+  eq(DE.BestUse(115, 300, 20), "ah", "AH pays more")
+  local AP = ns.Appraisal
+  local o = { feeBps = 500, minGain = 100 }
+  local g = AP.Classify({ id = 9, name = "Bracers", count = 1, sell = 50, bound = true, de = 400 }, o)
+  eq(g.group, "disenchant", "soulbound gear worth more as materials"); eq(g.value, 400, "disenchant value")
+  eq(AP.Classify({ id = 9, name = "Bracers", count = 1, sell = 50, bound = true, de = 120 }, o).group, "vendor", "not worth it under minGain")
+  eq(AP.Classify({ id = 9, name = "Bracers", count = 1, sell = 50, bound = true, de = 400 }, { minGain = 100, disenchant = false }).group, "vendor", "disenchant suggestions off")
+end
 
 
 print(string.format("%d passed, %d failed", passed, failed))

@@ -287,6 +287,40 @@ local function flipLines(itemID, now)
   return out
 end
 
+-- Disenchant lines. Plain view: one "Disenchant:" money line when it is the best use (or always,
+-- by setting). Detail view: the expected value and each material with its chance.
+local function deSetting() local t = S(); return t and t.disenchant or "best" end
+function Tip.DisenchantInline(itemID, q, now)
+  local mode = deSetting()
+  if mode == "off" then return nil end
+  local de = ns.Disenchant.ForItem(itemID, now)
+  if not de then return nil end
+  local feeBps = ns.db.settings.profit.feeBps
+  local sale = q and ns.VendorDeals.SalePrice(q)
+  local ah = sale and (sale - math.floor(sale * feeBps / 10000)) or nil
+  local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID)) or nil
+  local best, gain, close = ns.Disenchant.BestUse(de, ah, vendor)
+  if mode == "best" and best ~= "disenchant" then return nil end
+  local note = ""
+  if best == "disenchant" then
+    note = close and "|cff888888  (about the same as selling)|r" or ("|cff40cc59  (best, +" .. ns.Currency.Coins(gain, { compact = 100 }) .. ")|r")
+  end
+  return { left = "Disenchant: " .. coins(de) .. note, r = 1, g = 1, b = 1, money = de, label = "Disenchant:", note = note }
+end
+function Tip.DisenchantDetail(itemID, now)
+  if deSetting() == "off" then return {} end
+  local de, yield = ns.Disenchant.ForItem(itemID, now)
+  if not yield then return {} end
+  local out = { { left = "Disenchant (expected)", right = de and coins(de) or "|cff888888no price|r", r = 1, g = 0.82, b = 0 } }
+  for _, y in ipairs(yield) do
+    local qty = y.min == y.max and tostring(y.min) or (y.min .. "-" .. y.max)
+    local pct = y.chance >= 0.995 and "" or (" (" .. math.floor(y.chance * 1000 + 0.5) / 10 .. "%)")
+    out[#out + 1] = { left = "  " .. qty .. " " .. (y.name or "?") .. pct, right = y.unit and (coins(y.unit) .. " each") or "|cff888888--|r",
+      r = 0.8, g = 0.8, b = 0.8 }
+  end
+  return out
+end
+
 -- A Waylaid crate's bundles, remembered from its tooltip (so the Bags tab can price crates in
 -- your bags without hovering them again).
 function Tip.CrateBundles(itemID, data)
@@ -367,6 +401,8 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
       local l = ns.TooltipLines.Inline(q, coins)
       if l then addInline(tooltip, l) end
     end
+    local dl = Tip.DisenchantInline(itemID, q, now)
+    if dl then addInline(tooltip, dl) end
     if #flip > 0 then tooltip:AddLine(" "); addLines(tooltip, flip) end
     return inlineDone and "inline" or "plain"
   end
@@ -386,6 +422,10 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
   if #flip > 0 then
     for i, l in ipairs(flip) do table.insert(lines, 1 + i, l) end
   end
+  -- Disenchanting goes before the credit line (the last line when there is one).
+  local dlines = Tip.DisenchantDetail(itemID, now)
+  local at = (q and credits[1] and lines[#lines] and lines[#lines].left == credits[1]) and #lines or #lines + 1
+  for i, l in ipairs(dlines) do table.insert(lines, at + i - 1, l) end
   tooltip:AddLine(" ")
   addLines(tooltip, lines)
   return "shown"
