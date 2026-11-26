@@ -595,6 +595,14 @@ check(#cg == beforeGroups + 1 and last.recipeID == "crate:7777" and last.crafts 
   "cheapest bundle for 2 crates on the list")
 ns.AppraisalWindow.AddCrateFills()
 check(#ns.Lists.Groups(ns.db.lists, "Shopping") == beforeGroups + 1 and ns.Lists.Groups(ns.db.lists, "Shopping")[#cg].crafts == 2, "adding again keeps one entry with the crate count")
+-- A name learned after the name index is built is still found by name
+ns.Items.IdByName("anything")
+local oldNameByID, oldInstant = C_Item.GetItemNameByID, C_Item.GetItemInfoInstant
+C_Item.GetItemNameByID = function(id) if id == 4242 then return "Late Item" end return oldNameByID and oldNameByID(id) end
+C_Item.GetItemInfoInstant = function() return nil end
+ns.Items.Name(4242)
+check(ns.Items.IdByName("late item") == 4242, "names learned later are found by name")
+C_Item.GetItemNameByID, C_Item.GetItemInfoInstant = oldNameByID, oldInstant
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
 local before = #ns.db.ledger.entries

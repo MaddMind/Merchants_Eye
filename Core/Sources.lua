@@ -31,12 +31,6 @@ end
 function Sources.Get(id) return registry[id] end
 
 -- Registered ids in registration order.
-function Sources.All()
-  local out = {}
-  for i, id in ipairs(ids) do out[i] = id end
-  return out
-end
-
 -- Settings order first, then any registered source the settings do not mention yet (so a newly
 -- supported addon appears at the end instead of disappearing). Unknown ids are dropped.
 function Sources.Ordered(order)

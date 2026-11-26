@@ -18,8 +18,6 @@ local function notify() if Live.onUpdate then Live.onUpdate() end end
 function Live.Want(itemID, qty) wanted[itemID] = qty end
 function Live.ClearWants() wanted = {} end
 function Live.IsOpen() return Live.open end
-function Live.Pending() return #queue + (busy and 1 or 0) end
-
 local function readTiers(id)
   local AH = C_AuctionHouse
   local n = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0
@@ -104,19 +102,6 @@ end
 function Live.AuxShown()
   local f = _G.aux_frame
   return type(f) == "table" and f.IsShown and f:IsShown() and true or false
-end
-
--- Shows the item in the game's own auction house window (Buy tab), where the player buys it.
-function Live.ShowInAH(name)
-  if not (Live.open and AuctionHouseFrame and name) then return false end
-  return pcall(function()
-    if AuctionHouseFrame.SetDisplayMode and AuctionHouseFrameDisplayMode then
-      AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
-    end
-    local bar = AuctionHouseFrame.SearchBar
-    bar.SearchBox:SetText(name)
-    bar:StartSearch()
-  end)
 end
 
 ns.On("AUCTION_HOUSE_SHOW", function() Live.open = true; notify() end)

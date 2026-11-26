@@ -25,7 +25,9 @@ what to buy, cost) and a saved shopping list grouped by recipe that buys from th
 The panel collapses to a small tab. No settings window yet.
 
 In game:
-- One Merchant's Eye window with tabs: Shopping, Ledger, Restock and Bags, plus a Settings button.
+- One Merchant's Eye window in Merchant's Hand's style, with tabs on its top edge: Shopping,
+  Ledger, Restock and Bags, plus a Settings button. Lists sit in boxes with their own tabs and
+  counts, a search box, columns you click to sort, and a detail box for the row you pick.
   Open it with the minimap button (right-click: settings; drag to move it), the game's addon menu,
   or `/meye open`. It remembers the last tab and where you dragged it. The shopping list still
   opens by itself as its own window beside the auction house when it has items; its tab pulls it
@@ -66,24 +68,27 @@ In game:
   bags on the shopping list, one entry per crate type with the crate count.
 - `/meye bags` (or "Appraise bags" under a merchant) sorts what you carry into Keep (your
   shopping list needs it), Sell on the auction house, Sell to a vendor and No sale value, with
-  each group's worth. An item goes to the AH only when it sells and beats the vendor by at least
+  each group's worth (a tab per group, and the picked item's AH price, vendor price, sales pace
+  and why in the detail box). An item goes to the AH only when it sells and beats the vendor by at least
   1s a stack (Settings > Bag appraisal). It never sells anything for you.
 - `/meye restock` lists your regular vendor flips (bought at a vendor and sold on the AH, from the
   ledger) with what you hold and how many to keep (a day's sales unless you set it). A merchant
   that sells one you are short of marks it "buy N" and names it under its window, and the tooltip
-  says how many to buy.
+  says how many to buy. Its tabs are To buy, Stocked and Not tracked; pick an item to set how many
+  to keep or to stop tracking it.
 - `/meye ledger` opens on a Report: profit, sales after the cut, total spent, return on cost,
   cost of what sold, unsold stock at cost, AH cut paid and the best day; a daily chart (profit
   bars with the running total, or your gold over time across characters; hover a day for its
   numbers); where the profit came from (vendor flips, AH resales, farmed or crafted, vendor
   sales); and the best and worst items. The By item and History tabs list every purchase and sale,
   by item (bought, sold after the AH cut, profit) or as a dated history, for all time, 30 days,
-  7 days or today. Vendor buys and sales are recorded as you make them; auction house buys and
+  7 days or today, with a search and the picked item or trade in the detail box. Vendor buys and sales are recorded as you make them; auction house buys and
   sales come from their mail invoices, whichever addon made the trade, once you open the mailbox.
   Profit charges only the average cost of what you sold; "~" marks items you never bought
   (farmed or crafted), where it is just the sales after the cut. Item tooltips show "Vendor sells
   for", and "You bought N at X, sold N at Y" with your profit on them.
-- `/meye status` (was plain `/meye`) lists sources, the recipe column state and any errors.
+- `/meye status` (was plain `/meye`) lists sources, the recipe column state, how the tooltip's AH
+  Price line was drawn, and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.
 - `/meye pace on|off` adds a sales-pace column (units sold a day) beside any mode.

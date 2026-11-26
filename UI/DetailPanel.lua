@@ -8,7 +8,6 @@ local Panel = {}
 ns.DetailPanel = Panel
 
 local MAX_CRAFTS = 10000
-local NAME_MIN = 60
 local COLS = { need = 34, own = 34, buy = 34, cost = 58 } -- material table widths (px)
 
 local state = { recipeID = nil, crafts = {}, lastPlan = nil }

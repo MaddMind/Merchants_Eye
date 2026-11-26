@@ -1,8 +1,8 @@
 -- Item tooltips, through the game's TooltipDataProcessor (Forever builds item tooltips with it).
 -- Plain view: one "AH Price:" line right under the game's Sell Price, so it reads as part of the
--- tooltip. Hold Shift for the full Merchant's Eye block and Alt for price history (configurable). It stays out of the way of
--- other displays: nothing on Waylaid crates (auxForever prices their bundles) unless switched on,
--- and nothing while AHledger's own tooltip block is on, so the same prices never show twice.
+-- tooltip. Hold Shift for the full Merchant's Eye block and Alt for price history (configurable).
+-- Waylaid crates get the cost to fill them. Nothing shows while AHledger's own tooltip block is
+-- on, so the same prices never show twice (merchant flips and crate fills still do).
 local _, ns = ...
 local Tip = {}
 ns.Tooltip = Tip
@@ -207,7 +207,7 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
   local owned = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemID, true) or nil
   local credits = ns.Sources.Credits(ns.db.settings.sources)
   local lines = ns.TooltipLines.Build(q, {
-    level = lvl, lines = s.lines, now = now, owned = owned, vendorSell = sell, layout = s.layout, noWarn = #flip > 0,
+    level = lvl, lines = s.lines, now = now, owned = owned, vendorSell = sell, layout = s.layout,
     vendorBuy = ns.Vendor and ns.Vendor.Price(itemID) or nil,
     trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID)) or nil,
     sourceLabel = sourceLabel(q),

@@ -22,8 +22,6 @@ local function bagCount(id)
 end
 
 function Buyer.Busy() return Buyer.order ~= nil end
-function Buyer.Phase() return Buyer.order and Buyer.order.phase or nil end
-
 -- Step 1, from a click. qty: units to buy; expected: what the live search said they cost.
 -- Returns true, or false and why.
 function Buyer.Start(id, qty, expected)

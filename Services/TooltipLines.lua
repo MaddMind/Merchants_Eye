@@ -61,7 +61,7 @@ end
 function T.Build(q, ctx)
   if ctx.layout == "table" then return T.BuildTable(q, ctx) end
   local on = ctx.lines or {}
-  local level = T.LEVELS[ctx.level] or 1
+  local level = math.max(2, T.LEVELS[ctx.level] or 2) -- the details view (the plain view is Inline)
   local money = ctx.money or function(c) return ns.Currency.Format(c, { compact = 100 }) end
   local out = {}
   local function add(left, right, color, rcolor)
@@ -78,18 +78,7 @@ function T.Build(q, ctx)
     if ctx.sourceLabel then when = ctx.sourceLabel .. ", " .. when end
   end
   add(head, when, ORANGE, GRAYC)
-  if level < 2 then
-    if not q then
-      add(gray("No market price for this item"))
-    else
-      local sale, warn = ns.VendorDeals.SalePrice(q)
-      if sale then
-        add(gray("AH price ") .. money(sale) .. (warn == "spike" and gray("  (spike: usual price)") or warn == "thin" and gray("  (few listed)") or ""))
-      else
-        add(gray("No current price"))
-      end
-    end
-  else
+  do
     if not q then
       add(gray("No market price for this item"))
     else
@@ -128,7 +117,7 @@ function T.Build(q, ctx)
       end
     end
   end
-  if level >= 2 and q then
+  if q then
     if on.history ~= false and q.low30d and q.high30d then add(gray("30 days: ") .. money(q.low30d) .. gray(" to ") .. money(q.high30d)) end
     if on.owned ~= false and ctx.owned and ctx.owned > 0 then
       local unit = q.minBuyout or q.median
@@ -143,7 +132,6 @@ function T.Build(q, ctx)
   end
   if ctx.hints and level < 3 then
     local h = {}
-    if level < 2 and ctx.hints.detail then h[#h + 1] = ctx.hints.detail .. ": more" end
     if ctx.hints.history then h[#h + 1] = ctx.hints.history .. ": history" end
     if #h > 0 then add(gray(table.concat(h, "  \194\183  "))) end
   end
@@ -157,7 +145,7 @@ local LABEL = { 0.62, 0.62, 0.62 }
 local VALUE = { 1, 1, 1 }
 function T.BuildTable(q, ctx)
   local on = ctx.lines or {}
-  local level = T.LEVELS[ctx.level] or 1
+  local level = math.max(2, T.LEVELS[ctx.level] or 2) -- the details view (the plain view is Inline)
   local money = ctx.money or function(c) return ns.Currency.Format(c, { compact = 100 }) end
   local out = {}
   local function row(label, value, vcolor)
@@ -177,22 +165,7 @@ function T.BuildTable(q, ctx)
     if ctx.sourceLabel then when = ctx.sourceLabel .. ", " .. when end
   end
   out[#out + 1] = { left = head, right = when, r = 1, g = 0.6, b = 0.1, rr = LABEL[1], rg = LABEL[2], rb = LABEL[3] }
-  if level < 2 then
-    -- Plain view: one recommended sale price (Shift shows the details).
-    if not q then
-      line("No market price for this item")
-    else
-      local sale, warn = ns.VendorDeals.SalePrice(q)
-      if sale then
-        row("AH price", money(sale), warn and tone("warn") or nil)
-        if ctx.noWarn then -- the flip block above already warns
-        elseif warn == "spike" then line("Price spike: shown at the usual price", tone("warn"))
-        elseif warn == "thin" then line("Only " .. (q.quantity or 0) .. " listed: the price may move", tone("warn")) end
-      else
-        line("No current price")
-      end
-    end
-  else
+  do
     if not q then
       line("No market price for this item")
     else
@@ -228,7 +201,7 @@ function T.BuildTable(q, ctx)
       end
     end
   end
-  if level >= 2 and q then
+  if q then
     if on.history ~= false and q.low30d and q.high30d then row("30-day range", money(q.low30d) .. " - " .. money(q.high30d)) end
     if on.owned ~= false and ctx.owned and ctx.owned > 0 then
       local unit = q.minBuyout or q.median
@@ -241,7 +214,6 @@ function T.BuildTable(q, ctx)
   end
   if ctx.hints and level < 3 then
     local h = {}
-    if level < 2 and ctx.hints.detail then h[#h + 1] = ctx.hints.detail .. ": more" end
     if ctx.hints.history then h[#h + 1] = ctx.hints.history .. ": history" end
     if #h > 0 then line(table.concat(h, "  \194\183  ")) end
   end
@@ -282,7 +254,7 @@ function T.Category(classID)
   return CLASS[classID] or "other"
 end
 
--- A Waylaid crate's tooltip invites you to "Fill the crate" with bundles; auxForever prices those.
+-- A Waylaid crate's tooltip invites you to "Fill the crate" with bundles.
 function T.IsCrate(texts)
   for _, t in ipairs(texts or {}) do
     if type(t) == "string" and t:lower():find("fill the crate", 1, true) then return true end

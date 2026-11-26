@@ -204,14 +204,15 @@ local tq = { minBuyout = 130, median = 159, quantity = 15901, soldPerDay = 13000
   low30d = 110, high30d = 205, updated = 1000 - 13 * 60, marketLabel = "Normal Alliance (US)" }
 local function texts(lines) local o = {} for _, l in ipairs(lines) do o[#o + 1] = plain(l.left) .. (l.right and ("=" .. plain(l.right)) or "") end return table.concat(o, "|") end
 local basic = texts(TL.Build(tq, { level = "basic", lines = {}, now = 1000, vendorSell = 33, hints = { detail = "Shift", history = "Alt" }, credit = "Prices from X" }))
-eq(basic, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|AH price 1s 30c|Shift: more  \194\183  Alt: history|Prices from X", "basic tooltip: one recommended price")
+eq(basic, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|Vendor pays 33c|30 days: 1s 10c to 2s 05c|Alt: history|Prices from X",
+  "the block is always the details (the plain view is one AH Price line)")
 local detail = texts(TL.Build(tq, { level = "detail", lines = { vendor = false }, now = 1000, owned = 20 }))
 eq(detail, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|30 days: 1s 10c to 2s 05c|Your 20 are worth 26s 00c", "detail tooltip")
 local hist = texts(TL.Build(tq, { level = "history", lines = { pace = false, trend = false }, now = 1000 }))
 eq(hist, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|30 days: 1s 10c to 2s 05c|7-day median 1s 57c   30-day 1s 50c", "history tooltip")
 eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 0, credit = "C" })), "Merchant's Eye|No market price for this item", "no price, no credit")
 eq(texts(TL.Build({ median = 99, snapshot = true }, { level = "basic", lines = {}, now = 0, sourceLabel = "Auctionator" })),
-  "Merchant's Eye=Auctionator, shipped snapshot|AH price 99c", "median only, snapshot, source named")
+  "Merchant's Eye=Auctionator, shipped snapshot|median 99c", "median only, snapshot, source named")
 local cm = function(c) return C.Format(c) end
 eq(plain(TL.Inline(tq, cm).left), "AH Price: 1s 30c", "inline: one AH Price line")
 eq(plain(TL.Inline({ minBuyout = 1000, quantity = 2, median7d = 1000 }, cm).left), "AH Price: 10s 00c  (only 2 listed)", "inline: thin market noted")
@@ -585,18 +586,6 @@ do
 end
 
 
--- Plain view: one recommended price; spikes and thin markets say so
-do
-  local plainT = function(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-  local function flat(lines) local o = {} for _, l in ipairs(lines) do o[#o + 1] = plainT(l.left) .. (l.right and ("=" .. plainT(l.right)) or "") end return table.concat(o, "|") end
-  local m = function(c) return C.Format(c) end
-  eq(flat(ns.TooltipLines.Build({ minBuyout = 5000, median = 5200, median7d = 900, quantity = 2, updated = 1 }, { layout = "table", now = 1, lines = {}, money = m })),
-    "Merchant's Eye=just now|AH price=9s 00c|Price spike: shown at the usual price", "spike: plain view shows the usual price")
-  eq(flat(ns.TooltipLines.Build({ minBuyout = 1000, quantity = 2, updated = 1 }, { layout = "table", now = 1, lines = {}, money = m })),
-    "Merchant's Eye=just now|AH price=10s 00c|Only 2 listed: the price may move", "thin market warned")
-  eq(flat(ns.TooltipLines.Build({ minBuyout = 1000, quantity = 2, updated = 1 }, { layout = "table", now = 1, lines = {}, money = m, noWarn = true })),
-    "Merchant's Eye=just now|AH price=10s 00c", "warning left to the flip block")
-end
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

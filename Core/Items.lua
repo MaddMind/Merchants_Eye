@@ -6,6 +6,7 @@ local Items = {}
 ns.Items = Items
 
 local session = {}
+local byName -- lowercased name -> item ID, built on first use; Name keeps it up to date
 local requested = {}
 
 local function saved() return ns.db and ns.db.names end
@@ -32,7 +33,6 @@ end
 
 -- An item ID from its name (case-insensitive), from names already seen or the game's item cache.
 -- nil when the item is unknown to both.
-local byName
 function Items.IdByName(name)
   if type(name) ~= "string" or name == "" then return nil end
   local k = name:lower()

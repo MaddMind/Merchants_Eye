@@ -18,6 +18,7 @@ local tabs = {
   { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal" },
 }
 local byKey, original = {}, {}
+local listAlone = false -- the shopping list is up as its own window (beside the AH)
 for _, t in ipairs(tabs) do byKey[t.key] = t end
 
 local function A() return ns.db.settings.appearance end
@@ -184,7 +185,6 @@ end
 
 -- The shopping list can also be its own window (opened beside the auction house when it has
 -- items), apart from its tab. Opening the tab pulls it back in.
-local listAlone = false
 function MW.ListAlone()
   if MW.Active() == "shopping" then return _G.MerchantsEyeList end -- already on screen in the tab
   local f = _G.MerchantsEyeList

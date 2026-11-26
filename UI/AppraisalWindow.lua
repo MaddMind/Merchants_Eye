@@ -100,7 +100,6 @@ local GROUP_TONE = { keep = { 0.6, 0.8, 1 }, ah = { 0.25, 0.85, 0.35 }, vendor =
 local GROUP_SHORT = { keep = "Keep", ah = "Sell on AH", vendor = "Vendor", none = "No value" }
 local SHOWS = { { "all", "All" }, { "ah", "Sell on AH" }, { "vendor", "Vendor" }, { "keep", "Keep" }, { "none", "No value" } }
 local show, filter, sel = "all", "", nil
-local last -- the last appraisal
 
 local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
 local function groupText(k) return hex(GROUP_TONE[k]) .. GROUP_SHORT[k] .. "|r" end
@@ -161,7 +160,6 @@ function AW.Refresh()
   local now = time()
   local result = ns.Appraisal.Appraise(AW.Collect(now), {
     feeBps = ns.db.settings.profit.feeBps, minGain = S().minGain, allowUnknownPace = S().allowUnknownPace })
-  last = result
   local rows = AW.Rows(result)
   if sel then
     local still
