@@ -112,8 +112,28 @@ local function consider(row, q)
 end
 
 local nextSearch
+
+-- Gives up on a search only after TIMEOUT seconds with no new page (a big category comes in
+-- many pages, so the clock restarts with each one).
+local function watchdog()
+  run.tick = (run.tick or 0) + 1
+  local myGen, myI, myTick = gen, run.i, run.tick
+  C_Timer.After(TIMEOUT, function()
+    if gen == myGen and run and run.i == myI and run.tick == myTick and not run.done then nextSearch() end
+  end)
+end
+
+-- Asks for the next page, waiting for the throttle when the auction house is busy.
+local function requestMore()
+  local AH = C_AuctionHouse
+  if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then run.wantMore = true; return end
+  run.wantMore = false
+  AH.RequestMoreBrowseResults()
+end
+
 local function readResults()
   if not run then return end
+  watchdog()
   local q = run.queries[run.i]
   local list = C_AuctionHouse.GetBrowseResults() or {}
   for i = run.read + 1, #list do consider(toRow(list[i]), q) end
@@ -121,8 +141,8 @@ local function readResults()
   notify("rows")
   local full = (not C_AuctionHouse.HasFullBrowseResults) or C_AuctionHouse.HasFullBrowseResults()
   if not full and #list < Browse.MAX_PER_SEARCH and C_AuctionHouse.RequestMoreBrowseResults then
-    C_AuctionHouse.RequestMoreBrowseResults()
     run.more = true
+    requestMore()
   else
     nextSearch()
   end
@@ -143,12 +163,9 @@ nextSearch = function()
     return
   end
   notify("searching", q.source)
-  local myGen, myI = gen, run.i
   local ok, err = pcall(AH.SendBrowseQuery, Browse.BuildQuery(q))
   if not ok then ns.RecordError("SendBrowseQuery", err); nextSearch(); return end
-  C_Timer.After(TIMEOUT, function()
-    if gen == myGen and run and run.i == myI and not run.done then nextSearch() end
-  end)
+  watchdog()
 end
 
 -- Starts the searches (Query.Parse output). Returns true, or false and why.
@@ -208,7 +225,10 @@ end
 
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() if run and not run.done then readResults() end end)
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() if run and not run.done then readResults() end end)
-ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() if run and run.waiting then nextSearch() end end)
+ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
+  if not run or run.done then return end
+  if run.wantMore then requestMore() elseif run.waiting then nextSearch() end
+end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
   if not key then return end
   local ks = readItems(key)

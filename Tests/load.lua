@@ -529,6 +529,39 @@ check(ns.Browse.rows[1].name == "Late Wand" and not ns.Browse.rows[1].unnamed an
 C_Item.GetItemInfo = oldInfo
 ns.Browse.rows = {}
 check(ns.Browse.MAX_PER_SEARCH >= 3000, "wide categories read far enough")
+
+-- A big category comes in pages: the search waits for the throttle and isn't cut off mid-way
+do
+  fire("AUCTION_HOUSE_SHOW")
+  local pages, more, ready = {}, 0, true
+  local full = false
+  local function result(id) return { itemKey = { itemID = id }, totalQuantity = 1, minPrice = id } end
+  C_AuctionHouse.IsThrottledMessageSystemReady = function() return ready end
+  C_AuctionHouse.SendBrowseQuery = function() pages = { result(1200) } end
+  C_AuctionHouse.GetBrowseResults = function() return pages end
+  C_AuctionHouse.HasFullBrowseResults = function() return full end
+  C_AuctionHouse.RequestMoreBrowseResults = function() more = more + 1 end
+  timers = {}
+  ns.Browse.Run(ns.Query.Parse("/weapon"))
+  ready = false
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check(more == 0 and ns.Browse.running, "waits for the throttle before the next page")
+  ready = true
+  fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+  check(more == 1, "asks for the next page when ready")
+  local stale = timers; timers = {}
+  pages[#pages + 1] = result(1201)
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+  for _, fn in ipairs(stale) do fn() end
+  check(ns.Browse.running, "an earlier page's timer doesn't end the search")
+  full = true
+  pages[#pages + 1] = result(1202)
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+  check(not ns.Browse.running and #ns.Browse.rows == 3, "all pages read: " .. #ns.Browse.rows)
+  C_AuctionHouse.HasFullBrowseResults = function() return true end
+  fire("AUCTION_HOUSE_CLOSED")
+  ns.Browse.rows = {}
+end
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")
