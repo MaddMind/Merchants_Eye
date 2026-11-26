@@ -34,6 +34,7 @@ Integrations\VendorAdapter.lua
 Integrations\LiveAH.lua
 Integrations\Buyer.lua
 Integrations\LedgerRecorder.lua
+Integrations\PublicAPI.lua
 UI\RecipeColumn.lua
 UI\Widgets.lua
 UI\DetailPanel.lua

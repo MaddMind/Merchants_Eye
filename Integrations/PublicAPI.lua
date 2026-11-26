@@ -1,0 +1,78 @@
+-- MerchantsEyeAPI: the public, read-only face of Merchant's Eye for other addons (Merchant's Hand
+-- first). Versioned like AHledgerAPI: a caller checks MerchantsEyeAPI.VERSION and treats an
+-- unknown version as missing. Everything returned is a fresh copy, so a caller can never change
+-- Eye's saved data through it. Every function is safe to call before login (returns nil / {}).
+local _, ns = ...
+local API = { VERSION = 1 }
+
+local function now() return time and time() or 0 end
+local function db() return ns.db end
+
+local QUOTE_FIELDS = { "minBuyout", "median", "quantity", "soldPerDay", "updated", "state", "live" }
+
+-- An item's market quote from the user's ordered sources, or nil.
+-- { minBuyout, median, quantity, soldPerDay, updated, state, live, source, credit } (copper)
+function API.GetQuote(itemID)
+  if not db() or type(itemID) ~= "number" then return nil end
+  local q = ns.Market.Quote(itemID, now())
+  if not q then return nil end
+  local out = {}
+  for _, k in ipairs(QUOTE_FIELDS) do out[k] = q[k] end
+  local src = q.source and ns.Sources.Get(q.source)
+  out.source = q.source
+  out.credit = src and src.credit or nil
+  return out
+end
+
+-- The price a unit sells for, on the user's chosen basis (lowest listing or median), or nil.
+function API.GetSalePrice(itemID)
+  if not db() then return nil end
+  return ns.Market.SalePrice(ns.Market.Quote(itemID, now()), db().settings.profit.saleBasis)
+end
+
+-- Sales a day the market shows for the item, or nil when unknown.
+function API.GetSoldPerDay(itemID)
+  local q = API.GetQuote(itemID)
+  return q and q.soldPerDay or nil
+end
+
+-- The auction house cut on a sale, in basis points (500 = 5%).
+function API.GetAuctionCutBps()
+  return db() and db().settings.profit.feeBps or 500
+end
+
+-- What the ledger knows about an item (by ID, or by name for items only seen in sale mail):
+-- { avgCost, bought, spent, sold, avgSale, profit } or nil. avgCost is nil when nothing was bought.
+function API.GetTrades(itemID, name)
+  if not (db() and db().ledger) then return nil end
+  local s = ns.Ledger.ForItem(db().ledger, itemID, name)
+  if not s then return nil end
+  return { avgCost = s.avgCost, bought = s.bought, spent = s.spent, sold = s.sold,
+    avgSale = s.avgSale, profit = s.profit }
+end
+
+-- Average price paid per unit, or nil.
+function API.GetCostBasis(itemID, name)
+  local t = API.GetTrades(itemID, name)
+  return t and t.avgCost or nil
+end
+
+-- The shopping list before anything owned is taken off:
+-- { { recipeID, outputID, crafts, rows = { {id, need} } } } (loose items last, recipeID nil).
+function API.GetShoppingList(listName)
+  if not (db() and db().lists) then return {} end
+  local groups = ns.Lists.Plan(db().lists, listName or ns.Lists.DEFAULT, nil, nil, { missingOnly = false })
+  local out = {}
+  for _, g in ipairs(groups) do
+    local grp = { recipeID = g.recipeID, outputID = g.outputID, crafts = g.crafts, rows = {} }
+    for _, r in ipairs(g.rows) do grp.rows[#grp.rows + 1] = { id = r.id, need = r.need } end
+    out[#out + 1] = grp
+  end
+  return out
+end
+
+function API.GetVersion() return ns.version end
+
+MerchantsEyeAPI = API
+ns.PublicAPI = API
+return API

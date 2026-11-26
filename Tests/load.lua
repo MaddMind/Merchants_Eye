@@ -431,6 +431,16 @@ bagInfo["0:2"] = { itemID = 5000, stackCount = 2 }
 SlashCmdList.MERCHANTSEYE("bags")
 local ap = ns.AppraisalWindow.Refresh()
 check(_G.MerchantsEyeAppraisal.shown and ap and #ap.groups.ah == 1 and ap.groups.ah[1].item.id == 5000, "appraisal: item 5000 sells on the AH")
+-- Public API for Merchant's Hand
+local api = _G.MerchantsEyeAPI
+check(api and api.VERSION == 1, "MerchantsEyeAPI v1 published")
+local aq = api.GetQuote(5000)
+check(aq and aq.minBuyout == 500 and aq.soldPerDay == 5 and aq.source == "ahledger" and aq.credit, "API quote")
+aq.minBuyout = 1; check(api.GetQuote(5000).minBuyout == 500, "API quote is a copy")
+check(api.GetSalePrice(5000) == 500 and api.GetSoldPerDay(5000) == 5 and api.GetAuctionCutBps() == 500, "API sale price, pace, cut")
+check(api.GetCostBasis(5000, "Item5000") == 20, "API cost basis from the ledger: " .. tostring(api.GetCostBasis(5000, "Item5000")))
+check(api.GetQuote("x") == nil and api.GetTrades(424242) == nil, "API bad input is nil")
+check(type(api.GetShoppingList()) == "table", "API shopping list")
 check(#ns.Diagnostics.Errors() == 0, "no errors at the end: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

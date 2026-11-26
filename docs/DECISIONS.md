@@ -2,6 +2,14 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-11-26 Public API for Merchant's Hand
+Aj started a companion addon, Merchant's Hand (github.com/MaddMind/Merchants_Hand), for the
+things Eye does not do: posting, undercut watch, buying from the AH window, account-wide views.
+Rule: spending gold or posting/cancelling goes in Hand; showing and comparing stays in Eye. Eye
+publishes `MerchantsEyeAPI` (VERSION 1, Integrations/PublicAPI.lua): quotes, sale price, pace,
+AH cut, ledger cost basis and the shopping list, all as copies. Hand never reads MerchantsEyeDB,
+and each addon works without the other. Design: https://claude.ai/artifact/2cm6e6vpxNfD9XQetfpP4f
+
 ## 2026-11-26 Pluggable market sources
 Aj asked to be able to choose market data sources other than AHledger. Each source is an adapter
 in `Integrations/` registering `{ id, label, credit, caps, IsAvailable, GetQuote }` with
