@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -327,6 +327,46 @@ eq(Src.IsAvailable("ahledger"), false, "unknown AHledger API version refused")
 _G.AHledgerAPI = nil
 eq(Src.IsAvailable("ahledger"), false, "missing AHledger")
 eq(Src.Lookup(2589, s, 0), nil, "no ahl, no price")
+
+
+-- Vendor flips: shaped like Aj's throwing axe (bought cheap at a vendor, sold for 9s 90c each).
+do
+  local VD = ns.VendorDeals
+  local axe = VD.Evaluate({ vendor = 20, quote = { minBuyout = 990, median = 1100, soldPerDay = 3, quantity = 4 },
+    feeBps = 500, minProfit = 100, minPerDay = 1, stack = 1 })
+  eq(axe.sale, 990, "flip sells at the lower of lowest and median")
+  eq(axe.fee, 49, "flip cut 5%")
+  eq(axe.profit, 990 - 49 - 20, "flip profit per unit")
+  eq(axe.deal, true, "axe is a deal")
+  eq(axe.suggest, 1, "suggest capped by stack size")
+  eq(axe.crowded, false, "4 listed at 3 a day is not crowded")
+  local med = VD.Evaluate({ vendor = 20, quote = { minBuyout = 5000, median = 600, soldPerDay = 10 }, feeBps = 0 })
+  eq(med.sale, 600, "median used when below a high lowest listing")
+  eq(med.suggest, 10, "suggest a day's sales")
+  local small = VD.Evaluate({ vendor = 100, quote = { minBuyout = 150, soldPerDay = 50 }, feeBps = 500, minProfit = 100 })
+  eq(small.deal, nil, "under 1s profit is not marked"); eq(small.why, "under the minimum profit", "why small")
+  eq(small.profit, 150 - 7 - 100, "small profit still computed for the tooltip")
+  local slow = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000, soldPerDay = 0.2 }, feeBps = 500, minPerDay = 1 })
+  eq(slow.deal, nil, "slow seller not marked"); eq(slow.suggest, 1, "slow seller: list one")
+  local unknown = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000 }, feeBps = 500, minPerDay = 1 })
+  eq(unknown.why, "sales pace unknown", "unknown pace not marked by default")
+  local any = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000 }, feeBps = 500, minPerDay = 0 })
+  eq(any.deal, true, "minPerDay 0 accepts unknown pace")
+  local crowd = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000, soldPerDay = 2, quantity = 40 }, feeBps = 500 })
+  eq(crowd.crowded, true, "40 listed at 2 a day is crowded")
+  local loss = VD.Evaluate({ vendor = 1000, quote = { minBuyout = 500, soldPerDay = 5 }, feeBps = 500 })
+  eq(loss.profit < 0 and loss.deal == nil, true, "loss not marked")
+  eq(VD.Evaluate({ vendor = 10, quote = nil }), nil, "no quote, no flip")
+  eq(VD.Evaluate({ vendor = nil, quote = { minBuyout = 5 } }), nil, "no vendor price, no flip")
+  local m = function(c) return C.Format(c) end
+  local L = VD.Lines(axe, m, 5)
+  eq(L[1].left .. "=" .. L[1].right, "Flip on the AH=+9s 21c each", "flip line")
+  eq(L[2].left, "Sells at 9s 90c, less 49c cut (5%)", "flip detail line")
+  eq(L[3].left, "List about 1 at a time", "flip quantity line")
+  eq(VD.Lines(crowd, m)[3].left, "List about 2 at a time (crowded: 40 listed)", "crowded line")
+  eq(VD.Lines(loss, m)[1].right, "-5s 25c each", "loss line"); eq(VD.Lines(loss, m)[1].tone, "bad", "loss tone")
+  eq(VD.Lines(unknown, m)[3].left, "Sales pace unknown: list one and see", "unknown pace line")
+end
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

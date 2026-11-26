@@ -32,6 +32,12 @@ Config.DEFAULTS = {
     lines = { market = true, trend = true, pace = true, vendor = true, freshness = true, owned = true, history = true },
     categories = { reagent = true, equipment = true, consumable = true, other = true, crate = false },
   },
+  vendor = {
+    markers = true,        -- "+18s" over merchant items that flip at a profit and sell
+    tooltip = true,        -- flip lines in a merchant item's tooltip
+    minProfit = 100,       -- copper per unit; 1s. Raise it as the small flips get crowded
+    minPerDay = 1,         -- sales a day the market must show; 0 also marks unknown pace
+  },
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },
 }
 

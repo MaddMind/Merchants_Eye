@@ -21,6 +21,7 @@ Services\Market.lua
 Services\Crafting.lua
 Services\Lists.lua
 Services\TooltipLines.lua
+Services\VendorDeals.lua
 UI\RowFormat.lua
 Integrations\AHledgerSource.lua
 Integrations\AuctionatorSource.lua
@@ -34,5 +35,6 @@ UI\Widgets.lua
 UI\DetailPanel.lua
 UI\ListWindow.lua
 UI\Tooltip.lua
+UI\VendorMarkers.lua
 UI\Settings.lua
 Core\Init.lua

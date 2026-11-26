@@ -25,6 +25,7 @@ local function applied()
   if ns.RecipeColumn then ns.RecipeColumn.Refresh(true) end
   if ns.DetailPanel then pcall(ns.DetailPanel.Refresh); pcall(ns.DetailPanel.Place) end
   if ns.ListWindow and ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
+  if ns.VendorMarkers then pcall(ns.VendorMarkers.Update) end
 end
 
 local function entries()
@@ -74,6 +75,14 @@ local function entries()
   for _, k in ipairs(ns.TooltipLines.LINES) do check(LINE_TEXT[k] or k, TL, k) end
   add({ kind = "label", label = "Items" })
   for _, k in ipairs({ "reagent", "equipment", "consumable", "other", "crate" }) do check(CAT_TEXT[k], TC, k) end
+  local V = function() return S().vendor end
+  add({ kind = "header", label = "Vendor flips" })
+  check("Mark profitable flips on merchant items", V, "markers", "A small +profit over items that sell on the AH for more than the vendor asks")
+  check("Show the flip in merchant item tooltips", V, "tooltip")
+  add({ kind = "number", label = "Minimum profit per item (silver)", min = 0, max = 100000,
+    get = function() return V().minProfit / 100 end, set = function(v) V().minProfit = math.floor(v * 100 + 0.5) end })
+  add({ kind = "number", label = "Minimum sales a day", min = 0, max = 100000,
+    get = function() return V().minPerDay end, set = function(v) V().minPerDay = v end })
   add({ kind = "header", label = "Price sources (first available wins)" })
   add({ kind = "sources" })
   add({ kind = "header", label = "Other addons" })

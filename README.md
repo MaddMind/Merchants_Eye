@@ -37,6 +37,12 @@ In game:
   (market, trend, pace, vendor, freshness, owned, history),
   `/meye tooltip <reagent|equipment|consumable|other|crate> on|off`, `/meye tooltip more|history <shift|alt|ctrl|always|never>`,
   `/meye tooltip hints on|off`. Waylaid crates are left to auxForever unless `crate` is on.
+- At a merchant, items that flip at a profit on the auction house get a small green "+18s" over
+  them: the lower of the lowest listing and the median, less the AH cut, minus the vendor price,
+  per item. Only items that sell at least once a day and make at least 1s are marked (both set in
+  Settings > Vendor flips; raise the minimum as small flips get crowded). Yellow means the market
+  already has more than a week of listings. Hovering any merchant item shows the flip, even a
+  losing one, and how many to list at a time (about a day's sales) so you are not undercut.
 - `/meye status` (was plain `/meye`) lists sources, the recipe column state and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.

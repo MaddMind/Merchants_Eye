@@ -20,7 +20,8 @@ Stub.__index = function(o, k)
   local m = rawget(Stub, k)
   if m then return m end
   -- WoW widget methods are CamelCase; anything else is an unset field.
-  if type(k) == "string" and k:match("^%u") then return function() end end
+  -- Fields Merchant's Eye stores on game frames start with MerchantsEye and are data.
+  if type(k) == "string" and k:match("^%u") and not k:match("^MerchantsEye") then return function() end end
   return nil
 end
 function Stub.RegisterEvent(o, e) registered[e] = true end
@@ -52,7 +53,10 @@ C_Item = { GetItemNameByID = function(id) return "Item" .. id end, GetItemCount 
 GameTooltip = newObject("GameTooltip")
 UIParent = newObject("UIParent"); UISpecialFrames = {}
 function time() return 1000000 end
-function hooksecurefunc(t, name, fn) local orig = t[name]; t[name] = function(...) orig(...); fn(...) end end
+function hooksecurefunc(t, name, fn)
+  if type(t) == "string" then t, name, fn = _G, t, name end
+  local orig = t[name]; t[name] = function(...) orig(...); fn(...) end
+end
 local settingsOpened, settingsPanel
 Settings = { RegisterCanvasLayoutCategory = function(f) settingsPanel = f; return { GetID = function() return 7 end } end,
   RegisterAddOnCategory = function() end, OpenToCategory = function(id) settingsOpened = id end }
@@ -332,6 +336,41 @@ check(#dupTip.lines == 0, "nothing while AHledger draws its own tooltip")
 AHledgerAPI.IsTooltipOn = function() return false end
 SlashCmdList.MERCHANTSEYE("tooltip pace off")
 check(ns.db.settings.tooltip.lines.pace == false, "/meye tooltip pace off")
+-- Vendor flips: a merchant sells item 5000 (lowest 5s, 5 a day) for 20c and item 2589 for 99c
+MERCHANT_ITEMS_PER_PAGE = 10
+local mprices = { [1] = { 5000, 20 }, [2] = { 2589, 99 } }
+function GetMerchantNumItems() return 2 end
+function GetMerchantItemID(i) return mprices[i] and mprices[i][1] end
+function GetMerchantItemInfo(i) return "x", nil, mprices[i][2], 1, -1, true, true, false end
+MerchantFrame = newObject("Frame"); MerchantFrame.selectedTab = 1
+local merchantUpdated = 0
+function MerchantFrame_UpdateMerchantInfo() merchantUpdated = merchantUpdated + 1 end
+for i = 1, 10 do
+  local b = CreateFrame("Button", "MerchantItem" .. i .. "ItemButton"); b.GetID = function() return i end
+  b.shown = i <= 2
+end
+fire("MERCHANT_SHOW")
+local axe = _G.MerchantItem1ItemButton.MerchantsEyeDeal
+check(axe and axe.shown and axe.text == "+4.4s", "flip marker on the profitable item: " .. tostring(axe and axe.text))
+check(not (_G.MerchantItem2ItemButton.MerchantsEyeDeal and _G.MerchantItem2ItemButton.MerchantsEyeDeal.shown), "no marker under 1s profit")
+MerchantFrame_UpdateMerchantInfo()
+check(merchantUpdated == 1 and axe.shown, "markers redrawn after the merchant page updates")
+local vtip = { lines = {} }; vtip.AddLine = tip.AddLine; vtip.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](vtip, { id = 5000 })
+check(vtip.lines[3] == "Flip on the AH=+4s 36c each" and vtip.lines[4] == "Sells at 4s 80c, less 24c cut (5%)", "flip in merchant tooltip: " .. table.concat(vtip.lines, " | "))
+AHledgerAPI.IsTooltipOn = function() return true end
+local ftip = { lines = {} }; ftip.AddLine = tip.AddLine; ftip.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](ftip, { id = 5000 })
+check(ftip.lines[2] == "Merchant's Eye" and ftip.lines[3] == "Flip on the AH=+4s 36c each", "flip shows even beside AHledger's tooltip: " .. table.concat(ftip.lines, " | "))
+AHledgerAPI.IsTooltipOn = function() return false end
+ns.db.settings.vendor.minProfit = 1000
+check(ns.VendorMarkers.Update() == 0 and not axe.shown, "raising the minimum hides the marker")
+ns.db.settings.vendor.minProfit = 100
+fire("MERCHANT_CLOSED")
+check(not axe.shown and ns.Vendor.Current(5000) == nil, "markers and current prices cleared on close")
+local ctip = { lines = {} }; ctip.AddLine = tip.AddLine; ctip.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](ctip, { id = 5000 })
+check(not table.concat(ctip.lines, "|"):find("Flip"), "no flip away from the merchant")
 check(#ns.Diagnostics.Errors() == 0, "no errors at the end: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

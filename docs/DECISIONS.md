@@ -62,3 +62,14 @@ Alt levels (keys configurable, "always"/"never" allowed). Waylaid crates are ski
 drawn while AHledger's own tooltip block is on (AHledgerAPI.IsTooltipOn), so prices never show
 twice. The used source's credit line ends the block. Disenchant value and craft-or-buy are not
 in yet: no data source for disenchant results.
+
+## 2026-11-26 Vendor flips
+Aj asked for AHledger-style "+profit" markers on merchant items worth buying to resell, and the
+flip in the merchant tooltip. Our own design (no AHledger code seen or copied): sale price is the
+lower of the lowest listing and the median, so one high listing never makes a flip look good;
+profit is per unit after the configured AH cut. Markers need profit >= 1s and >= 1 sale a day by
+default; unknown sales pace is not marked unless the minimum is 0. Suggested quantity is about a
+day's sales (capped at stack size) because Aj was undercut after listing several. The tooltip flip
+shows even when AHledger's own tooltip hides the rest of our block, since it is ours alone.
+Not verified in game: merchant button names (MerchantItemNItemButton, GetID = merchant index) and
+the MerchantFrame_UpdateMerchantInfo hook on Forever.

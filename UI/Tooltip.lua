@@ -43,11 +43,50 @@ function Tip.Wanted(itemID, data)
   return true
 end
 
+local function addLines(tooltip, lines)
+  for _, l in ipairs(lines) do
+    if l.right then
+      tooltip:AddDoubleLine(l.left, l.right, l.r or 1, l.g or 1, l.b or 1, l.rr or 1, l.rg or 1, l.rb or 1)
+    else
+      tooltip:AddLine(l.left, l.r or 1, l.g or 1, l.b or 1)
+    end
+  end
+end
+
+-- Flip lines for an item the open merchant sells, in Build's line shape; {} when none.
+local function flipLines(itemID, now)
+  local v = ns.db and ns.db.settings.vendor
+  if not (v and v.tooltip and itemID and ns.Vendor and ns.VendorMarkers) then return {} end
+  if not (MerchantFrame and MerchantFrame:IsShown()) then return {} end
+  local r = ns.VendorMarkers.Flip(itemID, ns.Vendor.Current(itemID), now)
+  local money = function(c) return ns.Currency.Coins(c, { compact = 100 }) end
+  local out = {}
+  for _, l in ipairs(ns.VendorDeals.Lines(r, money, ns.db.settings.profit.feeBps / 100)) do
+    local c = ns.RowFormat.COLORS[l.tone] or ns.RowFormat.COLORS.neutral
+    if l.right then
+      out[#out + 1] = { left = l.left, right = l.right, r = 1, g = 0.82, b = 0, rr = c[1], rg = c[2], rb = c[3] }
+    else
+      out[#out + 1] = { left = l.left, r = c[1], g = c[2], b = c[3] }
+    end
+  end
+  return out
+end
+
 function Tip.Add(tooltip, itemID, data)
-  local ok, why = Tip.Wanted(itemID, data)
-  if not ok then return why end
-  local s = S()
   local now = time()
+  local flip = flipLines(itemID, now)
+  local ok, why = Tip.Wanted(itemID, data)
+  if not ok then
+    -- The flip is ours alone, so it shows even when the rest of the block stays hidden.
+    if #flip > 0 and why ~= "off" and why ~= "no item" then
+      tooltip:AddLine(" ")
+      tooltip:AddLine("Merchant's Eye", 1, 0.6, 0.1)
+      addLines(tooltip, flip)
+      return "flip only"
+    end
+    return why
+  end
+  local s = S()
   local q = ns.Market.Quote(itemID, now)
   local level = ns.TooltipLines.Level(keys(), s.detailKey, s.historyKey)
   local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
@@ -60,14 +99,12 @@ function Tip.Add(tooltip, itemID, data)
     credit = q and credits[1] or nil,
     money = function(c) return ns.Currency.Coins(c, { compact = 100 }) end,
   })
-  tooltip:AddLine(" ")
-  for _, l in ipairs(lines) do
-    if l.right then
-      tooltip:AddDoubleLine(l.left, l.right, l.r or 1, l.g or 1, l.b or 1, l.rr or 1, l.rg or 1, l.rb or 1)
-    else
-      tooltip:AddLine(l.left, l.r or 1, l.g or 1, l.b or 1)
-    end
+  -- The flip goes right under the header, where it is seen first at a merchant.
+  if #flip > 0 then
+    for i, l in ipairs(flip) do table.insert(lines, 1 + i, l) end
   end
+  tooltip:AddLine(" ")
+  addLines(tooltip, lines)
   return "shown"
 end
 
