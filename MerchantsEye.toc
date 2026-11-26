@@ -28,6 +28,7 @@ Services\Ledger.lua
 Services\Appraisal.lua
 Services\Restock.lua
 Services\Report.lua
+Services\Crates.lua
 UI\RowFormat.lua
 Integrations\AHledgerSource.lua
 Integrations\AuctionatorSource.lua

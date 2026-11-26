@@ -43,7 +43,7 @@ In game:
   `/meye tooltip` shows the settings; `/meye tooltip on|off`, `/meye tooltip <line> on|off`
   (market, trend, pace, vendor, freshness, owned, history),
   `/meye tooltip <reagent|equipment|consumable|other|crate> on|off`, `/meye tooltip more|history <shift|alt|ctrl|always|never>`,
-  `/meye tooltip hints on|off`. Waylaid crates are left to auxForever unless `crate` is on.
+  `/meye tooltip hints on|off`.
 - At a merchant, items that flip at a profit on the auction house get a small green "+18s" over
   them: the lower of the lowest listing and the median, less the AH cut, minus the vendor price,
   per item. Only items that sell at least once a day and make at least 1s are marked (both set in
@@ -53,6 +53,10 @@ In game:
 - The recipe panel also shows "Buying it instead" (the finished item's AH price against the
   materials, and which is cheaper), "Levelling" (the skill-up chance from the recipe's colour, and
   what each craft costs when it loses money) and "You can craft now" (crafts your bags cover).
+- Waylaid crates: the tooltip lists each bundle that fills the crate with what it costs you
+  (only what you still need to buy, at the lowest listing), and marks the cheapest. The Bags tab's
+  "Crate fills to list" button (or `/meye crates`) puts the cheapest fill for every crate in your
+  bags on the shopping list, one entry per crate type with the crate count.
 - `/meye bags` (or "Appraise bags" under a merchant) sorts what you carry into Keep (your
   shopping list needs it), Sell on the auction house, Sell to a vendor and No sale value, with
   each group's worth. An item goes to the AH only when it sells and beats the vendor by at least

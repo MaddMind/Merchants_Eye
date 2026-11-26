@@ -50,6 +50,54 @@ function AW.Collect(now)
   return out
 end
 
+-- Waylaid crates in your bags and the cheapest way to fill them all:
+-- array of { id, name, count, option = { qty, name, id, unit, need, buy, cost } }.
+function AW.CrateFills(now)
+  local out = {}
+  if not (C_Container and C_Container.GetContainerNumSlots) then return out end
+  local counts, order = {}, {}
+  for _, bag in ipairs(BAGS) do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.itemID then
+        if not counts[info.itemID] then counts[info.itemID] = 0; order[#order + 1] = info.itemID end
+        counts[info.itemID] = counts[info.itemID] + (info.stackCount or 1)
+      end
+    end
+  end
+  for _, id in ipairs(order) do
+    local saved = ns.db.crates[id]
+    local bundles = saved and saved.bundles
+    if not bundles and C_TooltipInfo and C_TooltipInfo.GetItemByID then
+      bundles = ns.Tooltip.CrateBundles(id, C_TooltipInfo.GetItemByID(id))
+    end
+    if bundles then
+      local res = ns.Tooltip.PriceCrate(bundles, counts[id], now or time())
+      local o = res.cheapest and res.options[res.cheapest]
+      if o and o.id then out[#out + 1] = { id = id, name = ns.Items.Label(id), count = counts[id], option = o } end
+    end
+  end
+  return out
+end
+
+-- Puts each crate's cheapest bundle on the shopping list (one entry per crate type; its count is
+-- the number of crates). Returns how many crate types were added.
+function AW.AddCrateFills()
+  local fills = AW.CrateFills(time())
+  for _, f in ipairs(fills) do
+    local key = "crate:" .. f.id
+    ns.Lists.AddRecipe(ns.db.lists, ns.Lists.DEFAULT, { recipeID = key, outputID = f.id, crafts = f.count,
+      reagents = { { id = f.option.id, qty = f.option.qty } } }, time())
+    ns.Lists.SetCrafts(ns.db.lists, ns.Lists.DEFAULT, key, f.count)
+  end
+  if frame then
+    frame.sub:SetText(#fills > 0 and ("Added the cheapest fill for " .. #fills .. (#fills == 1 and " crate type" or " crate types") .. " to the shopping list")
+      or "No crates with a priced bundle in your bags")
+  end
+  if ns.ListWindow and ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
+  return #fills
+end
+
 local function itemTip(self)
   if not self.itemID then return end
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -113,7 +161,10 @@ function AW.Refresh()
   content:SetHeight(math.max(1, i * ROW))
   frame.empty:SetShown(i == 0)
   local t = result.totals
-  frame.sum:Set("Best value (AH after the cut + vendor)", money(t.ah + t.vendor))
+  frame.sum:Set("Best value (AH + vendor)", money(t.ah + t.vendor))
+  local fills = AW.CrateFills(now)
+  frame.crates:SetText("Crate fills to list" .. (#fills > 0 and (" (" .. #fills .. ")") or ""))
+  frame.crates:SetEnabled(#fills > 0)
   return result
 end
 
@@ -141,9 +192,18 @@ local function build()
   frame.empty = W.Text(frame, "GameFontDisable", "CENTER")
   frame.empty:SetPoint("CENTER", sf, "CENTER", 0, 0)
   frame.empty:SetText("Your bags are empty")
+  frame.crates = W.Button(frame, "Crate fills to list", 150, function() AW.AddCrateFills() end)
+  frame.crates:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD - 4)
+  frame.crates:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Waylaid crates in your bags", 1, 0.82, 0)
+    GameTooltip:AddLine("Adds the cheapest bundle to fill each crate to your shopping list, counting what you already have.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  frame.crates:SetScript("OnLeave", function() GameTooltip:Hide() end)
   frame.sum = W.ValueRow(frame)
   frame.sum:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
-  frame.sum:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
+  frame.sum:SetPoint("RIGHT", frame.crates, "LEFT", -W.GAP, 0)
   frame:SetScript("OnShow", function() AW.Refresh() end)
 end
 

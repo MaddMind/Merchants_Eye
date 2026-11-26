@@ -347,8 +347,13 @@ postCalls[1](tip, { id = 2589, lines = { { leftText = "Item2589" } } })
 check(tip.lines[2]:find("^Merchant's Eye \194\183 PvP Horde %(US%)=") and tip.lines[3] == "Lowest 1s 00c   median 1s 10c", "tooltip block: " .. table.concat(tip.lines, " | "))
 check(tip.lines[#tip.lines] == "Prices from AHledger (ahledger.com)", "AHledger credit last: " .. tostring(tip.lines[#tip.lines]))
 local crateTip = { lines = {} }; crateTip.AddLine = tip.AddLine; crateTip.AddDoubleLine = tip.AddDoubleLine
-postCalls[1](crateTip, { id = 2589, lines = { { leftText = "Use: Fill the crate with any bundle" } } })
-check(#crateTip.lines == 0, "Waylaid crates left to auxForever")
+ns.Items.Name(5000)
+postCalls[1](crateTip, { id = 7777, lines = { { leftText = "Waylaid Crate: Test" },
+  { leftText = "Use: Fill the crate with any bundle from the following list:\n- 20 Item2589\n- 5 Item5000\n- 3 Mystery Ore" } } })
+local ct = table.concat(crateTip.lines, " | ")
+check(ct:find("Cost to fill (one bundle)=you pay", 1, true) and ct:find("20 Item2589 (have 3)  (cheapest)=17s 00c", 1, true)
+  and ct:find("5 Item5000=25s 00c", 1, true) and ct:find("3 Mystery Ore=item not seen yet", 1, true), "crate fill costs: " .. ct)
+check(ns.db.crates[7777] and #ns.db.crates[7777].bundles == 3, "crate bundles remembered")
 AHledgerAPI.IsTooltipOn = function() return true end
 local dupTip = { lines = {} }; dupTip.AddLine = tip.AddLine; dupTip.AddDoubleLine = tip.AddDoubleLine
 postCalls[1](dupTip, { id = 2589 })
@@ -487,6 +492,16 @@ fire("AUCTION_HOUSE_CLOSED")
 MWn.Hide()
 check(_G.MerchantsEyeMinimapButton ~= nil, "minimap button made")
 check(#ns.Diagnostics.Errors() == 0, "no errors in the main window: " .. tostring(ns.Diagnostics.Errors()[1]))
+-- Crate fills to the shopping list from the Bags tab
+bagInfo["0:1"] = { itemID = 7777, stackCount = 2 }
+local beforeGroups = #ns.Lists.Groups(ns.db.lists, "Shopping")
+check(ns.AppraisalWindow.AddCrateFills() == 1, "one crate type added")
+local cg = ns.Lists.Groups(ns.db.lists, "Shopping")
+local last = cg[#cg]
+check(#cg == beforeGroups + 1 and last.recipeID == "crate:7777" and last.crafts == 2 and last.reagents[1].id == 2589 and last.reagents[1].qty == 20,
+  "cheapest bundle for 2 crates on the list")
+ns.AppraisalWindow.AddCrateFills()
+check(#ns.Lists.Groups(ns.db.lists, "Shopping") == beforeGroups + 1 and ns.Lists.Groups(ns.db.lists, "Shopping")[#cg].crafts == 2, "adding again keeps one entry with the crate count")
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
 local before = #ns.db.ledger.entries

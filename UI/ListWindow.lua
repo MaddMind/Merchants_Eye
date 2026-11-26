@@ -476,7 +476,8 @@ local function refresh()
       h.name:SetText(itemName(g.outputID))
       if not h.crafts:HasFocus() then h.crafts:SetText(g.crafts) end
       h.crafts:Show(); h.label:Show(); h.remove:Show()
-      h.note = "Materials below are for this many crafts"
+      h.note = (type(g.recipeID) == "string" and g.recipeID:find("^crate:")) and "Materials below fill this many crates"
+        or "Materials below are for this many crafts"
     else
       h.name:SetText("Other items")
       h.crafts:Hide(); h.label:Hide(); h.remove:Hide()

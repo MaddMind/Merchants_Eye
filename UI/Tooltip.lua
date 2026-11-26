@@ -77,9 +77,51 @@ local function flipLines(itemID, now)
   return out
 end
 
+-- A Waylaid crate's bundles, remembered from its tooltip (so the Bags tab can price crates in
+-- your bags without hovering them again).
+function Tip.CrateBundles(itemID, data)
+  local bundles = ns.Crates.Parse(lineTexts(data))
+  if bundles and itemID and ns.db then ns.db.crates[itemID] = { bundles = bundles } end
+  if not bundles and itemID and ns.db and ns.db.crates[itemID] then bundles = ns.db.crates[itemID].bundles end
+  return bundles
+end
+
+-- Priced bundles for n crates, with lookups from the market, names and bags.
+function Tip.PriceCrate(bundles, n, now)
+  return ns.Crates.Price(bundles, {
+    id = function(name) return ns.Items.IdByName(name) end,
+    price = function(id) return (ns.Market.BuyPrice(ns.Market.Quote(id, now))) end,
+    owned = function(id) return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, true) or 0 end,
+  }, n)
+end
+
+local function crateLines(itemID, data, now)
+  local bundles = Tip.CrateBundles(itemID, data)
+  if not bundles then return {} end
+  local res = Tip.PriceCrate(bundles, 1, now)
+  local money = function(c) return ns.Currency.Coins(c, { compact = 100 }) end
+  local out = { { left = "Cost to fill (one bundle)", right = "you pay", r = 1, g = 0.82, b = 0, rr = 0.6, rg = 0.6, rb = 0.6 } }
+  for i, o in ipairs(res.options) do
+    local left = o.qty .. " " .. o.name .. ((o.owned > 0 and o.buy > 0) and (" (have " .. o.owned .. ")") or "")
+    local right, c
+    if o.cost == 0 then right, c = "you have them", ns.RowFormat.COLORS.good
+    elseif o.cost then right, c = money(o.cost), i == res.cheapest and ns.RowFormat.COLORS.good or ns.RowFormat.COLORS.neutral
+    elseif not o.id then right, c = "item not seen yet", ns.RowFormat.COLORS.missing
+    else right, c = "no price", ns.RowFormat.COLORS.missing end
+    if i == res.cheapest then left = left .. "  (cheapest)" end
+    local lc = i == res.cheapest and ns.RowFormat.COLORS.good or { 0.85, 0.85, 0.85 }
+    out[#out + 1] = { left = "  " .. left, right = right, r = lc[1], g = lc[2], b = lc[3], rr = c[1], rg = c[2], rb = c[3] }
+  end
+  return out
+end
+
 function Tip.Add(tooltip, itemID, data)
   local now = time()
   local flip = flipLines(itemID, now)
+  local crate = {}
+  local cs = S()
+  if cs and cs.categories and cs.categories.crate ~= false then crate = crateLines(itemID, data, now) end
+  for _, l in ipairs(crate) do flip[#flip + 1] = l end
   local ok, why = Tip.Wanted(itemID, data)
   if not ok then
     -- The flip is ours alone, so it shows even when the rest of the block stays hidden.

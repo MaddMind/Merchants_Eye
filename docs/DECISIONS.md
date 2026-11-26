@@ -106,3 +106,10 @@ Aj: Merchant's Eye shows market data for decisions (vendor flips, profitable or 
 supplied from the AH). A posting helper and undercut watch were declined: they belong to an AH
 addon (auxForever now; maybe our own later, "not the time yet"). Approved and built: craft or buy
 in the recipe panel, bag appraisal, and a restock list derived from the ledger's vendor flips.
+
+## 2026-11-26 Waylaid crates are ours
+Aj now wants nothing left to auxForever, so crate tooltips are on by default (settings schema 3
+migrates crate = true). Bundles are parsed from the "Fill the crate with any bundle from the
+following list:" text ("- 40 Silk Cloth"); any one bundle fills a crate. Names resolve to item IDs
+from names we have seen or the game's item cache; unseen items say so. Buying the fill stays with
+Merchant's Hand (agreed with that thread); Eye puts the cheapest fill on the shopping list.

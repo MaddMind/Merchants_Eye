@@ -46,6 +46,9 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     if ns.LedgerWindow.IsShown() then ns.LedgerWindow.Refresh() end
   elseif msg == "bags" or msg == "appraise" then
     ns.AppraisalWindow.Toggle()
+  elseif msg == "crates" then
+    local n = ns.AppraisalWindow.AddCrateFills()
+    ns.Print(n > 0 and ("added the cheapest fill for " .. n .. " crate type(s) to the shopping list") or "no crates with a priced bundle in your bags")
   elseif msg == "restock" then
     ns.RestockWindow.Toggle()
   elseif msg == "list reset" then

@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -298,7 +298,8 @@ eq(Cfg.Reset(db, "profit"), true, "reset ok"); eq(db.settings.profit.feeBps, 500
 eq(Cfg.Reset(db, "nope"), false, "reset unknown")
 eq(type(Cfg.Load("garbage").settings), "table", "corrupt db replaced")
 local old = Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.92 } } })
-eq(old.settings.appearance.opacity, 1, "old see-through default migrated to solid"); eq(old.schema, 2, "schema bumped")
+eq(old.settings.appearance.opacity, 1, "old see-through default migrated to solid"); eq(old.schema, 3, "schema bumped")
+eq(old.settings.tooltip.categories.crate, true, "crates priced by us now")
 eq(Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.5 } } }).settings.appearance.opacity, 0.5, "chosen opacity kept")
 Cfg.DEFAULTS.profit.feeBps = 500; eq(Cfg.DEFAULTS.sources.order[1], "ahledger", "defaults not mutated")
 
@@ -532,6 +533,29 @@ do
   local g = RP.GoldSeries(log, nil, 0, 2 * D + 10)
   eq(g[1].money, 50000, "end of day 0"); eq(g[2].money, 65000, "day 1 sums characters"); eq(g[3].money, 65000, "carried forward")
   eq(RP.GoldSeries(log, "B", 0, 2 * D)[1].money, nil, "no reading yet")
+end
+
+
+-- Waylaid crates
+do
+  local CR = ns.Crates
+  local b = CR.Parse({ "Waylaid Crate: Journeyman Textiles",
+    "Use: Fill the crate with any bundle from the following list:\n- 20 Wool Cloth\n- 40 Silk Cloth\n- 20 Medium Leather", "Requires Level 10" })
+  eq(#b, 3, "three bundles"); eq(b[2].qty, 40, "bundle qty"); eq(b[2].name, "Silk Cloth", "bundle name")
+  local sep = CR.Parse({ "Use: Fill the crate with any bundle from the following list:", "- 4 Greater Astral Essence", "- 2 Large Glowing Shard" })
+  eq(#sep, 2, "bundles on separate lines"); eq(sep[1].name, "Greater Astral Essence", "multi-word name")
+  eq(CR.Parse({ "- 20 Wool Cloth" }), nil, "a list without the crate text is not a crate")
+  local ids = { ["Wool Cloth"] = 1, ["Silk Cloth"] = 2 }
+  local prices = { [1] = 30, [2] = 10 }
+  local have = { [1] = 5 }
+  local L = { id = function(n) return ids[n] end, price = function(id) return prices[id] end, owned = function(id) return have[id] or 0 end }
+  local r = CR.Price(b, L, 1)
+  eq(r.options[1].cost, 15 * 30, "wool: 15 to buy"); eq(r.options[2].cost, 400, "silk 40 x 10"); eq(r.options[3].cost, nil, "leather unknown")
+  eq(r.cheapest, 2, "silk is cheapest")
+  have[1] = 20
+  eq(CR.Price(b, L, 1).cheapest, 1, "a bundle you already have costs nothing")
+  local two = CR.Price(b, L, 2)
+  eq(two.options[1].need, 40, "two crates need double"); eq(two.options[1].cost, 20 * 30, "buy the rest for two crates")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

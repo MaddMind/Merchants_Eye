@@ -4,7 +4,7 @@ local _, ns = ...
 local Config = {}
 ns.Config = Config
 
-Config.SCHEMA = 2
+Config.SCHEMA = 3
 
 -- Account-wide defaults, grouped by settings module so each can be reset on its own.
 Config.DEFAULTS = {
@@ -30,7 +30,7 @@ Config.DEFAULTS = {
     hints = true,          -- "Shift: more   Alt: history" line
     hideWhenAHledgerTooltip = true,
     lines = { market = true, trend = true, pace = true, vendor = true, ledger = true, freshness = true, owned = true, history = true },
-    categories = { reagent = true, equipment = true, consumable = true, other = true, crate = false },
+    categories = { reagent = true, equipment = true, consumable = true, other = true, crate = true },
   },
   vendor = {
     markers = true,        -- "+18s" over merchant items that flip at a profit and sell
@@ -71,6 +71,12 @@ Config.MIGRATIONS = {
     if type(a) == "table" and a.opacity == 0.92 then a.opacity = 1 end
     return db
   end,
+  -- 3: Waylaid crates are priced by Merchant's Eye now (no longer left to auxForever).
+  [2] = function(db)
+    local t = type(db.settings) == "table" and db.settings.tooltip
+    if type(t) == "table" and type(t.categories) == "table" then t.categories.crate = true end
+    return db
+  end,
 }
 
 -- Prepares the SavedVariables table. Returns the db (a new table when db is nil or corrupt).
@@ -89,6 +95,7 @@ function Config.Load(db)
   db.mail = type(db.mail) == "table" and db.mail or {}
   db.restock = type(db.restock) == "table" and db.restock or {}
   db.gold = type(db.gold) == "table" and db.gold or {}
+  db.crates = type(db.crates) == "table" and db.crates or {}
   db.ledger = type(db.ledger) == "table" and db.ledger or {}
   db.ledger.entries = type(db.ledger.entries) == "table" and db.ledger.entries or {}
   db.ledger.seen = type(db.ledger.seen) == "table" and db.ledger.seen or {}

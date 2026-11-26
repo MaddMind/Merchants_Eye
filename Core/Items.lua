@@ -20,11 +20,31 @@ function Items.Name(id)
   if type(name) == "string" and name ~= "" then
     session[id] = name
     if saved() then saved()[id] = name end
+    if byName then byName[name:lower()] = id end
     return name
   end
   if not requested[id] and C_Item and C_Item.RequestLoadItemDataByID then
     requested[id] = true
     C_Item.RequestLoadItemDataByID(id)
+  end
+  return nil
+end
+
+-- An item ID from its name (case-insensitive), from names already seen or the game's item cache.
+-- nil when the item is unknown to both.
+local byName
+function Items.IdByName(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  local k = name:lower()
+  if not byName then
+    byName = {}
+    for id, n in pairs(saved() or {}) do byName[n:lower()] = id end
+    for id, n in pairs(session) do byName[n:lower()] = id end
+  end
+  if byName[k] then return byName[k] end
+  if C_Item and C_Item.GetItemInfoInstant then
+    local id = C_Item.GetItemInfoInstant(name)
+    if type(id) == "number" then byName[k] = id; return id end
   end
   return nil
 end

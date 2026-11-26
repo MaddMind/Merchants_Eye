@@ -15,7 +15,7 @@ local LINE_TEXT = { market = "Lowest, median and listed", trend = "7-day trend",
   vendor = "Vendor prices (sells for / pays)", ledger = "What you bought and sold it for", freshness = "How old the data is", owned = "What yours are worth (Shift)",
   history = "30-day range and medians (Shift / Alt)" }
 local CAT_TEXT = { reagent = "Profession reagents", equipment = "Equipment", consumable = "Consumables", other = "Other items",
-  crate = "Waylaid crates (auxForever already prices these)" }
+  crate = "Waylaid crates (cost to fill)" }
 
 local function S() return ns.db.settings end
 
