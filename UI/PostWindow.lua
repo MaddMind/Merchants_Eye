@@ -149,10 +149,17 @@ local function build(parent)
     b.price = text(b, nil, "RIGHT"); b.price:SetPoint("RIGHT", -4, 0); b.price:SetWidth(56)
     b.name = text(b); b.name:SetPoint("LEFT", b.icon, "RIGHT", 6, 0); b.name:SetPoint("RIGHT", b.price, "LEFT", -4, 0)
     b.head = text(b, "GameFontNormalSmall"); b.head:SetPoint("LEFT", 4, -2)
-    b:SetScript("OnClick", function(self) if self.row then Win.Select(self.row) end end)
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b:SetScript("OnClick", function(self, mouse)
+      if self.toggle then Win.ShowHidden(); return end
+      if not self.row then return end
+      if mouse == "RightButton" then Win.ItemMenu(self, self.row) else Win.Select(self.row) end
+    end)
     b:SetScript("OnEnter", function(self)
       if self.row and self.row.link and GameTooltip then
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetHyperlink(self.row.link); GameTooltip:Show()
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetHyperlink(self.row.link)
+        GameTooltip:AddLine("Right-click: favourite or hide", 0.6, 0.6, 0.6)
+        GameTooltip:Show()
       end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -256,12 +263,34 @@ function Win.Scroll(step)
 end
 
 -- The left list, with a header for each kind of item.
+local showHidden = false
+function Win.IsFavorite(id) return S().post.favorites[id] == true end
+function Win.IsHidden(id) return S().post.hidden[id] == true end
+function Win.SetFavorite(id, on) S().post.favorites[id] = on or nil; if on then S().post.hidden[id] = nil end; Win.DrawList() end
+function Win.SetHidden(id, on) S().post.hidden[id] = on or nil; if on then S().post.favorites[id] = nil end; Win.DrawList() end
+function Win.ShowHidden(on) if on == nil then on = not showHidden end; showHidden = on; Win.DrawList() end
+
+-- Right-click on a bag item: favourite it (listed first) or hide it (left out).
+function Win.ItemMenu(anchor, row)
+  local fav, hid = Win.IsFavorite(row.id), Win.IsHidden(row.id)
+  return W.OpenMenu(anchor, {
+    { text = fav and "Remove from favourites" or "Favourite: list it first", value = "fav" },
+    { text = hid and "Show it again" or "Hide: I don't sell this", value = "hide" },
+  }, function(v)
+    if v == "fav" then Win.SetFavorite(row.id, not fav) else Win.SetHidden(row.id, not hid) end
+  end, 170)
+end
+
+-- The left list, with a header for each kind of item: reposts first, then favourites, then the
+-- rest by kind; hidden items only when shown, last.
 local function buildEntries()
   local groups, order = {}, {}
-  local reposts = {}
+  local reposts, favs, hidden = {}, {}, {}
   for _, r in ipairs(rows) do
     local name = CLASS_NAME[classOf(r.id) or -1] or "Other"
-    if ns.Reposts.Get(r.id) then reposts[#reposts + 1] = r; name = nil end
+    if ns.Reposts.Get(r.id) then reposts[#reposts + 1] = r; name = nil
+    elseif Win.IsHidden(r.id) then hidden[#hidden + 1] = r; name = nil
+    elseif Win.IsFavorite(r.id) then favs[#favs + 1] = r; name = nil end
     if name then
       if not groups[name] then groups[name] = {}; order[#order + 1] = name end
       table.insert(groups[name], r)
@@ -273,9 +302,17 @@ local function buildEntries()
     entries[#entries + 1] = { header = "|cff6fb7d4To repost|r" }
     for _, r in ipairs(reposts) do entries[#entries + 1] = { row = r } end
   end
+  if #favs > 0 then
+    entries[#entries + 1] = { header = "|cffffd100Favourites|r" }
+    for _, r in ipairs(favs) do entries[#entries + 1] = { row = r } end
+  end
   for _, name in ipairs(order) do
-    if #order > 1 or #reposts > 0 then entries[#entries + 1] = { header = name } end
+    if #order > 1 or #reposts > 0 or #favs > 0 then entries[#entries + 1] = { header = name } end
     for _, r in ipairs(groups[name]) do entries[#entries + 1] = { row = r } end
+  end
+  if #hidden > 0 then
+    entries[#entries + 1] = { header = "|cff888888" .. (showHidden and "Hidden (click to fold)" or ("Hidden: " .. #hidden .. " (click to show)")) .. "|r", toggle = true }
+    if showHidden then for _, r in ipairs(hidden) do entries[#entries + 1] = { row = r, dim = true } end end
   end
 end
 
@@ -286,6 +323,7 @@ function Win.DrawList()
   for i = 1, ITEM_ROWS do
     local b, e = f.list[i], entries[i + offset]
     b.row = e and e.row
+    b.toggle = e and e.toggle
     if e and e.header then
       b.head:SetText(e.header); b.head:Show()
       b.icon:Hide(); b.name:SetText(""); b.count:SetText(""); b.price:SetText(""); b.hl:Hide()
@@ -295,7 +333,7 @@ function Win.DrawList()
       b.head:Hide(); b.icon:Show()
       b.icon:SetTexture(row.icon)
       local q = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(row.id)
-      b.name:SetText("|cff" .. (QCOL[q or 1] or "ffffff") .. row.name .. "|r")
+      b.name:SetText((e.dim and "|cff888888" or ("|cff" .. (QCOL[q or 1] or "ffffff"))) .. row.name .. "|r")
       b.count:SetText(row.count > 1 and row.count or "")
       b.price:SetText(priceText(row))
       if sel and sel.id == row.id then b.hl:Show() else b.hl:Hide() end

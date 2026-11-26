@@ -16,6 +16,8 @@ Config.DEFAULTS = {
     duration = 2,          -- 1 = 12h, 2 = 24h, 3 = 48h
     cutBps = 500,          -- AH cut when Merchant's Eye is not there to say (unverified on Forever)
     autoOpen = true,       -- open the post window with the auction house
+    favorites = {},        -- [itemID] = true: listed first in the Sell tab
+    hidden = {},           -- [itemID] = true: left out of the Sell tab
   },
   window = {},             -- saved position, when the player has moved it
   watch = { onOpen = true, quiet = false, -- check your auctions when the AH opens; quiet = only say when undercut

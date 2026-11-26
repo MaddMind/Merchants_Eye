@@ -387,6 +387,26 @@ check(ns.SearchPanel.Buy() and bid and bid[1] == 81 and bid[2] == 2175, "then th
 fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 81)
 fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
 check(ns.SearchPanel.Status():find("Bought all 3", 1, true) and sp.buy.text == "Buy", "batch ends after 3: " .. ns.SearchPanel.Status())
+-- A max price stops a batch when the next auction is above it
+itemResults = { { auctionID = 90, quantity = 1, buyoutAmount = 1925 }, { auctionID = 91, quantity = 1, buyoutAmount = 3000 } }
+ns.SearchPanel.Select(swordRow)
+fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
+sp.qty.text = "2"
+ns.SearchPanel.SetMax(swordRow.id, 2000)
+check(not ns.SearchPanel.Buy() or ns.Buy.Phase() == "quoted", "first buy is under the max")
+ns.SearchPanel.SetMax(swordRow.id, nil)
+ns.Buy.Cancel()
+check(ns.SearchPanel.Buy() and ns.Buy.Phase() == "quoted", "batch of 2 armed")
+bid = nil
+check(ns.SearchPanel.Buy() and bid and bid[1] == 90, "first bought")
+itemResults = { { auctionID = 91, quantity = 1, buyoutAmount = 3000 } }
+fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 90)
+fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
+ns.SearchPanel.SetMax(swordRow.id, 2000)
+bid = nil
+check(not ns.SearchPanel.Buy() and not bid, "a max under the next price stops the batch")
+check(ns.SearchPanel.Status():find("above your max", 1, true), "and says why: " .. ns.SearchPanel.Status())
+ns.SearchPanel.SetMax(swordRow.id, nil)
 
 -- Buying a commodity: quantity walk, quote, confirm
 local started, confirmed2
@@ -403,6 +423,17 @@ check(sp.detail.cost.text:find("^Cost"), "and redraws when they come in: " .. sp
 sp.qty.text = "6"
 local w = ns.SearchPanel.Estimate()
 check(w and w.total == 4 * 50 + 2 * 55, "walks the listings for 6: " .. tostring(w and w.total))
+-- A max price each: only listings at or under it count, and Buy takes what's there
+ns.SearchPanel.SetMax(2589, 50)
+w = ns.SearchPanel.Estimate()
+check(w and w.got == 4 and w.capped and not w.enough, "max 50c leaves 4 of 6: " .. tostring(w and w.got))
+ns.SearchPanel.Draw()
+check(sp.detail.cost.text:find("at or under your max", 1, true), "says so: " .. sp.detail.cost.text)
+started = nil
+check(ns.SearchPanel.Buy() and started and started[2] == 4, "Buy asks for the 4 under the max")
+ns.Buy.Cancel()
+ns.SearchPanel.SetMax(2589, nil)
+started = nil
 check(ns.SearchPanel.Buy() and started and started[2] == 6, "Buy asks for a quote")
 fire("COMMODITY_PRICE_UPDATED", 52, 312)
 check(ns.Buy.Phase() == "quoted" and sp.buy.text == "Confirm", "quote shown, Confirm offered")
@@ -421,6 +452,16 @@ check(ns.SearchPanel.Choice().class == nil, "list search clears the dropdowns")
 check(ns.SearchPanel.Need(2589) == 12 and ns.SearchPanel.Status():find("not loaded", 1, true), "needs kept, unknown item reported")
 for _, r in ipairs(ns.Browse.rows) do if r.id == 2589 then ns.SearchPanel.Select(r) end end
 check(sp.qty.text == "12", "quantity filled in from the list: " .. sp.qty.text)
+
+-- The Shopping list button: Eye's list, less what's in your bags
+browseSent = {}
+MerchantsEyeAPI.GetShoppingList = function() return { { rows = { { id = 2589, need = 25 } } }, { rows = { { id = 2589, need = 5 }, { id = 1200, need = 0 } } } } end
+GetItemCount = function(id) return id == 2589 and 20 or 0 end
+check(ns.SearchPanel.RunShoppingList() and #browseSent == 1 and ns.SearchPanel.Need(2589) == 10, "searches what's left to buy: " .. tostring(ns.SearchPanel.Need(2589)))
+GetItemCount = function() return 99 end
+check(not ns.SearchPanel.RunShoppingList() and ns.SearchPanel.Status():find("everything", 1, true), "nothing left to buy")
+GetItemCount = nil
+MerchantsEyeAPI.GetShoppingList = nil
 
 -- Closing the AH closes the window and stops searches
 fire("AUCTION_HOUSE_CLOSED")
@@ -740,6 +781,26 @@ do
   C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
   fire("AUCTION_HOUSE_CLOSED")
 end
+-- Sell tab: right-click a bag item to favourite it (listed first) or hide it
+do
+  fire("AUCTION_HOUSE_SHOW")
+  ns.Window.Show("post")
+  local pw = _G.MerchantsHandPost
+  local lr = ns.PostWindow.Refresh()
+  ns.PostWindow.SetFavorite(2589, true)
+  check(pw.list[1].head.text:find("Favourites", 1, true) and pw.list[2].row and pw.list[2].row.id == 2589, "favourite listed first")
+  pw.list[2].scripts.OnClick(pw.list[2], "RightButton")
+  local menu = _G.MerchantsHandMenu
+  check(menu and menu.shown and menu.rows[1].text.text:find("Remove from favourites", 1, true), "right-click opens the menu")
+  menu.rows[2].scripts.OnClick(menu.rows[2])
+  check(ns.PostWindow.IsHidden(2589) and not ns.PostWindow.IsFavorite(2589), "hide from the menu")
+  check(pw.list[1].toggle and pw.list[1].head.text:find("Hidden: 1", 1, true) and not pw.list[2].row, "hidden items fold away at the end")
+  pw.list[1].scripts.OnClick(pw.list[1], "LeftButton")
+  check(pw.list[2].row and pw.list[2].row.id == 2589, "click to show them")
+  ns.PostWindow.SetHidden(2589, false); ns.PostWindow.ShowHidden(false)
+  check(pw.list[1].row and pw.list[1].row.id == 2589, "unhidden: back in the list")
+end
+
 -- A price addon's full scan (ReplicateItems) shows in Hand's title bar until the game says it's done
 do
   local replicated = 0

@@ -71,6 +71,7 @@ function P.RunItems(items)
     if it.id and name then
       qs[#qs + 1] = { text = name, exact = true, qualities = {}, stats = {}, source = name }
       wanted[it.id] = it.qty
+      if it.max then P.SetMax(it.id, it.max) end
     else missing = missing + 1 end
   end
   if #qs == 0 then return false, "No items to search" end
@@ -89,6 +90,37 @@ function P.RunItems(items)
 end
 
 function P.Need(id) return needs[id] end
+
+-- The most you'll pay for one of an item (copper), or nil. Kept between sessions.
+function P.MaxFor(id) return ns.db.maxPrice and ns.db.maxPrice[id] or nil end
+function P.SetMax(id, copper)
+  ns.db.maxPrice = ns.db.maxPrice or {}
+  ns.db.maxPrice[id] = (copper and copper > 0) and copper or nil
+end
+
+-- Merchant's Eye's shopping list, less what's already in your bags, searched here: one exact
+-- search per material with the quantity filled in.
+function P.RunShoppingList()
+  if not ns.Eye.Available() then setStatus("|cffff5555Merchant's Eye isn't loaded: it keeps the shopping list|r"); return false, "no Eye" end
+  local want, order = {}, {}
+  for _, g in ipairs(ns.Eye.ShoppingList()) do
+    for _, r in ipairs(g.rows or {}) do
+      if r.id and (r.need or 0) > 0 then
+        if not want[r.id] then order[#order + 1] = r.id; want[r.id] = 0 end
+        want[r.id] = want[r.id] + r.need
+      end
+    end
+  end
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  local items = {}
+  for _, id in ipairs(order) do
+    local have = count and count(id) or 0
+    local left = want[id] - (have or 0)
+    if left > 0 then items[#items + 1] = { id = id, qty = left } end
+  end
+  if #items == 0 then setStatus(#order == 0 and "The shopping list is empty" or "You have everything on the shopping list"); P.Draw(); return false, "nothing" end
+  return P.RunItems(items)
+end
 
 function P.Run(text)
   if text then f.box:SetText(text) end
@@ -113,6 +145,8 @@ end
 function P.Select(row)
   sel, picked, batch = row, nil, nil
   ns.Buy.Cancel()
+  local max = P.MaxFor(row.id)
+  f.maxEach:SetText(max and C.Format(max) or "")
   f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or (f.qty:GetText() ~= "" and f.qty:GetText() or "1"))
   if row.commodity then
     ns.Search.Queue({ row.id }, true)
@@ -135,18 +169,40 @@ local function itemTiers(list)
 end
 
 -- What the Buy button would spend for the typed quantity, cheapest listings first.
+-- Only the tiers at or under max (all of them when there is no max).
+local function capped(tiers, max)
+  if not max then return tiers end
+  local out = {}
+  for _, t in ipairs(tiers or {}) do if t.unitPrice <= max then out[#out + 1] = t end end
+  return out
+end
+
+-- What the Buy button would spend for the typed quantity, cheapest listings first, never above
+-- your max price for the item (w.capped: some listings were left out for it).
 function P.Estimate()
   if not sel then return nil end
   local qty = tonumber(f.qty:GetText())
+  local max = P.MaxFor(sel.id)
+  local tiers
   if sel.commodity then
     local res = ns.Search.results[sel.id]
     if not (res and qty and qty > 0) then return nil end
-    return ns.Results.Walk(res.tiers, qty), qty
+    tiers = res.tiers
+  else
+    local list = listingsFor(sel)
+    if batch and batch.id == sel.id then qty = batch.left end
+    if not (list and qty and qty > 0) then return nil end
+    tiers = itemTiers(list)
   end
-  local list = listingsFor(sel)
-  if batch and batch.id == sel.id then qty = batch.left end
-  if not (list and qty and qty > 0) then return nil end
-  return ns.Results.Walk(itemTiers(list), qty), qty
+  local ok = capped(tiers, max)
+  local w = ns.Results.Walk(ok, qty)
+  w.capped = #ok < #(tiers or {})
+  return w, qty
+end
+
+-- "only 3 listed", or "only 3 at or under your max" when the max left some out.
+local function shortText(w, word)
+  return "|cffff5555only " .. w.got .. (w.capped and " at or under your max" or (" " .. word)) .. "|r"
 end
 
 local function drawFavorites()
@@ -255,8 +311,8 @@ end
 local function drawDetail()
   local d = f.detail
   for _, l in ipairs(d.listings) do l:Hide() end
-  d.qty:Hide(); d.qtyLabel:Hide()
-  if sel then d.qty:Show(); d.qtyLabel:Show() end
+  d.qty:Hide(); d.qtyLabel:Hide(); f.maxEach:Hide(); d.maxLabel:Hide()
+  if sel then d.qty:Show(); d.qtyLabel:Show(); f.maxEach:Show(); d.maxLabel:Show() end
   if not sel then
     d.name:SetText("Pick a result to buy it")
     d.info:SetText(""); d.cost:SetText(""); f.buy:Disable(); f.buy:SetText("Buy")
@@ -271,7 +327,7 @@ local function drawDetail()
     local w, qty = P.Estimate()
     if not ns.Search.results[sel.id] then d.cost:SetText("Loading listings...")
     elseif w then
-      d.cost:SetText("Cost " .. C.Coins(w.total) .. (w.enough and "" or ("  |cffff5555only " .. w.got .. " listed|r"))
+      d.cost:SetText("Cost " .. C.Coins(w.total) .. (w.enough and "" or ("  " .. shortText(w, "listed")))
         .. (w.top and ("  up to " .. C.Coins(w.top) .. " each") or ""))
     else d.cost:SetText("Type how many") end
   else
@@ -285,7 +341,7 @@ local function drawDetail()
         d.cost:SetText("Bought " .. (batch.want - batch.left) .. " of " .. batch.want .. ", " .. batch.left .. " to go"
           .. (w and ("  about " .. C.Coins(w.total) .. " more") or ""))
       elseif w then
-        d.cost:SetText("Cost " .. C.Coins(w.total) .. (w.enough and "" or ("  |cffff5555only " .. w.got .. " up|r"))
+        d.cost:SetText("Cost " .. C.Coins(w.total) .. (w.enough and "" or ("  " .. shortText(w, "up")))
           .. (w.top and ("  up to " .. C.Coins(w.top) .. " each") or "") .. "  |cffaaaaaacheapest first|r")
       else d.cost:SetText("Type how many") end
       for i = 1, LISTINGS do
@@ -337,7 +393,8 @@ function P.Draw()
       b.icon:SetTexture(row.icon)
       b.name:SetText(coloured(row.name, row.quality) .. (needs[row.id] and ("  |cffaaaaaaneed " .. needs[row.id] .. "|r") or ""))
       b.qty:SetText(row.qty or "")
-      b.price:SetText(C.Short(row.price))
+      local max = P.MaxFor(row.id)
+      b.price:SetText((max and row.price and row.price > max) and ("|cffff5555" .. C.Short(row.price) .. "|r") or C.Short(row.price))
       b.pct:SetText(pctText(row.pct))
       if sel and ns.Results.KeyString(sel.key) == ns.Results.KeyString(row.key) then b.hl:Show() else b.hl:Hide() end
       b:Show()
@@ -379,13 +436,14 @@ local function build(parent)
   f = CreateFrame("Frame", "MerchantsHandSearch", parent)
 
   -- Search bar
-  f.box = W.Edit(f, 340)
+  f.box = W.Edit(f, 266)
   f.box:SetPoint("TOPLEFT", PAD + 4, 0)
   local exact = W.Toggle(f, "Exact", 54, function() return choice.exact end, function(v) choice.exact = v end)
   exact:SetPoint("LEFT", f.box, "RIGHT", 8, 0)
   f.go = W.Button(f, "Search", 70, function() P.Run() end); f.go:SetPoint("LEFT", exact, "RIGHT", 6, 0)
   f.clear = W.Button(f, "Clear all", 72, function() P.Reset() end); f.clear:SetPoint("LEFT", f.go, "RIGHT", 4, 0)
   f.save = W.Button(f, "Save to favorites", 124, function() P.SaveCurrent() end); f.save:SetPoint("LEFT", f.clear, "RIGHT", 4, 0)
+  f.shopping = W.Button(f, "Shopping list", 100, function() P.RunShoppingList() end); f.shopping:SetPoint("LEFT", f.save, "RIGHT", 4, 0)
   f.filterBtn = W.Button(f, "Filter >", 100, function() P.ToggleFilters() end); f.filterBtn:SetPoint("TOPRIGHT", -PAD, 0)
 
   -- Category tree
@@ -483,7 +541,12 @@ local function build(parent)
   f.qty:SetScript("OnTextChanged", function(_, user) if user then batch = nil end; ns.Buy.Cancel(); drawDetail() end)
   f.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   d.qty = f.qty
-  d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 160, dy - 40); d.cost:SetWidth(460)
+  d.maxLabel = W.Text(rv); d.maxLabel:SetPoint("TOPLEFT", 162, dy - 40); d.maxLabel:SetText("Max each")
+  f.maxEach = W.Edit(rv, 80); f.maxEach:SetPoint("TOPLEFT", 222, dy - 36)
+  f.maxEach:SetScript("OnTextChanged", function(self, user)
+    if user and sel then P.SetMax(sel.id, C.Parse(self:GetText())); batch = nil; ns.Buy.Cancel(); drawDetail() end
+  end)
+  d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 312, dy - 40); d.cost:SetWidth(330)
   d.listings = {}
   for i = 1, LISTINGS do -- the cheapest few auctions, for reading (buying always takes the cheapest)
     local b = CreateFrame("Frame", nil, rv)
@@ -619,18 +682,31 @@ function P.Buy()
   if sel.commodity then
     local w, qty = P.Estimate()
     if not w then return false, "Type how many" end
-    if not w.enough then setStatus("|cffff5555Only " .. w.got .. " listed|r"); return false, "not enough" end
+    if not w.enough then
+      if not (w.capped and w.got > 0) then setStatus("|cffff5555Only " .. w.got .. " listed|r"); return false, "not enough" end
+      qty = w.got -- buy what's at or under your max
+    end
     ok, why = ns.Buy.StartCommodity(sel.id, qty, w.total)
   elseif batch and batch.id == sel.id and batch.left > 0 then
     -- Later items of a batch: you confirmed the batch, so each click buys the cheapest one left.
     local list = listingsFor(sel)
     picked = list and list[1]
+    local max = P.MaxFor(sel.id)
+    if picked and max and picked.buyout > max then
+      batch = nil
+      setStatus("|cffff7755The next one is " .. C.Coins(picked.buyout) .. ", above your max of " .. C.Coins(max) .. ": stopped|r")
+      P.Draw()
+      return false, "above max"
+    end
     ok, why = ns.Buy.ArmItem(sel.id, picked)
     if ok then ok, why = ns.Buy.Confirm() end
   else
     local w, qty = P.Estimate()
     if not w then return false, "Type how many" end
-    if not w.enough then setStatus("|cffff5555Only " .. w.got .. " up|r"); return false, "not enough" end
+    if not w.enough then
+      if not (w.capped and w.got > 0) then setStatus("|cffff5555Only " .. w.got .. " up|r"); return false, "not enough" end
+      qty = w.got
+    end
     picked = listingsFor(sel)[1]
     ok, why = ns.Buy.ArmItem(sel.id, picked)
     if ok then

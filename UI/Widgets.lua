@@ -81,6 +81,36 @@ local function menuFrame()
   return menu
 end
 
+-- A menu of choices under (or beside) anchor: items = { {text, value, checked} }, onPick(value, item).
+-- Closes on a pick or a click anywhere else.
+function W.OpenMenu(anchor, items, onPick, width)
+  local m = menuFrame()
+  menuOwner = anchor
+  for i, it in ipairs(items) do
+    local r = m.rows[i]
+    if not r then
+      r = CreateFrame("Button", nil, m)
+      r:SetHeight(MENU_ROW)
+      r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 1, 1, 0.15)
+      r.text = W.Text(r); r.text:SetPoint("LEFT", 6, 0); r.text:SetPoint("RIGHT", -6, 0)
+      m.rows[i] = r
+    end
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", m, "TOPLEFT", 4, -4 - (i - 1) * MENU_ROW)
+    r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, -4 - (i - 1) * MENU_ROW)
+    r.text:SetText((it.checked and "|cff55ff55+|r " or "   ") .. it.text)
+    r:SetScript("OnClick", function() closeMenu(); onPick(it.value, it) end)
+    r:Show()
+  end
+  for i = #items + 1, #m.rows do m.rows[i]:Hide() end
+  m:SetSize(width or 150, 8 + #items * MENU_ROW)
+  m:ClearAllPoints()
+  m:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+  catcher:Show()
+  m:Show()
+  return m
+end
+
 -- A dropdown. opts = {
 --   width, items = function() -> { {text, value, checked} }, onPick(value, item),
 --   multi = true keeps the menu open so several can be ticked, label = function() -> button text }

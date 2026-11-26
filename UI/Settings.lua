@@ -43,6 +43,8 @@ function SP.Entries()
     get = function() return post().duration end, set = function(v) post().duration = v end })
   add({ kind = "number", label = "Auction house cut (%) when Merchant's Eye isn't loaded", min = 0, max = 50,
     get = function() return post().cutBps / 100 end, set = function(v) post().cutBps = math.floor(v * 100 + 0.5) end })
+  add({ kind = "button", label = "Items hidden in the Sell tab", button = "Show them all", run = function()
+    post().hidden = {}; ns.Print("hidden Sell tab items are shown again") end })
   add({ kind = "button", label = "Pricing picked per item", button = "Forget them", run = function()
     post().itemModes = {}; ns.Print("forgot the pricing picked for each item") end })
 
