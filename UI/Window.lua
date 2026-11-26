@@ -90,6 +90,10 @@ local function build()
   f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.gameAH:SetSize(90, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
   f.gameAH:SetScript("OnClick", function() Window.ToggleGameAH() end)
+  f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
+  f.settings:SetText("Settings")
+  f.settings:SetScript("OnClick", function() ns.SettingsPanel.Open() end)
   f.tabs = {}
   local x = 160
   for _, name in ipairs(Window.order) do
@@ -148,6 +152,12 @@ function Window.DrawGameAHButton()
   local can = AuctionHouseFrame and not Window.AuxLoaded() and ns.Search.IsOpen()
   f.gameAH:SetShown(can and true or false)
   f.gameAH:SetText(hidden and "Game AH" or "Hide game AH")
+end
+
+-- Forgets where the window was dragged; it docks beside the auction house again.
+function Window.ResetPosition()
+  S().window = {}
+  if f then position() end
 end
 
 function Window.Hide() if f then f:Hide() end end

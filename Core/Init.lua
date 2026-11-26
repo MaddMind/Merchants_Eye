@@ -57,6 +57,8 @@ SlashCmdList.MERCHANTSHAND = function(msg)
     ns.Window.Toggle("post")
   elseif msg == "search" then
     ns.Window.Toggle("search")
+  elseif msg == "settings" or msg == "options" or msg == "config" then
+    ns.SettingsPanel.Open()
   elseif msg == "auctions" then
     ns.Window.Toggle("auctions")
   elseif msg == "watch on" or msg == "watch off" or msg == "watch quiet" then
@@ -77,6 +79,6 @@ SlashCmdList.MERCHANTSHAND = function(msg)
     s.autoOpen = msg == "auto on"
     ns.Print("opens with the auction house: " .. (s.autoOpen and "yes" or "no"))
   else
-    ns.Print("/mhand  window  |  /mhand search  |  /mhand post  |  /mhand status  |  /mhand undercut 1c  |  /mhand duration 12|24|48  |  /mhand auto on|off  |  /mhand auctions  |  /mhand watch on|off|quiet")
+    ns.Print("/mhand  window  |  /mhand search  |  /mhand post  |  /mhand settings  |  /mhand status  |  /mhand undercut 1c  |  /mhand duration 12|24|48  |  /mhand auto on|off  |  /mhand auctions  |  /mhand watch on|off|quiet")
   end
 end

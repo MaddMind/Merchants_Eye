@@ -51,6 +51,11 @@ brings it back), or beside auxForever's window when aux is loaded. Three tabs:
 - When the auction house opens, Hand checks your auctions and says in chat which are undercut.
   `/mhand watch off` stops that, `/mhand watch quiet` only speaks up when something is undercut.
 
+**Settings**: Options > AddOns > Merchant's Hand, the **Settings** button in Hand's window, or
+`/mhand settings`. Opening with the AH, hiding the game's AH window, window position, default
+pricing, undercut amount, percent of market, margin, duration, AH cut, the My Auctions watch, and
+clearing recent searches.
+
 Works without Merchant's Eye (live listings only, no costs, market or sales pace).
 
 ## Commands

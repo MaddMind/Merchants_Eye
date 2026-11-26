@@ -463,6 +463,39 @@ check(browseSent[1] and browseSent[1].itemClassFilters[1].subClassID == 1, "game
 check(ns.SearchPanel.FullText() == "/in consumables > potions", "saved as a path: " .. ns.SearchPanel.FullText())
 fire("AUCTION_HOUSE_CLOSED")
 ns.Query.UseGameCategories(nil)
+
+-- Settings page: registered with the game's settings window, every row works
+local registered, opened
+Settings = { RegisterCanvasLayoutCategory = function(panel, name) return { ID = 42, name = name, panel = panel } end,
+  RegisterAddOnCategory = function(c) registered = c end, OpenToCategory = function(id) opened = id end }
+fire("PLAYER_LOGIN")
+check(registered and registered.name == "Merchant's Hand", "settings registered under Options > AddOns")
+ns.SettingsPanel.Open()
+check(opened == 42, "Settings opens the page")
+ns.SettingsPanel.Update()
+local byLabel = {}
+for _, r in ipairs(ns.SettingsPanel.Rows()) do byLabel[r.item.label] = r end
+local db = MerchantsHandDB.settings
+local mode = byLabel["Price new items by"]
+mode.button.scripts.OnClick(mode.button)
+check(db.post.mode == "match" and mode.button.text == "Match the lowest", "pricing cycles: " .. tostring(db.post.mode))
+local uc = byLabel["Undercut by"]
+uc.edit:SetText("2s"); uc.commit(uc.edit)
+check(db.post.undercut == 200, "undercut set from money text")
+local pct = byLabel["Percent of market (%)"]
+pct.edit:SetText("5000"); pct.commit(pct.edit)
+check(db.post.pct == 1000, "numbers clamped")
+local dur = byLabel["Duration"]
+dur.button.scripts.OnClick(dur.button)
+check(db.post.duration == 1 and dur.button.text == ns.Config.DURATIONS[1], "duration cycles back to 12h")
+local w = byLabel["Check my auctions when the auction house opens"]
+w.check.GetChecked = function() return false end
+w.check.scripts.OnClick(w.check)
+check(db.watch.onOpen == false, "watch switched off")
+db.window = { point = "CENTER", x = 5 }
+byLabel["Window position"].button.scripts.OnClick(byLabel["Window position"].button)
+check(db.window.point == nil, "position reset")
+check(ns.Window.Frame().settings and ns.Window.Frame().settings.text == "Settings", "Settings button on the window")
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

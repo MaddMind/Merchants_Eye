@@ -27,4 +27,5 @@ UI\Window.lua
 UI\SearchPanel.lua
 UI\PostWindow.lua
 UI\AuctionsPanel.lua
+UI\Settings.lua
 Core\Init.lua
