@@ -154,6 +154,13 @@ function farFrame.GetLeft() return 1500 end; function farFrame.GetRight() return
 function farFrame.GetTop() return 700 end; function farFrame.GetBottom() return 200 end
 function ProfessionsFrame.GetChildren() return edgeTab, farFrame end
 check(ns.DetailPanel.EdgeReach() == 88, "edge tabs detected: " .. tostring(ns.DetailPanel.EdgeReach()))
+-- A forbidden frame raises on every call; the scan must skip it, not fail
+local forbidden = setmetatable({}, { __index = function() error("Attempt to access forbidden object") end })
+function ProfessionsFrame.GetChildren() return forbidden, edgeTab, farFrame end
+check(ns.DetailPanel.EdgeReach() == 88, "forbidden frame skipped: " .. tostring(select(2, pcall(ns.DetailPanel.EdgeReach))))
+ns.DetailPanel.Place()
+check(#ns.Diagnostics.Errors() == 0, "place survives forbidden frames: " .. tostring(ns.Diagnostics.Errors()[1]))
+function ProfessionsFrame.GetChildren() return edgeTab, farFrame end
 edgeTab:Hide()
 check(ns.DetailPanel.EdgeReach() == 0, "hidden tabs ignored")
 ns.DetailPanel.SetCollapsed(true)
