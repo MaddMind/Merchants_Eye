@@ -250,14 +250,16 @@ function T.BuildTable(q, ctx)
 end
 
 -- The plain view: one "AH Price:" line in the game's own Sell Price style, meant to sit right under
--- it. money formats copper (coin icons in game). Returns { left, r, g, b } or nil when unpriced.
+-- it. money formats copper (coin icons in game). Returns { left, r, g, b, money, label, note } or
+-- nil when unpriced.
 function T.Inline(q, money)
   if not q then return nil end
   local sale, warn = ns.VendorDeals.SalePrice(q)
   if not sale then return nil end
   local note = warn == "spike" and gray("  (spike, usual price)")
     or warn == "thin" and gray("  (only " .. (q.quantity or 0) .. " listed)") or ""
-  return { left = "AH Price: " .. money(sale) .. note, r = 1, g = 1, b = 1 }
+  -- money and note let the tooltip draw it with the game's own money frame instead.
+  return { left = "AH Price: " .. money(sale) .. note, r = 1, g = 1, b = 1, money = sale, label = "AH Price:", note = note }
 end
 
 -- Which level the held keys select. keys = { shift, alt, ctrl } booleans; detailKey/historyKey

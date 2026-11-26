@@ -345,7 +345,7 @@ check(#postCalls == 1, "tooltip post-call registered")
 local tip = { lines = {} }
 -- colour codes dropped and coin icons read back as g/s/c, so checks can compare plain text
 local function plain(t)
-  t = t:gsub("|T[^|]*UI%-(%a)%a+Icon[^|]*|t", function(u) return u:lower() end)
+  t = t:gsub("|T[^|]*UI%-MoneyIcons:%d+:%d+:2:0:64:16:(%d+):[^|]*|t", { ["0"] = "g", ["16"] = "s", ["32"] = "c" })
   return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 function tip:AddLine(t) self.lines[#self.lines + 1] = plain(t) end
@@ -373,6 +373,14 @@ nt:AddLine("Crafting Reagent"); linePostCalls[0](nt, nd.lines[2])
 nt:AddLine("Other addon line")
 postCalls[1](nt, nd)
 check(table.concat(nt.lines, " | ") == "Item2589 | Crafting Reagent | AH Price: 1s | Other addon line", "no Sell Price: AH Price after the game's lines: " .. table.concat(nt.lines, " | "))
+-- with the game's SetTooltipMoney, the AH Price uses its money frame (as Sell Price does)
+local moneyCalls = {}
+SetTooltipMoney = function(f, money, kind, prefix, suffix) moneyCalls[#moneyCalls + 1] = { f, money, prefix, suffix } end
+local mt = { lines = {}, GetName = function() return "GameTooltip" end }; mt.AddLine = tip.AddLine; mt.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](mt, { id = 2589, lines = { { leftText = "Item2589" } } })
+check(#mt.lines == 0 and #moneyCalls == 1 and moneyCalls[1][1] == mt and moneyCalls[1][2] == 100 and moneyCalls[1][3] == "AH Price:" and moneyCalls[1][4] == nil,
+  "AH Price drawn with the game's money frame")
+SetTooltipMoney = nil
 local dt = { lines = {} }; dt.AddLine = tip.AddLine; dt.AddDoubleLine = tip.AddDoubleLine
 IsShiftKeyDown = function() return true end
 postCalls[1](dt, { id = 2589, lines = { { leftText = "Item2589" } } })

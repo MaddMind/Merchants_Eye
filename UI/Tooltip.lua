@@ -14,8 +14,17 @@ local KEY_LABEL = { shift = "Shift", alt = "Alt", ctrl = "Ctrl" }
 
 -- Money with the game's coin icons, like its own Sell Price line.
 local function coins(c) return ns.Currency.Icons(c, { compact = 100 }) end
--- The AH Price line sits beside the game's Sell Price, so its coins match that line's size.
-local function bigCoins(c) return ns.Currency.Icons(c, { compact = 100, size = 14 }) end
+
+-- The AH Price line, drawn with the game's own money frame (SetTooltipMoney, as its Sell Price
+-- line is), so the coins match exactly. Text with coin icons where that is not available.
+local function addInline(tooltip, l)
+  if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then
+    local ok = pcall(SetTooltipMoney, tooltip, l.money, nil, l.label, l.note ~= "" and l.note or nil)
+    if ok then return "money frame" end
+  end
+  tooltip:AddLine(l.left, l.r, l.g, l.b)
+  return "text"
+end
 
 local function keys()
   return { shift = IsShiftKeyDown and IsShiftKeyDown(), alt = IsAltKeyDown and IsAltKeyDown(), ctrl = IsControlKeyDown and IsControlKeyDown() }
@@ -130,7 +139,7 @@ end
 function Tip.InlineLine(itemID, data, now)
   if not Tip.Wanted(itemID, data) then return nil end
   if ns.TooltipLines.LEVELS[level()] >= 2 then return nil end
-  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), bigCoins)
+  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), coins)
 end
 
 -- inlineDone: the AH Price line was already placed under the game's Sell Price line.
@@ -159,8 +168,8 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
     -- Plain view: blends into the game's tooltip. One AH Price line (under Sell Price when the
     -- item has one, else here), then a merchant flip or crate fill when there is one.
     if not inlineDone then
-      local l = ns.TooltipLines.Inline(q, bigCoins)
-      if l then addLines(tooltip, { l }) end
+      local l = ns.TooltipLines.Inline(q, coins)
+      if l then addInline(tooltip, l) end
     end
     if #flip > 0 then tooltip:AddLine(" "); addLines(tooltip, flip) end
     return inlineDone and "inline" or "plain"
@@ -221,7 +230,7 @@ local function onLine(tooltip, lineData)
   if not (isSell or isLast) then return end
   local ok, l = pcall(Tip.InlineLine, itemOf(tooltip, b.data), b.data)
   if not ok then ns.Diagnostics.Record("tooltip", l); b.placed = true; return end
-  if l then addLines(tooltip, { l }) end
+  if l then addInline(tooltip, l) end
   b.placed = true
 end
 

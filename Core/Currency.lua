@@ -48,14 +48,18 @@ function Currency.Coins(copper, opts)
 end
 
 -- Money as the game's own Sell Price line shows it: amount and coin icon per unit, zero units
--- left out ("4[s]", "1[s] 50[c]"). opts.size sets the icon size in pixels (0 = the font's
--- height); opts.compact drops copper from opts.compact gold up. Only the texture paths are WoW's.
-local ICON = { g = "Interface\\MoneyFrame\\UI-GoldIcon", s = "Interface\\MoneyFrame\\UI-SilverIcon", c = "Interface\\MoneyFrame\\UI-CopperIcon" }
+-- left out ("4[s]", "1[s] 50[c]"). The coins are cut from the game's money icon sheet
+-- (UI-MoneyIcons), the same art its money frames use. opts.size sets the icon size in pixels
+-- (0 = the font's height); opts.compact drops copper from opts.compact gold up.
+local SHEET = "Interface\\MoneyFrame\\UI-MoneyIcons"
+local LEFT = { g = 0, s = 16, c = 32 }
 function Currency.Icons(copper, opts)
   if copper == nil then return "--" end
   opts = opts or {}
   local size = opts.size or 0
-  local function icon(u) return string.format("|T%s:%d:%d:2:0|t", ICON[u], size, size) end
+  local function icon(u)
+    return string.format("|T%s:%d:%d:2:0:64:16:%d:%d:0:16|t", SHEET, size, size, LEFT[u], LEFT[u] + 16)
+  end
   local g, s, c, sign = Currency.Split(copper)
   local parts = {}
   if g > 0 then parts[#parts + 1] = g .. icon("g") end
