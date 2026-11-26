@@ -479,7 +479,7 @@ local function build(parent)
   local fv = CreateFrame("Frame", "MerchantsHandFilters", f, "BackdropTemplate")
   f.flyout = fv
   fv:SetSize(250, 404)
-  fv:SetPoint("TOPRIGHT", f.filterBtn, "BOTTOMRIGHT", 0, -4)
+  fv:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0) -- beside the window, so the results stay in view
   fv:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
   fv:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })

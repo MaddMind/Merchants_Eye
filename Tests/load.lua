@@ -516,6 +516,19 @@ ns.SearchPanel.ShowView("favorites")
 check(vt.favorites.selected and not vt.results.selected, "Favorites tab selected")
 ns.SearchPanel.ShowView("results")
 check(vt.results.selected and not vt.favorites.selected, "Results tab selected")
+
+-- Rows whose item data had not loaded get their names when it arrives
+ns.Browse.rows = { { id = 4242, key = { itemID = 4242 }, name = "item 4242", unnamed = true } }
+local oldInfo = C_Item.GetItemInfo
+C_Item.GetItemInfo = function(id) if id == 4242 then return "Late Wand", "[Late Wand]", 2, 1, 1, "Weapon", "Wand", 1, "", 7, 99 end return oldInfo(id) end
+local oldKeyInfo = C_AuctionHouse.GetItemKeyInfo
+C_AuctionHouse.GetItemKeyInfo = function() return nil end
+fire("GET_ITEM_INFO_RECEIVED", 4242)
+C_AuctionHouse.GetItemKeyInfo = oldKeyInfo
+check(ns.Browse.rows[1].name == "Late Wand" and not ns.Browse.rows[1].unnamed and ns.Browse.rows[1].icon == 7, "late names filled in")
+C_Item.GetItemInfo = oldInfo
+ns.Browse.rows = {}
+check(ns.Browse.MAX_PER_SEARCH >= 3000, "wide categories read far enough")
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

@@ -456,12 +456,16 @@ function Query.Words(q)
   if q.path then
     local parts = {}
     for p in (q.path .. ">"):gmatch("%s*([^>]-)%s*>") do if p ~= "" then parts[#parts + 1] = p end end
-    if #parts > 1 then table.remove(parts, 1) end -- "Armor > Cloth > Chest" reads "Cloth Chest"
-    head[#head + 1] = table.concat(parts, " ")
+    -- The last part names it ("Wands"); an armor slot keeps its type ("Cloth Chest").
+    local last = parts[#parts] or ""
+    if #parts >= 3 and parts[1]:lower() == "armor" then last = parts[#parts - 1] .. " " .. last end
+    head[#head + 1] = last
   elseif q.sub and Query.SUBTYPES[q.sub] then head[#head + 1] = Query.SUBTYPES[q.sub][1]
   elseif q.class and CLASS_NAME[q.class] then head[#head + 1] = CLASS_NAME[q.class] end
   if not q.path and q.slot and Query.SLOTS[q.slot] then head[#head + 1] = Query.SLOTS[q.slot][1] end
-  head[#head + 1] = "items"
+  -- "Wands", "Weapons": a plural category needs no "items" after it.
+  local plural = q.path and tostring(head[#head]):match("s$")
+  if not plural then head[#head + 1] = "items" end
   local s = table.concat(head, " ")
   if s == "items" then s = "Any items" end
   if q.text and q.text ~= "" then s = s .. (q.exact and ' called exactly "' or ' named "') .. q.text .. '"' end

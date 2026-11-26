@@ -260,5 +260,7 @@ eq(Q.FindPath("consumables > potions").label, "Potions", "paths resolve in the g
 eq(Q.UseGameCategories(nil), false, "back to the built-in tree")
 eq(Q.TREE, Q.STATIC_TREE, "built-in tree restored")
 
+eq(Q.Words({ path = "Weapons > One-Handed > Wands", qualities = {}, stats = { { "damage", "spells" } } }), "Wands, with Spell Damage", "plural category reads plainly")
+eq(Q.Words(Q.Parse("/in weapons")[1]), "Weapons", "top category alone")
 print(passed .. " passed, " .. failed .. " failed")
 os.exit(failed == 0 and 0 or 1)

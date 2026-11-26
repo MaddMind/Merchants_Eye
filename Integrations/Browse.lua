@@ -7,7 +7,7 @@ local _, ns = ...
 local Browse = { rows = {}, listings = {}, running = false }
 ns.Browse = Browse
 
-Browse.MAX_PER_SEARCH = 300
+Browse.MAX_PER_SEARCH = 3000 -- results read per search (cheapest first); wide categories have many
 local TIMEOUT = 8
 local run, gen = nil, 0
 local itemWait = nil -- { key, ks, gen }
@@ -64,8 +64,11 @@ local function toRow(r)
   local commodity
   if info and info.isCommodity ~= nil then commodity = info.isCommodity else commodity = (stack or 1) > 1 end
   local q = ns.Eye.Quote(key.itemID)
+  local known = (info and info.itemName) or name
+  if not known and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, key.itemID) end
   return {
-    key = key, id = key.itemID, name = (info and info.itemName) or name or ("item " .. key.itemID),
+    unnamed = not known or nil,
+    key = key, id = key.itemID, name = known or ("item " .. key.itemID),
     quality = info and info.quality, icon = (info and info.iconFileID) or icon,
     commodity = commodity, qty = r.totalQuantity, price = r.minPrice, mine = r.containsOwnerItem,
     market = q and (q.median or q.minBuyout), vendor = sell,
@@ -74,6 +77,25 @@ end
 
 -- Stat filters and a "tooltip says" condition need the item's tooltip.
 local function needsLines(q) return (q.stats and #q.stats > 0) or q.tip end
+
+-- Fills in names (and quality, icon) of rows whose item data had not loaded yet. Returns how many.
+function Browse.Rename(id)
+  local n = 0
+  for _, r in ipairs(Browse.rows) do
+    if r.unnamed and (id == nil or r.id == id) then
+      local info = C_AuctionHouse.GetItemKeyInfo and C_AuctionHouse.GetItemKeyInfo(r.key)
+      local name, _, _, icon = ns.Bags.ItemInfo(r.id)
+      local known = (info and info.itemName) or name
+      if known then
+        r.name, r.unnamed = known, nil
+        r.quality = r.quality or (info and info.quality)
+        r.icon = r.icon or (info and info.iconFileID) or icon
+        n = n + 1
+      end
+    end
+  end
+  return n
+end
 
 local function consider(row, q)
   local lines
@@ -193,7 +215,10 @@ ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
   if itemWait and itemWait.ks == ks then itemWait = nil end
   notify("listings", ks)
 end)
+local function renamed(id) if Browse.Rename(id) > 0 then notify("rows") end end
+ns.On("ITEM_KEY_ITEM_INFO_RECEIVED", function(_, id) renamed(id) end)
 ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
+  renamed(id)
   if not (run and next(run.pending)) then return end
   local changed = false
   for ks, p in pairs(run.pending) do
