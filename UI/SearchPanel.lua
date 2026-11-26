@@ -6,7 +6,7 @@ local P = {}
 ns.SearchPanel = P
 
 local W, C, Q = ns.Widgets, ns.Currency, ns.Query
-local PAD, ROW_H, ROWS, LIST_W, SIDE_W = 12, 18, 12, 430, 150
+local PAD, ROW_H, ROWS, LIST_W, SIDE_W = 12, 18, 12, 470, 170
 local LISTINGS = 4
 local f, offset, sel, status = nil, 0, nil, ""
 local sortCol, sortDesc = "price", false
@@ -37,7 +37,7 @@ local function setStatus(t) status = t or ""; if f then f.status:SetText(status)
 
 -- Dropdown choices as the extra fields Query.ParseWith takes.
 local function extra()
-  local x = { qualities = choice.qualities, class = choice.class, exact = choice.exact, usable = choice.usable, stats = {} }
+  local x = { qualities = choice.qualities, class = choice.class, sub = choice.sub, slot = choice.slot, exact = choice.exact, usable = choice.usable, stats = {} }
   for _, label in ipairs(choice.stats) do
     for _, st in ipairs(Q.STATS) do if st[1] == label then x.stats[#x.stats + 1] = st[2] end end
   end
@@ -230,16 +230,28 @@ local function build(parent)
   f = CreateFrame("Frame", "MerchantsHandSearch", parent)
 
   -- Row 1: the search box
-  f.box = W.Edit(f, 330)
+  f.box = W.Edit(f, 280)
   f.box:SetPoint("TOPLEFT", PAD + 4, 0)
   f.box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); P.Run() end)
-  f.go = W.Button(f, "Search", 70, function() P.Run() end); f.go:SetPoint("LEFT", f.box, "RIGHT", 6, 0)
+  local lvl = W.Text(f); lvl:SetPoint("LEFT", f.box, "RIGHT", 10, 0); lvl:SetText("Lvl")
+  f.minLevel = W.Edit(f, 30, true); f.minLevel:SetPoint("LEFT", lvl, "RIGHT", 8, 0)
+  f.maxLevel = W.Edit(f, 30, true); f.maxLevel:SetPoint("LEFT", f.minLevel, "RIGHT", 8, 0)
+  -- Tab moves box -> min level -> max level -> box; Enter in any of them searches.
+  local order = { f.box, f.minLevel, f.maxLevel }
+  for i, e in ipairs(order) do
+    e:SetScript("OnTabPressed", function()
+      local nxt = order[(IsShiftKeyDown and IsShiftKeyDown()) and ((i - 2) % #order + 1) or (i % #order + 1)]
+      nxt:SetFocus()
+    end)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus(); P.Run() end)
+  end
+  f.go = W.Button(f, "Search", 70, function() P.Run() end); f.go:SetPoint("LEFT", f.maxLevel, "RIGHT", 10, 0)
   f.save = W.Button(f, "Save", 54, function() P.SaveCurrent() end); f.save:SetPoint("LEFT", f.go, "RIGHT", 4, 0)
   f.clear = W.Button(f, "Reset", 60, function() P.Reset() end); f.clear:SetPoint("LEFT", f.save, "RIGHT", 4, 0)
 
   -- Row 2: dropdowns
   f.drops = {}
-  local quality = W.Dropdown(f, { width = 100, multi = true,
+  local quality = W.Dropdown(f, { width = 95, multi = true,
     label = function() return #choice.qualities == 0 and "Any quality" or (#choice.qualities == 1 and Q.QUALITY_MENU[choice.qualities[1] + 1][1] or (#choice.qualities .. " qualities")) end,
     items = function()
       local out = {}
@@ -256,7 +268,7 @@ local function build(parent)
       table.sort(choice.qualities)
     end })
   quality:SetPoint("TOPLEFT", PAD, -26)
-  local kind = W.Dropdown(f, { width = 110,
+  local kind = W.Dropdown(f, { width = 95,
     label = function()
       for _, m in ipairs(Q.CLASS_MENU) do if m[2] == choice.class then return m[1] end end
       return "Any type"
@@ -266,8 +278,42 @@ local function build(parent)
       for _, m in ipairs(Q.CLASS_MENU) do out[#out + 1] = { text = m[1], value = m[2], checked = choice.class == m[2] } end
       return out
     end,
-    onPick = function(v) choice.class = v or nil end })
+    onPick = function(v)
+      choice.class = v or nil
+      if choice.sub and not (Q.SUBTYPES[choice.sub][2] == choice.class) then choice.sub = nil end
+      if choice.slot and choice.class ~= 4 then choice.slot = nil end
+      P.Draw()
+    end })
   kind:SetPoint("LEFT", quality, "RIGHT", 4, 0)
+  local sub = W.Dropdown(f, { width = 105, menuWidth = 130,
+    label = function() return choice.sub and Q.SUBTYPES[choice.sub][1] or "Any subtype" end,
+    items = function()
+      local keys = Q.SUBTYPE_MENU[choice.class or -1]
+      if not keys then return { { text = "Pick Armor or Weapon first", value = false } } end
+      local out = { { text = "Any subtype", value = false, checked = choice.sub == nil } }
+      for _, k in ipairs(keys) do out[#out + 1] = { text = Q.SUBTYPES[k][1], value = k, checked = choice.sub == k } end
+      return out
+    end,
+    onPick = function(v)
+      choice.sub = v or nil
+      if v then choice.class = Q.SUBTYPES[v][2] end
+      if choice.class ~= 4 then choice.slot = nil end
+      P.Draw()
+    end })
+  sub:SetPoint("LEFT", kind, "RIGHT", 4, 0)
+  local slot = W.Dropdown(f, { width = 90,
+    label = function() return choice.slot and Q.SLOTS[choice.slot][1] or "Any slot" end,
+    items = function()
+      local out = { { text = "Any slot", value = false, checked = choice.slot == nil } }
+      for _, k in ipairs(Q.SLOT_MENU) do out[#out + 1] = { text = Q.SLOTS[k][1], value = k, checked = choice.slot == k } end
+      return out
+    end,
+    onPick = function(v)
+      choice.slot = v or nil
+      if v and choice.class ~= 4 then choice.class, choice.sub = 4, nil end
+      P.Draw()
+    end })
+  slot:SetPoint("LEFT", sub, "RIGHT", 4, 0)
   local stat = W.Dropdown(f, { width = 130, menuWidth = 170, multi = true,
     label = function() return #choice.stats == 0 and "Any stats" or (#choice.stats == 1 and choice.stats[1] or (#choice.stats .. " stats")) end,
     items = function()
@@ -283,13 +329,10 @@ local function build(parent)
       for i, l in ipairs(choice.stats) do if l == v then table.remove(choice.stats, i); return end end
       choice.stats[#choice.stats + 1] = v
     end })
-  stat:SetPoint("LEFT", kind, "RIGHT", 4, 0)
-  f.drops = { quality, kind, stat }
-  local lvl = W.Text(f); lvl:SetPoint("LEFT", stat, "RIGHT", 8, 0); lvl:SetText("Lvl")
-  f.minLevel = W.Edit(f, 28, true); f.minLevel:SetPoint("LEFT", lvl, "RIGHT", 6, 0)
-  f.maxLevel = W.Edit(f, 28, true); f.maxLevel:SetPoint("LEFT", f.minLevel, "RIGHT", 6, 0)
-  local exact = W.Toggle(f, "Exact", 54, function() return choice.exact end, function(v) choice.exact = v end)
-  exact:SetPoint("LEFT", f.maxLevel, "RIGHT", 6, 0)
+  stat:SetPoint("LEFT", slot, "RIGHT", 4, 0)
+  f.drops = { quality, kind, stat, sub, slot }
+  local exact = W.Toggle(f, "Exact", 50, function() return choice.exact end, function(v) choice.exact = v end)
+  exact:SetPoint("LEFT", stat, "RIGHT", 6, 0)
   local usable = W.Toggle(f, "Usable", 58, function() return choice.usable end, function(v) choice.usable = v end)
   usable:SetPoint("LEFT", exact, "RIGHT", 4, 0)
   f.toggles = { exact, usable }
@@ -298,10 +341,10 @@ local function build(parent)
   local top = -56
   f.head = CreateFrame("Frame", nil, f)
   f.head:SetPoint("TOPLEFT", PAD, top); f.head:SetSize(LIST_W, 16)
-  header(f.head, "Name", "name", 240, 20, "LEFT")
-  header(f.head, "Qty", "qty", 50, 264, "RIGHT")
-  header(f.head, "Price", "price", 66, 316, "RIGHT")
-  header(f.head, "Mkt", "pct", 44, 386, "RIGHT")
+  header(f.head, "Name", "name", 280, 20, "LEFT")
+  header(f.head, "Qty", "qty", 50, 304, "RIGHT")
+  header(f.head, "Price", "price", 66, 356, "RIGHT")
+  header(f.head, "Mkt", "pct", 44, 426, "RIGHT")
   f.list = CreateFrame("Frame", nil, f)
   f.list:SetPoint("TOPLEFT", PAD, top - 18); f.list:SetSize(LIST_W, ROWS * ROW_H)
   f.list:EnableMouseWheel(true)
@@ -312,10 +355,10 @@ local function build(parent)
     b:SetSize(LIST_W, ROW_H); b:SetPoint("TOPLEFT", 0, -(r - 1) * ROW_H)
     b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12); b.hl:Hide()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 2, 0)
-    b.name = W.Text(b); b.name:SetPoint("LEFT", 20, 0); b.name:SetWidth(240)
-    b.qty = W.Text(b, nil, "RIGHT"); b.qty:SetPoint("LEFT", 264, 0); b.qty:SetWidth(50)
-    b.price = W.Text(b, nil, "RIGHT"); b.price:SetPoint("LEFT", 316, 0); b.price:SetWidth(66)
-    b.pct = W.Text(b, nil, "RIGHT"); b.pct:SetPoint("LEFT", 386, 0); b.pct:SetWidth(44)
+    b.name = W.Text(b); b.name:SetPoint("LEFT", 20, 0); b.name:SetWidth(280)
+    b.qty = W.Text(b, nil, "RIGHT"); b.qty:SetPoint("LEFT", 304, 0); b.qty:SetWidth(50)
+    b.price = W.Text(b, nil, "RIGHT"); b.price:SetPoint("LEFT", 356, 0); b.price:SetWidth(66)
+    b.pct = W.Text(b, nil, "RIGHT"); b.pct:SetPoint("LEFT", 426, 0); b.pct:SetWidth(44)
     b:SetScript("OnClick", function(self) if self.row then P.Select(self.row) end end)
     b:SetScript("OnEnter", function(self)
       if self.row and GameTooltip then
@@ -396,7 +439,7 @@ end
 -- The search as one line: the typed text with the dropdown choices written in as filters.
 function P.FullText()
   local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
-  return Q.ToText(f.box:GetText(), { qualities = choice.qualities, class = choice.class, stats = choice.stats,
+  return Q.ToText(f.box:GetText(), { qualities = choice.qualities, class = choice.class, sub = choice.sub, slot = choice.slot, stats = choice.stats,
     minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable })
 end
 
@@ -419,7 +462,7 @@ function P.Forget(text)
 end
 
 function P.ClearChoices()
-  choice = { qualities = {}, stats = {}, class = nil, exact = false, usable = false }
+  choice = { qualities = {}, stats = {}, class = nil, sub = nil, slot = nil, exact = false, usable = false }
   f.minLevel:SetText(""); f.maxLevel:SetText("")
   for _, t in ipairs(f.toggles) do t:Refresh() end
   for _, d in ipairs(f.drops) do d:Refresh() end

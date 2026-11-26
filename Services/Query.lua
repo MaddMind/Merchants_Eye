@@ -4,6 +4,8 @@
 --   silk/<1g/<80%                           under 1g each and at most 80% of the market price
 -- Filters: exact, usable, a quality (poor common uncommon rare epic legendary), an item type
 -- (consumable container weapon gem armor reagent trade enhancement recipe quest misc glyph pet),
+-- a subtype (cloth leather mail plate shield, 1h 2h ranged, sword dagger staff bow ...), an armor
+-- slot (head chest feet finger ...),
 -- a level or level range (20, 20-30), a price cap (<1g 50s), a market cap (<80%) and stats read
 -- from the tooltip (+agility, +shadow spell damage; every word on one tooltip line).
 -- Pure: returns plain tables, no WoW calls.
@@ -19,6 +21,52 @@ Query.CLASSES = {
 }
 Query.MAX = 10 -- searches in one go
 
+-- Subtypes: key -> { label, classID, subclass IDs }. A group (one-handed) covers several.
+Query.SUBTYPES = {
+  cloth = { "Cloth", 4, { 1 } }, leather = { "Leather", 4, { 2 } }, mail = { "Mail", 4, { 3 } },
+  plate = { "Plate", 4, { 4 } }, shield = { "Shield", 4, { 6 } },
+  ["1h"] = { "One-Handed", 2, { 0, 4, 7, 13, 15 } }, ["2h"] = { "Two-Handed", 2, { 1, 5, 6, 8, 10 } },
+  ranged = { "Ranged", 2, { 2, 3, 16, 18, 19 } },
+  axe = { "Axe (1H)", 2, { 0 } }, ["2h axe"] = { "Axe (2H)", 2, { 1 } }, mace = { "Mace (1H)", 2, { 4 } },
+  ["2h mace"] = { "Mace (2H)", 2, { 5 } }, sword = { "Sword (1H)", 2, { 7 } }, ["2h sword"] = { "Sword (2H)", 2, { 8 } },
+  dagger = { "Dagger", 2, { 15 } }, fist = { "Fist", 2, { 13 } }, polearm = { "Polearm", 2, { 6 } },
+  staff = { "Staff", 2, { 10 } }, bow = { "Bow", 2, { 2 } }, gun = { "Gun", 2, { 3 } },
+  crossbow = { "Crossbow", 2, { 18 } }, thrown = { "Thrown", 2, { 16 } }, wand = { "Wand", 2, { 19 } },
+}
+Query.SUBTYPE_ALIASES = { ["one-handed"] = "1h", ["two-handed"] = "2h", ["1h axe"] = "axe", ["1h mace"] = "mace", ["1h sword"] = "sword" }
+Query.SUBTYPE_MENU = {
+  [4] = { "cloth", "leather", "mail", "plate", "shield" },
+  [2] = { "1h", "2h", "ranged", "axe", "2h axe", "mace", "2h mace", "sword", "2h sword", "dagger", "fist", "polearm",
+          "staff", "bow", "gun", "crossbow", "thrown", "wand" },
+}
+-- Armor slots: key -> { label, inventory types }.
+Query.SLOTS = {
+  head = { "Head", { 1 } }, neck = { "Neck", { 2 } }, shoulder = { "Shoulder", { 3 } }, back = { "Back", { 16 } },
+  chest = { "Chest", { 5, 20 } }, shirt = { "Shirt", { 4 } }, tabard = { "Tabard", { 19 } }, wrist = { "Wrist", { 9 } },
+  hands = { "Hands", { 10 } }, waist = { "Waist", { 6 } }, legs = { "Legs", { 7 } }, feet = { "Feet", { 8 } },
+  finger = { "Finger", { 11 } }, trinket = { "Trinket", { 12 } }, ["off hand"] = { "Off Hand", { 23 } },
+}
+Query.SLOT_MENU = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
+  "finger", "trinket", "off hand", "shirt", "tabard" }
+
+-- The item class filters for the auction house: class, subtype and slot combined.
+-- Returns { {classID, subClassID, inventoryType} } (empty: any type).
+function Query.ClassFilters(q)
+  local out = {}
+  local sub = q.sub and Query.SUBTYPES[q.sub]
+  local slot = q.slot and Query.SLOTS[q.slot]
+  local class = (sub and sub[2]) or q.class or (slot and 4)
+  if not class then return out end
+  local subs = sub and sub[3] or { false }
+  local invs = slot and slot[2] or { false }
+  for _, sc in ipairs(subs) do
+    for _, inv in ipairs(invs) do
+      out[#out + 1] = { classID = class, subClassID = sc or nil, inventoryType = inv or nil }
+    end
+  end
+  return out
+end
+
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
 local function filter(q, tok)
@@ -26,6 +74,9 @@ local function filter(q, tok)
   if tok == "usable" then q.usable = true; return true end
   if Query.QUALITIES[tok] then q.qualities[#q.qualities + 1] = Query.QUALITIES[tok]; return true end
   if Query.CLASSES[tok] then q.class = Query.CLASSES[tok]; return true end
+  local subKey = Query.SUBTYPE_ALIASES[tok] or tok
+  if Query.SUBTYPES[subKey] then q.sub = subKey; q.class = Query.SUBTYPES[subKey][2]; return true end
+  if Query.SLOTS[tok] then q.slot = tok; q.class = q.class or 4; return true end
   local a, b = tok:match("^(%d+)%s*%-%s*(%d+)$")
   if a then
     a, b = tonumber(a), tonumber(b)
@@ -144,7 +195,7 @@ function Query.ParseWith(text, extra)
   extra = extra or {}
   for _, q in ipairs(qs) do
     if #q.qualities == 0 and extra.qualities then for _, n in ipairs(extra.qualities) do q.qualities[#q.qualities + 1] = n end end
-    if q.class == nil then q.class = extra.class end
+    if q.class == nil then q.class, q.sub, q.slot = extra.class, extra.sub, extra.slot end
     if q.minLevel == nil and q.maxLevel == nil then q.minLevel, q.maxLevel = extra.minLevel, extra.maxLevel end
     q.exact = q.exact or (extra.exact and q.text ~= "") or nil
     q.usable = q.usable or extra.usable or nil
@@ -165,7 +216,9 @@ local QUALITY_TOKEN = { [0] = "poor", "common", "uncommon", "rare", "epic", "leg
 function Query.ToText(text, choice)
   local f = {}
   for _, n in ipairs(choice.qualities or {}) do f[#f + 1] = QUALITY_TOKEN[n] end
-  if choice.class and CLASS_TOKEN[choice.class] then f[#f + 1] = CLASS_TOKEN[choice.class] end
+  if choice.sub and Query.SUBTYPES[choice.sub] then f[#f + 1] = choice.sub
+  elseif choice.class and CLASS_TOKEN[choice.class] then f[#f + 1] = CLASS_TOKEN[choice.class] end
+  if choice.slot and Query.SLOTS[choice.slot] then f[#f + 1] = choice.slot end
   if choice.minLevel then
     f[#f + 1] = (choice.maxLevel and choice.maxLevel ~= choice.minLevel) and (choice.minLevel .. "-" .. choice.maxLevel) or tostring(choice.minLevel)
   end

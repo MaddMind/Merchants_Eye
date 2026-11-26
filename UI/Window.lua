@@ -5,7 +5,7 @@ local _, ns = ...
 local Window = { panels = {}, order = {} }
 ns.Window = Window
 
-Window.WIDTH, Window.HEIGHT, Window.TOP = 620, 520, 56
+Window.WIDTH, Window.HEIGHT, Window.TOP = 680, 520, 56
 local f, current
 
 local function S() return ns.db.settings end

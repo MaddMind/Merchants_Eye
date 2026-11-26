@@ -265,6 +265,32 @@ check(#ns.SearchPanel.Choice().stats == 0, "reset clears the dropdowns")
 local bad = ns.SearchPanel.Run("sword/shiny")
 check(not bad and ns.SearchPanel.Status():find("shiny", 1, true), "bad filter reported")
 
+-- Subtype and slot dropdowns, Tab between the level boxes
+do
+  local sp2 = _G.MerchantsHandSearch
+  local sub, slot = sp2.drops[4], sp2.drops[5]
+  sub.scripts.OnClick(sub)
+  local menu = _G.MerchantsHandMenu
+  check(menu.rows[1].text.text:find("Pick Armor or Weapon", 1, true), "subtype asks for a type first")
+  _G.MerchantsHandMenuCatcher.scripts.OnClick()
+  slot.scripts.OnClick(slot)
+  menu.rows[6].scripts.OnClick() -- Chest
+  check(ns.SearchPanel.Choice().slot == "chest" and ns.SearchPanel.Choice().class == 4, "a slot picks Armor")
+  sub.scripts.OnClick(sub)
+  menu.rows[2].scripts.OnClick() -- Cloth
+  check(ns.SearchPanel.Choice().sub == "cloth", "cloth picked")
+  browseSent = {}
+  ns.SearchPanel.Run("")
+  local icf = browseSent[1] and browseSent[1].itemClassFilters
+  check(icf and #icf == 2 and icf[1].subClassID == 1 and icf[1].inventoryType == 5, "cloth chest sent as class filters")
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  local focused
+  sp2.maxLevel.SetFocus = function() focused = "max" end
+  sp2.minLevel.scripts.OnTabPressed(sp2.minLevel)
+  check(focused == "max", "Tab goes from the first level box to the second")
+  ns.SearchPanel.Reset()
+end
+
 -- Favorites keep the dropdowns; closing the window forgets the search
 ns.SearchPanel.Choice().class = 4
 ns.SearchPanel.Choice().stats = { "Agility" }

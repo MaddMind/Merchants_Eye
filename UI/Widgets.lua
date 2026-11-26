@@ -71,7 +71,15 @@ end
 function W.Dropdown(parent, opts)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetSize(opts.width or 110, 22)
-  function b:Refresh() self:SetText((opts.label and opts.label()) or "") end
+  -- Long choices are cut to the button ("Shadow Spell Da...") instead of spilling out.
+  function b:Refresh()
+    self:SetText((opts.label and opts.label()) or "")
+    local fs = self.GetFontString and self:GetFontString()
+    if fs then
+      fs:SetWidth((opts.width or 110) - 16)
+      if fs.SetWordWrap then fs:SetWordWrap(false) end
+    end
+  end
   b:SetScript("OnClick", function(self)
     if menuOwner == self then closeMenu(); return end
     local m = menuFrame()

@@ -32,7 +32,7 @@ function Browse.BuildQuery(q)
     searchString = q.text or "",
     sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } },
     filters = filters,
-    itemClassFilters = q.class and { { classID = q.class } } or {},
+    itemClassFilters = ns.Query.ClassFilters(q),
     minLevel = q.minLevel, maxLevel = q.maxLevel,
   }
 end

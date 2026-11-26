@@ -12,9 +12,11 @@ brings it back), or beside auxForever's window when aux is loaded. Two tabs:
 **Search**
 - Type one or several searches separated by `;`, with filters after `/`:
   `linen cloth/exact; wool cloth/exact`, `/rare/weapon/20-30`, `silk/<1g/<80%`, `/armor/+agility`.
-  Filters: `exact`, `usable`, a quality, an item type, a level or range, `<price`, `<NN%` of market,
+  Filters: `exact`, `usable`, a quality, an item type, a subtype (`cloth`, `plate`, `1h`, `2h`,
+  `dagger`, `bow`...), an armor slot (`chest`, `feet`, `finger`...), a level or range, `<price`, `<NN%` of market,
   and stats with `+` (read from the tooltip: `+agility`, `+shadow spell damage`).
-- Or use the dropdowns: quality, item type, stats (several at once), level, Exact, Usable.
+- Or use the dropdowns: quality, type, subtype, slot, stats (several at once), level (Tab moves
+  between the boxes), Exact, Usable.
 - Favorites and recent searches on the right: **Save** keeps the whole search, dropdowns included;
   click one to run it, right-click to remove it. Closing the window clears the search.
 - Results: name, quantity, lowest price, and % of Merchant's Eye's market price (green at or

@@ -122,6 +122,17 @@ local rt = Q.Parse(Q.ToText("", { qualities = { 3, 4 }, class = 2, stats = { "Ma
 eq(rt[1].class, 2, "round trip type"); eq(#rt[1].qualities, 2, "round trip qualities"); eq(rt[1].minLevel, 25, "round trip level")
 eq(rt[1].stats[1][2], "per", "a dropdown stat typed back keeps its words")
 
+-- Subtypes and slots
+local cf = Q.ClassFilters(Q.Parse("/cloth/chest")[1])
+eq(#cf, 2, "cloth chest and robe"); eq(cf[1].classID, 4, "armor"); eq(cf[1].subClassID, 1, "cloth"); eq(cf[2].inventoryType, 20, "robes count as chest")
+cf = Q.ClassFilters(Q.Parse("/1h")[1]); eq(#cf, 5, "one-handed covers five weapon types"); eq(cf[1].classID, 2, "weapon")
+eq(Q.Parse("/one-handed")[1].sub, "1h", "alias"); eq(Q.Parse("/2h sword")[1].sub, "2h sword", "two words")
+cf = Q.ClassFilters(Q.Parse("/weapon")[1]); eq(#cf, 1, "type alone"); eq(cf[1].subClassID, nil, "any subtype")
+eq(#Q.ClassFilters(Q.Parse("linen")[1]), 0, "no type: no class filter")
+eq(Q.ClassFilters(Q.Parse("/feet")[1])[1].classID, 4, "a slot alone is armor")
+eq(Q.ToText("", { class = 4, sub = "leather", slot = "feet" }), "/leather/feet", "subtype and slot written out")
+local pw2 = Q.ParseWith("", { class = 2, sub = "dagger" }); eq(pw2[1].sub, "dagger", "subtype from dropdown")
+
 -- Results
 eq(R.KeyString({ itemID = 5, itemLevel = 10 }), "5:10:0:0", "key string")
 eq(R.Pct(80, 100), 80, "pct"); eq(R.Pct(80, nil), nil, "pct without market")
