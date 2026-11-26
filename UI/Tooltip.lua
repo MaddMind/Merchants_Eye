@@ -15,16 +15,45 @@ local KEY_LABEL = { shift = "Shift", alt = "Alt", ctrl = "Ctrl" }
 -- Money with the game's coin icons, like its own Sell Price line.
 local function coins(c) return ns.Currency.Icons(c, { compact = 100 }) end
 
--- The AH Price line, drawn with the game's own money frame (SetTooltipMoney, as its Sell Price
--- line is), so the coins match exactly. Text with coin icons where that is not available.
-local function addInline(tooltip, l)
-  if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then
-    local ok = pcall(SetTooltipMoney, tooltip, l.money, nil, l.label, l.note ~= "" and l.note or nil)
-    if ok then return "money frame" end
+-- The size of the coins on the game's own Sell Price line in this tooltip, read off its money
+-- frame; nil when it has none.
+local function sellCoinSize(tooltip)
+  local name = tooltip.GetName and tooltip:GetName()
+  if not name then return nil end
+  for i = 1, (tooltip.shownMoneyFrames or 1) do
+    local mf = _G[name .. "MoneyFrame" .. i]
+    if mf and mf.IsShown and mf:IsShown() and mf.GetName then
+      for _, unit in ipairs({ "Copper", "Silver", "Gold" }) do
+        local b = _G[mf:GetName() .. unit .. "Button"]
+        if b and b.IsShown and b:IsShown() then
+          local tex = b.GetNormalTexture and b:GetNormalTexture()
+          local h = (tex and tex.GetHeight and tex:GetHeight()) or (b.GetHeight and b:GetHeight())
+          if h and h > 0 then return math.floor(h + 0.5) end
+        end
+      end
+    end
   end
-  tooltip:AddLine(l.left, l.r, l.g, l.b)
+  return nil
+end
+
+-- The AH Price line, drawn with the game's own money frame (SetTooltipMoney, as its Sell Price
+-- line is), so the coins match exactly. Where that fails: text with coin icons at the size the
+-- Sell Price line uses (13 px, the game's small money frame, when there is none to measure).
+local moneyFailed -- the first failure is recorded for /meye status
+function Tip.AddInline(tooltip, l)
+  if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then
+    local ok, err = pcall(SetTooltipMoney, tooltip, l.money, nil, l.label, l.note ~= "" and l.note or nil)
+    if ok then Tip.inlineHow = "the game's money frame"; return "money frame" end
+    if not moneyFailed then moneyFailed = true; ns.Diagnostics.Record("tooltip money frame", err) end
+  end
+  local measured = sellCoinSize(tooltip)
+  local size = measured or 13
+  Tip.inlineHow = "text, coins " .. size .. " px" .. (measured and " (read off Sell Price)" or " (default)")
+    .. (SetTooltipMoney and "" or "; SetTooltipMoney is missing")
+  tooltip:AddLine(l.label .. " " .. ns.Currency.Icons(l.money, { compact = 100, size = size }) .. (l.note or ""), l.r, l.g, l.b)
   return "text"
 end
+local addInline = Tip.AddInline
 
 local function keys()
   return { shift = IsShiftKeyDown and IsShiftKeyDown(), alt = IsAltKeyDown and IsAltKeyDown(), ctrl = IsControlKeyDown and IsControlKeyDown() }

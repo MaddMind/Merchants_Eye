@@ -392,6 +392,19 @@ postCalls[1](mt, { id = 2589, lines = { { leftText = "Item2589" } } })
 check(#mt.lines == 0 and #moneyCalls == 1 and moneyCalls[1][1] == mt and moneyCalls[1][2] == 100 and moneyCalls[1][3] == "AH Price:" and moneyCalls[1][4] == nil,
   "AH Price drawn with the game's money frame")
 SetTooltipMoney = nil
+-- without it, the coins are sized like the Sell Price coins in the same tooltip
+_G.GameTooltipMoneyFrame1 = { IsShown = function() return true end, GetName = function() return "GameTooltipMoneyFrame1" end }
+_G.GameTooltipMoneyFrame1SilverButton = { IsShown = function() return true end, GetHeight = function() return 15.2 end }
+SetTooltipMoney = function() error("no money frames here") end
+local zt = { lines = {}, GetName = function() return "GameTooltip" end, shownMoneyFrames = 1 }
+function zt:AddLine(t) self.lines[#self.lines + 1] = t end; zt.AddDoubleLine = zt.AddLine
+postCalls[1](zt, { id = 2589, lines = { { leftText = "Item2589" } } })
+check(zt.lines[1] and zt.lines[1]:find("UI-MoneyIcons:15:15:", 1, true) and ns.Tooltip.inlineHow:find("15 px (read off Sell Price)", 1, true),
+  "coins sized like the Sell Price line: " .. tostring(zt.lines[1]) .. " / " .. tostring(ns.Tooltip.inlineHow))
+_G.GameTooltipMoneyFrame1, _G.GameTooltipMoneyFrame1SilverButton = nil, nil
+check(ns.Diagnostics.Errors()[#ns.Diagnostics.Errors()]:find("tooltip money frame", 1, true), "money frame failure recorded for /meye status")
+for i = #ns.Diagnostics.Errors(), 1, -1 do if ns.Diagnostics.Errors()[i]:find("tooltip money frame", 1, true) then table.remove(ns.Diagnostics.Errors(), i) end end
+SetTooltipMoney = nil
 local dt = { lines = {} }; dt.AddLine = tip.AddLine; dt.AddDoubleLine = tip.AddDoubleLine
 IsShiftKeyDown = function() return true end
 postCalls[1](dt, { id = 2589, lines = { { leftText = "Item2589" } } })
