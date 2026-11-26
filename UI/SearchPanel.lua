@@ -8,7 +8,7 @@ local P = {}
 ns.SearchPanel = P
 
 local W, C, Q = ns.Widgets, ns.Currency, ns.Query
-local PAD, ROW_H, ROWS, TREE_W, TREE_ROWS, RIGHT_X = 12, 18, 13, 170, 27, 196
+local PAD, ROW_H, ROWS, TREE_W, TREE_ROWS, RIGHT_X = 12, 18, 13, 170, 20, 196
 local LIST_W = 640
 local LISTINGS = 4
 local f, offset, sel, status = nil, 0, nil, ""
@@ -328,7 +328,7 @@ function P.Draw()
   f.filterBtn:SetText((fc > 0 and ("Filter (" .. fc .. ")") or "Filter") .. (f.flyout:IsShown() and " <" or " >"))
   for _, c in ipairs(f.checks) do c:Refresh() end
   f.match:Refresh()
-  if f.flyout:IsShown() then f.words:SetText(P.Words()) end
+  f.words:SetText(P.Words())
   f.status:SetText(status)
   for _, d in ipairs(f.drops) do d:Refresh() end
   for _, t in ipairs(f.toggles) do t:Refresh() end
@@ -385,6 +385,17 @@ local function build(parent)
     end)
     f.tree[i] = b
   end
+
+  -- In words: the whole search read back, under the tree so it stays in view.
+  local wordsTop = treeTop - TREE_ROWS * 16 - 8
+  local wl = f:CreateTexture(nil, "ARTWORK"); wl:SetColorTexture(0.6, 0.5, 0.3, 0.6)
+  wl:SetPoint("TOPLEFT", PAD, wordsTop); wl:SetSize(TREE_W, 1)
+  label(f, "In words", PAD, wordsTop - 6)
+  f.words = W.Text(f, "GameFontHighlightSmall")
+  f.words:SetPoint("TOPLEFT", PAD, wordsTop - 22); f.words:SetWidth(TREE_W)
+  f.words:SetPoint("BOTTOM", f, "BOTTOM", 0, PAD)
+  f.words:SetJustifyV("TOP")
+  if f.words.SetWordWrap then f.words:SetWordWrap(true) end
 
   -- View tabs on the right
   -- A bordered box for the views, with Results and Favorites as tabs on its top edge.
@@ -467,7 +478,7 @@ local function build(parent)
   -- Filter side panel, opened by Filter > (as the game's own)
   local fv = CreateFrame("Frame", "MerchantsHandFilters", f, "BackdropTemplate")
   f.flyout = fv
-  fv:SetSize(250, 496)
+  fv:SetSize(250, 404)
   fv:SetPoint("TOPRIGHT", f.filterBtn, "BOTTOMRIGHT", 0, -4)
   fv:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
   fv:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -534,14 +545,6 @@ local function build(parent)
   f.tip = W.Edit(fv, 220); f.tip:SetPoint("TOPLEFT", x0 + 6, -340)
   for _, e in ipairs({ f.maxPrice, f.maxPct, f.below, f.tip }) do e:SetScript("OnTextChanged", function() P.Draw() end) end
 
-  -- In words
-  local line2 = fv:CreateTexture(nil, "ARTWORK"); line2:SetColorTexture(0.6, 0.5, 0.3, 0.6)
-  line2:SetPoint("TOPLEFT", x0, -368); line2:SetSize(226, 1)
-  label(fv, "In words", x0, -376)
-  f.words = W.Text(fv, "GameFontHighlightSmall")
-  f.words:SetPoint("TOPLEFT", x0, -392); f.words:SetWidth(226); f.words:SetHeight(64)
-  f.words:SetJustifyV("TOP")
-  if f.words.SetWordWrap then f.words:SetWordWrap(true) end
 
   f.resetFilters = W.Button(fv, "Reset filters", 100, function() P.ClearFilters() end)
   f.resetFilters:SetPoint("BOTTOMLEFT", x0, 10)
