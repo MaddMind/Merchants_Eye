@@ -50,7 +50,8 @@ function Owned.Read()
         auctionID = a.auctionID, key = key, id = key.itemID, link = a.itemLink,
         name = (info and info.itemName) or name or ("item " .. key.itemID),
         quality = info and info.quality, icon = (info and info.iconFileID) or icon, commodity = commodity,
-        qty = qty, buyout = a.buyoutAmount, unit = a.buyoutAmount and math.floor(a.buyoutAmount / qty + 0.5),
+        -- buyoutAmount is the price of one (the game shows "Sacred Candle x4  45s" for 45s each).
+        qty = qty, unit = a.buyoutAmount, buyout = a.buyoutAmount and a.buyoutAmount * qty,
         sold = a.status == 1, timeLeftSeconds = a.timeLeftSeconds, timeLeft = a.timeLeft,
       }
     end

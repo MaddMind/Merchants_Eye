@@ -408,7 +408,7 @@ check(ns.Search.Queue({ 2589 }) == 0, "no searches while closed")
 
 -- My Auctions: 3 Linen at 52c each (others sell at 50c), a Sword at 1000 (others at 900), one sold
 local owned = {
-  { auctionID = 501, itemKey = { itemID = 2589 }, quantity = 3, buyoutAmount = 156, status = 0, timeLeftSeconds = 7500 },
+  { auctionID = 501, itemKey = { itemID = 2589 }, quantity = 3, buyoutAmount = 52, status = 0, timeLeftSeconds = 7500 },
   { auctionID = 502, itemKey = { itemID = 1200 }, quantity = 1, buyoutAmount = 1000, status = 0, timeLeft = 3, itemLink = "[Sword]" },
   { auctionID = 503, itemKey = { itemID = 2589 }, quantity = 1, buyoutAmount = 60, status = 1 },
 }
@@ -619,6 +619,28 @@ do
   pf.modes[2].scripts.OnClick(pf.modes[2])
   check(MerchantsHandDB.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
   MerchantsHandDB.settings.post.duration = 3
+  fire("AUCTION_HOUSE_CLOSED")
+end
+
+-- Grouped item auctions: quantity is how many are up at that price, buyoutAmount is the price of one
+do
+  itemResults = { { auctionID = 90, quantity = 59, buyoutAmount = 2175 }, { auctionID = 91, quantity = 12, buyoutAmount = 1925 } }
+  fire("AUCTION_HOUSE_SHOW")
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1200 })
+  local l = ns.Browse.listings[ns.Results.KeyString({ itemID = 1200 })]
+  check(l and l[1].unit == 1925 and l[1].buyout == 1925 and l[2].unit == 2175, "grouped auctions priced per item, cheapest first")
+  local readyNow = false
+  C_AuctionHouse.IsThrottledMessageSystemReady = function() return readyNow end
+  local sentKeys = 0
+  local oldSend = C_AuctionHouse.SendSearchQuery
+  C_AuctionHouse.SendSearchQuery = function() sentKeys = sentKeys + 1 end
+  local ok = ns.Browse.LoadItem({ itemID = 1200 })
+  check(ok and sentKeys == 0 and ns.Browse.Waiting(), "busy: the item waits instead of failing")
+  readyNow = true
+  fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+  check(sentKeys == 1 and not ns.Browse.Waiting(), "and loads when the auction house is ready")
+  C_AuctionHouse.SendSearchQuery = oldSend
+  C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
   fire("AUCTION_HOUSE_CLOSED")
 end
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))

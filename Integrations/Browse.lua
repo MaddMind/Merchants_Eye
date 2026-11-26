@@ -160,6 +160,7 @@ nextSearch = function()
     run.done = true
     Browse.running = false
     notify("done", #Browse.rows)
+    if loadLater then C_Timer.After(0, loadWaiting) end
     return
   end
   notify("searching", q.source)
@@ -181,7 +182,7 @@ end
 
 function Browse.Stop(why)
   gen = gen + 1
-  run, Browse.running, itemWait = nil, false, nil
+  run, Browse.running, itemWait, loadLater = nil, false, nil, nil
   notify("stopped", why)
 end
 
@@ -191,13 +192,16 @@ function Browse.Status()
 end
 
 -- Loads the auctions of a non-commodity item (for buying one). Returns true, or false and why.
+-- While the auction house is busy (or a search is still running) it waits and loads it after.
+local loadLater
 function Browse.LoadItem(key)
   local AH = C_AuctionHouse
   if not ns.Search.IsOpen() then return false, "Open the auction house first" end
-  if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
-    return false, "The auction house is busy: click again in a moment"
+  if (AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady()) or (run and not run.done) then
+    loadLater = key
+    return true, "waiting"
   end
-  if run and not run.done then return false, "Wait for the search to finish" end
+  loadLater = nil
   local ks = ns.Results.KeyString(key)
   itemWait = { key = key, ks = ks }
   local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
@@ -213,9 +217,10 @@ local function readItems(key)
   for i = 1, (AH.GetNumItemSearchResults(key) or 0) do
     local r = AH.GetItemSearchResultInfo(key, i)
     if r and r.buyoutAmount and r.buyoutAmount > 0 and not r.containsOwnerItem then
-      local qty = r.quantity or 1
-      out[#out + 1] = { auctionID = r.auctionID, quantity = qty, buyout = r.buyoutAmount,
-        unit = math.floor(r.buyoutAmount / qty + 0.5), link = r.itemLink }
+      -- The auction house groups identical auctions: quantity is how many are up at this price,
+      -- and buyoutAmount is the price of one (a buyout buys one of them).
+      out[#out + 1] = { auctionID = r.auctionID, quantity = r.quantity or 1, buyout = r.buyoutAmount,
+        unit = r.buyoutAmount, link = r.itemLink, timeLeft = r.timeLeft }
     end
   end
   table.sort(out, function(a, b) return a.unit < b.unit end)
@@ -225,8 +230,16 @@ end
 
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() if run and not run.done then readResults() end end)
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() if run and not run.done then readResults() end end)
+local function loadWaiting()
+  if loadLater and not (run and not run.done) then
+    local key = loadLater
+    Browse.LoadItem(key)
+  end
+end
+function Browse.Waiting() return loadLater end
+
 ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
-  if not run or run.done then return end
+  if not run or run.done then loadWaiting(); return end
   if run.wantMore then requestMore() elseif run.waiting then nextSearch() end
 end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)

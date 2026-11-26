@@ -135,7 +135,7 @@ function P.Estimate()
     if not (res and qty and qty > 0) then return nil end
     return ns.Results.Walk(res.tiers, qty), qty
   end
-  return picked and { total = picked.buyout, got = picked.quantity, enough = true }, picked and picked.quantity
+  return picked and { total = picked.buyout, got = 1, enough = true }, picked and 1
 end
 
 local function drawFavorites()
@@ -273,8 +273,8 @@ local function drawDetail()
         local a, b = list[i], d.listings[i]
         if a then
           b.auction = a
-          b.text:SetText(((picked == a) and "|cff55ff55> |r" or "  ") .. "x" .. a.quantity .. "  " .. C.Coins(a.buyout)
-            .. (a.quantity > 1 and ("  (" .. C.Coins(a.unit) .. " each)") or ""))
+          b.text:SetText(((picked == a) and "|cff55ff55> |r" or "  ") .. C.Coins(a.buyout) .. " each"
+            .. "  |cffaaaaaa" .. a.quantity .. " up|r")
           b:Show()
         end
       end
