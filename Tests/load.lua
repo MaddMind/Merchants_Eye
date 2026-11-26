@@ -318,10 +318,12 @@ check(not ns.Buy.Busy(), "purchase done")
 
 -- Merchant's Eye's shopping list sends its materials
 browseSent = {}
+ns.SearchPanel.Choice().class = 2
 local okItems = MerchantsHandAPI.SearchItems({ { id = 2589, qty = 12 }, { id = 1200, qty = 1 }, { id = 999999, qty = 3 } })
 check(okItems and #browseSent == 1 and browseSent[1].searchString == "Linen Cloth", "list search sends exact names")
 fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(ns.SearchPanel.Choice().class == nil, "list search clears the dropdowns")
 check(ns.SearchPanel.Need(2589) == 12 and ns.SearchPanel.Status():find("not loaded", 1, true), "needs kept, unknown item reported")
 for _, r in ipairs(ns.Browse.rows) do if r.id == 2589 then ns.SearchPanel.Select(r) end end
 check(sp.qty.text == "12", "quantity filled in from the list: " .. sp.qty.text)

@@ -63,6 +63,7 @@ function P.RunItems(items)
   local ok, err = ns.Browse.Run(qs)
   if not ok then setStatus("|cffff5555" .. err .. "|r"); return false, err end
   needs = wanted
+  P.ClearChoices() -- the list's searches ignore the dropdowns, so do not show stale ones
   f.box:SetText("")
   sel, picked, offset = nil, nil, 0
   ns.Buy.Cancel()
