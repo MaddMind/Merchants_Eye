@@ -19,6 +19,28 @@ function Poster.Deposit(id, duration, qty)
   return ok and d or nil
 end
 
+-- Deposits paid for what Hand posted, so cancelling one can say what deposit it loses:
+-- MerchantsHandDB.deposits["itemID:unitPrice"] = { each = deposit per unit, duration, at }.
+local KEEP = 3 * 86400 -- the longest an auction lasts (48h) plus a day
+local function deposits()
+  if type(MerchantsHandDB) ~= "table" then return nil end
+  MerchantsHandDB.deposits = MerchantsHandDB.deposits or {}
+  return MerchantsHandDB.deposits
+end
+
+function Poster.Remember(p)
+  local db = deposits()
+  if not (db and p and p.deposit and p.qty and p.qty > 0) then return end
+  local now = time and time() or 0
+  for k, v in pairs(db) do if (v.at or 0) < now - KEEP then db[k] = nil end end
+  db[p.id .. ":" .. p.unitPrice] = { each = p.deposit / p.qty, duration = p.duration, at = now }
+end
+
+function Poster.Remembered(id, unitPrice)
+  local db = deposits()
+  return db and unitPrice and db[id .. ":" .. unitPrice] or nil
+end
+
 -- row: a Bags row. Returns true, or false and why.
 function Poster.Post(row, qty, unitPrice, duration)
   local AH = C_AuctionHouse
@@ -35,7 +57,7 @@ function Poster.Post(row, qty, unitPrice, duration)
   if not loc then return false, "That item is no longer in your bags" end
   local deposit = Poster.Deposit(row.id, duration, qty)
   if deposit and GetMoney and deposit > GetMoney() then return false, "Not enough gold for the deposit" end
-  local p = { id = row.id, qty = qty, unitPrice = unitPrice, duration = duration, loc = loc }
+  local p = { id = row.id, qty = qty, unitPrice = unitPrice, duration = duration, loc = loc, deposit = deposit }
   Poster.pending = p
   AH.PostCommodity(loc, duration, qty, unitPrice)
   C_Timer.After(WAIT, function()
@@ -84,6 +106,7 @@ ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
   if not p then return end
   Poster.pending = nil
   ns.Search.Forget(p.id)
+  Poster.Remember(p)
   notify("posted", p.id, p)
 end)
 ns.On("AUCTION_HOUSE_CLOSED", function() Poster.pending = nil end)

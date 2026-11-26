@@ -163,6 +163,41 @@ function Owned.ConfirmCancel()
 end
 
 function Owned.Armed() return armed end
+
+-- The shortest posting duration (1 = 12h, 2 = 24h, 3 = 48h) that fits the time an auction has left.
+local function durationFor(r)
+  local s = r.timeLeftSeconds
+  if s then return s > 24 * 3600 and 3 or (s > 12 * 3600 and 2 or 1) end
+  return (r.timeLeft == 3) and 2 or 1
+end
+
+-- The deposit you lose by cancelling an auction (the game keeps it): amount, exact.
+-- Exact when Hand posted it (the deposit it paid); otherwise worked out for a commodity from the
+-- shortest duration that fits its time left, so it may be more. nil when it can't be known (gear
+-- posted elsewhere).
+function Owned.DepositFor(r)
+  if not r or r.sold then return nil end
+  local qty = r.qty or 1
+  local seen = ns.Poster.Remembered(r.id, r.unit)
+  if seen then return math.floor(seen.each * qty + 0.5), true end
+  if r.commodity then
+    local d = ns.Poster.Deposit(r.id, durationFor(r), qty)
+    if d then return d, false end
+  end
+  return nil
+end
+
+-- What cancelling every undercut auction to repost it would lose in deposits: total, all known.
+function Owned.UndercutDeposits()
+  local total, known = 0, true
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold and r.status and r.status.state == "undercut" then
+      local d = Owned.DepositFor(r)
+      if d then total = total + d else known = false end
+    end
+  end
+  return total, known
+end
 function Owned.Disarm() armed = nil end
 
 ns.On("OWNED_AUCTIONS_UPDATED", function()

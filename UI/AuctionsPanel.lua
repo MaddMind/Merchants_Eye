@@ -74,12 +74,24 @@ local function counts()
   return n
 end
 
+-- What cancelling an auction costs: the deposit it loses (the game keeps it), plus any fee.
+function P.LoseText(r)
+  if not r or r.sold then return "" end
+  local dep, exact = ns.Owned.DepositFor(r)
+  local armed = ns.Owned.Armed()
+  local fee = armed and armed.auctionID == r.auctionID and armed.cost or 0
+  local undercut = r.status and r.status.state == "undercut"
+  local lead = undercut and "|cffff7755Cancel to repost loses|r " or "Cancelling loses "
+  if not dep then return lead .. "its deposit |cff888888(amount not known)|r" end
+  return lead .. (exact and "" or "about ") .. C.Coins(dep) .. " deposit" .. (fee > 0 and (" + " .. C.Coins(fee) .. " fee") or "")
+end
+
 local function drawDetail()
   local d = f.detail
   if not sel then
     d.icon:SetTexture(nil); d.name:SetText("|cff888888Pick an auction|r")
     for _, v in ipairs(d.values) do v:SetText("") end
-    d.state:SetText(""); d.sell:Hide()
+    d.state:SetText(""); d.sell:Hide(); d.lose:SetText("")
     return
   end
   d.icon:SetTexture(sel.icon)
@@ -93,6 +105,7 @@ local function drawDetail()
     sel.sold and "" or ns.Undercut.TimeText(sel.timeLeftSeconds, sel.timeLeft),
   }
   for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
+  d.lose:SetText(P.LoseText(sel))
   d.state:SetText(P.StatusText(sel))
   if sel.sold then d.sell:Hide() else d.sell:Show() end
 end
@@ -145,7 +158,12 @@ function P.Draw()
       sum.sold > 0 and (", " .. sum.sold .. " sold") or "", sum.undercut > 0 and "|cffff5555" or "|cff55ff55",
       sum.undercut, ns.Owned.Checking() and "  |cff888888(checking prices...)|r" or ""))
   end
-  f.worth:SetText(ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value)) or "")
+  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value)) or ""
+  if sum.undercut > 0 then
+    local dep, known = ns.Owned.UndercutDeposits()
+    worth = worth .. "\nReposting the undercut ones loses " .. (known and "" or "at least ") .. C.Coins(dep) .. " in deposits"
+  end
+  f.worth:SetText(worth)
 
   local armed = ns.Owned.Armed()
   if armed then
@@ -189,7 +207,12 @@ function P.Cancel()
     return ok, why
   end
   local ok, why = ns.Owned.ArmCancel(sel)
-  if not ok then setStatus("|cffff5555" .. why .. "|r") else setStatus("Click Confirm to cancel " .. (sel.name or "") .. "; it goes back to your mailbox") end
+  if not ok then setStatus("|cffff5555" .. why .. "|r")
+  else
+    local dep = ns.Owned.DepositFor(sel)
+    setStatus("Click Confirm to cancel " .. (sel.name or "") .. "; it goes back to your mailbox"
+      .. (dep and (" and the " .. C.Short(dep) .. " deposit is lost") or ""))
+  end
   P.Draw()
   return ok, why
 end
@@ -296,14 +319,18 @@ local function build(parent)
     local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); v:SetWidth(140)
     d.values[i] = v
   end
+  d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -164); d.lose:SetWidth(848 - DX - 24)
+  if d.lose.SetWordWrap then d.lose:SetWordWrap(true) end
   f.cancel = W.Button(db, "Cancel auction", 848 - DX - 24, function() P.Cancel() end)
-  f.cancel:SetHeight(28); f.cancel:SetPoint("TOPLEFT", 12, -170)
+  f.cancel:SetHeight(28); f.cancel:SetPoint("TOPLEFT", 12, -196)
   d.sell = W.Button(db, "Sell more", 848 - DX - 24, function() P.SellMore() end)
   d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -6)
   local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
   div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
-  f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 70); f.summary:SetWidth(848 - DX - 24)
-  f.worth = W.Text(db); f.worth:SetPoint("BOTTOMLEFT", 12, 50); f.worth:SetWidth(848 - DX - 24)
+  f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 76); f.summary:SetWidth(848 - DX - 24)
+  f.worth = W.Text(db); f.worth:SetPoint("TOPLEFT", f.summary, "BOTTOMLEFT", 0, -4); f.worth:SetWidth(848 - DX - 24)
+  f.worth:SetJustifyV("TOP")
+  if f.worth.SetWordWrap then f.worth:SetWordWrap(true) end
   f.refresh = W.Button(db, "Refresh and check", 848 - DX - 24, function() P.Refresh() end)
   f.refresh:SetPoint("BOTTOMLEFT", 12, 12)
 
