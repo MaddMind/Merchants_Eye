@@ -1,0 +1,76 @@
+-- What in your bags can go on the auction house as a commodity, one row per item.
+local _, ns = ...
+local Bags = {}
+ns.Bags = Bags
+
+Bags.LAST_BAG = 5 -- backpack 0, bags 1-4, reagent bag 5 where the client has one
+
+local function itemInfo(id)
+  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not get then return nil end
+  local name, link, _, _, _, _, _, stack, _, icon, sell = get(id)
+  return name, link, stack, icon, sell
+end
+Bags.ItemInfo = itemInfo
+
+-- Commodity: the auction house says so when it can; otherwise items that stack are commodities.
+local function isCommodity(loc, stack)
+  local AH = C_AuctionHouse
+  if AH and AH.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus then
+    local ok, st = pcall(AH.GetItemCommodityStatus, loc)
+    if ok and st == Enum.ItemCommodityStatus.Commodity then return true end
+    if ok and st == Enum.ItemCommodityStatus.Item then return false end
+  end
+  return (stack or 1) > 1
+end
+
+local function sellable(loc)
+  local AH = C_AuctionHouse
+  if AH and AH.IsSellItemValid then
+    local ok, v = pcall(AH.IsSellItemValid, loc, false)
+    if ok then return v and true or false end
+  end
+  return true
+end
+
+-- Rows { id, name, link, icon, count, vendorSell, bag, slot }, sorted by name.
+function Bags.Commodities()
+  local by, out = {}, {}
+  if not (C_Container and ItemLocation) then return out end
+  for bag = 0, Bags.LAST_BAG do
+    for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.itemID and not info.isBound then
+        local id = info.itemID
+        local row = by[id]
+        if row then
+          row.count = row.count + (info.stackCount or 1)
+        else
+          local name, link, stack, icon, sell = itemInfo(id)
+          local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+          if isCommodity(loc, stack) and sellable(loc) then
+            row = { id = id, name = name or info.itemName or ("item " .. id), link = link or info.hyperlink,
+              icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
+            by[id] = row; out[#out + 1] = row
+          else
+            by[id] = { count = 0 } -- not postable; remember so later stacks are skipped
+          end
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+-- An item location for the row, checked to still hold that item.
+function Bags.Location(row)
+  if not (row and ItemLocation) then return nil end
+  local info = C_Container.GetContainerItemInfo(row.bag, row.slot)
+  if info and info.itemID == row.id then return ItemLocation:CreateFromBagAndSlot(row.bag, row.slot) end
+  for _, r in ipairs(Bags.Commodities()) do
+    if r.id == row.id then row.bag, row.slot = r.bag, r.slot; return ItemLocation:CreateFromBagAndSlot(r.bag, r.slot) end
+  end
+end
+
+return Bags

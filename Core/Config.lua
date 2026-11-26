@@ -1,0 +1,44 @@
+-- Saved settings (MerchantsHandDB): defaults filled in without overwriting what the player set.
+-- Pure apart from the table it is handed.
+local _, ns = ...
+local Config = {}
+ns.Config = Config
+
+Config.SCHEMA = 1
+
+Config.DEFAULTS = {
+  post = {
+    undercut = 1,          -- copper under the lowest other seller
+    duration = 2,          -- 1 = 12h, 2 = 24h, 3 = 48h
+    cutBps = 500,          -- AH cut when Merchant's Eye is not there to say (unverified on Forever)
+    autoOpen = true,       -- open the post window with the auction house
+  },
+  window = {},             -- saved position, when the player has moved it
+}
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
+
+local function fill(into, defaults)
+  for k, v in pairs(defaults) do
+    if into[k] == nil then into[k] = copy(v)
+    elseif type(v) == "table" and type(into[k]) == "table" then fill(into[k], v) end
+  end
+end
+
+function Config.Load(db)
+  if type(db) ~= "table" then db = {} end
+  db.schema = tonumber(db.schema) or Config.SCHEMA
+  if type(db.settings) ~= "table" then db.settings = {} end
+  fill(db.settings, Config.DEFAULTS)
+  db.schema = Config.SCHEMA
+  return db
+end
+
+Config.DURATIONS = { [1] = "12h", [2] = "24h", [3] = "48h" }
+
+return Config
