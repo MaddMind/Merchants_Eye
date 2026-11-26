@@ -47,6 +47,8 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
 - Gear and other non-stacking items post too, one piece at a time (each listed with its item level),
   priced against the auctions for that same item level and suffix.
 - **Post** puts it up; if the game warns that a price is unusual, the button turns into **Confirm**.
+- **Low price guard**: a price under half of market (or under your floor) turns the button into
+  **Confirm low price** first, to catch a typo like 1s for 1g. The percent is in Settings (0 turns it off).
 
 **My Auctions**
 - Your auctions with the price each, the lowest other seller, and whether you're still the lowest

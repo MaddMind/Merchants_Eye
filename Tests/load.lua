@@ -877,5 +877,34 @@ do
   fire("AUCTION_HOUSE_CLOSED")
 end
 
+-- Low price guard: a price far under market (a typo) asks first; the next click posts
+do
+  fire("AUCTION_HOUSE_SHOW")
+  ns.Window.Show("post")
+  local pw = _G.MerchantsHandPost
+  local linen = ns.PostWindow.Refresh()[1]
+  ns.PostWindow.Select(linen)
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  local before = #posted
+  pw.price:SetText("20c"); pw.qty:SetText("1")
+  local ok1, why1 = ns.PostWindow.Post()
+  check(not ok1 and why1 == "guard" and #posted == before, "20c of a 60c market is held back")
+  check(ns.PostWindow.Status():find("33% of market", 1, true) and pw.post.text:find("Confirm low price", 1, true),
+    "it says why and the button asks: " .. ns.PostWindow.Status() .. " / " .. pw.post.text)
+  pw.price:SetText("21c")
+  ns.PostWindow.UpdateTotals()
+  check(not pw.post.text:find("Confirm low price", 1, true), "changing the price asks again")
+  ns.PostWindow.Post()
+  check(#posted == before, "and the new price is held too")
+  check(ns.PostWindow.Post() and #posted == before + 1 and posted[#posted].price == 21, "the second click posts")
+  fire("AUCTION_HOUSE_AUCTION_CREATED", 10)
+  check(ns.PostWindow.GuardReason(linen, 41) and ns.PostWindow.GuardReason(linen, 41):find("floor", 1, true), "under the floor asks too")
+  check(ns.PostWindow.GuardReason(linen, 50) == nil, "a normal price posts at once")
+  MerchantsHandDB.settings.post.guardPct, MerchantsHandDB.settings.post.guardFloor = 0, false
+  check(ns.PostWindow.GuardReason(linen, 1) == nil, "the guard can be turned off")
+  MerchantsHandDB.settings.post.guardPct, MerchantsHandDB.settings.post.guardFloor = 50, true
+  fire("AUCTION_HOUSE_CLOSED")
+end
+
 print(ok and "load test passed" or "load test FAILED")
 os.exit(ok and 0 or 1)

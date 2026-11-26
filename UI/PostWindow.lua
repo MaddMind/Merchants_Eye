@@ -8,6 +8,7 @@ local PAD = 12
 local C = ns.Currency
 local f, rows, sel, offset = nil, {}, nil, 0
 local edited = {} -- price/qty the player typed for the selected item, kept until it changes
+local guarded -- the item, price and quantity the low price guard has asked about (the next click posts)
 local status = ""
 
 local function S() return ns.db.settings end
@@ -504,7 +505,8 @@ function Win.UpdateTotals()
     f.sum[4]:SetText(dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?")
     local warn = (s and unit < s.floor) and "|cffff5555Below your floor|r" or ""
     f.totals:SetText((dep and ("deposit " .. C.Short(dep)) or "") .. (warn ~= "" and ("\n" .. warn) or ""))
-    if not ns.Poster.Warned() then f.post:SetText("Post " .. qty .. (qty == 1 and " item" or " items")) end
+    if Win.Guarded() then f.post:SetText("|cffffcc66Confirm low price|r")
+    elseif not ns.Poster.Warned() then f.post:SetText("Post " .. qty .. (qty == 1 and " item" or " items")) end
   else
     f.totals:SetText(f.price:GetText() ~= "" and not unit and "|cffff5555Price not understood: try 1g 2s 3c|r" or "")
   end
@@ -532,6 +534,24 @@ function Win.PriceAll()
   Win.UpdateTotals()
 end
 
+-- Low price guard: why this price needs a second click (far under market, or under your floor),
+-- or nil when it's fine. A typo such as 1s for 1g is caught before the auction goes up.
+function Win.GuardReason(row, unit)
+  if not (row and unit) then return nil end
+  local p = S().post
+  local q = ns.Eye.Quote(row.id)
+  local market = q and (q.median or q.minBuyout)
+  local pct = ns.Results.Pct(unit, market)
+  if (p.guardPct or 0) > 0 and pct and pct < p.guardPct then
+    return "That's only " .. pct .. "% of market (" .. C.Coins(market) .. ")"
+  end
+  local s = p.guardFloor and Win.SuggestFor(row)
+  if s and s.floor and unit < s.floor then return "That's under your floor of " .. C.Coins(s.floor) end
+  return nil
+end
+local function guardKey(unit, qty) return sel and ((sel.uid or sel.id) .. ":" .. tostring(unit) .. ":" .. tostring(qty)) end
+function Win.Guarded() return guarded ~= nil and guarded == guardKey(C.Parse(f.price:GetText()), tonumber(f.qty:GetText())) end
+
 function Win.Post()
   if ns.Poster.Warned() then
     local ok, why = ns.Poster.Confirm()
@@ -542,6 +562,14 @@ function Win.Post()
   end
   if not sel then return end
   local unit, qty = C.Parse(f.price:GetText()), tonumber(f.qty:GetText())
+  local reason = Win.GuardReason(sel, unit)
+  if reason and not Win.Guarded() then
+    guarded = guardKey(unit, qty)
+    status = "|cffffcc66" .. reason .. ": click Confirm low price to post anyway|r"
+    Win.UpdateTotals()
+    return false, "guard"
+  end
+  guarded = nil
   local ok, why = ns.Poster.Post(sel, qty, unit, S().post.duration)
   status = ok and "Posting..." or ("|cffff5555" .. why .. "|r")
   Win.UpdateTotals()

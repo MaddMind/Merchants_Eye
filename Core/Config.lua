@@ -18,6 +18,8 @@ Config.DEFAULTS = {
     autoOpen = true,       -- open the post window with the auction house
     favorites = {},        -- [itemID] = true: listed first in the Sell tab
     hidden = {},           -- [itemID] = true: left out of the Sell tab
+    guardPct = 50,         -- ask before posting under this percent of market (0 = never ask)
+    guardFloor = true,     -- ask before posting under your floor
   },
   window = {},             -- saved position, when the player has moved it
   watch = { onOpen = true, quiet = false, -- check your auctions when the AH opens; quiet = only say when undercut
