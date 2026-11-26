@@ -54,3 +54,11 @@ warning when the quote is over 10% above the search. Only commodities are bought
 arrive by mail, so each is kept as a receipt (MerchantsEyeDB.mail) and counted as owned until the
 bag count rises by that much (dropped after 30 days). The AHledger export and the aux search line
 were removed at Aj's request.
+
+## 2026-11-26 Item tooltips
+Added through TooltipDataProcessor's item post-call, after other addons' lines. Basic, Shift and
+Alt levels (keys configurable, "always"/"never" allowed). Waylaid crates are skipped by default
+(auxForever prices their bundles; a crate is found by the "Fill the crate" Use text). Nothing is
+drawn while AHledger's own tooltip block is on (AHledgerAPI.IsTooltipOn), so prices never show
+twice. The used source's credit line ends the block. Disenchant value and craft-or-buy are not
+in yet: no data source for disenchant results.

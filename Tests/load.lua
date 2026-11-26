@@ -52,11 +52,14 @@ GameTooltip = newObject("GameTooltip")
 UIParent = newObject("UIParent"); UISpecialFrames = {}
 function time() return 1000000 end
 function hooksecurefunc(t, name, fn) local orig = t[name]; t[name] = function(...) orig(...); fn(...) end end
+local postCalls = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) postCalls[#postCalls + 1] = fn end }
+function IsShiftKeyDown() return false end; function IsAltKeyDown() return false end; function IsControlKeyDown() return false end
 C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function() return false end }
 local chat = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
 SlashCmdList = {}
-Enum = { CraftingReagentType = { Basic = 1 } }
+Enum = { CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 } }
 C_TradeSkillUI = { GetRecipeSchematic = function(id)
   return { outputItemID = 5000, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {
     { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 2589 } } } } }
@@ -250,6 +253,24 @@ check(ns.DetailPanel.EdgeReach() == 0, "hidden tabs ignored")
 ns.DetailPanel.SetCollapsed(true)
 check(not panel.shown, "collapse hides panel")
 ns.DetailPanel.SetCollapsed(false)
+-- Item tooltips: our block is appended through the tooltip post-call
+check(#postCalls == 1, "tooltip post-call registered")
+local tip = { lines = {} }
+function tip:AddLine(t) self.lines[#self.lines + 1] = t end
+function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. "=" .. r end
+postCalls[1](tip, { id = 2589, lines = { { leftText = "Item2589" } } })
+check(tip.lines[2] == "Merchant's Eye" and tip.lines[3] == "Lowest listing=1s 00c", "tooltip block: " .. table.concat(tip.lines, " | "))
+check(tip.lines[#tip.lines] == "Prices from AHledger (ahledger.com)", "AHledger credit last: " .. tostring(tip.lines[#tip.lines]))
+local crateTip = { lines = {} }; crateTip.AddLine = tip.AddLine; crateTip.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](crateTip, { id = 2589, lines = { { leftText = "Use: Fill the crate with any bundle" } } })
+check(#crateTip.lines == 0, "Waylaid crates left to auxForever")
+AHledgerAPI.IsTooltipOn = function() return true end
+local dupTip = { lines = {} }; dupTip.AddLine = tip.AddLine; dupTip.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](dupTip, { id = 2589 })
+check(#dupTip.lines == 0, "nothing while AHledger draws its own tooltip")
+AHledgerAPI.IsTooltipOn = function() return false end
+SlashCmdList.MERCHANTSEYE("tooltip pace off")
+check(ns.db.settings.tooltip.lines.pace == false, "/meye tooltip pace off")
 check(#ns.Diagnostics.Errors() == 0, "no errors at the end: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

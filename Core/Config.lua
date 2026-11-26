@@ -22,6 +22,16 @@ Config.DEFAULTS = {
   },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true, openWithAH = true },
   appearance = { opacity = 1, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },
+  tooltip = {
+    enabled = true,
+    detailKey = "shift",   -- shift, alt, ctrl, always or never
+    historyKey = "alt",
+    hints = true,          -- "Shift: more   Alt: history" line
+    hideWhenAHledgerTooltip = true,
+    lines = { market = true, pace = true, freshness = true, median = true, lowest = true, listed = true,
+      vendor = true, owned = true, history = true },
+    categories = { reagent = true, equipment = true, consumable = true, other = true, crate = false },
+  },
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },
 }
 

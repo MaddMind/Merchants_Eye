@@ -37,6 +37,31 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg == "list reset" then
     ns.ListWindow.ResetPosition()
     ns.Print("shopping list window will dock beside the auction house again")
+  elseif msg:match("^tooltip") then
+    local t = ns.db.settings.tooltip
+    local a, b = msg:match("^tooltip%s+(%S+)%s*(%S*)")
+    local KEYS = { shift = true, alt = true, ctrl = true, always = true, never = true }
+    if a == "on" or a == "off" then
+      t.enabled = (a == "on")
+    elseif a == "hints" and (b == "on" or b == "off") then
+      t.hints = (b == "on")
+    elseif a == "more" and KEYS[b] then
+      t.detailKey = b
+    elseif a == "history" and KEYS[b] then
+      t.historyKey = b
+    elseif a and t.lines[a] ~= nil and (b == "on" or b == "off") then
+      t.lines[a] = (b == "on")
+    elseif a and t.categories[a] ~= nil and (b == "on" or b == "off") then
+      t.categories[a] = (b == "on")
+    elseif a then
+      ns.Print("tooltip: on|off, hints on|off, more <shift|alt|ctrl|always|never>, history <key>, <line> on|off, <category> on|off")
+    end
+    local offL, offC = {}, {}
+    for _, k in ipairs(ns.TooltipLines.LINES) do if t.lines[k] == false then offL[#offL + 1] = k end end
+    for _, k in ipairs({ "reagent", "equipment", "consumable", "other", "crate" }) do if not t.categories[k] then offC[#offC + 1] = k end end
+    ns.Print(string.format("tooltip %s; more: %s, history: %s; lines off: %s; categories off: %s",
+      t.enabled and "on" or "off", t.detailKey, t.historyKey,
+      #offL > 0 and table.concat(offL, ", ") or "none", #offC > 0 and table.concat(offC, ", ") or "none"))
   elseif msg:match("^pace") then
     local v = msg:match("^pace%s+(%a+)")
     if v == "on" or v == "off" then ns.db.settings.profit.showPace = (v == "on") end
@@ -61,6 +86,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye list  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye list  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

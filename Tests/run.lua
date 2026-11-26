@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -186,6 +186,24 @@ L.Clear(gl, nil); eq(#L.Groups(gl, nil), 0, "clear removes groups")
 -- A live walk for the whole list's quantity is shared out across rows
 local sh = L.Cost({ { id = 1, qty = 3 }, { id = 1, qty = 1 } }, { [1] = { total = 400, bought = 4, need = 4, sufficient = true, at = 0 } }, function() end, 0, { [1] = 4 })
 eq(sh[1].cost, 300, "shared live cost"); eq(sh[2].cost, 100, "shared live cost 2")
+-- Tooltip lines: levels, switches, hints, credit
+local TL = ns.TooltipLines
+local tq = { minBuyout = 205, median = 220, quantity = 384, soldPerDay = 600, median7d = 210, median30d = 200,
+  low30d = 150, high30d = 300, updated = 1000 - 12 * 60 }
+local function texts(lines) local o = {} for _, l in ipairs(lines) do o[#o + 1] = l.left .. (l.right and ("=" .. l.right) or "") end return table.concat(o, "|") end
+local basic = texts(TL.Build(tq, { level = "basic", lines = {}, now = 1000, hints = { detail = "Shift", history = "Alt" }, credit = "Prices from X" }))
+eq(basic, "Merchant's Eye|Lowest listing=2s 05c|Sells=~600 a day|Updated 12 min ago|Shift: more   Alt: history|Prices from X", "basic tooltip")
+local detail = texts(TL.Build(tq, { level = "detail", lines = {}, now = 1000, owned = 20, vendorSell = 150 }))
+eq(detail, "Merchant's Eye|Market median=2s 20c|Lowest listing=2s 05c|Listed=384|Sells=~600 a day|Vendor pays=1s 50c|You own 20=worth 41s 00c|Updated 12 min ago", "detail tooltip")
+local hist = texts(TL.Build(tq, { level = "history", lines = { pace = false }, now = 1000, hints = { detail = "Shift", history = "Alt" } }))
+eq(hist, "Merchant's Eye|Market median=2s 20c|Lowest listing=2s 05c|Listed=384|7-day median=2s 10c|30-day median=2s 00c|30-day range=1s 50c - 3s 00c|Updated 12 min ago", "history tooltip, pace off, no hints at the top level")
+eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 0, credit = "C" })), "Merchant's Eye|No market price for this item", "no price, no credit")
+eq(texts(TL.Build({ median = 99, snapshot = true }, { level = "basic", lines = {}, now = 0, sourceLabel = "Auctionator" })),
+  "Merchant's Eye|Market median=99c|Prices from the shipped snapshot (Auctionator)", "median fallback, snapshot, source named")
+eq(TL.Level({ shift = true }, "shift", "alt"), "detail", "shift = detail"); eq(TL.Level({ shift = true, alt = true }, "shift", "alt"), "history", "alt wins")
+eq(TL.Level({}, "always", "alt"), "detail", "always detail"); eq(TL.Level({ alt = true }, "shift", "never"), "basic", "never")
+eq(TL.Category(7), "reagent", "trade goods"); eq(TL.Category(4), "equipment", "armor"); eq(TL.Category(nil), "other", "unknown class")
+eq(TL.IsCrate({ "Waylaid Supplies", "Use: Fill the crate with any bundle" }), true, "crate found"); eq(TL.IsCrate({ "Silk Cloth" }), false, "not a crate")
 -- Mail receipts: bought units count until they reach the bags
 local mail = {}
 L.AddReceipt(mail, 7, 10, 3, 100)
