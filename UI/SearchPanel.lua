@@ -48,7 +48,8 @@ local function setStatus(t) status = t or ""; if f then f.status:SetText(status)
 -- Dropdown choices as the extra fields Query.ParseWith takes.
 local function extra()
   local quals = P.QualityList()
-  local x = { qualities = quals, class = choice.class, sub = choice.sub, slot = choice.slot, exact = choice.exact, usable = choice.usable, stats = {},
+  local x = { qualities = quals, class = choice.class, sub = choice.sub, slot = choice.slot,
+    path = choice.node and Q.NodePath(choice.node), filters = choice.node and Q.NodeFilters(choice.node), exact = choice.exact, usable = choice.usable, stats = {},
     maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
     below = C.Parse(f.below:GetText()), vendor = choice.vendor or nil, tip = f.tip:GetText(), any = choice.any or nil }
   for _, label in ipairs(choice.stats) do
@@ -186,7 +187,6 @@ function P.Words()
   end
   local out = {}
   for _, q in ipairs(qs) do
-    if q.class == nil and choice.class then q.class, q.sub, q.slot = choice.class, choice.sub, choice.slot end
     out[#out + 1] = Q.Words(q)
   end
   return table.concat(out, ";\n")
@@ -199,23 +199,12 @@ function P.ToggleFilters(show)
   P.Draw()
 end
 
-local function nodeSelected(n)
-  return n.class == choice.class and n.sub == choice.sub and n.slot == choice.slot
-end
+local function nodeSelected(n) return choice.node == n end
 
 -- The category path, for the Filters view: "Armor > Cloth > Chest" or "Any".
 function P.CategoryText()
-  local parts = {}
-  local function find(nodes, path)
-    for _, n in ipairs(nodes) do
-      local p2 = { unpack(path) }; p2[#p2 + 1] = n.label
-      if nodeSelected(n) then parts = p2; return true end
-      if n.children and find(n.children, p2) then return true end
-    end
-  end
-  if choice.class == nil then return "Any" end
-  find(Q.TREE, {})
-  return #parts > 0 and table.concat(parts, " > ") or "Any"
+  if not choice.node then return "Any" end
+  return Q.NodePath(choice.node)
 end
 
 local function drawTree()
@@ -238,10 +227,10 @@ end
 -- Picks a tree node (clicking the picked one again clears it). Opens it when it has children.
 function P.PickNode(n)
   if n and nodeSelected(n) and not (n.children and not open[n]) then
-    choice.class, choice.sub, choice.slot = nil, nil, nil
+    choice.node, choice.class, choice.sub, choice.slot = nil, nil, nil, nil
     open[n] = nil
   elseif n then
-    choice.class, choice.sub, choice.slot = n.class, n.sub, n.slot
+    choice.node, choice.class, choice.sub, choice.slot = n, n.class, n.sub, n.slot
     if n.children then open[n] = true end
   end
   P.Draw()
@@ -303,8 +292,14 @@ local function drawDetail()
   end
 end
 
+local gameTree = false
 function P.Draw()
   if not (f and f:IsShown()) then return end
+  -- The game's own category list, once its auction house has built it, so the tree matches it.
+  if not gameTree and type(_G.AuctionCategories) == "table" then
+    gameTree = true
+    if Q.UseGameCategories(_G.AuctionCategories) then open, treeOffset, choice.node = {}, 0, nil end
+  end
   local rows = sorted()
   offset = math.max(0, math.min(offset, math.max(0, #rows - ROWS)))
   local i, n, done = ns.Browse.Status()
@@ -607,6 +602,7 @@ end
 function P.FullText()
   local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
   return Q.ToText(f.box:GetText(), { qualities = P.QualityList(), class = choice.class, sub = choice.sub, slot = choice.slot,
+    path = choice.node and Q.NodePath(choice.node),
     stats = choice.stats, minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable,
     maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
     below = C.Parse(f.below:GetText()), vendor = choice.vendor, tip = f.tip:GetText(), any = choice.any })

@@ -57,6 +57,13 @@ SlashCmdList.MERCHANTSHAND = function(msg)
     ns.Window.Toggle("post")
   elseif msg == "search" then
     ns.Window.Toggle("search")
+  elseif msg == "auctions" then
+    ns.Window.Toggle("auctions")
+  elseif msg == "watch on" or msg == "watch off" or msg == "watch quiet" then
+    local w = ns.db.settings.watch
+    w.onOpen = msg ~= "watch off"
+    w.quiet = msg == "watch quiet"
+    ns.Print("check your auctions when the AH opens: " .. (w.onOpen and (w.quiet and "yes, only say when undercut" or "yes") or "no"))
   elseif msg == "status" then
     status()
   elseif msg:match("^undercut") then
@@ -70,6 +77,6 @@ SlashCmdList.MERCHANTSHAND = function(msg)
     s.autoOpen = msg == "auto on"
     ns.Print("opens with the auction house: " .. (s.autoOpen and "yes" or "no"))
   else
-    ns.Print("/mhand  window  |  /mhand search  |  /mhand post  |  /mhand status  |  /mhand undercut 1c  |  /mhand duration 12|24|48  |  /mhand auto on|off")
+    ns.Print("/mhand  window  |  /mhand search  |  /mhand post  |  /mhand status  |  /mhand undercut 1c  |  /mhand duration 12|24|48  |  /mhand auto on|off  |  /mhand auctions  |  /mhand watch on|off|quiet")
   end
 end

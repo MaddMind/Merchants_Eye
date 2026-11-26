@@ -53,6 +53,11 @@ Query.SLOT_MENU = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands
 -- The item class filters for the auction house: class, subtype and slot combined.
 -- Returns { {classID, subClassID, inventoryType} } (empty: any type).
 function Query.ClassFilters(q)
+  if q.filters then return q.filters end
+  if q.path then
+    local node = Query.FindPath(q.path)
+    return node and Query.NodeFilters(node) or {}
+  end
   local out = {}
   local sub = q.sub and Query.SUBTYPES[q.sub]
   local slot = q.slot and Query.SLOTS[q.slot]
@@ -74,6 +79,12 @@ local function filter(q, tok)
   if tok == "exact" then q.exact = true; return true end
   if tok == "usable" then q.usable = true; return true end
   if tok == "vendor" then q.vendor = true; return true end
+  local path = tok:match("^in%s+(.+)$")
+  if path then
+    local node = Query.FindPath(path)
+    if node then q.path = Query.NodePath(node); return true end
+    return false
+  end
   if tok == "any" then q.any = true; return true end
   local tip = tok:match("^tooltip%s+(.+)$") or tok:match("^has%s+(.+)$")
   if tip then q.tip = trim(tip); return true end
@@ -135,7 +146,7 @@ function Query.Parse(text)
           return nil, "Not a filter: /" .. pieces[i] .. "  (try exact, usable, rare, weapon, 20-30, <1g, <80%)"
         end
       end
-      if q.text == "" and #q.qualities == 0 and not q.class and not q.minLevel and not q.usable and #q.stats == 0
+      if q.text == "" and #q.qualities == 0 and not q.class and not q.path and not q.minLevel and not q.usable and #q.stats == 0
         and not q.vendor and not q.tip and not q.below and not q.maxPrice and not q.maxPct then
         return nil, "Type a name or a filter to search for"
       end
@@ -196,6 +207,14 @@ local function armorType(sub)
   return node
 end
 local function weaponType(sub) return { label = Query.SUBTYPES[sub][1], class = 2, sub = sub } end
+-- A class with its subclasses: subs = { {label, subClassID} }.
+local function withSubs(label, class, subs)
+  local node = { label = label, class = class, children = {} }
+  for _, sc in ipairs(subs) do
+    node.children[#node.children + 1] = { label = sc[1], class = class, filters = { { classID = class, subClassID = sc[2] } } }
+  end
+  return node
+end
 Query.TREE = {
   { label = "Weapons", class = 2, children = {
     weaponType("1h"), weaponType("2h"), weaponType("ranged"), weaponType("axe"), weaponType("2h axe"),
@@ -209,11 +228,96 @@ Query.TREE = {
     { label = "Back", class = 4, slot = "back" }, { label = "Neck", class = 4, slot = "neck" },
     { label = "Finger", class = 4, slot = "finger" }, { label = "Trinket", class = 4, slot = "trinket" },
     { label = "Off Hand", class = 4, slot = "off hand" } } },
-  { label = "Containers", class = 1 }, { label = "Consumables", class = 0 }, { label = "Trade Goods", class = 7 },
-  { label = "Reagents", class = 5 }, { label = "Ammo", class = 6 }, { label = "Quivers", class = 11 },
-  { label = "Recipes", class = 9 }, { label = "Gems", class = 3 }, { label = "Enhancements", class = 8 },
-  { label = "Quest Items", class = 12 }, { label = "Miscellaneous", class = 15 },
+  withSubs("Containers", 1, { { "Bag", 0 }, { "Soul Bag", 1 }, { "Herb Bag", 2 }, { "Enchanting Bag", 3 }, { "Engineering Bag", 4 } }),
+  withSubs("Consumables", 0, { { "Food & Drink", 5 }, { "Potion", 1 }, { "Elixir", 2 }, { "Flask", 3 }, { "Bandage", 7 },
+    { "Item Enhancement", 6 }, { "Scroll", 4 }, { "Other", 8 } }),
+  withSubs("Trade Goods", 7, { { "Trade Goods", 0 }, { "Parts", 1 }, { "Explosives", 2 }, { "Devices", 3 }, { "Cloth", 5 },
+    { "Leather", 6 }, { "Metal & Stone", 7 }, { "Meat", 8 }, { "Herb", 9 }, { "Elemental", 10 }, { "Enchanting", 12 }, { "Other", 11 } }),
+  { label = "Reagents", class = 5 },
+  withSubs("Ammo", 6, { { "Arrow", 2 }, { "Bullet", 3 } }),
+  withSubs("Quivers", 11, { { "Quiver", 2 }, { "Ammo Pouch", 3 } }),
+  withSubs("Recipes", 9, { { "Book", 0 }, { "Leatherworking", 1 }, { "Tailoring", 2 }, { "Engineering", 3 }, { "Blacksmithing", 4 },
+    { "Cooking", 5 }, { "Alchemy", 6 }, { "First Aid", 7 }, { "Enchanting", 8 }, { "Fishing", 9 } }),
+  { label = "Gems", class = 3 }, { label = "Enhancements", class = 8 },
+  { label = "Quest Items", class = 12 },
+  withSubs("Miscellaneous", 15, { { "Junk", 0 }, { "Reagent", 1 }, { "Companion Pets", 2 }, { "Holiday", 3 }, { "Other", 4 }, { "Mount", 5 } }),
 }
+
+-- Parent links, so a node knows its path.
+local function link(nodes, parent)
+  for _, n in ipairs(nodes) do
+    n.parent = parent
+    if n.children then link(n.children, n) end
+  end
+end
+link(Query.TREE, nil)
+Query.STATIC_TREE = Query.TREE
+
+-- The item class filters for a tree node: its own list, or its class, subtype and slot.
+function Query.NodeFilters(n)
+  if n.filters then return n.filters end
+  return Query.ClassFilters({ class = n.class, sub = n.sub, slot = n.slot })
+end
+
+-- "Armor > Cloth > Chest" for a node.
+function Query.NodePath(n, sep)
+  local parts = {}
+  while n do table.insert(parts, 1, n.label); n = n.parent end
+  return table.concat(parts, sep or " > ")
+end
+
+-- The node at a path ("armor>cloth>chest", case and spaces ignored), or nil.
+function Query.FindPath(path, tree)
+  local want = {}
+  for p in (tostring(path) .. ">"):gmatch("([^>]*)>") do
+    p = p:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if p ~= "" then want[#want + 1] = p end
+  end
+  local nodes, found = tree or Query.TREE, nil
+  for _, label in ipairs(want) do
+    found = nil
+    for _, n in ipairs(nodes or {}) do
+      if n.label:lower() == label then found = n; break end
+    end
+    if not found then return nil end
+    nodes = found.children
+  end
+  return found
+end
+
+-- The game's own auction categories (the AuctionCategories table its auction house builds) as a
+-- tree like Query.TREE, so the tree matches the game exactly. Categories with nothing to search
+-- (no filters and no subcategories) are left out. Returns nil when there is nothing usable.
+function Query.FromGameCategories(cats)
+  if type(cats) ~= "table" then return nil end
+  local function conv(list, parent)
+    local out = {}
+    for _, c in ipairs(list) do
+      if type(c) == "table" and c.name then
+        local n = { label = c.name, parent = parent }
+        if c.filters and #c.filters > 0 then
+          n.filters = {}
+          for _, f in ipairs(c.filters) do
+            n.filters[#n.filters + 1] = { classID = f.classID, subClassID = f.subClassID, inventoryType = f.inventoryType }
+          end
+          n.class = c.filters[1].classID
+        end
+        if c.subCategories and #c.subCategories > 0 then n.children = conv(c.subCategories, n) end
+        if n.filters or n.children then out[#out + 1] = n end
+      end
+    end
+    return out
+  end
+  local tree = conv(cats, nil)
+  if #tree == 0 then return nil end
+  return tree
+end
+
+-- Uses the game's categories when its auction house has built them, else the built-in tree.
+function Query.UseGameCategories(cats)
+  Query.TREE = Query.FromGameCategories(cats) or Query.STATIC_TREE
+  return Query.TREE ~= Query.STATIC_TREE
+end
 
 -- The visible rows of the tree: open = { [node] = true }. Returns { {node, depth} }.
 function Query.TreeRows(open)
@@ -236,7 +340,7 @@ Query.CLASS_MENU = {
 Query.QUALITY_MENU = { { "Poor", 0 }, { "Common", 1 }, { "Uncommon", 2 }, { "Rare", 3 }, { "Epic", 4 }, { "Legendary", 5 } }
 
 local function hasFilters(x)
-  return x and ((x.qualities and #x.qualities > 0) or x.class or x.minLevel or x.maxLevel or x.usable
+  return x and ((x.qualities and #x.qualities > 0) or x.class or x.path or x.minLevel or x.maxLevel or x.usable
     or (x.stats and #x.stats > 0) or x.maxPrice or x.maxPct or x.below or x.vendor or (x.tip and x.tip ~= ""))
 end
 
@@ -254,7 +358,9 @@ function Query.ParseWith(text, extra)
   extra = extra or {}
   for _, q in ipairs(qs) do
     if #q.qualities == 0 and extra.qualities then for _, n in ipairs(extra.qualities) do q.qualities[#q.qualities + 1] = n end end
-    if q.class == nil then q.class, q.sub, q.slot = extra.class, extra.sub, extra.slot end
+    if q.class == nil and q.path == nil then
+      q.class, q.sub, q.slot, q.path, q.filters = extra.class, extra.sub, extra.slot, extra.path, extra.filters
+    end
     if q.minLevel == nil and q.maxLevel == nil then q.minLevel, q.maxLevel = extra.minLevel, extra.maxLevel end
     q.exact = q.exact or (extra.exact and q.text ~= "") or nil
     q.usable = q.usable or extra.usable or nil
@@ -280,9 +386,10 @@ function Query.ToText(text, choice)
   local f = {}
   if choice.minQuality and choice.minQuality > 0 then f[#f + 1] = QUALITY_TOKEN[choice.minQuality] .. "+" end
   for _, n in ipairs(choice.qualities or {}) do f[#f + 1] = QUALITY_TOKEN[n] end
-  if choice.sub and Query.SUBTYPES[choice.sub] then f[#f + 1] = choice.sub
+  if choice.path then f[#f + 1] = "in " .. choice.path:lower()
+  elseif choice.sub and Query.SUBTYPES[choice.sub] then f[#f + 1] = choice.sub
   elseif choice.class and CLASS_TOKEN[choice.class] then f[#f + 1] = CLASS_TOKEN[choice.class] end
-  if choice.slot and Query.SLOTS[choice.slot] then f[#f + 1] = choice.slot end
+  if not choice.path and choice.slot and Query.SLOTS[choice.slot] then f[#f + 1] = choice.slot end
   if choice.minLevel then
     f[#f + 1] = (choice.maxLevel and choice.maxLevel ~= choice.minLevel) and (choice.minLevel .. "-" .. choice.maxLevel) or tostring(choice.minLevel)
   end
@@ -346,9 +453,14 @@ end
 function Query.Words(q)
   local head = {}
   head[#head + 1] = qualityWords(q.qualities)
-  if q.sub and Query.SUBTYPES[q.sub] then head[#head + 1] = Query.SUBTYPES[q.sub][1]
+  if q.path then
+    local parts = {}
+    for p in (q.path .. ">"):gmatch("%s*([^>]-)%s*>") do if p ~= "" then parts[#parts + 1] = p end end
+    if #parts > 1 then table.remove(parts, 1) end -- "Armor > Cloth > Chest" reads "Cloth Chest"
+    head[#head + 1] = table.concat(parts, " ")
+  elseif q.sub and Query.SUBTYPES[q.sub] then head[#head + 1] = Query.SUBTYPES[q.sub][1]
   elseif q.class and CLASS_NAME[q.class] then head[#head + 1] = CLASS_NAME[q.class] end
-  if q.slot and Query.SLOTS[q.slot] then head[#head + 1] = Query.SLOTS[q.slot][1] end
+  if not q.path and q.slot and Query.SLOTS[q.slot] then head[#head + 1] = Query.SLOTS[q.slot][1] end
   head[#head + 1] = "items"
   local s = table.concat(head, " ")
   if s == "items" then s = "Any items" end

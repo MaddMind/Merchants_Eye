@@ -397,6 +397,72 @@ fire("AUCTION_HOUSE_CLOSED")
 aux_frame = nil
 check(ns.Search.Queue({ 2589 }) == 0, "no searches while closed")
 
+
+-- My Auctions: 3 Linen at 52c each (others sell at 50c), a Sword at 1000 (others at 900), one sold
+local owned = {
+  { auctionID = 501, itemKey = { itemID = 2589 }, quantity = 3, buyoutAmount = 156, status = 0, timeLeftSeconds = 7500 },
+  { auctionID = 502, itemKey = { itemID = 1200 }, quantity = 1, buyoutAmount = 1000, status = 0, timeLeft = 3, itemLink = "[Sword]" },
+  { auctionID = 503, itemKey = { itemID = 2589 }, quantity = 1, buyoutAmount = 60, status = 1 },
+}
+local ownedAsked, cancelled = 0, nil
+C_AuctionHouse.QueryOwnedAuctions = function() ownedAsked = ownedAsked + 1 end
+C_AuctionHouse.GetNumOwnedAuctions = function() return #owned end
+C_AuctionHouse.GetOwnedAuctionInfo = function(i) return owned[i] end
+C_AuctionHouse.CanCancelAuction = function() return true end
+C_AuctionHouse.GetCancelCost = function() return 25 end
+C_AuctionHouse.CancelAuction = function(id) cancelled = id end
+itemResults = { { auctionID = 77, quantity = 1, buyoutAmount = 900 } }
+timers = {}
+chat = {}
+fire("AUCTION_HOUSE_SHOW")
+runTimers()
+check(ownedAsked == 1, "your auctions are asked for when the AH opens")
+fire("OWNED_AUCTIONS_UPDATED")
+check(#ns.Owned.rows == 3 and ns.Owned.Checking(), "auctions read and being checked")
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1200 })
+local byID = {}
+for _, r in ipairs(ns.Owned.rows) do byID[r.auctionID] = r end
+check(byID[501].status.state == "undercut" and byID[501].status.by == 2, "linen undercut by 2c")
+check(byID[502].status.state == "undercut" and byID[502].status.by == 100, "sword undercut by 1s")
+check(byID[503].sold and not byID[503].status, "sold one left out")
+local said = false
+for _, m in ipairs(chat) do if m:find("2 of your 2 auctions are undercut", 1, true) then said = true end end
+check(said, "chat says what is undercut: " .. tostring(chat[#chat]))
+ns.Window.Show("auctions")
+local ap = ns.AuctionsPanel.Frame()
+check(ap.shown and ap.rows[1].row and ap.rows[1].state.text:find("Undercut", 1, true), "tab lists undercut first")
+check(ap.summary.text:find("2 up, 1 sold", 1, true), "summary: " .. tostring(ap.summary.text))
+check(ap.rows[1].time.text ~= "", "time left shown")
+ns.AuctionsPanel.Select(byID[502])
+ns.AuctionsPanel.Cancel()
+check(cancelled == nil and ap.cancel.text:find("Confirm", 1, true) and ap.cancel.text:find("fee", 1, true), "Cancel asks for Confirm with the fee: " .. ap.cancel.text)
+ns.AuctionsPanel.Cancel()
+check(cancelled == 502, "Confirm cancels the auction")
+table.remove(owned, 2)
+fire("AUCTION_CANCELED", 502)
+fire("OWNED_AUCTIONS_UPDATED")
+check(#ns.Owned.rows == 2 and ns.AuctionsPanel.Selected() == nil, "cancelled auction gone")
+check(ns.Window.Frame().tabs.auctions.text == "My Auctions" and ns.Window.Frame().tabs.post.text == "Sell", "tabs named")
+fire("AUCTION_HOUSE_CLOSED")
+check(not ns.Owned.loaded and not ns.Owned.Checking(), "forgotten on close")
+
+-- The game's own categories replace the built-in tree once its auction house has built them
+AuctionCategories = { { name = "Weapons", filters = { { classID = 2 } }, subCategories = { { name = "Daggers", filters = { { classID = 2, subClassID = 15 } } } } },
+  { name = "Consumables", filters = { { classID = 0 } }, subCategories = { { name = "Potions", filters = { { classID = 0, subClassID = 1 } } } } } }
+fire("AUCTION_HOUSE_SHOW")
+ns.Window.Show("search")
+local spg = ns.SearchPanel.Frame()
+check(spg.tree[1].node and spg.tree[1].node.label == "Weapons" and spg.tree[2].node.label == "Consumables", "game categories shown")
+ns.SearchPanel.PickNode(spg.tree[2].node)
+ns.SearchPanel.PickNode(spg.tree[3].node)
+check(ns.SearchPanel.CategoryText() == "Consumables > Potions", "game subcategory picked: " .. ns.SearchPanel.CategoryText())
+browseSent = {}
+ns.SearchPanel.Run("")
+check(browseSent[1] and browseSent[1].itemClassFilters[1].subClassID == 1, "game subcategory searched")
+check(ns.SearchPanel.FullText() == "/in consumables > potions", "saved as a path: " .. ns.SearchPanel.FullText())
+fire("AUCTION_HOUSE_CLOSED")
+ns.Query.UseGameCategories(nil)
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

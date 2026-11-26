@@ -4,15 +4,17 @@ Auction house helper for WoW: Forever, and the companion to
 [Merchant's Eye](https://github.com/MaddMind/Merchants_Eye). Eye tells you what is worth doing;
 Hand does it at the auction house.
 
-## What it does (0.2)
+## What it does (0.3)
 
 One window in place of the game's auction house window (hidden while Hand is open; **Game AH**
-brings it back), or beside auxForever's window when aux is loaded. Two tabs:
+brings it back), or beside auxForever's window when aux is loaded. Three tabs:
 
 **Search & Buy**
-- The game's category tree on the left: Weapons (One-Handed, Two-Handed, each weapon type),
-  Armor (Cloth, Leather, Mail, Plate open into slots; Shield, Relic, Back, Neck, Finger, Trinket...),
-  Containers, Consumables, Trade Goods, Ammo, Recipes and more. Click the picked one again to clear it.
+- The game's category tree on the left, read from the game's own auction house so every
+  category and subcategory matches it (a built-in copy is used if the game's list isn't there:
+  Weapons, Armor by type and slot, Containers, Consumables, Trade Goods, Ammo, Quivers, Recipes,
+  Miscellaneous, each with its subcategories). Click the picked one again to clear it. Typed:
+  `/in trade goods > herb`.
 - **Filter >** opens a side panel, like the game's: level range (Tab moves between the boxes),
   Usable only, a checkbox per rarity, stats (several at once, read from the tooltip), price each at
   most, and % of market at most. The button shows how many filters are on.
@@ -39,6 +41,15 @@ brings it back), or beside auxForever's window when aux is loaded. Two tabs:
 - Never below your **floor**: what you paid (from Eye's ledger) or the vendor price, after the cut.
 - Quantity: about a day's sales (from Eye), minus what you already have listed.
 - **Post** puts it up; if the game warns that a price is unusual, the button turns into **Confirm**.
+
+**My Auctions**
+- Your auctions with the price each, the lowest other seller, and whether you're still the lowest
+  (undercut ones first, with by how much), plus time left. Opening the tab lists and checks them;
+  **Refresh and check** does it again.
+- **Cancel auction**, then **Confirm** (it shows the fee when there is one). The item goes back to
+  your mailbox.
+- When the auction house opens, Hand checks your auctions and says in chat which are undercut.
+  `/mhand watch off` stops that, `/mhand watch quiet` only speaks up when something is undercut.
 
 Works without Merchant's Eye (live listings only, no costs, market or sales pace).
 

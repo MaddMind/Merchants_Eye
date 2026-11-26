@@ -64,3 +64,11 @@ AUCTION_HOUSE_AUCTION_CREATED, and AUCTION_HOUSE_POST_WARNING turns Post into Co
   checked (no market price, no vendor price) doesn't hold.
 - A condition alone (e.g. `/vendor`, `/<5g`) is a search, as it already was from the panel.
 - Tabs named for what you do: Search & Buy, Sell, and (next) My Auctions (Aj).
+
+## 2026-11-26: My Auctions and the game's categories
+- My Auctions tab: owned auctions (QueryOwnedAuctions), each checked against the lowest other
+  seller (commodities through Search, items through an item search; your own listings are left
+  out). Cancel is two clicks and shows GetCancelCost. A watch runs on AH open and reports in chat.
+- The category tree comes from the game's own AuctionCategories when the AH UI has built it, so it
+  matches the game exactly; the built-in tree (now with subcategories for every class) is the
+  fallback. A tree pick is saved as a path token (`/in armor > cloth > chest`).

@@ -2,7 +2,7 @@
 ## Title: Merchant's Hand
 ## Notes: Auction house window for WoW: Forever: search with filters and stats, buy, and post with suggested prices. Works with Merchant's Eye for market data and your costs.
 ## Author: MaddMind
-## Version: 0.2.0-dev
+## Version: 0.3.0-dev
 ## OptionalDeps: MerchantsEye
 ## SavedVariables: MerchantsHandDB
 ## X-Category: Auction & Economy
@@ -13,14 +13,17 @@ Core\Config.lua
 Services\Pricing.lua
 Services\Query.lua
 Services\Results.lua
+Services\Undercut.lua
 Integrations\Eye.lua
 Integrations\Bags.lua
 Integrations\Search.lua
 Integrations\Poster.lua
 Integrations\Browse.lua
 Integrations\Buy.lua
+Integrations\Owned.lua
 UI\Widgets.lua
 UI\Window.lua
 UI\SearchPanel.lua
 UI\PostWindow.lua
+UI\AuctionsPanel.lua
 Core\Init.lua

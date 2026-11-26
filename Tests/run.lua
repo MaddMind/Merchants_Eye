@@ -1,6 +1,6 @@
 -- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Services/Pricing.lua", "Services/Query.lua", "Services/Results.lua" }) do assert(loadfile(f))("MerchantsHand", ns) end
+for _, f in ipairs({ "Core/Currency.lua", "Services/Pricing.lua", "Services/Query.lua", "Services/Results.lua", "Services/Undercut.lua" }) do assert(loadfile(f))("MerchantsHand", ns) end
 
 local passed, failed = 0, 0
 local function eq(a, b, msg)
@@ -202,6 +202,63 @@ eq(#R.Collect({}, {}, { { key = 1, price = 90 }, { key = 2, price = 200 } }, { m
 local w = R.Walk({ { unitPrice = 10, quantity = 3 }, { unitPrice = 12, quantity = 5 } }, 5)
 eq(w.total, 54, "walk total"); eq(w.top, 12, "walk top price"); eq(w.enough, true, "enough")
 eq(R.Walk({ { unitPrice = 10, quantity = 3 } }, 5).got, 3, "walk short")
+
+-- Undercut
+local U = ns.Undercut
+eq(U.Status(100, 90).state, "undercut", "cheaper other seller"); eq(U.Status(100, 90).by, 10, "by how much")
+eq(U.Status(100, 100).state, "tied", "same price"); eq(U.Status(100, 120).state, "lowest", "still lowest")
+eq(U.Status(100, false).state, "alone", "nobody else"); eq(U.Status(100, nil).state, "unknown", "not checked")
+eq(U.Status(nil, 90).state, "unknown", "bid only")
+local urows = { { name = "A", buyout = 500, status = { state = "undercut", by = 2 } }, { name = "B", buyout = 300, status = { state = "lowest" } },
+  { name = "C", sold = true, buyout = 100 } }
+local sum = U.Summary(urows)
+eq(sum.active, 2, "active"); eq(sum.undercut, 1, "undercut count"); eq(sum.value, 800, "value"); eq(sum.sold, 1, "sold")
+eq(U.TimeText(7500), "2h 5m", "exact time"); eq(U.TimeText(30), "1m", "under a minute"); eq(U.TimeText(nil, 3), "> 12h", "band")
+eq(U.TimeText(nil, nil), "?", "nothing known")
+local line, n = U.Report(urows, function(c) return c .. "c" end)
+eq(line, "A (by 2c)", "report"); eq(n, 1, "report count")
+eq(U.Report({ urows[2] }, tostring), nil, "nothing undercut")
+local many = {}
+for i = 1, 7 do many[i] = { name = "I" .. i, status = { state = "undercut", by = 1 } } end
+eq(select(1, U.Report(many, tostring, 2)), "I1 (by 1), I2 (by 1) and 5 more", "report caps names")
+
+-- Category paths and subcategories
+local chest = Q.FindPath("armor > cloth > chest")
+eq(chest and chest.label, "Chest", "path found, case and spaces ignored")
+eq(Q.NodePath(chest), "Armor > Cloth > Chest", "node path")
+eq(Q.FindPath("armor>nothing"), nil, "unknown path")
+local potion = Q.FindPath("Consumables>Potion")
+eq(potion and Q.NodeFilters(potion)[1].classID, 0, "potion class"); eq(Q.NodeFilters(potion)[1].subClassID, 1, "potion subclass")
+eq(#Q.NodeFilters(chest), 2, "cloth chest: chest and robe")
+for _, top in ipairs({ "Containers", "Consumables", "Trade Goods", "Ammo", "Quivers", "Recipes", "Miscellaneous" }) do
+  local n = Q.FindPath(top)
+  eq(n and n.children and #n.children > 1, true, top .. " has subcategories")
+end
+local pq = Q.Parse("/in trade goods > herb/uncommon")[1]
+eq(pq.path, "Trade Goods > Herb", "in token keeps the path"); eq(Q.ClassFilters(pq)[1].subClassID, 9, "and searches its filters")
+eq(Q.Parse("/in nowhere"), nil, "unknown category refused")
+eq(Q.ToText("", { path = "Trade Goods > Herb" }), "/in trade goods > herb", "path written out")
+eq(Q.Words(pq), "Uncommon Herb items", "path in words")
+eq(Q.Words(Q.Parse("/in armor>cloth>chest")[1]), "Cloth Chest items", "deep path in words")
+local pw2 = Q.ParseWith("silk", { path = "Trade Goods > Cloth", filters = { { classID = 7, subClassID = 5 } } })[1]
+eq(pw2.path, "Trade Goods > Cloth", "panel path merged"); eq(Q.ClassFilters(pw2)[1].subClassID, 5, "panel filters used")
+eq(Q.ParseWith("silk/weapon", { path = "Trade Goods > Cloth", filters = {} })[1].path, nil, "typed type wins over the panel")
+
+-- The game's own categories
+local game = {
+  { name = "Weapons", filters = { { classID = 2 } }, subCategories = {
+    { name = "One-Handed", filters = { { classID = 2, subClassID = 0 }, { classID = 2, subClassID = 7 } } } } },
+  { name = "WoW Token" },
+  { name = "Consumables", filters = { { classID = 0 } }, subCategories = { { name = "Potions", filters = { { classID = 0, subClassID = 1 } } } } },
+}
+local gt = Q.FromGameCategories(game)
+eq(#gt, 2, "empty categories left out"); eq(gt[1].children[1].label, "One-Handed", "subcategories kept")
+eq(#Q.NodeFilters(gt[1].children[1]), 2, "game filters kept"); eq(Q.NodePath(gt[2].children[1]), "Consumables > Potions", "game paths")
+eq(Q.FromGameCategories({}), nil, "nothing usable"); eq(Q.FromGameCategories(nil), nil, "no table")
+eq(Q.UseGameCategories(game), true, "game tree used")
+eq(Q.FindPath("consumables > potions").label, "Potions", "paths resolve in the game tree")
+eq(Q.UseGameCategories(nil), false, "back to the built-in tree")
+eq(Q.TREE, Q.STATIC_TREE, "built-in tree restored")
 
 print(passed .. " passed, " .. failed .. " failed")
 os.exit(failed == 0 and 0 or 1)

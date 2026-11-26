@@ -18,6 +18,7 @@ Config.DEFAULTS = {
     autoOpen = true,       -- open the post window with the auction house
   },
   window = {},             -- saved position, when the player has moved it
+  watch = { onOpen = true, quiet = false }, -- check your auctions when the AH opens; quiet = only say when undercut
   hideGameAH = true,       -- hide the game's auction house window while Hand is open (not with auxForever)
 }
 
