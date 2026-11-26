@@ -41,6 +41,7 @@ function Stub.GetStringWidth(o) return #tostring(o.text) * 6 end
 function Stub.GetStringHeight(o) return 12 end
 function Stub.SetChecked(o, v) o.checked = v end
 function Stub.GetChecked(o) return o.checked end
+function Stub.SetEnabled(o, v) o.enabled = v and true or false end
 function Stub.GetFrameStrata() return "MEDIUM" end
 function Stub.GetLeft() return 0 end
 function Stub.IsOwned() return false end
@@ -48,6 +49,7 @@ function CreateFrame(kind, name, parent) local f = newObject(kind); if name then
 C_Timer = { After = function(_, fn) fn() end }
 C_Item = { GetItemNameByID = function(id) return "Item" .. id end, GetItemCount = function(id) return id == 2589 and 3 or 0 end }
 GameTooltip = newObject("GameTooltip")
+UIParent = newObject("UIParent"); UISpecialFrames = {}
 function time() return 1000000 end
 function hooksecurefunc(t, name, fn) local orig = t[name]; t[name] = function(...) orig(...); fn(...) end end
 C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function() return false end }
@@ -142,8 +144,44 @@ check(#ns.Diagnostics.Errors() == 0, "no errors after panel refresh: " .. tostri
 ns.DetailPanel.AddToList()
 local items = ns.Lists.Items(ns.db.lists, "Shopping")
 check(#items == 1 and items[1].id == 2589 and items[1].qty == 7, "add to list puts 7 of item 2589 on the list")
-ns.DetailPanel.Export()
-check(panel.copy and panel.copy.edit.text == "AHL-LIST:1:Shopping:2589x7", "export line: " .. tostring(panel.copy and panel.copy.edit.text))
+-- Shopping list window: opens from the panel, costs the list, exports, live AH walk, clear
+panel.buttons.view.scripts.OnClick()
+local lw = _G.MerchantsEyeList
+check(lw ~= nil and lw.shown, "View list opens the list window")
+check(lw.sub.text == "1 item", "list window counts items: " .. tostring(lw.sub.text))
+check(lw.total.value.text == "7s 00c", "estimated total 7 x 1s: " .. tostring(lw.total.value.text))
+check(lw.live.enabled == false, "live prices off while the AH is closed")
+ns.ListWindow.Export()
+check(lw.copy and lw.copy.edit.text == "AHL-LIST:1:Shopping:2589x7", "export line: " .. tostring(lw.copy and lw.copy.edit.text))
+local sent = {}
+C_AuctionHouse = {
+  MakeItemKey = function(id) return { itemID = id } end,
+  SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end,
+  IsThrottledMessageSystemReady = function() return true end,
+  GetNumCommoditySearchResults = function() return 2 end,
+  GetCommoditySearchResultInfo = function(_, i)
+    return i == 1 and { unitPrice = 90, quantity = 5, numOwnerItems = 0 } or { unitPrice = 150, quantity = 10, numOwnerItems = 0 }
+  end,
+  HasFullCommoditySearchResults = function() return true end,
+}
+Enum.AuctionHouseSortOrder = { Price = 0 }
+C_Timer.After = function() end -- timeouts never fire in this test
+fire("AUCTION_HOUSE_SHOW")
+check(lw.live.enabled == true, "live prices on at the AH")
+ns.ListWindow.CheckLive()
+check(sent[1] == 2589, "searched the list item")
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+-- 5 at 90c + 2 at 150c = 7s 50c
+check(lw.total.value.text == "7s 50c", "live total for 7: " .. tostring(lw.total.value.text))
+check(lw.sub.text == "1 item, 1 with live prices", "live count shown: " .. tostring(lw.sub.text))
+fire("AUCTION_HOUSE_CLOSED")
+ns.ListWindow.Clear()
+check(#ns.Lists.Items(ns.db.lists, "Shopping") == 1, "first clear click only arms")
+ns.ListWindow.Clear()
+check(#ns.Lists.Items(ns.db.lists, "Shopping") == 0, "second click clears")
+SlashCmdList.MERCHANTSEYE("list")
+check(not lw.shown, "/meye list toggles the window")
+check(#ns.Diagnostics.Errors() == 0, "no errors in list window: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.DetailPanel.SetCrafts(0)
 check(ns.DetailPanel.Crafts() == 1, "craft count floors at 1")
 -- Edge tabs another frame hangs on the window's right edge push the panel past them

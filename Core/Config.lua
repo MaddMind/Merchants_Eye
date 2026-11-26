@@ -4,7 +4,7 @@ local _, ns = ...
 local Config = {}
 ns.Config = Config
 
-Config.SCHEMA = 1
+Config.SCHEMA = 2
 
 -- Account-wide defaults, grouped by settings module so each can be reset on its own.
 Config.DEFAULTS = {
@@ -20,8 +20,8 @@ Config.DEFAULTS = {
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
     showPace = false,      -- extra sales-pace column beside any mode
   },
-  shopping = { missingOnly = true, excludeVendor = false, includeBank = true },
-  appearance = { opacity = 0.92, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },
+  shopping = { missingOnly = true, excludeVendor = false, includeBank = true, openWithAH = true },
+  appearance = { opacity = 1, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },
 }
 
@@ -45,7 +45,14 @@ local function fill(into, defaults)
 end
 
 -- Migrations from schema N to N + 1, run in order. Each takes and returns the db.
-Config.MIGRATIONS = {}
+Config.MIGRATIONS = {
+  -- 2: panels became solid; the old 0.92 default let text behind them show through.
+  [1] = function(db)
+    local a = type(db.settings) == "table" and db.settings.appearance
+    if type(a) == "table" and a.opacity == 0.92 then a.opacity = 1 end
+    return db
+  end,
+}
 
 -- Prepares the SavedVariables table. Returns the db (a new table when db is nil or corrupt).
 function Config.Load(db)

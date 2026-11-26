@@ -23,6 +23,8 @@ what to buy, cost), a saved list and an export line for AHledger. The panel coll
 small tab. No live Auction House search or settings window yet.
 
 In game:
+- `/meye list` opens the shopping list (also the "View list" button in the recipe panel, and it opens
+  by itself beside the auction house when the list has items). `/meye list reset` forgets where you dragged it.
 - `/meye status` lists sources, the recipe column state and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.

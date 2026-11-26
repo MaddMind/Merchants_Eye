@@ -160,6 +160,25 @@ eq(L.ExportLine(lists, "empty"), nil, "empty list no line")
 eq(L.CleanName("a:b|c,d"), "a b c d", "name cleaned of separators")
 eq(L.CleanName(string.rep("x", 50)):len(), 40, "name max 40")
 L.Add(lists, "Big", { { id = 1, buy = 99999 } }); eq(L.Items(lists, "Big")[1].qty, 10000, "qty capped")
+L.Clear(lists, "Big"); eq(#L.Items(lists, "Big"), 0, "clear empties list"); eq(#L.Items(lists, "Shopping"), 1, "clear leaves other lists")
+-- Costing a list: fresh live walk for the same quantity wins, else estimate, else unknown
+local cl = {}
+L.Add(cl, nil, { { id = 1, buy = 10 }, { id = 2, buy = 4 }, { id = 3, buy = 5 }, { id = 4, buy = 2 } }, 0)
+local live = {
+  [1] = { total = 1234, bought = 10, need = 10, sufficient = true, at = 1000 },
+  [2] = { total = 300, bought = 3, need = 4, sufficient = false, at = 1000 },
+  [3] = { total = 1, bought = 5, need = 99, sufficient = true, at = 1000 }, -- other quantity: ignored
+  [4] = { total = 1, bought = 2, need = 2, sufficient = true, at = 1000 - L.LIVE_TTL - 1 }, -- stale
+}
+local est = function(id) if id == 3 then return 20, "listing" elseif id == 4 then return 7, "median" end end
+local crow, ctotal, clive, cunk = L.Cost(L.Items(cl, "Shopping"), live, est, 1000)
+eq(crow[1].how, "live", "live used"); eq(crow[1].cost, 1234, "live total")
+eq(crow[2].short, 1, "short of listings"); eq(crow[2].cost, 300, "partial live cost")
+eq(crow[3].how, "listing", "different qty falls back"); eq(crow[3].cost, 100, "estimate x qty")
+eq(crow[4].how, "median", "stale live falls back"); eq(crow[4].cost, 14, "median x qty")
+eq(ctotal, 1234 + 300 + 100 + 14, "list total"); eq(clive, 2, "live count"); eq(cunk, 0, "none unknown")
+local _, t2, _, u2 = L.Cost({ { id = 9, qty = 1 } }, {}, function() end, 0)
+eq(t2, 0, "unknown adds nothing"); eq(u2, 1, "unknown counted")
 
 -- Sources: priority order, fallback, disabled, errors contained
 local Src = ns.Sources
@@ -209,6 +228,9 @@ eq(db.settings.profit.listMode, "percent", "missing key filled")
 eq(Cfg.Reset(db, "profit"), true, "reset ok"); eq(db.settings.profit.feeBps, 500, "reset restores"); eq(#db.settings.sources.order, 1, "reset leaves other modules")
 eq(Cfg.Reset(db, "nope"), false, "reset unknown")
 eq(type(Cfg.Load("garbage").settings), "table", "corrupt db replaced")
+local old = Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.92 } } })
+eq(old.settings.appearance.opacity, 1, "old see-through default migrated to solid"); eq(old.schema, 2, "schema bumped")
+eq(Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.5 } } }).settings.appearance.opacity, 0.5, "chosen opacity kept")
 Cfg.DEFAULTS.profit.feeBps = 500; eq(Cfg.DEFAULTS.sources.order[1], "ahledger", "defaults not mutated")
 
 -- Adapters against stubbed addon APIs

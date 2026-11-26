@@ -64,6 +64,39 @@ function Lists.Items(lists, name)
   return out
 end
 
+-- Removes every item from a list (the list itself stays).
+function Lists.Clear(lists, name)
+  local l = get(lists, name)
+  l.items, l.order = {}, {}
+end
+
+Lists.LIVE_TTL = 15 * 60 -- a live auction house walk counts as current for 15 minutes
+
+-- Costs a list. items: Lists.Items(...). live[id] = { total, bought, need, sufficient, at } from
+-- Depth.Walk over live auction listings; estimate(id) returns (unitPrice, "listing"|"median") or nil.
+-- A live walk is used only while fresh and for the same quantity. Returns
+--   rows  { {id, qty, cost, how = "live"|"listing"|"median"|nil, short = units not covered,
+--           partial = true when the listings were not all loaded, so short may be unloaded} }
+--   total (copper, rows with a cost), liveCount, unknown (rows without any price).
+function Lists.Cost(items, live, estimate, now)
+  local out, total, liveCount, unknown = {}, 0, 0, 0
+  for _, it in ipairs(items) do
+    local r = { id = it.id, qty = it.qty }
+    local w = live and live[it.id]
+    if w and w.need == it.qty and now - (w.at or 0) <= Lists.LIVE_TTL then
+      r.cost, r.how = w.total, "live"
+      if not w.sufficient then r.short, r.partial = it.qty - w.bought, w.partial end
+      liveCount = liveCount + 1
+    else
+      local unit, how = estimate(it.id)
+      if unit then r.cost, r.how = unit * it.qty, how end
+    end
+    if r.cost then total = total + r.cost else unknown = unknown + 1 end
+    out[#out + 1] = r
+  end
+  return out, total, liveCount, unknown
+end
+
 -- A line AHledger accepts with /ahl list import: AHL-LIST:1:<name>:<id>x<qty>,...
 -- (AHledger keeps at most 100 items and 10000 of each.)
 function Lists.ExportLine(lists, name)

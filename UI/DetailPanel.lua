@@ -128,8 +128,8 @@ local function build()
   frame.buttons = btns
   btns.add = W.Button(btns, "Add to list", 100, function() Panel.AddToList() end)
   btns.add:SetPoint("TOPLEFT", btns, "TOPLEFT", 0, -4)
-  btns.export = W.Button(btns, "Export to AHledger", 140, function() Panel.Export() end)
-  btns.export:SetPoint("TOPRIGHT", btns, "TOPRIGHT", 0, -4)
+  btns.view = W.Button(btns, "View list", 100, function() ns.ListWindow.Toggle() end)
+  btns.view:SetPoint("TOPRIGHT", btns, "TOPRIGHT", 0, -4)
   btns.status = W.Text(btns, "GameFontDisableSmall")
   btns.status:SetPoint("TOPLEFT", btns.add, "BOTTOMLEFT", 0, -4)
   btns.status:SetPoint("RIGHT", btns, "RIGHT", 0, 0)
@@ -371,37 +371,8 @@ function Panel.AddToList()
     if row.buy > 0 and not row.vendor then toBuy[#toBuy + 1] = row end
   end
   local name, added = ns.Lists.Add(ns.db.lists, ns.Lists.DEFAULT, toBuy, time())
-  frame.buttons.status:SetText(added > 0 and (added .. " added to \"" .. name .. "\"") or "Nothing to buy")
-end
-
--- Shows the list as an AHledger import line in a copy box (Ctrl+C, then /ahl list import).
-function Panel.Export()
-  local line = ns.Lists.ExportLine(ns.db.lists, ns.Lists.DEFAULT)
-  if not line then
-    frame.buttons.status:SetText("The list is empty: add materials first")
-    return
-  end
-  if not frame.copy then
-    local box = W.Panel(nil, frame)
-    box:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
-    box:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -2)
-    box:SetHeight(70)
-    box.help = W.Text(box, "GameFontDisableSmall")
-    box.help:SetPoint("TOPLEFT", box, "TOPLEFT", W.PAD, -10)
-    box.help:SetText("Ctrl+C, then type /ahl list import and paste")
-    box.edit = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
-    box.edit:SetPoint("TOPLEFT", box.help, "BOTTOMLEFT", 4, -6)
-    box.edit:SetPoint("RIGHT", box, "RIGHT", -W.PAD - 24, 0)
-    box.edit:SetHeight(20); box.edit:SetAutoFocus(true)
-    box.edit:SetScript("OnEscapePressed", function() box:Hide() end)
-    box.close = CreateFrame("Button", nil, box, "UIPanelCloseButton")
-    box.close:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
-    frame.copy = box
-  end
-  frame.copy.edit:SetText(line)
-  frame.copy:Show()
-  frame.copy.edit:SetFocus()
-  frame.copy.edit:HighlightText()
+  frame.buttons.status:SetText(added > 0 and (added .. " added to \"" .. name .. "\": View list to see it") or "Nothing to buy")
+  if ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
 end
 
 function Panel.Select(recipeID)

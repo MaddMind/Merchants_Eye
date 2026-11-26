@@ -23,3 +23,10 @@ copied from them, and no internal saved data (AHledgerDB etc.) is read.
 All money is integer copper. Fees are basis points (500 = 5%) and round down; the rounding is
 unverified against a real Forever invoice. Services take and return plain tables so they are
 tested outside the game.
+
+## 2026-11-26 Shopping list window and live auction prices
+The list window reads live commodity listings only: it sends searches (one at a time, honouring
+the AH throttle) and also reads listings the game loads when the player opens an item. It walks
+the cheapest listings for the list's quantity, leaving out the player's own auctions. Clicking an
+item fills the game's own AH search box; buying stays in the game's window. Panels are solid
+(opacity 1) so names behind them never show through; schema 2 migrates the old 0.92 default.

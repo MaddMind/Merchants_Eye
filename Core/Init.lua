@@ -32,6 +32,11 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg:match("^price ") then
     local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
     ns.Diagnostics.Price(id)
+  elseif msg == "list" or msg == "shopping" then
+    ns.ListWindow.Toggle()
+  elseif msg == "list reset" then
+    ns.ListWindow.ResetPosition()
+    ns.Print("shopping list window will dock beside the auction house again")
   elseif msg:match("^pace") then
     local v = msg:match("^pace%s+(%a+)")
     if v == "on" or v == "off" then ns.db.settings.profit.showPace = (v == "on") end
@@ -56,6 +61,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye list  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

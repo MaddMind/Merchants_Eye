@@ -8,16 +8,17 @@ W.PAD = 12      -- inner padding of a panel
 W.LINE = 16     -- height of one text row
 W.GAP = 4       -- gap between columns
 
--- A panel with the default dialog backdrop; opacity from settings.
+-- A panel with a solid background (opacity from settings, 1 = fully solid) and a tooltip border,
+-- so names and text behind it never show through.
 function W.Panel(name, parent)
   local f = CreateFrame("Frame", name, parent, "BackdropTemplate")
   f:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    bgFile = "Interface\\Buttons\\WHITE8X8",
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     tile = true, tileSize = 16, edgeSize = 14,
     insets = { left = 3, right = 3, top = 3, bottom = 3 },
   })
-  f:SetBackdropColor(0.05, 0.05, 0.07, ns.db.settings.appearance.opacity)
+  f:SetBackdropColor(0.06, 0.06, 0.08, ns.db.settings.appearance.opacity or 1)
   f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
   return f
 end
