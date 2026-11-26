@@ -6,6 +6,8 @@
 ## OptionalDeps: AHledger, Auctionator, auxForever
 ## SavedVariables: MerchantsEyeDB
 ## X-Category: Auction & Economy
+## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
+## AddonCompartmentFunc: MerchantsEye_OnAddonCompartmentClick
 
 Core\Currency.lua
 Core\Sources.lua
@@ -47,4 +49,5 @@ UI\LedgerWindow.lua
 UI\AppraisalWindow.lua
 UI\RestockWindow.lua
 UI\Settings.lua
+UI\MainWindow.lua
 Core\Init.lua

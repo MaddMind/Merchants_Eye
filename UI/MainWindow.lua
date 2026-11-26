@@ -1,0 +1,287 @@
+-- One Merchant's Eye window with tabs: Shopping, Ledger, Restock and Bags. Each tab is the
+-- existing window's frame, embedded in the host's body (its own border, title, close button and
+-- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
+-- every button, slash command and auto-open keeps working and lands on the right tab.
+-- Opened by /meye open, the minimap button, and any of the old ways to open a window.
+local _, ns = ...
+local W = ns.Widgets
+local MW = {}
+ns.MainWindow = MW
+
+local WIDTH, HEIGHT = 640, 560
+local TOP = 58 -- title and tab row
+local host, active
+local tabs = {
+  { key = "shopping", label = "Shopping", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList" },
+  { key = "ledger", label = "Ledger", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger" },
+  { key = "restock", label = "Restock", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock" },
+  { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal" },
+}
+local byKey, original = {}, {}
+for _, t in ipairs(tabs) do byKey[t.key] = t end
+
+local function A() return ns.db.settings.appearance end
+
+local function savePoint()
+  local point, _, relPoint, x, y = host:GetPoint(1)
+  if point then A().mainPoint = { point, relPoint, x, y } end
+end
+
+-- Where the window goes: where you dragged it, else beside the auction house when it is open
+-- (auxForever's window or the game's), else the middle of the screen.
+function MW.Dock()
+  if not host then return end
+  host:ClearAllPoints()
+  local p = A().mainPoint
+  if type(p) == "table" and p[1] then
+    host:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+  elseif ns.LiveAH and ns.LiveAH.IsOpen() and ns.LiveAH.AuxShown() then
+    host:SetPoint("TOPLEFT", _G.aux_frame, "TOPRIGHT", 4, 0)
+  elseif ns.LiveAH and ns.LiveAH.IsOpen() and AuctionHouseFrame then
+    host:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 4, 0)
+  else
+    host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  end
+end
+
+function MW.ResetPosition()
+  A().mainPoint = nil
+  if host and host:IsShown() then MW.Dock() end
+end
+
+local function build()
+  if host then return end
+  host = W.Panel("MerchantsEyeMain", UIParent)
+  host:SetSize(WIDTH, HEIGHT)
+  host:SetFrameStrata("DIALOG")
+  host:SetClampedToScreen(true)
+  host:SetMovable(true); host:EnableMouse(true); host:RegisterForDrag("LeftButton")
+  host:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  host:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
+  host:Hide()
+  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeMain") end
+
+  host.close = CreateFrame("Button", nil, host, "UIPanelCloseButton")
+  host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
+  host.close:SetScript("OnClick", function() MW.Hide() end)
+  host.title = W.Text(host, "GameFontNormalLarge")
+  host.title:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD, -W.PAD)
+  host.title:SetText("Merchant's Eye")
+  host.title:SetTextColor(1, 0.6, 0.1)
+  host.settings = W.Button(host, "Settings", 80, function() ns.SettingsPanel.Open() end)
+  host.settings:SetPoint("RIGHT", host.close, "LEFT", -2, 0)
+
+  host.tabs = {}
+  local prev
+  for _, t in ipairs(tabs) do
+    local b = W.Button(host, t.label, 96, function() MW.Open(t.key) end)
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
+    else b:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD, -(W.PAD + 22)) end
+    host.tabs[t.key] = b
+    prev = b
+  end
+  host.rule = host:CreateTexture(nil, "ARTWORK")
+  host.rule:SetColorTexture(1, 0.82, 0, 0.25)
+  host.rule:SetHeight(1)
+  host.rule:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD, -(TOP + 2))
+  host.rule:SetPoint("TOPRIGHT", host, "TOPRIGHT", -W.PAD, -(TOP + 2))
+
+  host.body = CreateFrame("Frame", nil, host)
+  host.body:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -(TOP + 2))
+  host.body:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
+
+  host:SetScript("OnHide", function()
+    local t = active and byKey[active]
+    local f = t and _G[t.frame]
+    if f and f.MerchantsEyeEmbedded then f:Hide() end
+  end)
+end
+
+-- Puts a window's frame into the body: no border of its own, no close button, no title (the
+-- tab names it), and dragging it moves the whole window. unembed puts it back as its own window.
+local function embed(f)
+  if f.MerchantsEyeEmbedded then return end
+  f.MerchantsEyeEmbedded = true
+  f.MerchantsEyeOwn = { strata = f:GetFrameStrata(), title = f.title and f.title:GetText(),
+    dragStart = f:GetScript("OnDragStart"), dragStop = f:GetScript("OnDragStop") }
+  f:SetParent(host.body)
+  if f.SetBackdropColor then f:SetBackdropColor(0, 0, 0, 0); f:SetBackdropBorderColor(0, 0, 0, 0) end
+  if f.close then f.close:Hide() end
+  if f.title then f.title:SetText("") end
+  f:SetMovable(false)
+  f:SetScript("OnDragStart", function() host:StartMoving() end)
+  f:SetScript("OnDragStop", function() host:StopMovingOrSizing(); savePoint() end)
+  if UISpecialFrames then
+    for i = #UISpecialFrames, 1, -1 do if UISpecialFrames[i] == f:GetName() then table.remove(UISpecialFrames, i) end end
+  end
+end
+
+local function unembed(f)
+  if not f.MerchantsEyeEmbedded then return end
+  local own = f.MerchantsEyeOwn or {}
+  f.MerchantsEyeEmbedded = nil
+  f:Hide()
+  f:SetParent(UIParent)
+  if f.SetBackdropColor then
+    f:SetBackdropColor(0.06, 0.06, 0.08, ns.db.settings.appearance.opacity or 1)
+    f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
+  end
+  if f.close then f.close:Show() end
+  if f.title and own.title then f.title:SetText(own.title) end
+  f:SetMovable(true)
+  f:SetScript("OnDragStart", own.dragStart)
+  f:SetScript("OnDragStop", own.dragStop)
+  if own.strata then f:SetFrameStrata(own.strata) end
+  if UISpecialFrames and f:GetName() then table.insert(UISpecialFrames, f:GetName()) end
+end
+
+local function fit(f)
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", host.body, "TOPLEFT", 0, 0)
+  f:SetPoint("BOTTOMRIGHT", host.body, "BOTTOMRIGHT", 0, 0)
+  f:SetFrameStrata(host:GetFrameStrata())
+  if f.SetFrameLevel and host.GetFrameLevel then f:SetFrameLevel((host:GetFrameLevel() or 1) + 2) end
+end
+
+-- Shows the window on a tab (default: the last one used).
+function MW.Open(key)
+  build()
+  key = byKey[key] and key or A().mainTab or "shopping"
+  if not byKey[key] then key = "shopping" end
+  local wasShown = host:IsShown()
+  if active and active ~= key then
+    local old = _G[byKey[active].frame]
+    if old and old.MerchantsEyeEmbedded then old:Hide() end
+  end
+  active = key
+  A().mainTab = key
+  if not wasShown then MW.Dock() end
+  host:Show()
+  local t = byKey[key]
+  local mod = ns[t.mod]
+  local ok, err = pcall(original[t.key], mod)
+  if not ok then ns.Diagnostics.Record("window", err) end
+  local f = _G[t.frame]
+  if key == "shopping" then listAlone = false end
+  if f then embed(f); fit(f); f:Show() end
+  for k, b in pairs(host.tabs) do b:SetEnabled(k ~= key) end
+  return f
+end
+
+function MW.Hide()
+  if not host then return end
+  local t = active and byKey[active]
+  local f = t and _G[t.frame]
+  if f and f.MerchantsEyeEmbedded then f:Hide() end
+  host:Hide()
+end
+function MW.IsShown() return host ~= nil and host:IsShown() end
+function MW.Active() return MW.IsShown() and active or nil end
+function MW.Toggle(key)
+  if MW.IsShown() and (not key or key == active) then MW.Hide() else MW.Open(key) end
+end
+
+-- The shopping list can also be its own window (opened beside the auction house when it has
+-- items), apart from its tab. Opening the tab pulls it back in.
+local listAlone = false
+function MW.ListAlone()
+  if MW.Active() == "shopping" then return _G.MerchantsEyeList end -- already on screen in the tab
+  local f = _G.MerchantsEyeList
+  if f then unembed(f) end
+  listAlone = true
+  local ok, err = pcall(original.shopping, ns.ListWindow)
+  if not ok then ns.Diagnostics.Record("window", err) end
+  return _G.MerchantsEyeList
+end
+function MW.ListIsAlone()
+  local f = _G.MerchantsEyeList
+  return listAlone and f ~= nil and f:IsShown() and not f.MerchantsEyeEmbedded
+end
+
+-- Route each window's own open/close through the tabs.
+for _, t in ipairs(tabs) do
+  local mod = ns[t.mod]
+  if mod then
+    local show = mod[t.show]
+    original[t.key] = function() show() end
+    local function open() return MW.Open(t.key) end
+    mod[t.show] = open
+    if t.show ~= "Show" then mod.Show = open end
+    mod.Hide = function() if MW.Active() == t.key then MW.Hide() end end
+    mod.IsShown = function() return MW.Active() == t.key end
+    mod.Toggle = function() MW.Toggle(t.key) end
+    if t.key == "shopping" then
+      mod.Hide = function()
+        if MW.ListIsAlone() then listAlone = false; _G.MerchantsEyeList:Hide()
+        elseif MW.Active() == "shopping" then MW.Hide() end
+      end
+      mod.IsShown = function() return MW.ListIsAlone() or MW.Active() == "shopping" end
+      mod.Toggle = function() if mod.IsShown() then mod.Hide() else MW.Open("shopping") end end
+      mod.OpenAlone = MW.ListAlone
+    end
+  end
+end
+
+-- Minimap button: left-click opens or closes the window, right-click opens settings; drag it
+-- around the minimap.
+local mini
+function MW.MinimapButton()
+  if mini or not Minimap then return mini end
+  local s = A()
+  if s.minimap == false then return nil end
+  mini = CreateFrame("Button", "MerchantsEyeMinimapButton", Minimap)
+  mini:SetSize(31, 31)
+  mini:SetFrameStrata("MEDIUM")
+  mini:SetFrameLevel(8)
+  mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  mini:RegisterForDrag("LeftButton")
+  local icon = mini:CreateTexture(nil, "BACKGROUND")
+  icon:SetTexture("Interface\\Icons\\INV_Misc_Spyglass_03")
+  icon:SetSize(20, 20); icon:SetPoint("CENTER", mini, "CENTER", 0, 0)
+  local border = mini:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  border:SetSize(53, 53); border:SetPoint("TOPLEFT", mini, "TOPLEFT", 0, 0)
+  local function placeMini()
+    local a = math.rad(s.minimapAngle or 200)
+    mini:ClearAllPoints()
+    mini:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+  end
+  placeMini()
+  mini:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then ns.SettingsPanel.Open() else MW.Toggle() end
+  end)
+  mini:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local cx, cy = GetCursorPosition()
+      local scale = Minimap:GetEffectiveScale()
+      s.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
+      placeMini()
+    end)
+  end)
+  mini:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  mini:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText("Merchant's Eye", 1, 0.6, 0.1)
+    GameTooltip:AddLine("Click: open or close", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
+    GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return mini
+end
+
+function MW.SetMinimapShown(v)
+  A().minimap = v and true or false
+  if v then MW.MinimapButton(); if mini then mini:Show() end elseif mini then mini:Hide() end
+end
+
+-- The game's addon menu (the compartment by the minimap), when the client has one.
+function MerchantsEye_OnAddonCompartmentClick(_, button)
+  if button == "RightButton" then ns.SettingsPanel.Open() else MW.Toggle() end
+end
+
+ns.On("PLAYER_LOGIN", function() MW.MinimapButton() end)
+
+return MW

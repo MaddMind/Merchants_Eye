@@ -48,6 +48,10 @@ local function entries()
   local A = function() return S().appearance end
   local CO = function() return S().compatibility end
 
+  add({ kind = "header", label = "Window" })
+  add({ kind = "check", label = "Minimap button", get = function() return A().minimap ~= false end,
+    set = function(v) ns.MainWindow.SetMinimapShown(v) end })
+  add({ kind = "button", label = "Main window", button = "Reset position", run = function() ns.MainWindow.ResetPosition() end })
   add({ kind = "header", label = "Recipe list" })
   cycle("Column shows", ns.RowFormat.MODES, MODE_TEXT, P, "listMode")
   check("Also show sales pace", P, "showPace", "Units the market sells a day, beside the column")

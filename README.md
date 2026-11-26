@@ -23,6 +23,11 @@ what to buy, cost) and a saved shopping list grouped by recipe that buys from th
 The panel collapses to a small tab. No settings window yet.
 
 In game:
+- One Merchant's Eye window with tabs: Shopping, Ledger, Restock and Bags, plus a Settings button.
+  Open it with the minimap button (right-click: settings; drag to move it), the game's addon menu,
+  or `/meye open`. It remembers the last tab and where you dragged it. The shopping list still
+  opens by itself as its own window beside the auction house when it has items; its tab pulls it
+  back into the main window.
 - `/meye` (or Options > AddOns > Merchant's Eye) opens the settings page: every option below has a
   control there, and changes apply right away.
 - `/meye list` opens the shopping list (also the "View list" button in the recipe panel, and it opens

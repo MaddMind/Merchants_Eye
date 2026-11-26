@@ -51,7 +51,7 @@ function CreateFrame(kind, name, parent) local f = newObject(kind); if name then
 C_Timer = { After = function(_, fn) fn() end }
 C_Item = { GetItemNameByID = function(id) return "Item" .. id end, GetItemCount = function(id) return id == 2589 and 3 or 0 end }
 GameTooltip = newObject("GameTooltip")
-UIParent = newObject("UIParent"); UISpecialFrames = {}
+UIParent = newObject("UIParent"); UISpecialFrames = {}; Minimap = newObject("Minimap")
 function time() return 1000000 end
 function hooksecurefunc(t, name, fn)
   if type(t) == "string" then t, name, fn = _G, t, name end
@@ -461,6 +461,32 @@ check(api.GetSalePrice(5000) == 500 and api.GetSoldPerDay(5000) == 5 and api.Get
 check(api.GetCostBasis(5000, "Item5000") == 20, "API cost basis from the ledger: " .. tostring(api.GetCostBasis(5000, "Item5000")))
 check(api.GetQuote("x") == nil and api.GetTrades(424242) == nil, "API bad input is nil")
 check(type(api.GetShoppingList()) == "table", "API shopping list")
+-- Main window: tabs embed each window; the list also opens alone beside the AH
+local MWn = ns.MainWindow
+MWn.Hide(); ns.ListWindow.Hide()
+SlashCmdList.MERCHANTSEYE("open")
+local main = _G.MerchantsEyeMain
+check(main and main.shown, "/meye open shows the main window")
+MWn.Open("ledger")
+check(MWn.Active() == "ledger" and _G.MerchantsEyeLedger.MerchantsEyeEmbedded and ns.LedgerWindow.IsShown(), "ledger tab embeds the ledger")
+ns.RestockWindow.Toggle()
+check(MWn.Active() == "restock" and not _G.MerchantsEyeLedger.shown, "switching tabs hides the old one")
+MWn.Open("shopping")
+local lwf = _G.MerchantsEyeList
+check(lwf.MerchantsEyeEmbedded and lwf.shown and ns.ListWindow.IsShown(), "shopping tab embeds the list")
+MWn.Hide()
+check(not main.shown and not lwf.shown, "closing the main window hides its tab")
+ns.DetailPanel.AddToList()
+fire("AUCTION_HOUSE_SHOW")
+check(lwf.shown and not lwf.MerchantsEyeEmbedded and not main.shown and MWn.ListIsAlone(), "list opens as its own window with the AH")
+MWn.Open("bags")
+check(lwf.shown and main.shown, "the lone list stays up beside the main window")
+MWn.Open("shopping")
+check(lwf.MerchantsEyeEmbedded and not MWn.ListIsAlone(), "the shopping tab pulls the list back in")
+fire("AUCTION_HOUSE_CLOSED")
+MWn.Hide()
+check(_G.MerchantsEyeMinimapButton ~= nil, "minimap button made")
+check(#ns.Diagnostics.Errors() == 0, "no errors in the main window: " .. tostring(ns.Diagnostics.Errors()[1]))
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
 local before = #ns.db.ledger.entries

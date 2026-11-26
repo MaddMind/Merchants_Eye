@@ -407,6 +407,7 @@ local function build()
 end
 
 local function place()
+  if frame.MerchantsEyeEmbedded then return end -- inside the main window, which places itself
   frame:ClearAllPoints()
   local p = S().appearance.listPoint
   if type(p) == "table" and p[1] then
@@ -674,7 +675,7 @@ ns.On("AUCTION_HOUSE_SHOW", function()
   if LW.IsShown() then place(); LW.Refresh(); return end
   -- Opens with the auction house only when something is on the list.
   if S().shopping.openWithAH and hasItems() then
-    LW.Open()
+    if LW.OpenAlone then LW.OpenAlone() else LW.Open() end
     autoOpened = true
   end
 end)
