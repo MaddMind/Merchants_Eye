@@ -725,6 +725,18 @@ ns.InventoryWindow.SetFilter(""); ns.InventoryWindow.ShowGroup("all")
 ns.Holdings.Forget(ns.db.holdings, "Alt-Elsewhere")
 MWn.Hide()
 check(#ns.Diagnostics.Errors() == 0, "no errors in the inventory: " .. tostring(ns.Diagnostics.Errors()[1]))
+-- When Sell Price is text with coin atlases (Forever), AH Price copies that markup
+do
+  local fsl = { GetText = function() return "Sell Price: 42|A:coin-silver:13:13:1:0|a" end, GetTextColor = function() return 1, 1, 1 end }
+  _G.AtlasTipTextLeft1 = fsl
+  local added
+  local at2 = { GetName = function() return "AtlasTip" end, NumLines = function() return 1 end,
+    AddLine = function(_, text, r) added = { text, r } end }
+  local how = ns.Tooltip.AddInline(at2, { label = "AH Price:", money = 10199 })
+  check(how == "atlas" and added and added[1] == "AH Price: 1|A:coin-gold:13:13:1:0|a 1|A:coin-silver:13:13:1:0|a 99|A:coin-copper:13:13:1:0|a" and added[2] == 1,
+    "AH Price drawn in Sell Price's atlas markup: " .. tostring(added and added[1]))
+  _G.AtlasTipTextLeft1 = nil
+end
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
 local before = #ns.db.ledger.entries

@@ -678,6 +678,14 @@ do
   eq(db["Alt-Realm"], nil, "forget a character")
 end
 
+-- Coin-atlas money text, as Forever's Sell Price line draws it
+do
+  eq(ns.Currency.Atlas(4200), "42|A:coin-silver:14:14:2:0|a", "silver only")
+  eq(ns.Currency.Atlas(10199, { args = ":12:12:0:0" }), "1|A:coin-gold:12:12:0:0|a 1|A:coin-silver:12:12:0:0|a 99|A:coin-copper:12:12:0:0|a", "all coins with copied size")
+  eq(ns.Currency.Atlas(1230000, { compact = 100 }), "123|A:coin-gold:14:14:2:0|a", "compact drops copper and zero silver")
+  eq(ns.Currency.Atlas(0), "0|A:coin-copper:14:14:2:0|a", "zero shows 0 copper")
+end
+
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

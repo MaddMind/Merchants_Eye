@@ -70,6 +70,25 @@ function Currency.Icons(copper, opts)
   return text
 end
 
+-- Money in the game's coin-atlas markup, as some clients draw their Sell Price line as text:
+-- "1|A:coin-gold:14:14:2:0|a 42|A:coin-silver:14:14:2:0|a". opts.args is the ":w:h:x:y" part to
+-- copy (default ":14:14:2:0"); opts.compact drops copper from opts.compact gold up.
+function Currency.Atlas(copper, opts)
+  if copper == nil then return "--" end
+  opts = opts or {}
+  local args = opts.args or ":14:14:2:0"
+  local NAME = { g = "coin-gold", s = "coin-silver", c = "coin-copper" }
+  local function icon(u) return "|A:" .. NAME[u] .. args .. "|a" end
+  local g, s, c, sign = Currency.Split(copper)
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = g .. icon("g") end
+  if s > 0 then parts[#parts + 1] = s .. icon("s") end
+  if c > 0 and not (opts.compact and g >= opts.compact) or (g == 0 and s == 0) then parts[#parts + 1] = c .. icon("c") end
+  local text = table.concat(parts, " ")
+  if sign < 0 and copper ~= 0 then text = "-" .. text end
+  return text
+end
+
 -- A short amount for tight columns, one unit only: "45c", "2.7s", "27s", "1.2g", "12g", "1.2kg".
 -- Rounded, so it is for scanning a list, not for exact sums. nil -> "--".
 function Currency.Short(copper)

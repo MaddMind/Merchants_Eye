@@ -202,7 +202,31 @@ function Tip.MatchSellPrice(tooltip, money)
 end
 
 local moneyFailed -- the first failure is recorded for /meye status
+-- The game's own Sell Price line when it is text with coin-atlas markup (as on Forever):
+-- returns the line's text colour and the atlas size args (":14:14:2:0"), or nil.
+function Tip.SellPriceAtlas(tooltip)
+  local name = tooltip.GetName and tooltip:GetName()
+  if not name then return nil end
+  for i = 1, (tooltip.NumLines and tooltip:NumLines() or 0) do
+    local fs = _G[name .. "TextLeft" .. i]
+    local t = fs and fs.GetText and fs:GetText()
+    local args = t and t:match("|A:coin%-%a+(:[%d%.%-:]+)|a")
+    if args then
+      local r, g, b = 1, 1, 1
+      if fs.GetTextColor then r, g, b = fs:GetTextColor() end
+      return args, r, g, b
+    end
+  end
+  return nil
+end
+
 function Tip.AddInline(tooltip, l)
+  local args, sr, sg, sb = Tip.SellPriceAtlas(tooltip)
+  if args then
+    Tip.inlineHow = "text with coin atlas " .. args .. ", copied from Sell Price"
+    tooltip:AddLine(l.label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. (l.note or ""), l.r or sr, l.g or sg, l.b or sb)
+    return "atlas"
+  end
   if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then
     local ok, err = pcall(SetTooltipMoney, tooltip, l.money, nil, l.label, l.note ~= "" and l.note or nil)
     if ok then
