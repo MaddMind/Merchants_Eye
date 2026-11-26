@@ -38,6 +38,10 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     ns.ListWindow.Toggle()
   elseif msg == "ledger" then
     ns.LedgerWindow.Toggle()
+  elseif msg == "ledger reset" then
+    ns.Ledger.Reset(ns.db.ledger); ns.db.gold = {}
+    ns.Print("ledger and gold history cleared")
+    if ns.LedgerWindow.IsShown() then ns.LedgerWindow.Refresh() end
   elseif msg == "bags" or msg == "appraise" then
     ns.AppraisalWindow.Toggle()
   elseif msg == "restock" then

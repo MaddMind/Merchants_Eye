@@ -461,6 +461,14 @@ check(api.GetSalePrice(5000) == 500 and api.GetSoldPerDay(5000) == 5 and api.Get
 check(api.GetCostBasis(5000, "Item5000") == 20, "API cost basis from the ledger: " .. tostring(api.GetCostBasis(5000, "Item5000")))
 check(api.GetQuote("x") == nil and api.GetTrades(424242) == nil, "API bad input is nil")
 check(type(api.GetShoppingList()) == "table", "API shopping list")
+-- Ledger reset (last, since the tests above use the ledger)
+ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
+local before = #ns.db.ledger.entries
+check(ns.LedgerWindow.Reset() == false and #ns.db.ledger.entries == before and before > 0, "first Reset click only asks")
+check(ns.LedgerWindow.Reset() == true and #ns.db.ledger.entries == 0, "second click empties the ledger")
+fire("MAIL_INBOX_UPDATE")
+check(#ns.db.ledger.entries == 0, "old mail is not counted again after a reset")
+check(ns.LedgerWindow.Refresh() == 0, "history empty after reset")
 check(#ns.Diagnostics.Errors() == 0, "no errors at the end: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

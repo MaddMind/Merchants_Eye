@@ -30,6 +30,14 @@ function L.Add(ledger, e)
   return e
 end
 
+-- Empties the ledger. Mail already read stays marked as read, so auction house mail still in the
+-- mailbox is not counted again (it belongs to the old data). Returns how many entries went.
+function L.Reset(ledger)
+  local n = #ledger.entries
+  ledger.entries = {}
+  return n
+end
+
 -- Mail invoices have no stable ID, so one is remembered by what it says plus roughly when it
 -- arrived (now minus the days it has been waiting). Returns true the first time it is seen.
 function L.FirstSight(ledger, base, receivedAt, now)

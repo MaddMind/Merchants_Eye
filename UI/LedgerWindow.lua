@@ -180,6 +180,16 @@ local function build()
   frame.period:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -W.PAD, -(W.PAD + 34))
   frame.restock = W.Button(frame, "Restock", 80, function() ns.RestockWindow.Toggle() end)
   frame.restock:SetPoint("RIGHT", frame.period, "LEFT", -W.GAP, 0)
+  frame.reset = W.Button(frame, "Reset", 70, function() LG.Reset() end)
+  frame.reset:SetPoint("RIGHT", frame.restock, "LEFT", -W.GAP, 0)
+  frame.reset:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Reset the ledger", 1, 0.82, 0)
+    GameTooltip:AddLine("Deletes every recorded purchase and sale and the gold history. Click twice to confirm.", 1, 1, 1, true)
+    GameTooltip:AddLine("Auction mail already in your mailbox is not counted again.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+  end)
+  frame.reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   local head = CreateFrame("Frame", nil, frame)
   head:SetHeight(W.LINE)
@@ -217,6 +227,30 @@ function LG.Show()
   local ok, err = pcall(LG.Refresh)
   if not ok then ns.Diagnostics.Record("ledger", err) end
 end
+-- Two clicks: the first arms it for 5 seconds, the second wipes the ledger and gold history.
+local resetArmed = false
+function LG.Reset()
+  if not frame then return end
+  if not resetArmed then
+    resetArmed = true
+    frame.reset:SetText("Sure?")
+    if C_Timer and C_Timer.NewTimer then
+      C_Timer.NewTimer(5, function() if resetArmed then resetArmed = false; frame.reset:SetText("Reset") end end)
+    end
+    return false
+  end
+  resetArmed = false
+  frame.reset:SetText("Reset")
+  local n = ns.Ledger.Reset(ns.db.ledger)
+  ns.db.gold = {}
+  if ns.LedgerRecorder and ns.LedgerRecorder.Who and GetMoney then
+    ns.Report.RecordGold(ns.db.gold, ns.LedgerRecorder.Who(), GetMoney(), time())
+  end
+  if ns.Print then ns.Print("ledger reset: " .. n .. " entries removed") end
+  LG.Refresh()
+  return true
+end
+
 function LG.Hide() if frame then frame:Hide() end end
 function LG.IsShown() return frame ~= nil and frame:IsShown() end
 function LG.Toggle() if LG.IsShown() then LG.Hide() else LG.Show() end end
