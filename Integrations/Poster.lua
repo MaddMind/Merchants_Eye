@@ -11,10 +11,19 @@ local function notify(kind, a, b) if Poster.onUpdate then Poster.onUpdate(kind, 
 
 function Poster.Busy() return Poster.pending ~= nil end
 
--- Deposit for the post, or nil when the client cannot say.
-function Poster.Deposit(id, duration, qty)
+-- Deposit for the post, or nil when the client cannot say. row: a Bags row (or an item ID for
+-- a commodity); an item (gear) needs its bag location.
+function Poster.Deposit(row, duration, qty)
   local AH = C_AuctionHouse
-  if not (AH and AH.CalculateCommodityDeposit and qty and qty > 0) then return nil end
+  if not (AH and qty and qty > 0) then return nil end
+  if type(row) == "table" and row.item then
+    local loc = AH.CalculateItemDeposit and ns.Bags.Location(row)
+    if not loc then return nil end
+    local ok, d = pcall(AH.CalculateItemDeposit, loc, duration, qty)
+    return ok and d or nil
+  end
+  local id = type(row) == "table" and row.id or row
+  if not AH.CalculateCommodityDeposit then return nil end
   local ok, d = pcall(AH.CalculateCommodityDeposit, id, duration, qty)
   return ok and d or nil
 end
@@ -46,7 +55,9 @@ function Poster.Post(row, qty, unitPrice, duration)
   local AH = C_AuctionHouse
   if not ns.Search.IsOpen() then return false, "Open the auction house first" end
   if Poster.pending then return false, "Wait for the last post to go through" end
-  if not (AH and AH.PostCommodity) then return false, "This client cannot post commodities" end
+  if row.item then
+    if not (AH and AH.PostItem) then return false, "This client cannot post items" end
+  elseif not (AH and AH.PostCommodity) then return false, "This client cannot post commodities" end
   if not (qty and qty > 0) then return false, "Nothing to post" end
   if not (unitPrice and unitPrice > 0) then return false, "Type a price" end
   if qty > (row.count or 0) then return false, "You only have " .. tostring(row.count or 0) end
@@ -55,11 +66,15 @@ function Poster.Post(row, qty, unitPrice, duration)
   end
   local loc = ns.Bags.Location(row)
   if not loc then return false, "That item is no longer in your bags" end
-  local deposit = Poster.Deposit(row.id, duration, qty)
+  local deposit = Poster.Deposit(row, duration, qty)
   if deposit and GetMoney and deposit > GetMoney() then return false, "Not enough gold for the deposit" end
-  local p = { id = row.id, qty = qty, unitPrice = unitPrice, duration = duration, loc = loc, deposit = deposit }
+  local p = { id = row.id, qty = qty, unitPrice = unitPrice, duration = duration, loc = loc, deposit = deposit, item = row.item }
   Poster.pending = p
-  AH.PostCommodity(loc, duration, qty, unitPrice)
+  if row.item then
+    AH.PostItem(loc, duration, qty, nil, unitPrice) -- buyout only, no bid
+  else
+    AH.PostCommodity(loc, duration, qty, unitPrice)
+  end
   C_Timer.After(WAIT, function()
     if Poster.pending == p then
       Poster.pending = nil
@@ -77,9 +92,14 @@ function Poster.Confirm()
   local p = Poster.pending
   local AH = C_AuctionHouse
   if not (p and p.warned) then return false, "Nothing to confirm" end
-  if not AH.ConfirmPostCommodity then return false, "This client cannot confirm posts" end
   p.warned = false
-  AH.ConfirmPostCommodity(p.loc, p.duration, p.qty, p.unitPrice)
+  if p.item then
+    if not AH.ConfirmPostItem then return false, "This client cannot confirm posts" end
+    AH.ConfirmPostItem(p.loc, p.duration, p.qty, nil, p.unitPrice)
+  else
+    if not AH.ConfirmPostCommodity then return false, "This client cannot confirm posts" end
+    AH.ConfirmPostCommodity(p.loc, p.duration, p.qty, p.unitPrice)
+  end
   C_Timer.After(WAIT, function()
     if Poster.pending == p then
       Poster.pending = nil

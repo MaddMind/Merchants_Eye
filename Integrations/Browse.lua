@@ -12,7 +12,15 @@ local TIMEOUT = 8
 local run, gen = nil, 0
 local loadLater, loadWaiting -- an item to load once the auction house is free (see LoadItem)
 
-local function notify(kind, a) if Browse.onUpdate then Browse.onUpdate(kind, a) end end
+-- Listeners (kind, a): the Search & Buy and Sell tabs both listen, so this is a list.
+local listeners = {}
+function Browse.Listen(fn) listeners[#listeners + 1] = fn end
+local function notify(kind, a)
+  for _, fn in ipairs(listeners) do
+    local ok, err = pcall(fn, kind, a)
+    if not ok then ns.RecordError("Browse listener", err) end
+  end
+end
 
 local QUALITY_FILTER = { [0] = "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality", "LegendaryQuality" }
 

@@ -177,7 +177,7 @@ function Owned.CancelNow(row, repost)
   end
   local ok, why = Owned.ArmCancel(row)
   if not ok then return false, why end
-  if repost and row.commodity then -- gear can't be posted from Hand yet
+  if repost then
     reposting[row.auctionID] = { id = row.id, qty = row.qty or 1, name = row.name,
       unit = ns.Reposts.PriceFor(row, Owned.Lowest(row)) }
   end

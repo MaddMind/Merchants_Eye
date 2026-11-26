@@ -1,4 +1,4 @@
--- The Sell tab: commodities in your bags on the left; the picked one's quantity, duration,
+-- The Sell tab: what you can post from your bags on the left (commodities, and gear piece by piece); the picked one's quantity, duration,
 -- pricing, totals and Post button on the right, with the live listings underneath.
 local _, ns = ...
 local Win = {}
@@ -57,8 +57,23 @@ local NEEDS_LISTINGS = { undercut = true, match = true }
 -- The suggestion for a bag row, from the latest live search. Before one has arrived it is our
 -- current price (Merchant's Eye's market price, or your mode when that needs no listings), with
 -- early = true; nil when there is nothing to go on yet.
+-- The live listings for a row: the commodity search, or for an item (gear) its auctions loaded
+-- by item key, shaped the same way (other sellers only, so none of yours).
+local function resultsFor(row)
+  if not row.item then return ns.Search.results[row.id] end
+  local l = ns.Browse.listings[ns.Results.KeyString(row.key)]
+  if not l then return nil end
+  local tiers = {}
+  for _, a in ipairs(l) do tiers[#tiers + 1] = { unitPrice = a.unit, quantity = a.quantity } end
+  return { tiers = tiers, ownQty = 0 }
+end
+Win.ResultsFor = resultsFor
+
+-- Two bag rows are the same pick: same item ID for a commodity, same bag slot for gear.
+local function same(a, b) return a and b and (a.uid or a.id) == (b.uid or b.id) end
+
 function Win.SuggestFor(row)
-  local res = ns.Search.results[row.id]
+  local res = resultsFor(row)
   local q = ns.Eye.Quote(row.id)
   local market = q and (q.median or q.minBuyout)
   local mode = Win.ModeFor(row.id)
@@ -98,7 +113,7 @@ local LEFT_W, ITEM_H, ITEM_ROWS = 236, 26, 16
 local RX = PAD + LEFT_W + 14          -- left edge of the right side
 local LIST_ROWS, LIST_H = 14, 18
 local QCOL = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
-local CLASS_NAME = { [0] = "Consumables", [1] = "Containers", [3] = "Gems", [5] = "Reagents", [6] = "Ammo",
+local CLASS_NAME = { [0] = "Consumables", [1] = "Containers", [2] = "Weapons", [3] = "Gems", [4] = "Armor", [5] = "Reagents", [6] = "Ammo",
   [7] = "Trade Goods", [8] = "Enhancements", [9] = "Recipes", [12] = "Quest Items", [15] = "Miscellaneous" }
 local entries = {} -- the left list: { header = "Trade Goods" } or { row = bag row }
 
@@ -333,20 +348,21 @@ function Win.DrawList()
       b.head:Hide(); b.icon:Show()
       b.icon:SetTexture(row.icon)
       local q = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(row.id)
-      b.name:SetText((e.dim and "|cff888888" or ("|cff" .. (QCOL[q or 1] or "ffffff"))) .. row.name .. "|r")
+      b.name:SetText((e.dim and "|cff888888" or ("|cff" .. (QCOL[q or 1] or "ffffff"))) .. row.name .. "|r"
+        .. (row.ilvl and ("  |cffaaaaaa" .. row.ilvl .. "|r") or ""))
       b.count:SetText(row.count > 1 and row.count or "")
       b.price:SetText(priceText(row))
-      if sel and sel.id == row.id then b.hl:Show() else b.hl:Hide() end
+      if same(sel, row) then b.hl:Show() else b.hl:Hide() end
       b:Show()
     else b:Hide() end
   end
 end
 
 -- Scrolls the left list so the row shows.
-function Win.Reveal(id)
+function Win.Reveal(row)
   buildEntries()
   for i, e in ipairs(entries) do
-    if e.row and e.row.id == id and (i <= offset or i > offset + ITEM_ROWS) then
+    if e.row and same(e.row, row) and (i <= offset or i > offset + ITEM_ROWS) then
       offset = math.max(0, math.min(i - 1, #entries - ITEM_ROWS))
     end
   end
@@ -410,7 +426,7 @@ function Win.DrawDetail()
     return
   end
   f.icon:SetTexture(sel.icon)
-  f.item:SetText(sel.name)
+  f.item:SetText(sel.name .. (sel.ilvl and ("  |cffaaaaaailvl " .. sel.ilvl .. "|r") or ""))
   f.have:SetText(sel.count .. " in your bags")
   local s, res = Win.SuggestFor(sel)
   drawListings(res)
@@ -480,7 +496,7 @@ function Win.UpdateTotals()
   f.pricePct:SetText(pct and (((pct <= 100) and "|cff55ff55" or "|cffff7755") .. pct .. "%|r of market") or "")
   if unit and qty and qty > 0 then
     local net, cut = ns.Pricing.Net(unit, qty, cutBps())
-    local dep = ns.Poster.Deposit(sel.id, d, qty)
+    local dep = ns.Poster.Deposit(sel, d, qty)
     local s = Win.SuggestFor(sel)
     f.sum[1]:SetText(C.Coins(unit * qty))
     f.sum[2]:SetText("|cffff7755-" .. C.Coins(cut or (unit * qty - net)) .. "|r")
@@ -495,16 +511,22 @@ function Win.UpdateTotals()
   f.status:SetText(status)
 end
 
+-- Asks the auction house for the row's listings: a commodity search, or an item's auctions.
+local function lookUp(row)
+  if not ns.Search.IsOpen() then return end
+  if row.item then ns.Browse.LoadItem(row.key) else ns.Search.Queue({ row.id }, true) end
+end
+
 function Win.Select(row)
-  if not (sel and sel.id == row.id) then edited = {}; ns.Poster.Abandon(); f.post:SetText("Post") end
+  if not same(sel, row) then edited = {}; ns.Poster.Abandon(); f.post:SetText("Post") end
   sel, status = row, ""
-  if ns.Search.IsOpen() then ns.Search.Queue({ row.id }, true) end
+  lookUp(row)
   Win.DrawList(); Win.DrawDetail()
 end
 
 function Win.PriceAll()
   local ids = {}
-  for _, r in ipairs(rows) do ids[#ids + 1] = r.id end
+  for _, r in ipairs(rows) do if not r.item then ids[#ids + 1] = r.id end end -- gear: one at a time
   local n = ns.Search.Queue(ids)
   status = ns.Search.IsOpen() and ("Searching " .. n .. " items...") or "Open the auction house first"
   Win.UpdateTotals()
@@ -528,10 +550,10 @@ end
 
 function Win.Refresh()
   if not (f and f:IsShown()) then return end
-  rows = ns.Bags.Commodities()
+  rows = ns.Bags.Postable(true)
   if sel then
     local keep
-    for _, r in ipairs(rows) do if r.id == sel.id then keep = r end end
+    for _, r in ipairs(rows) do if same(r, sel) then keep = r end end
     if not keep then edited = {} end
     sel = keep
   end
@@ -539,23 +561,27 @@ function Win.Refresh()
   return rows
 end
 
--- Opens the Sell tab on an item from your bags (scrolled into view and picked). Returns true,
--- or false when Hand can't post it (not a commodity, or not in your bags).
-function Win.PickItem(id)
+-- Opens the Sell tab on an item from your bags (scrolled into view and picked). bag and slot
+-- pick that very piece of gear; without them the first one of that item. Returns true, or false
+-- when Hand can't post it (soulbound, or not in your bags).
+function Win.PickItem(id, bag, slot)
   ns.Window.Show("post")
-  for i, r in ipairs(rows) do
+  local pick
+  for _, r in ipairs(rows) do
     if r.id == id then
-      Win.Reveal(id)
-      Win.Select(r)
-      return true
+      if not r.item or not bag or (r.bag == bag and r.slot == slot) then pick = r; break end
+      pick = pick or r
     end
   end
-  return false
+  if not pick then return false end
+  Win.Reveal(pick)
+  Win.Select(pick)
+  return true
 end
 
 -- Right-clicking an item in your bags (or dropping it on the auction house) hands it to the
 -- game's sell frame. While Hand stands in for that window, the item goes to Hand's Sell tab
--- instead; something Hand can't post yet (gear) swaps to the game's window, which has it ready.
+-- instead; something Hand can't post (soulbound, say) swaps to the game's window.
 local lastPick = {}
 function Win.FromGameAH(loc)
   if not (loc and ns.Window.IsShown() and ns.Window.GameAHHidden()) then return false end
@@ -565,9 +591,11 @@ function Win.FromGameAH(loc)
   local now = GetTime()
   if lastPick.id == id and lastPick.at == now then return true end -- the same click seen twice
   lastPick.id, lastPick.at = id, now
-  if Win.PickItem(id) then return true end
+  local bag, slot
+  if loc.GetBagAndSlot then bag, slot = loc:GetBagAndSlot() end
+  if Win.PickItem(id, bag, slot) then return true end
   ns.Window.SwitchToGameAH()
-  ns.Print("Hand can only post stackable goods so far, so the game's auction house has this one ready. The Merchant's Hand tab on it switches back.")
+  ns.Print("Hand can't post that one, so the game's auction house has it ready. The Merchant's Hand tab on it switches back.")
   return false
 end
 
@@ -600,13 +628,18 @@ ns.Search.Listen(function(id)
   if ns.Search.Pending() == 0 and status:match("^Searching") then status = ""; Win.UpdateTotals() end
 end)
 
+ns.Browse.Listen(function(kind, ks)
+  if kind ~= "listings" or not (f and f:IsShown() and sel and sel.item) then return end
+  if ks == ns.Results.KeyString(sel.key) then Win.DrawList(); Win.DrawDetail() end
+end)
+
 ns.Poster.onUpdate = function(kind, id, info)
   f.post:SetText("Post")
   if kind == "posted" then
     status = "|cff55ff55Posted " .. info.qty .. " at " .. C.Coins(info.unitPrice) .. " each|r"
     ns.Reposts.Posted(id, info.qty)
     edited = {}
-    if ns.Search.IsOpen() then ns.Search.Queue({ id }, true) end
+    if ns.Search.IsOpen() and not info.item then ns.Search.Queue({ id }, true) end
   elseif kind == "warning" then
     status = "|cffffcc66The game says this price is unusual: click Confirm to post anyway|r"
     f.post:SetText("Confirm")

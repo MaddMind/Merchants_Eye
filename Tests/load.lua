@@ -110,7 +110,7 @@ fire("ADDON_LOADED", "MerchantsHand")
 check(MerchantsHandDB and MerchantsHandDB.settings.post.undercut == 1, "settings loaded with defaults")
 check(MerchantsHandAPI and MerchantsHandAPI.VERSION == 1, "MerchantsHandAPI published")
 
--- Opening the AH opens the window, listing the cloth only (bound item and sword left out)
+-- Opening the AH opens the window, listing the cloth and the sword (bound item left out)
 fire("AUCTION_HOUSE_SHOW")
 local main = _G.MerchantsHandFrame
 check(main and main.shown and ns.Window.Current() == "search", "window opens with the auction house, on Search")
@@ -133,7 +133,8 @@ ns.Window.Show("post")
 local f = _G.MerchantsHandPost
 check(f and f.shown and not _G.MerchantsHandSearch.shown, "Post tab shown, Search hidden")
 local rows = ns.PostWindow.Refresh()
-check(#rows == 1 and rows[1].id == 2589 and rows[1].count == 20, "one postable commodity, both stacks counted: " .. #rows)
+check(#rows == 2 and rows[1].id == 2589 and rows[1].count == 20, "the cloth, both stacks counted, and the sword: " .. #rows)
+check(rows[2].id == 1200 and rows[2].item and rows[2].uid == "i:1:1" and not rows[1].item, "the sword is its own bag-slot row")
 check(rows[1].vendorSell == 13, "vendor price kept")
 
 -- Pick it: a search goes out; results come back; suggestion fills in
@@ -726,7 +727,11 @@ do
   now = now + 1
   b, s = swordAt:match("(%d+):(%d+)")
   rightClick(tonumber(b), tonumber(s))
-  check(AuctionHouseFrame.alpha == 1, "gear swaps to the game's window, which has it ready")
+  check(AuctionHouseFrame.alpha == 0 and ns.PostWindow.Selected().uid == "i:" .. b .. ":" .. s, "gear is picked in the Sell tab too")
+  bag["0:3"].isBound = true
+  now = now + 1
+  rightClick(0, 3)
+  check(AuctionHouseFrame.alpha == 1, "something Hand can't post swaps to the game's window")
   ns.Window.Show("search")
   hooksecurefunc = nil
   fire("AUCTION_HOUSE_CLOSED")
@@ -794,9 +799,10 @@ do
   check(menu and menu.shown and menu.rows[1].text.text:find("Remove from favourites", 1, true), "right-click opens the menu")
   menu.rows[2].scripts.OnClick(menu.rows[2])
   check(ns.PostWindow.IsHidden(2589) and not ns.PostWindow.IsFavorite(2589), "hide from the menu")
-  check(pw.list[1].toggle and pw.list[1].head.text:find("Hidden: 1", 1, true) and not pw.list[2].row, "hidden items fold away at the end")
-  pw.list[1].scripts.OnClick(pw.list[1], "LeftButton")
-  check(pw.list[2].row and pw.list[2].row.id == 2589, "click to show them")
+  check(pw.list[1].row and pw.list[1].row.id == 1200 and pw.list[2].toggle and pw.list[2].head.text:find("Hidden: 1", 1, true)
+    and not pw.list[3].row, "hidden items fold away at the end")
+  pw.list[2].scripts.OnClick(pw.list[2], "LeftButton")
+  check(pw.list[3].row and pw.list[3].row.id == 2589, "click to show them")
   ns.PostWindow.SetHidden(2589, false); ns.PostWindow.ShowHidden(false)
   check(pw.list[1].row and pw.list[1].row.id == 2589, "unhidden: back in the list")
 end
@@ -826,5 +832,50 @@ do
 end
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
+-- Sell tab: gear posts too, one piece at a time, priced from its own auctions
+do
+  bag["0:3"].isBound = true
+  local AH = C_AuctionHouse
+  local itemPosts, itemDep = {}, nil
+  AH.GetItemKeyFromItem = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return { itemID = i.itemID, itemLevel = 30 } end
+  AH.CalculateItemDeposit = function(loc, d, q) itemDep = loc; return 250 * d * q end
+  AH.PostItem = function(loc, d, q, bid, buyout) itemPosts[#itemPosts + 1] = { loc = loc, d = d, q = q, bid = bid, buyout = buyout } end
+  local oldLvl = C_Item.GetCurrentItemLevel
+  C_Item.GetCurrentItemLevel = function() return 30 end
+  local oldNum, oldInfo = AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo
+  local gear = { { auctionID = 301, quantity = 1, buyoutAmount = 1500 }, { auctionID = 302, quantity = 1, buyoutAmount = 1800 } }
+  AH.GetNumItemSearchResults = function() return #gear end
+  AH.GetItemSearchResultInfo = function(_, i) return gear[i] end
+  fire("AUCTION_HOUSE_SHOW")
+  ns.Window.Show("post")
+  local pw = _G.MerchantsHandPost
+  local sword
+  for _, r in ipairs(ns.PostWindow.Refresh()) do if r.item then sword = r end end
+  check(sword and sword.ilvl == 30 and sword.key.itemLevel == 30, "the sword row has its item key and level")
+  local sends = 0
+  local oldSend = AH.SendSearchQuery
+  AH.SendSearchQuery = function(key) sends = sends + 1; oldSend(key) end
+  local oldUC = MerchantsHandDB.settings.post.undercut
+  MerchantsHandDB.settings.post.undercut = 1
+  MerchantsHandDB.settings.post.itemModes[1200] = "undercut"
+  ns.PostWindow.Select(sword)
+  check(sends == 1, "picking gear loads its auctions")
+  check(pw.item.text:find("ilvl 30", 1, true), "item level shown: " .. pw.item.text)
+  fire("ITEM_SEARCH_RESULTS_UPDATED", sword.key)
+  check(pw.listings[1].unit == 1500 and pw.price.text == "14s 99c", "priced 1c under the cheapest sword: " .. pw.price.text)
+  check(pw.sum[4].text:find("-", 1, true) and itemDep and itemDep.bag == sword.bag, "deposit from the item's own location")
+  ns.PostWindow.Post()
+  check(#itemPosts == 1 and itemPosts[1].q == 1 and itemPosts[1].buyout == 1499 and itemPosts[1].bid == nil, "PostItem with a buyout and no bid")
+  bag[sword.bag .. ":" .. sword.slot] = nil
+  fire("AUCTION_HOUSE_AUCTION_CREATED", 9)
+  check(ns.PostWindow.Status():find("Posted 1", 1, true) and not ns.PostWindow.Selected(), "posted: it leaves the list")
+  MerchantsHandDB.settings.post.undercut = oldUC
+  MerchantsHandDB.settings.post.itemModes[1200] = nil
+  AH.SendSearchQuery = oldSend
+  AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo = oldNum, oldInfo
+  C_Item.GetCurrentItemLevel = oldLvl
+  fire("AUCTION_HOUSE_CLOSED")
+end
+
 print(ok and "load test passed" or "load test FAILED")
 os.exit(ok and 0 or 1)

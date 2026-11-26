@@ -232,8 +232,7 @@ end
 local function cancelled(r, repost)
   local dep = ns.Owned.DepositFor(r)
   return "Cancelling " .. (r.name or "") .. (dep and (", " .. C.Short(dep) .. " deposit lost") or "")
-    .. (repost and (r.commodity and ": take it from the mail and it waits in the Sell tab to repost" or
-      ": Hand can't post gear yet, so repost it in the game's AH") or ": it comes back by mail")
+    .. (repost and ": take it from the mail and it waits in the Sell tab to repost" or ": it comes back by mail")
 end
 
 -- Cancel to repost the picked auction, in one click: it comes back by mail and waits in the Sell

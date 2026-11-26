@@ -44,6 +44,8 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
   price, a percent of market, or your cost plus a margin. Your choice is remembered per item.
 - Never below your **floor**: what you paid (from Eye's ledger) or the vendor price, after the cut.
 - Quantity: about a day's sales (from Eye), minus what you already have listed.
+- Gear and other non-stacking items post too, one piece at a time (each listed with its item level),
+  priced against the auctions for that same item level and suffix.
 - **Post** puts it up; if the game warns that a price is unusual, the button turns into **Confirm**.
 
 **My Auctions**

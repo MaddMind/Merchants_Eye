@@ -1,4 +1,5 @@
--- What in your bags can go on the auction house as a commodity, one row per item.
+-- What in your bags can go on the auction house: commodities (one row per item, stacks added up)
+-- and other items such as gear (one row per bag slot, as each can differ: item level, suffix).
 local _, ns = ...
 local Bags = {}
 ns.Bags = Bags
@@ -33,8 +34,9 @@ local function sellable(loc)
   return true
 end
 
--- Rows { id, name, link, icon, count, vendorSell, bag, slot }, sorted by name.
-function Bags.Commodities()
+-- Rows { uid, id, name, link, icon, count, vendorSell, bag, slot [, item = true, key, ilvl] }, by
+-- name. uid tells rows apart: the item ID for a commodity, "i:bag:slot" for an item.
+function Bags.Postable(withItems)
   local by, out = {}, {}
   if not (C_Container and ItemLocation) then return out end
   for bag = 0, Bags.LAST_BAG do
@@ -43,31 +45,50 @@ function Bags.Commodities()
       if info and info.itemID and not info.isBound then
         local id = info.itemID
         local row = by[id]
-        if row then
+        if row and not row.items then
           row.count = row.count + (info.stackCount or 1)
         else
           local name, link, stack, icon, sell = itemInfo(id)
           local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
-          if isCommodity(loc, stack) and sellable(loc) then
-            row = { id = id, name = name or info.itemName or ("item " .. id), link = link or info.hyperlink,
-              icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
-            by[id] = row; out[#out + 1] = row
+          if not row and isCommodity(loc, stack) then
+            if sellable(loc) then
+              row = { uid = id, id = id, name = name or info.itemName or ("item " .. id), link = link or info.hyperlink,
+                icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
+              by[id] = row; out[#out + 1] = row
+            else
+              by[id] = { count = 0 } -- not postable; remember so later stacks are skipped
+            end
           else
-            by[id] = { count = 0 } -- not postable; remember so later stacks are skipped
+            by[id] = by[id] or { items = true }
+            if withItems and sellable(loc) then
+              local AH = C_AuctionHouse
+              local okKey, key = pcall(function() return AH.GetItemKeyFromItem and AH.GetItemKeyFromItem(loc) end)
+              local okLvl, ilvl = pcall(function() return C_Item and C_Item.GetCurrentItemLevel and C_Item.GetCurrentItemLevel(loc) end)
+              out[#out + 1] = { uid = "i:" .. bag .. ":" .. slot, id = id, item = true,
+                key = (okKey and key) or { itemID = id }, ilvl = okLvl and ilvl or nil,
+                name = name or info.itemName or ("item " .. id), link = info.hyperlink or link,
+                icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
+            end
           end
         end
       end
     end
   end
-  table.sort(out, function(a, b) return a.name < b.name end)
+  table.sort(out, function(a, b)
+    if a.name ~= b.name then return a.name < b.name end
+    return (a.ilvl or 0) > (b.ilvl or 0)
+  end)
   return out
 end
+
+function Bags.Commodities() return Bags.Postable(false) end
 
 -- An item location for the row, checked to still hold that item.
 function Bags.Location(row)
   if not (row and ItemLocation) then return nil end
   local info = C_Container.GetContainerItemInfo(row.bag, row.slot)
   if info and info.itemID == row.id then return ItemLocation:CreateFromBagAndSlot(row.bag, row.slot) end
+  if row.item then return nil end -- that very piece moved or went: pick it again
   for _, r in ipairs(Bags.Commodities()) do
     if r.id == row.id then row.bag, row.slot = r.bag, r.slot; return ItemLocation:CreateFromBagAndSlot(r.bag, r.slot) end
   end
