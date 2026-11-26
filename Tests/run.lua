@@ -366,6 +366,20 @@ do
   eq(VD.Lines(crowd, m)[3].left, "List about 2 at a time (crowded: 40 listed)", "crowded line")
   eq(VD.Lines(loss, m)[1].right, "-5s 25c each", "loss line"); eq(VD.Lines(loss, m)[1].tone, "bad", "loss tone")
   eq(VD.Lines(unknown, m)[3].left, "Sales pace unknown: list one and see", "unknown pace line")
+  -- Aj's trap: the cheap listings sold out, two overpriced ones are left
+  local spike = VD.Evaluate({ vendor = 100, quote = { minBuyout = 5000, median = 5200, median7d = 900, quantity = 2, soldPerDay = 6 },
+    feeBps = 500, minProfit = 100 })
+  eq(spike.sale, 900, "spike priced at the 7-day median"); eq(spike.warn, "spike", "spike warned")
+  eq(spike.profit, 900 - 45 - 100, "spike profit at the usual price")
+  local SL = VD.Lines(spike, m, 5)
+  eq(SL[2].left, "Price spike: listed 50s 00c, usually 9s 00c", "spike line"); eq(SL[2].tone, "bad", "spike tone")
+  local thin = VD.Evaluate({ vendor = 100, quote = { minBuyout = 1000, median30d = 1100, quantity = 2, soldPerDay = 6 }, feeBps = 500 })
+  eq(thin.warn, "thin", "thin market warned"); eq(thin.sale, 1000, "thin keeps the lower listing")
+  eq(VD.Lines(thin, m)[2].left, "Only 2 listed: one sale can move the price", "thin line")
+  local fine = VD.Evaluate({ vendor = 100, quote = { minBuyout = 1000, median7d = 950, quantity = 40, soldPerDay = 60 }, feeBps = 500 })
+  eq(fine.warn, nil, "normal market, no warning"); eq(fine.sale, 1000, "normal price")
+  local up = VD.Evaluate({ vendor = 100, quote = { minBuyout = 1000, median7d = 600, quantity = 40, soldPerDay = 60 }, feeBps = 500 })
+  eq(up.warn, "spike", "spike with plenty listed still warned"); eq(up.sale, 600, "held to the usual")
 end
 
 

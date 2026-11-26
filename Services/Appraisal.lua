@@ -20,8 +20,9 @@ function A.Classify(item, opts)
   local q = item.quote
   local ahUnit
   if q and not item.bound then
-    local sale = q.minBuyout
-    if q.median and (not sale or q.median < sale) then sale = q.median end
+    -- Same price rule as vendor flips: spikes and thin markets are held to the usual price.
+    local sale, warn = ns.VendorDeals.SalePrice(q)
+    item.warn = warn
     if sale and sale > 0 then ahUnit = sale - math.floor(sale * (opts.feeBps or 0) / 10000) end
   end
   local n = item.count or 1
@@ -39,6 +40,8 @@ function A.Classify(item, opts)
   end
   if not r.why then
     r.group, r.value = "ah", ahUnit * n
+    if item.warn == "spike" then r.why = "price spike: valued at usual"
+    elseif item.warn == "thin" then r.why = "few listed: price may move" end
   elseif vendorUnit then
     r.group, r.value = "vendor", vendorUnit * n
   else

@@ -10,6 +10,28 @@ local VD = {}
 ns.VendorDeals = VD
 
 VD.CROWDED_DAYS = 7 -- listings that would take longer than this to sell mark a crowded market
+VD.THIN = 3          -- this many listed or fewer is a thin market: one sale can move the price
+VD.SPIKE = 1.5       -- a price this many times its usual (7 or 30-day median) is a spike
+
+-- The price a flip can count on, and a warning when the current listings mislead.
+-- Normally the lower of lowest listing and median. When the price is a spike over its usual
+-- level, or the market is thin, it is held to the usual price (7-day median, else 30-day).
+-- Returns sale, warn ("spike" | "thin" | nil), usual.
+function VD.SalePrice(q)
+  if not q then return nil end
+  local sale = q.minBuyout
+  if q.median and (not sale or q.median < sale) then sale = q.median end
+  if not sale or sale <= 0 then return nil end
+  local usual = q.median7d or q.median30d
+  local warn
+  if usual and usual > 0 and sale > usual * VD.SPIKE then
+    warn, sale = "spike", usual
+  elseif q.quantity and q.quantity <= VD.THIN then
+    warn = "thin"
+    if usual and usual > 0 and usual < sale then sale = usual end
+  end
+  return sale, warn, usual
+end
 
 -- args: vendor (copper per unit), quote (market quote or nil), feeBps, minProfit (copper),
 -- minPerDay (sales a day; 0 accepts unknown pace), stack (max stack size, optional).
@@ -18,13 +40,13 @@ VD.CROWDED_DAYS = 7 -- listings that would take longer than this to sell mark a 
 function VD.Evaluate(args)
   local vendor, q = args.vendor, args.quote
   if not vendor or vendor <= 0 or not q then return nil end
-  local sale = q.minBuyout
-  if q.median and (not sale or q.median < sale) then sale = q.median end
-  if not sale or sale <= 0 then return nil end
+  local sale, warn, usual = VD.SalePrice(q)
+  if not sale then return nil end
+  local listedPrice = q.minBuyout or q.median
   local fee = math.floor(sale * (args.feeBps or 0) / 10000)
   local profit = sale - fee - vendor
   local r = { sale = sale, fee = fee, profit = profit, margin = profit / vendor * 100,
-    perDay = q.soldPerDay, listed = q.quantity }
+    perDay = q.soldPerDay, listed = q.quantity, warn = warn, usual = usual, listedPrice = listedPrice }
   if r.perDay and r.perDay > 0 and r.listed then
     r.crowded = r.listed / r.perDay > VD.CROWDED_DAYS
   end
@@ -48,7 +70,13 @@ function VD.Lines(r, money, feePct)
   local sign = r.profit >= 0 and "+" or "-"
   out[1] = { left = "Flip on the AH", right = sign .. money(math.abs(r.profit)) .. " each",
     tone = r.profit > 0 and (r.deal and "good" or "neutral") or "bad" }
-  out[2] = { left = "Sells at " .. money(r.sale) .. ", less " .. money(r.fee) .. " cut" .. (feePct and (" (" .. feePct .. "%)") or ""),
+  if r.warn == "spike" then
+    out[#out + 1] = { left = "Price spike: listed " .. money(r.listedPrice) .. ", usually " .. money(r.usual), tone = "bad" }
+    out[#out + 1] = { left = "Profit counted at the usual price", tone = "bad" }
+  elseif r.warn == "thin" then
+    out[#out + 1] = { left = "Only " .. (r.listed or 0) .. " listed: one sale can move the price", tone = "bad" }
+  end
+  out[#out + 1] = { left = "Sells at " .. money(r.sale) .. ", less " .. money(r.fee) .. " cut" .. (feePct and (" (" .. feePct .. "%)") or ""),
     tone = "missing" }
   if r.suggest then
     local s = "List about " .. r.suggest .. " at a time"

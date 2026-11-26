@@ -358,13 +358,13 @@ for i = 1, 10 do
 end
 fire("MERCHANT_SHOW")
 local axe = _G.MerchantItem1ItemButton.MerchantsEyeDeal
-check(axe and axe.shown and axe.text == "+4.4s", "flip marker on the profitable item: " .. tostring(axe and axe.text))
+check(axe and axe.shown and axe.text == "+4.4s!", "flip marker on the profitable item, flagged for a thin market: " .. tostring(axe and axe.text))
 check(not (_G.MerchantItem2ItemButton.MerchantsEyeDeal and _G.MerchantItem2ItemButton.MerchantsEyeDeal.shown), "no marker under 1s profit")
 MerchantFrame_UpdateMerchantInfo()
 check(merchantUpdated == 1 and axe.shown, "markers redrawn after the merchant page updates")
 local vtip = { lines = {} }; vtip.AddLine = tip.AddLine; vtip.AddDoubleLine = tip.AddDoubleLine
 postCalls[1](vtip, { id = 5000 })
-check(vtip.lines[3] == "Flip on the AH=+4s 36c each" and vtip.lines[4] == "Sells at 4s 80c, less 24c cut (5%)", "flip in merchant tooltip: " .. table.concat(vtip.lines, " | "))
+check(vtip.lines[3] == "Flip on the AH=+4s 36c each" and vtip.lines[4] == "Only 3 listed: one sale can move the price" and vtip.lines[5] == "Sells at 4s 80c, less 24c cut (5%)", "flip in merchant tooltip: " .. table.concat(vtip.lines, " | "))
 AHledgerAPI.IsTooltipOn = function() return true end
 local ftip = { lines = {} }; ftip.AddLine = tip.AddLine; ftip.AddDoubleLine = tip.AddDoubleLine
 postCalls[1](ftip, { id = 5000 })

@@ -106,8 +106,8 @@ function VM.Update()
       local r = id and VM.Flip(id, unit, now)
       if r and r.deal then
         local m = marker(b)
-        local c = ns.RowFormat.COLORS[r.crowded and "warn" or "good"]
-        m:SetText("+" .. ns.Currency.Short(r.profit))
+        local c = ns.RowFormat.COLORS[(r.crowded or r.warn) and "warn" or "good"]
+        m:SetText("+" .. ns.Currency.Short(r.profit) .. (r.warn and "!" or ""))
         m:SetTextColor(c[1], c[2], c[3])
         m:Show()
         shown = shown + 1
