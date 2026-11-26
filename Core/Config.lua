@@ -1,0 +1,70 @@
+-- Saved settings: defaults, versioned migration and per-module reset. Pure apart from the
+-- SavedVariables table it is handed (MerchantsEyeDB). Never touches another addon's data.
+local _, ns = ...
+local Config = {}
+ns.Config = Config
+
+Config.SCHEMA = 1
+
+-- Account-wide defaults, grouped by settings module so each can be reset on its own.
+Config.DEFAULTS = {
+  sources = {
+    order = { "ahledger", "auctionator", "auxforever" },
+    disabled = {},
+    otherMarkets = false, -- other-region and other-market prices off unless asked for
+  },
+  profit = {
+    feeBps = 500,          -- 5% AH commission (unverified on Forever)
+    neutralFeeBps = 1500,  -- neutral auction house
+    saleBasis = "minBuyout", -- or "median"
+    listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
+  },
+  shopping = { missingOnly = true, excludeVendor = false, includeBank = true },
+  compatibility = { askScannerOnly = true },
+}
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
+
+-- Fills missing keys from defaults without overwriting what the player set. Lists (arrays) are
+-- taken whole: a saved source order is never merged element by element.
+local function fill(into, defaults)
+  for k, v in pairs(defaults) do
+    if into[k] == nil then
+      into[k] = copy(v)
+    elseif type(v) == "table" and type(into[k]) == "table" and v[1] == nil then
+      fill(into[k], v)
+    end
+  end
+end
+
+-- Migrations from schema N to N + 1, run in order. Each takes and returns the db.
+Config.MIGRATIONS = {}
+
+-- Prepares the SavedVariables table. Returns the db (a new table when db is nil or corrupt).
+function Config.Load(db)
+  if type(db) ~= "table" then db = {} end
+  db.schema = tonumber(db.schema) or Config.SCHEMA
+  while db.schema < Config.SCHEMA do
+    local step = Config.MIGRATIONS[db.schema]
+    if step then db = step(db) or db end
+    db.schema = db.schema + 1
+  end
+  db.settings = type(db.settings) == "table" and db.settings or {}
+  fill(db.settings, Config.DEFAULTS)
+  db.lists = type(db.lists) == "table" and db.lists or {}
+  return db
+end
+
+-- Resets one settings module (e.g. "profit") to defaults. Lists and other modules are untouched.
+function Config.Reset(db, module)
+  if Config.DEFAULTS[module] == nil then return false end
+  db.settings[module] = copy(Config.DEFAULTS[module])
+  return true
+end
+
+return Config
