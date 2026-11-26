@@ -31,14 +31,27 @@ end
 local function entries()
   local e = {}
   local function add(t) e[#e + 1] = t end
+  local function section(label, desc) add({ kind = "header", label = label, desc = desc }) end
   local function check(label, tbl, key, tip)
     add({ kind = "check", label = label, tip = tip,
       get = function() return tbl()[key] and true or false end,
       set = function(v) tbl()[key] = v end })
   end
-  local function cycle(label, values, text, tbl, key)
-    add({ kind = "cycle", label = label, values = values, text = text,
+  local function cycle(label, values, text, tbl, key, tip)
+    add({ kind = "cycle", label = label, values = values, text = text, tip = tip,
       get = function() return tbl()[key] end, set = function(v) tbl()[key] = v end })
+  end
+  -- A setting kept in copper, edited in silver.
+  local function silver(label, tbl, key, tip)
+    add({ kind = "number", label = label, unit = "silver", min = 0, max = 100000, tip = tip,
+      get = function() return tbl()[key] / 100 end, set = function(v) tbl()[key] = math.floor(v * 100 + 0.5) end })
+  end
+  local function grid(label, keys, text, tbl)
+    local items = {}
+    for _, k in ipairs(keys) do
+      items[#items + 1] = { label = text[k] or k, get = function() return tbl()[k] ~= false end, set = function(v) tbl()[k] = v end }
+    end
+    add({ kind = "grid", label = label, items = items })
   end
   local P = function() return S().profit end
   local SH = function() return S().shopping end
@@ -47,89 +60,122 @@ local function entries()
   local TC = function() return S().tooltip.categories end
   local A = function() return S().appearance end
   local CO = function() return S().compatibility end
+  local V = function() return S().vendor end
+  local LG = function() return S().ledger end
+  local AP = function() return S().appraisal end
+  local RS = function() return S().restock end
 
-  add({ kind = "header", label = "Window" })
+  section("Tooltips", "Item tooltips get an AH Price line under the game's Sell Price. Hold a key to see everything Merchant's Eye knows about the item.")
+  check("Show the AH price in item tooltips", T, "enabled", "Turns all of Merchant's Eye's tooltip lines on or off")
+  cycle("Show all the details while holding", KEYS, KEY_TEXT, T, "detailKey", "Lowest, median, listed, trend, sales pace, vendor prices and your trades")
+  cycle("Add price history while holding", KEYS, KEY_TEXT, T, "historyKey", "The 30-day range and the 7 and 30-day medians")
+  cycle("Details layout", { "table", "compact" }, { table = "Table (one fact a line)", compact = "Compact (fewer lines)" }, T, "layout")
+  check("Remind me which key shows more", T, "hints", "A small \"Alt: history\" line in the details")
+  check("Stay hidden while AHledger shows its own prices", T, "hideWhenAHledgerTooltip", "So the same prices never show twice")
+  grid("In the details, show", ns.TooltipLines.LINES, LINE_TEXT, TL)
+  grid("Price these kinds of items", { "reagent", "equipment", "consumable", "other", "crate" }, CAT_TEXT, TC)
+
+  section("Vendor flips", "At a merchant, items that sell on the auction house for more than the vendor asks get a small +profit marker.")
+  check("Mark profitable items in the merchant window", V, "markers")
+  check("Show the flip in merchant item tooltips", V, "tooltip", "Profit each, the AH price it is based on, and how many to list at a time")
+  silver("Only mark flips that make at least", V, "minProfit", "Profit per item after the auction house cut")
+  add({ kind = "number", label = "...and that sell at least", unit = "a day", min = 0, max = 100000,
+    tip = "Skips items that would sit on the auction house", get = function() return V().minPerDay end, set = function(v) V().minPerDay = v end })
+
+  section("Bag appraisal", "Sorts what you carry into keep, sell on the AH, sell to a vendor and no value. It never sells anything for you.")
+  add({ kind = "button", label = "See where your bags are worth most", button = "Appraise bags", run = function() ns.AppraisalWindow.Show() end })
+  silver("AH must beat the vendor by", AP, "minGain", "Per stack, after the auction house cut. Below that, the vendor is suggested")
+  check("Keep what your shopping list needs", AP, "keepListItems")
+  check("Count items with unknown sales pace as sellable", AP, "allowUnknownPace", "Off: items with no sales data go to the vendor")
+  check("Show an \"Appraise bags\" button under merchants", AP, "merchantButton")
+
+  section("Restock", "Vendor items you have flipped before. A merchant that sells one you are short of marks it \"buy N\".")
+  check("Mark items to restock at merchants", RS, "enabled")
+  add({ kind = "button", label = "Choose how many of each to keep", button = "Open restock", run = function() ns.RestockWindow.Show() end })
+
+  section("Ledger", "Records what you buy and sell, at vendors and on the auction house, for the profit report.")
+  check("Record purchases and sales", LG, "record", "Vendor trades as they happen; auction house trades from their mail")
+  check("Show what you paid and sold for in the details", LG, "tooltip")
+  add({ kind = "button", label = "Profit report and history", button = "Open ledger", run = function() ns.LedgerWindow.Show() end })
+
+  section("Shopping list", "The materials your listed recipes need. It opens beside the auction house when it has something on it.")
+  check("Open the list with the auction house", SH, "openWithAH", "Only when the list has something on it")
+  check("Only list what I'm missing", SH, "missingOnly", "Subtracts what you own, and what is waiting in the mailbox")
+  check("Count the bank as owned", SH, "includeBank")
+  check("Leave vendor goods off the list", SH, "excludeVendor", "Things a vendor sells, like thread and vials")
+  add({ kind = "button", label = "Shopping list window", button = "Dock beside AH", run = function() ns.ListWindow.ResetPosition() end })
+
+  section("Profession window", "The profit column in the recipe list, and the panel beside the selected recipe.")
+  cycle("Column shows", ns.RowFormat.MODES, MODE_TEXT, P, "listMode")
+  check("Also show sales pace", P, "showPace", "Units the market sells a day, beside the column")
+  check("Compact numbers (more room for recipe names)", P, "compactList", "Profit as +2.7s instead of +2s 70c")
+  add({ kind = "number", label = "Move the recipe panel out by", unit = "px", min = -200, max = 400,
+    tip = "Extra space between the profession window and our panel", get = function() return A().panelOffset end, set = function(v) A().panelOffset = math.floor(v) end })
+
+  section("Profit math", "How profit is worked out everywhere: recipes, flips and bag appraisal.")
+  cycle("Count sales at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis")
+  add({ kind = "number", label = "Auction house cut", unit = "%", min = 0, max = 50,
+    get = function() return P().feeBps / 100 end, set = function(v) P().feeBps = math.floor(v * 100 + 0.5) end })
+
+  section("Price sources", "Where prices come from. The first one that is loaded and has a price wins.")
+  add({ kind = "sources" })
+
+  section("Window and other addons")
   add({ kind = "check", label = "Minimap button", get = function() return A().minimap ~= false end,
     set = function(v) ns.MainWindow.SetMinimapShown(v) end })
   add({ kind = "button", label = "Main window", button = "Reset position", run = function() ns.MainWindow.ResetPosition() end })
-  add({ kind = "header", label = "Recipe list" })
-  cycle("Column shows", ns.RowFormat.MODES, MODE_TEXT, P, "listMode")
-  check("Also show sales pace", P, "showPace", "Units the market sells a day, beside the column")
-  check("Compact numbers (more room for recipe names)", P, "compactList", "Profit as +2.7s instead of +2s 70c, in narrower columns")
-  add({ kind = "header", label = "Profit" })
-  cycle("Sell at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis")
-  add({ kind = "number", label = "Auction house cut (%)", min = 0, max = 50,
-    get = function() return P().feeBps / 100 end, set = function(v) P().feeBps = math.floor(v * 100 + 0.5) end })
-  add({ kind = "header", label = "Shopping" })
-  check("Only buy what I'm missing", SH, "missingOnly", "Subtracts what you own (and what is waiting in the mailbox)")
-  check("Leave vendor goods off", SH, "excludeVendor")
-  check("Count the bank as owned", SH, "includeBank")
-  check("Open the list with the auction house", SH, "openWithAH", "Only when the list has something on it")
-  add({ kind = "button", label = "Shopping list window", button = "Dock beside AH", run = function() ns.ListWindow.ResetPosition() end })
-  add({ kind = "header", label = "Recipe panel" })
-  add({ kind = "number", label = "Extra space from the profession window (px)", min = -200, max = 400,
-    get = function() return A().panelOffset end, set = function(v) A().panelOffset = math.floor(v) end })
-  add({ kind = "header", label = "Tooltips" })
-  check("Show Merchant's Eye in item tooltips", T, "enabled")
-  cycle("Layout", { "table", "compact" }, { table = "Table (one fact a line)", compact = "Compact (AHledger style)" }, T, "layout")
-  check("Show the key hints line", T, "hints")
-  cycle("More detail when holding", KEYS, KEY_TEXT, T, "detailKey")
-  cycle("Price history when holding", KEYS, KEY_TEXT, T, "historyKey")
-  check("Hide while AHledger shows its own tooltip", T, "hideWhenAHledgerTooltip")
-  add({ kind = "label", label = "Lines" })
-  for _, k in ipairs(ns.TooltipLines.LINES) do check(LINE_TEXT[k] or k, TL, k) end
-  add({ kind = "label", label = "Items" })
-  for _, k in ipairs({ "reagent", "equipment", "consumable", "other", "crate" }) do check(CAT_TEXT[k], TC, k) end
-  local V = function() return S().vendor end
-  add({ kind = "header", label = "Vendor flips" })
-  check("Mark profitable flips on merchant items", V, "markers", "A small +profit over items that sell on the AH for more than the vendor asks")
-  check("Show the flip in merchant item tooltips", V, "tooltip")
-  add({ kind = "number", label = "Minimum profit per item (silver)", min = 0, max = 100000,
-    get = function() return V().minProfit / 100 end, set = function(v) V().minProfit = math.floor(v * 100 + 0.5) end })
-  add({ kind = "number", label = "Minimum sales a day", min = 0, max = 100000,
-    get = function() return V().minPerDay end, set = function(v) V().minPerDay = v end })
-  local LG = function() return S().ledger end
-  add({ kind = "header", label = "Ledger" })
-  check("Record purchases and sales", LG, "record", "Vendor trades as they happen; auction house trades from their mail")
-  check("Show what you paid and sold for in tooltips", LG, "tooltip")
-  add({ kind = "button", label = "Ledger window", button = "Open ledger", run = function() ns.LedgerWindow.Show() end })
-  local AP = function() return S().appraisal end
-  local RS = function() return S().restock end
-  add({ kind = "header", label = "Bag appraisal" })
-  add({ kind = "number", label = "AH must beat the vendor by (silver per stack)", min = 0, max = 100000,
-    get = function() return AP().minGain / 100 end, set = function(v) AP().minGain = math.floor(v * 100 + 0.5) end })
-  check("Count items with unknown sales pace as sellable", AP, "allowUnknownPace")
-  check("Keep what your shopping list needs", AP, "keepListItems")
-  check("\"Appraise bags\" button under merchants", AP, "merchantButton")
-  add({ kind = "button", label = "Bag appraisal", button = "Appraise bags", run = function() ns.AppraisalWindow.Show() end })
-  add({ kind = "header", label = "Restock" })
-  check("Mark vendor flips to restock at merchants", RS, "enabled", "Items you bought at a vendor and sold on the AH, when you hold fewer than you want")
-  add({ kind = "button", label = "Restock list", button = "Open restock", run = function() ns.RestockWindow.Show() end })
-  add({ kind = "header", label = "Price sources (first available wins)" })
-  add({ kind = "sources" })
-  add({ kind = "header", label = "Other addons" })
-  check("Ask AHledger to run as a scanner only (asks once)", CO, "askScannerOnly")
+  check("Ask AHledger to run as a scanner only (asks once)", CO, "askScannerOnly", "AHledger keeps collecting prices and hides its own displays. AHledger asks you this once")
   return e
 end
 
 -- Rows ----------------------------------------------------------------------------------------
+local CONTROL_X = 300 -- where buttons and boxes line up, right of the labels
+
+local function tip(frame, text)
+  if not (text and frame and frame.SetScript) then return end
+  frame:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(text, 1, 1, 1, 1, true); GameTooltip:Show() end)
+  frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
 local function newRow(parent, item)
   local r = CreateFrame("Frame", nil, parent)
-  r:SetHeight(item.kind == "header" and 34 or ROW)
+  r:SetHeight(ROW)
   r.item = item
   if item.kind == "header" then
-    r.text = W.Text(r, "GameFontNormalLarge"); r.text:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 0, 4); r.text:SetText(item.label)
+    -- A section: title, a line under it, and what the section is for in plain words.
+    r.text = W.Text(r, "GameFontNormalLarge"); r.text:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -14); r.text:SetText(item.label)
+    r.rule = r:CreateTexture(nil, "ARTWORK")
+    r.rule:SetColorTexture(1, 0.82, 0, 0.25); r.rule:SetHeight(1)
+    r.rule:SetPoint("TOPLEFT", r.text, "BOTTOMLEFT", 0, -4); r.rule:SetPoint("RIGHT", r, "RIGHT", -8, 0)
+    local h = 14 + 18 + 8
+    if item.desc then
+      r.desc = W.Text(r, "GameFontHighlightSmall")
+      if r.desc.SetWordWrap then r.desc:SetWordWrap(true) end
+      r.desc:SetTextColor(0.75, 0.75, 0.75)
+      r.desc:SetPoint("TOPLEFT", r.rule, "BOTTOMLEFT", 0, -5); r.desc:SetPoint("RIGHT", r, "RIGHT", -8, 0)
+      r.desc:SetText(item.desc)
+      h = h + 30
+    end
+    r:SetHeight(h)
     r.Update = function() end
-  elseif item.kind == "label" then
-    r.text = W.Text(r, "GameFontNormal"); r.text:SetPoint("LEFT", r, "LEFT", 4, 0); r.text:SetText(item.label)
-    r.Update = function() end
+  elseif item.kind == "grid" then
+    -- A group of switches in two columns, under a small label.
+    r.text = W.Text(r, "GameFontNormal"); r.text:SetPoint("TOPLEFT", r, "TOPLEFT", 8, -6); r.text:SetText(item.label)
+    r.checks = {}
+    for i, it in ipairs(item.items) do
+      local c = W.Check(r, it.label, function(self) it.set(self:GetChecked() and true or false); applied() end)
+      local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
+      c:SetPoint("TOPLEFT", r, "TOPLEFT", 16 + col * 260, -24 - line * 22)
+      c.it = it
+      r.checks[i] = c
+    end
+    r:SetHeight(30 + math.ceil(#item.items / 2) * 22)
+    r.Update = function() for _, c in ipairs(r.checks) do c:SetChecked(c.it.get()) end end
   elseif item.kind == "check" then
     r.check = W.Check(r, item.label, function(self) item.set(self:GetChecked() and true or false); applied() end)
     r.check:SetPoint("LEFT", r, "LEFT", 4, 0)
-    if item.tip then
-      r.check:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(item.tip, 1, 1, 1, 1, true); GameTooltip:Show() end)
-      r.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    end
+    if r.check.label.SetFontObject then r.check.label:SetFontObject("GameFontHighlight") end
+    tip(r.check, item.tip)
     r.Update = function() r.check:SetChecked(item.get()) end
   elseif item.kind == "cycle" then
     r.label = W.Text(r, "GameFontHighlight"); r.label:SetPoint("LEFT", r, "LEFT", 8, 0); r.label:SetText(item.label)
@@ -141,13 +187,18 @@ local function newRow(parent, item)
       item.set(item.values[i]); applied(); r.Update()
     end)
     if r.button.RegisterForClicks then r.button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-    r.button:SetPoint("LEFT", r, "LEFT", 260, 0)
+    r.button:SetPoint("LEFT", r, "LEFT", CONTROL_X, 0)
+    tip(r.button, item.tip)
     r.Update = function() local v = item.get(); r.button:SetText(item.text[v] or tostring(v)) end
   elseif item.kind == "number" then
     r.label = W.Text(r, "GameFontHighlight"); r.label:SetPoint("LEFT", r, "LEFT", 8, 0); r.label:SetText(item.label)
     r.edit = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
     r.edit:SetSize(60, 20); r.edit:SetAutoFocus(false); r.edit:SetJustifyH("CENTER")
-    r.edit:SetPoint("LEFT", r, "LEFT", 266, 0)
+    r.edit:SetPoint("LEFT", r, "LEFT", CONTROL_X + 6, 0)
+    tip(r.edit, item.tip)
+    if item.unit then
+      r.unit = W.Text(r, "GameFontHighlight"); r.unit:SetPoint("LEFT", r.edit, "RIGHT", 6, 0); r.unit:SetText(item.unit)
+    end
     local function commit(self)
       local v = tonumber(self:GetText())
       if v then item.set(math.max(item.min, math.min(item.max, v))); applied() end
@@ -160,7 +211,8 @@ local function newRow(parent, item)
   elseif item.kind == "button" then
     r.label = W.Text(r, "GameFontHighlight"); r.label:SetPoint("LEFT", r, "LEFT", 8, 0); r.label:SetText(item.label)
     r.button = W.Button(r, item.button, 180, function() item.run() end)
-    r.button:SetPoint("LEFT", r, "LEFT", 260, 0)
+    r.button:SetPoint("LEFT", r, "LEFT", CONTROL_X, 0)
+    tip(r.button, item.tip)
     r.Update = function() end
   elseif item.kind == "sources" then
     -- One line per source: on/off, available or not, and up/down to change the order.
@@ -181,7 +233,7 @@ local function newRow(parent, item)
             if j > 1 then o[j], o[j - 1] = o[j - 1], o[j]; applied(); r.Update() end end)
           l.down = W.Button(l, "Down", 56, function() local o = s.order; local j = l.index
             if j < #o then o[j], o[j + 1] = o[j + 1], o[j]; applied(); r.Update() end end)
-          l.up:SetPoint("LEFT", l, "LEFT", 260, 0); l.down:SetPoint("LEFT", l.up, "RIGHT", 4, 0)
+          l.up:SetPoint("LEFT", l, "LEFT", CONTROL_X, 0); l.down:SetPoint("LEFT", l.up, "RIGHT", 4, 0)
           r.lines[i] = l
         end
         l.id, l.index = id, i
@@ -212,7 +264,7 @@ local function build()
   title:SetText(ns.title .. "  |cff888888" .. tostring(ns.version) .. "|r")
   local sub = W.Text(panel, "GameFontHighlightSmall")
   sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-  sub:SetText("Changes apply right away. Right-click a choice button to go back one.")
+  sub:SetText("Changes apply right away. Click a choice to step through it (right-click goes back). Hover anything for more.")
   local sf
   sf, content = W.Scroll(panel, 16, 56, 30, 12)
   panel.scroll = sf

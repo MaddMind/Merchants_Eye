@@ -338,6 +338,17 @@ for _, f in ipairs(ns.SettingsPanel._rows()) do
   if f.button and f.item.label == "Column shows" then f.button.scripts.OnClick(f.button, "LeftButton") end
 end
 check(ns.db.settings.profit.showPace == true, "settings check turns pace on")
+local gridRow, headers = nil, 0
+for _, f in ipairs(ns.SettingsPanel._rows()) do
+  if f.item.kind == "grid" and f.item.label == "In the details, show" then gridRow = f end
+  if f.item.kind == "header" then headers = headers + 1 end
+end
+check(headers >= 8 and gridRow and #gridRow.checks == #ns.TooltipLines.LINES, "settings: sections and a grid of detail lines")
+local firstLine = ns.TooltipLines.LINES[1]
+gridRow.checks[1]:SetChecked(false); gridRow.checks[1].scripts.OnClick(gridRow.checks[1])
+check(ns.db.settings.tooltip.lines[firstLine] == false, "settings grid switches a detail line off")
+gridRow.checks[1]:SetChecked(true); gridRow.checks[1].scripts.OnClick(gridRow.checks[1])
+check(ns.db.settings.tooltip.lines[firstLine] == true, "and back on")
 check(ns.db.settings.profit.listMode == "money", "settings choice button cycles the column mode: " .. ns.db.settings.profit.listMode)
 check(#ns.Diagnostics.Errors() == 0, "no errors after settings changes: " .. tostring(ns.Diagnostics.Errors()[1]))
 -- Item tooltips: our block is appended through the tooltip post-call
