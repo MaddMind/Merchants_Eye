@@ -88,6 +88,14 @@ local function build()
   icon:SetSize(26, 26); icon:SetPoint("TOPLEFT", 8, -6)
   icon:SetTexture("Interface\\AddOns\\MerchantsHand\\Media\\Icon")
   title:SetPoint("TOPLEFT", 40, -12); title:SetText("Merchant's Hand")
+  -- "Scanning the AH... 12s" while a price addon's full scan runs (see Scan).
+  f.scan = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.scan:SetPoint("LEFT", title, "RIGHT", 16, 0)
+  f.scanTick = 0
+  f:SetScript("OnUpdate", function(_, elapsed)
+    f.scanTick = f.scanTick + (elapsed or 0)
+    if f.scanTick >= 0.5 then f.scanTick = 0; Window.DrawScan() end
+  end)
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
   f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -175,6 +183,14 @@ function Window.ResetPosition()
   S().window = {}
   if f then position() end
 end
+
+-- The scan line in the title bar.
+function Window.DrawScan()
+  if not f then return end
+  local s = ns.Scan.Running()
+  f.scan:SetText(s and ("|cffffd100Scanning the auction house... " .. s .. "s|r  |cff888888searches wait for it|r") or "")
+end
+ns.Scan.onUpdate = function() Window.DrawScan() end
 
 function Window.Hide() if f then f:Hide() end end
 function Window.IsShown(name) return f and f:IsShown() and (name == nil or name == current) or false end

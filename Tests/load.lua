@@ -710,6 +710,29 @@ do
   C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
   fire("AUCTION_HOUSE_CLOSED")
 end
+-- A price addon's full scan (ReplicateItems) shows in Hand's title bar until the game says it's done
+do
+  local replicated = 0
+  C_AuctionHouse.ReplicateItems = function() replicated = replicated + 1 end
+  function hooksecurefunc(obj, name, fn)
+    local orig = obj[name]
+    obj[name] = function(...) local r = orig(...); fn(...); return r end
+  end
+  fire("AUCTION_HOUSE_SHOW")
+  ns.Window.Show("search")
+  local mf = ns.Window.Frame()
+  check(mf.scan.text == nil or mf.scan.text == "", "no scan line before a scan")
+  C_AuctionHouse.ReplicateItems()
+  now = now + 4
+  ns.Window.DrawScan()
+  check(replicated == 1 and mf.scan.text:find("Scanning the auction house... 4s", 1, true), "scan shown with its time: " .. tostring(mf.scan.text))
+  fire("REPLICATE_ITEM_LIST_UPDATE")
+  check(mf.scan.text == "", "and cleared when it finishes")
+  C_AuctionHouse.ReplicateItems()
+  now = now + ns.Scan.LIMIT + 1
+  check(ns.Scan.Running() == nil, "a scan that never finishes is forgotten")
+  hooksecurefunc = nil
+end
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

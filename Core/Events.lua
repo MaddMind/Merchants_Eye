@@ -8,7 +8,8 @@ local errors, seen = {}, {}
 function ns.On(event, fn)
   if not handlers[event] then
     handlers[event] = {}
-    frame:RegisterEvent(event)
+    local ok, err = pcall(frame.RegisterEvent, frame, event) -- an event this client lacks
+    if not ok then ns.RecordError("RegisterEvent " .. event, err) end
   end
   table.insert(handlers[event], fn)
 end
