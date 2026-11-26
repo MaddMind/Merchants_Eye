@@ -229,6 +229,7 @@ function T.BuildTable(q, ctx)
   return out
 end
 
+-- textLabel has a second space so its coins start under Sell Price's when both are plain text.
 -- The plain view: one "AH Price:" line in the game's own Sell Price style, meant to sit right under
 -- it. money formats copper (coin icons in game). Returns { left, r, g, b, money, label, note } or
 -- nil when unpriced.
@@ -239,7 +240,7 @@ function T.Inline(q, money)
   local note = warn == "spike" and gray("  (spike, usual price)")
     or warn == "thin" and gray("  (only " .. (q.quantity or 0) .. " listed)") or ""
   -- money and note let the tooltip draw it with the game's own money frame instead.
-  return { left = "AH Price: " .. money(sale) .. note, r = 1, g = 1, b = 1, money = sale, label = "AH Price:", note = note }
+  return { left = "AH Price: " .. money(sale) .. note, r = 1, g = 1, b = 1, money = sale, label = "AH Price:", textLabel = "AH  Price:", note = note }
 end
 
 -- Which level the held keys select. keys = { shift, alt, ctrl } booleans; detailKey/historyKey

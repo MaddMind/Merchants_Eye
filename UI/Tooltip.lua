@@ -224,7 +224,7 @@ function Tip.AddInline(tooltip, l)
   local args, sr, sg, sb = Tip.SellPriceAtlas(tooltip)
   if args then
     Tip.inlineHow = "text with coin atlas " .. args .. ", copied from Sell Price"
-    tooltip:AddLine(l.label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. (l.note or ""), l.r or sr, l.g or sg, l.b or sb)
+    tooltip:AddLine((l.textLabel or l.label) .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. (l.note or ""), l.r or sr, l.g or sg, l.b or sb)
     return "atlas"
   end
   if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then

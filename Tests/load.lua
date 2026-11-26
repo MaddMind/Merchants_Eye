@@ -732,8 +732,8 @@ do
   local added
   local at2 = { GetName = function() return "AtlasTip" end, NumLines = function() return 1 end,
     AddLine = function(_, text, r) added = { text, r } end }
-  local how = ns.Tooltip.AddInline(at2, { label = "AH Price:", money = 10199 })
-  check(how == "atlas" and added and added[1] == "AH Price: 1|A:coin-gold:13:13:1:0|a 1|A:coin-silver:13:13:1:0|a 99|A:coin-copper:13:13:1:0|a" and added[2] == 1,
+  local how = ns.Tooltip.AddInline(at2, { label = "AH Price:", textLabel = "AH  Price:", money = 10199 })
+  check(how == "atlas" and added and added[1] == "AH  Price: 1|A:coin-gold:13:13:1:0|a 1|A:coin-silver:13:13:1:0|a 99|A:coin-copper:13:13:1:0|a" and added[2] == 1,
     "AH Price drawn in Sell Price's atlas markup: " .. tostring(added and added[1]))
   _G.AtlasTipTextLeft1 = nil
 end
