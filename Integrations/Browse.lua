@@ -10,7 +10,6 @@ ns.Browse = Browse
 Browse.MAX_PER_SEARCH = 3000 -- results read per search (cheapest first); wide categories have many
 local TIMEOUT = 8
 local run, gen = nil, 0
-local itemWait = nil -- { key, ks, gen }
 local loadLater, loadWaiting -- an item to load once the auction house is free (see LoadItem)
 
 local function notify(kind, a) if Browse.onUpdate then Browse.onUpdate(kind, a) end end
@@ -183,7 +182,7 @@ end
 
 function Browse.Stop(why)
   gen = gen + 1
-  run, Browse.running, itemWait, loadLater = nil, false, nil, nil
+  run, Browse.running, loadLater = nil, false, nil
   notify("stopped", why)
 end
 
@@ -202,11 +201,9 @@ function Browse.LoadItem(key)
     return true, "waiting"
   end
   loadLater = nil
-  local ks = ns.Results.KeyString(key)
-  itemWait = { key = key, ks = ks }
   local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
   local ok, err = pcall(AH.SendSearchQuery, key, sorts, true)
-  if not ok then itemWait = nil; return false, tostring(err) end
+  if not ok then return false, tostring(err) end
   return true
 end
 
@@ -244,9 +241,7 @@ ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
 end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
   if not key then return end
-  local ks = readItems(key)
-  if itemWait and itemWait.ks == ks then itemWait = nil end
-  notify("listings", ks)
+  notify("listings", readItems(key))
 end)
 local function renamed(id) if Browse.Rename(id) > 0 then notify("rows") end end
 ns.On("ITEM_KEY_ITEM_INFO_RECEIVED", function(_, id) renamed(id) end)

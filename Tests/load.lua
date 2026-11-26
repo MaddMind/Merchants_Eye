@@ -18,7 +18,11 @@ function Stub.CreateTexture() return newObject("Texture") end
 function Stub.SetText(o, t) o.text = t end
 function Stub.GetText(o) return o.text end
 function Stub.Show(o) o.shown = true end
-function Stub.Hide(o) o.shown = false end
+function Stub.Hide(o)
+  local was = o.shown
+  o.shown = false
+  if was and o.scripts and o.scripts.OnHide then o.scripts.OnHide(o) end
+end
 function Stub.SetShown(o, v) o.shown = v and true or false end
 function Stub.IsShown(o) return o.shown end
 function Stub.Enable(o) o.enabled = true end
@@ -114,8 +118,10 @@ check(AuctionHouseFrame.alpha == 0 and AuctionHouseFrame.scale < 0.01, "the game
 local closedBySwap = false
 C_AuctionHouse.CloseAuctionHouse = function() closedBySwap = true end
 check(main.gameAH.text == "Blizzard's AH" and main.gameAH.shown, "Blizzard's AH button shown")
+ns.Browse.rows = { { name = "kept" } }
 main.gameAH.scripts.OnClick(main.gameAH)
-main.scripts.OnHide(main)
+check(#ns.Browse.rows == 1, "swapping to the game's window keeps your search")
+ns.Browse.rows = {}
 check(AuctionHouseFrame.alpha == 1 and AuctionHouseFrame.scale == 1 and not main.shown, "swapped: the game's AH back, Hand hidden")
 check(not closedBySwap and ns.Search.IsOpen() and MerchantsHandDB.settings.hideGameAH, "the auction house stays open, setting kept")
 local back = ns.Window.BackTab()
@@ -351,7 +357,6 @@ ns.SearchPanel.Select(swordRow)
 fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
 local lst = ns.Browse.listings[ns.Results.KeyString(swordRow.key)]
 check(lst and #lst == 1 and lst[1].auctionID == 77, "own auctions left out of the buy list")
-ns.SearchPanel.Pick(lst[1])
 check(ns.SearchPanel.Buy() and ns.Buy.Phase() == "quoted" and not bid, "first click only arms")
 check(ns.SearchPanel.Buy() and bid and bid[1] == 77 and bid[2] == 900, "Confirm buys out at the shown price")
 fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 77)
@@ -366,6 +371,7 @@ local wb = ns.SearchPanel.Estimate()
 check(wb and wb.total == 2 * 1925 + 2175, "estimate walks the cheapest auctions: " .. tostring(wb and wb.total))
 bid = nil
 check(ns.SearchPanel.Buy() and ns.Buy.Phase() == "quoted" and not bid, "first click arms the batch")
+check(ns.SearchPanel.Status():find("Confirm to buy 3, cheapest first", 1, true), "the batch's Confirm says what it does: " .. ns.SearchPanel.Status())
 check(ns.SearchPanel.Buy() and bid and bid[1] == 80 and bid[2] == 1925, "confirm buys the cheapest first: " .. tostring(bid and bid[1]))
 itemResults = { { auctionID = 81, quantity = 2, buyoutAmount = 2175 }, { auctionID = 80, quantity = 1, buyoutAmount = 1925 } }
 fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 80)
@@ -389,8 +395,11 @@ C_AuctionHouse.ConfirmCommoditiesPurchase = function(id, q) confirmed2 = { id, q
 C_AuctionHouse.GetQuoteDurationRemaining = function() return nil end
 ns.SearchPanel.Run("linen cloth")
 fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+ns.Search.Forget(2589)
 ns.SearchPanel.Select(ns.Browse.rows[1])
+check(sp.detail.cost.text == "Loading listings...", "waits for the listings: " .. sp.detail.cost.text)
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+check(sp.detail.cost.text:find("^Cost"), "and redraws when they come in: " .. sp.detail.cost.text)
 sp.qty.text = "6"
 local w = ns.SearchPanel.Estimate()
 check(w and w.total == 4 * 50 + 2 * 55, "walks the listings for 6: " .. tostring(w and w.total))

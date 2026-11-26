@@ -23,7 +23,23 @@ function W.Edit(parent, w, numeric)
   e:SetSize(w, 20); e:SetAutoFocus(false)
   if numeric then e:SetNumeric(true) end
   e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   return e
+end
+
+-- The panels' bordered box (dark, grey edge). With x, y it is placed at TOPLEFT of parent.
+W.BOX_COLOR = { 0.09, 0.09, 0.11 }
+function W.Box(parent, x, y, w, h)
+  local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  if x then b:SetPoint("TOPLEFT", x, y) end
+  if w then b:SetSize(w, h) end
+  if b.SetBackdrop then
+    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    local c = W.BOX_COLOR
+    b:SetBackdropColor(c[1], c[2], c[3], 1); b:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
+  end
+  return b
 end
 
 local menu, menuOwner, catcher

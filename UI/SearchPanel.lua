@@ -80,7 +80,7 @@ function P.RunItems(items)
   needs = wanted
   P.ClearChoices() -- the list's searches ignore the dropdowns, so do not show stale ones
   f.box:SetText("")
-  sel, picked, offset = nil, nil, 0
+  sel, picked, batch, offset = nil, nil, nil, 0
   ns.Buy.Cancel()
   view = "results"
   setStatus("Shopping list: " .. #qs .. " items" .. (missing > 0 and (" (" .. missing .. " not loaded yet, try again)") or ""))
@@ -100,7 +100,7 @@ function P.Run(text)
   local full = P.FullText()
   if full ~= "" then Q.Remember(store().recent, full, 10) end
   needs = {}
-  sel, picked, offset = nil, nil, 0
+  sel, picked, batch, offset = nil, nil, nil, 0
   ns.Buy.Cancel()
   P.ShowView("results")
   return true
@@ -302,7 +302,11 @@ local function drawDetail()
   local o = ns.Buy.order
   if phase == "quoted" and o and o.id == sel.id then
     f.buy:SetText("Confirm"); f.buy:Enable()
-    setStatus((ns.Buy.Rose(o) and "|cffff7755Price rose since the search: |r" or "") .. "Confirm to pay " .. C.Coins(o.total))
+    if batch and batch.id == sel.id and batch.left == batch.want then
+      setStatus("Confirm to buy " .. batch.want .. ", cheapest first, about " .. C.Coins(batch.estimate) .. ": then one click per item")
+    else
+      setStatus((ns.Buy.Rose(o) and "|cffff7755Price rose since the search: |r" or "") .. "Confirm to pay " .. C.Coins(o.total))
+    end
   elseif phase == "quoting" or phase == "buying" then
     f.buy:SetText(phase == "quoting" and "Asking..." or "Buying..."); f.buy:Disable()
   elseif batch and batch.id == sel.id and batch.left > 0 then
@@ -420,18 +424,13 @@ local function build(parent)
 
   -- View tabs on the right
   -- A bordered box for the views, with Results and Favorites as tabs on its top edge.
-  local box = CreateFrame("Frame", nil, f, "BackdropTemplate")
+  local box = W.Box(f)
   box:SetPoint("TOPLEFT", RIGHT_X - 8, treeTop - 20); box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD + 6, PAD + 26)
-  if box.SetBackdrop then
-    box:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    box:SetBackdropColor(0.09, 0.09, 0.11, 1); box:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-  end
   f.viewBox = box
   f.viewTabs, f.views = {}, {}
   local tx = 6
   for _, v in ipairs({ { "results", "Results" }, { "favorites", "Favorites" } }) do
-    local b = W.Tab(box, v[2], 96, function() P.ShowView(v[1]) end, { 0.09, 0.09, 0.11 })
+    local b = W.Tab(box, v[2], 96, function() P.ShowView(v[1]) end, W.BOX_COLOR)
     b:SetPoint("BOTTOMLEFT", box, "TOPLEFT", tx, -3)
     f.viewTabs[v[1]] = b
     tx = tx + 98
@@ -486,12 +485,10 @@ local function build(parent)
   d.qty = f.qty
   d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 160, dy - 40); d.cost:SetWidth(460)
   d.listings = {}
-  for i = 1, LISTINGS do
-    local b = CreateFrame("Button", nil, rv)
+  for i = 1, LISTINGS do -- the cheapest few auctions, for reading (buying always takes the cheapest)
+    local b = CreateFrame("Frame", nil, rv)
     b:SetSize(360, 16); b:SetPoint("TOPLEFT", 0, dy - 56 - (i - 1) * 16)
-    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
     b.text = W.Text(b); b.text:SetAllPoints()
-    b:SetScript("OnClick", function(self) picked = self.auction; ns.Buy.Cancel(); drawDetail() end)
     b:Hide()
     d.listings[i] = b
   end
@@ -638,11 +635,6 @@ function P.Buy()
     ok, why = ns.Buy.ArmItem(sel.id, picked)
     if ok then
       batch = qty > 1 and { id = sel.id, want = qty, left = qty, estimate = w.total } or nil
-      if batch then
-        setStatus("Confirm to buy " .. qty .. ", cheapest first, about " .. C.Coins(w.total) .. ": then one click per item")
-        P.Draw()
-        return ok, why
-      end
     end
   end
   if not ok then setStatus("|cffff5555" .. why .. "|r") end
@@ -702,7 +694,7 @@ function P.Reset()
   f.box:SetText("")
   ns.Browse.Stop("reset")
   ns.Browse.rows = {}
-  sel, picked, offset, needs = nil, nil, 0, {}
+  sel, picked, batch, offset, needs = nil, nil, nil, 0, {}
   view = "results"
   f.flyout:Hide()
   setStatus("")
@@ -714,18 +706,15 @@ function P.Selected() return sel end
 function P.Status() return status end
 function P.Choice() return choice end
 function P.View() return view end
-function P.Pick(a) picked = a; drawDetail() end
 
 ns.Browse.onUpdate = function(kind, a)
   if kind == "stopped" and a == "closed" then setStatus("") end
   if kind == "listings" and sel and a == ns.Results.KeyString(sel.key) then picked = nil end
   P.Draw()
 end
-local prevSearch = ns.Search.onUpdate
-ns.Search.onUpdate = function(id)
-  if prevSearch then prevSearch(id) end
+ns.Search.Listen(function(id)
   if sel and sel.commodity and (id == nil or id == sel.id) then P.Draw() end
-end
+end)
 ns.Buy.onUpdate = function(kind, id, info)
   if kind == "bought" then
     if batch and batch.id == id and info and info.kind == "item" then

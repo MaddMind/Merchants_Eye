@@ -12,27 +12,8 @@ local status = ""
 
 local function S() return ns.db.settings end
 
-local function text(parent, template, justify)
-  local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
-  fs:SetJustifyH(justify or "LEFT")
-  if fs.SetWordWrap then fs:SetWordWrap(false) end
-  return fs
-end
-
-local function button(parent, label, w, onClick)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, 22); b:SetText(label)
-  b:SetScript("OnClick", onClick)
-  return b
-end
-
-local function editBox(parent, w)
-  local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-  e:SetSize(w, 20); e:SetAutoFocus(false)
-  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  return e
-end
+local W = ns.Widgets
+local text, button, editBox, box = W.Text, W.Button, W.Edit, W.Box
 
 local function cutBps() return ns.Eye.CutBps() or S().post.cutBps end
 
@@ -109,16 +90,6 @@ local CLASS_NAME = { [0] = "Consumables", [1] = "Containers", [3] = "Gems", [5] 
   [7] = "Trade Goods", [8] = "Enhancements", [9] = "Recipes", [12] = "Quest Items", [15] = "Miscellaneous" }
 local entries = {} -- the left list: { header = "Trade Goods" } or { row = bag row }
 
-local function box(parent, x, y, w, h)
-  local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-  b:SetPoint("TOPLEFT", x, y); b:SetSize(w, h)
-  if b.SetBackdrop then
-    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    b:SetBackdropColor(0.09, 0.09, 0.11, 1); b:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-  end
-  return b
-end
 
 -- A row of buttons where one is picked (durations, pricing modes).
 local function segmented(parent, items, w, onPick)
@@ -303,8 +274,7 @@ function Win.DrawList()
       local row = e.row
       b.head:Hide(); b.icon:Show()
       b.icon:SetTexture(row.icon)
-      local _, _, q = nil, nil, nil
-      if C_Item and C_Item.GetItemQualityByID then q = C_Item.GetItemQualityByID(row.id) end
+      local q = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(row.id)
       b.name:SetText("|cff" .. (QCOL[q or 1] or "ffffff") .. row.name .. "|r")
       b.count:SetText(row.count > 1 and row.count or "")
       b.price:SetText(priceText(row))
@@ -323,8 +293,6 @@ function Win.Reveal(id)
     end
   end
 end
-
-local function setLines() end
 
 local MODE_HELP = {
   undercut = "Undercut the lowest other seller by",
@@ -562,12 +530,12 @@ function Win.Frame() return f end
 function Win.Selected() return sel end
 function Win.Status() return status end
 
-ns.Search.onUpdate = function(id)
+ns.Search.Listen(function(id)
   if not (f and f:IsShown()) then return end
   Win.DrawList()
   if id == nil or (sel and sel.id == id) then Win.DrawDetail() end
   if ns.Search.Pending() == 0 and status:match("^Searching") then status = ""; Win.UpdateTotals() end
-end
+end)
 
 ns.Poster.onUpdate = function(kind, id, info)
   f.post:SetText("Post")

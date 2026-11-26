@@ -1,4 +1,4 @@
--- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell). Opens beside the
+-- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell, My Auctions). Opens beside the
 -- auction house, or beside auxForever's window when that is open (aux is never moved or changed).
 -- Drag the title to move it; the position is kept.
 local _, ns = ...
@@ -7,6 +7,7 @@ ns.Window = Window
 
 Window.WIDTH, Window.HEIGHT, Window.TOP = 860, 560, 56
 local f, current
+local swapping -- hiding only to show the game's window: panels keep their search and picks
 
 local function S() return ns.db.settings end
 
@@ -75,6 +76,7 @@ local function build()
   -- Closing Hand while it hides the game's window closes the auction house, as that window would.
   f:SetScript("OnHide", function()
     ns.Widgets.CloseMenu()
+    if swapping then return end
     for _, p in pairs(Window.panels) do if p.close then pcall(p.close) end end
     if hidden then
       Window.ShowGameAH()
@@ -153,7 +155,9 @@ function Window.SwitchToGameAH()
   if not (AuctionHouseFrame and ns.Search.IsOpen()) then return false end
   ensureBackTab()
   Window.ShowGameAH()
+  swapping = true
   if f then f:Hide() end
+  swapping = nil
   return true
 end
 Window.ToggleGameAH = Window.SwitchToGameAH

@@ -5,6 +5,7 @@ local P = {}
 ns.AuctionsPanel = P
 
 local W, C = ns.Widgets, ns.Currency
+local box = W.Box
 local PAD, ROW_H, ROWS = 12, 20, 19
 local LIST_W, BOX_H = 572, 420             -- the auctions list box; the detail box sits to its right
 local DX = PAD + LIST_W + 8                 -- left edge of the detail box
@@ -232,16 +233,6 @@ function P.Refresh()
   P.Draw()
 end
 
-local function box(parent, x, y, w, h)
-  local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-  b:SetPoint("TOPLEFT", x, y); b:SetSize(w, h)
-  if b.SetBackdrop then
-    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-    b:SetBackdropColor(0.09, 0.09, 0.11, 1); b:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-  end
-  return b
-end
 
 -- Columns of the list: key, label, x, width, justify.
 local COLS = {
@@ -258,7 +249,7 @@ local function build(parent)
   f.shows = {}
   local tx = 6
   for _, t in ipairs(SHOWS) do
-    local b = W.Tab(lb, t[2], 96, function() P.Show(t[1]) end, { 0.09, 0.09, 0.11 })
+    local b = W.Tab(lb, t[2], 96, function() P.Show(t[1]) end, W.BOX_COLOR)
     b:SetPoint("BOTTOMLEFT", lb, "TOPLEFT", tx, -3)
     f.shows[t[1]] = b
     tx = tx + 98

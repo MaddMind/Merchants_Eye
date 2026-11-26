@@ -8,7 +8,16 @@ ns.Search = Search
 local TIMEOUT = 4
 local queue, busy, gen = {}, nil, 0
 
-local function notify(id) if Search.onUpdate then Search.onUpdate(id) end end
+-- Listeners, called with the item searched (nil when the queue or the AH opened/closed). Both the
+-- Search & Buy and Sell tabs listen, so this is a list, not one onUpdate slot.
+local listeners = {}
+function Search.Listen(fn) listeners[#listeners + 1] = fn end
+local function notify(id)
+  for _, fn in ipairs(listeners) do
+    local ok, err = pcall(fn, id)
+    if not ok then ns.RecordError("Search listener", err) end
+  end
+end
 
 function Search.IsOpen() return Search.open end
 function Search.Pending() return #queue + (busy and 1 or 0) end
