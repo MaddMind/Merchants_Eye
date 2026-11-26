@@ -26,6 +26,7 @@ end
 function Stub.RegisterEvent(o, e) registered[e] = true end
 function Stub.SetScript(o, name, fn) local sc = rawget(o, "scripts") or {}; rawset(o, "scripts", sc); sc[name] = fn; if name == "OnEvent" then events.handler = fn end end
 function Stub.CreateFontString(o) local fs = newObject("FontString"); return fs end
+function Stub.CreateTexture(o) return newObject("Texture") end
 function Stub.SetText(o, t) o.text = t end
 function Stub.GetText(o) return o.text end
 function Stub.SetWidth(o, w) o.w = w end
@@ -184,25 +185,27 @@ check(lw.buyAll.text == "Stop", "buy all turns into Stop")
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 -- 17 to buy: 5 at 90c + 12 at 150c = 22s 50c
 check(lw.total.value.text == "22s 50c", "live total for 17: " .. tostring(lw.total.value.text))
-check(lw.primary.shown and lw.primary.text == "Buy", "Buy offered after the search")
-check(lw.status.text:find("Buy 17 Item2589 for 22s 50c", 1, true), "buy line: " .. tostring(lw.status.text))
-lw.primary.scripts.OnClick()
+check(_G.MerchantsEyeBuyPopup.primary.shown and _G.MerchantsEyeBuyPopup.primary.text == "Buy", "Buy offered after the search")
+local pop = _G.MerchantsEyeBuyPopup
+check(pop.shown and pop.heading.text == "17 x Item2589" and pop.price.text == "22s 50c", "buy popup: " .. tostring(pop.heading.text) .. " / " .. tostring(pop.price.text))
+_G.MerchantsEyeBuyPopup.primary.scripts.OnClick()
 check(started and started[1] == 2589 and started[2] == 17 and started[3] == 133, "asks the exact price for 17: " .. tostring(started and started[3]))
 check(confirmed == nil, "nothing bought before Confirm")
 fire("COMMODITY_PRICE_UPDATED", 150, 2600)
-check(lw.primary.text == "Confirm", "Confirm offered on the quote")
-check(lw.status.text:find("16%% above"), "price rise warned: " .. tostring(lw.status.text))
-lw.primary.scripts.OnClick()
+check(_G.MerchantsEyeBuyPopup.primary.text == "Confirm", "Confirm offered on the quote")
+check(pop.price.text == "Pay 26s 00c?" and pop.warn.text:find("16%% more"), "quote and rise warning in the popup: " .. tostring(pop.warn.text))
+_G.MerchantsEyeBuyPopup.primary.scripts.OnClick()
 check(confirmed and confirmed[1] == 2589 and confirmed[2] == 17, "Confirm pays for 17")
 fire("COMMODITY_PURCHASE_SUCCEEDED")
 check(ns.db.mail[2589] and ns.db.mail[2589].qty == 17, "receipt kept while the items are in the mail")
 check(lw.sub.text == "1 recipe, 0 materials to buy", "bought materials come off the list: " .. tostring(lw.sub.text))
 check(lw.buyAll.text == "Buy all", "queue done")
+check(not pop.shown, "popup closes when nothing is left to buy")
 -- a failed quote never buys
 ns.Lists.SetCrafts(ns.db.lists, "Shopping", 77, 20); ns.ListWindow.Refresh()
 started, confirmed = nil, nil
 lw.buyAll.scripts.OnClick(); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-lw.primary.scripts.OnClick()
+_G.MerchantsEyeBuyPopup.primary.scripts.OnClick()
 fire("COMMODITY_PRICE_UNAVAILABLE")
 check(confirmed == nil and not ns.Buyer.Busy(), "unavailable price ends the order without buying")
 lw.buyAll.scripts.OnClick() -- Stop

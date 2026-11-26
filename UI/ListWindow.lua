@@ -92,45 +92,129 @@ local function skip()
   step()
 end
 
--- What the buy bar shows and does for the current material: text, primary, secondary.
-local function barState()
+-- What the buy popup shows and does for the current material:
+-- { id, heading, price, warn, detail, primary = {label, fn}, secondary = {label, fn} } or nil.
+local function buyState()
   local o = ns.Buyer.order
   if o then
-    local name = itemName(o.id)
+    local st = { id = o.id, heading = o.qty .. " x " .. itemName(o.id) }
     if o.phase == "quoting" then
-      return "Asking for the exact price of " .. o.qty .. " " .. name .. "...", nil, { "Cancel", function() ns.Buyer.Cancel() end }
+      st.price = "~" .. C.Format(o.expected)
+      st.detail = "Asking the auction house for the exact price..."
+      st.secondary = { "Cancel", function() ns.Buyer.Cancel() end }
     elseif o.phase == "quoted" then
-      local text = "Pay " .. C.Format(o.total) .. " for " .. o.qty .. " " .. name .. "?"
+      st.price = "Pay " .. C.Format(o.total) .. "?"
+      st.detail = C.Format(math.ceil(o.total / o.qty)) .. " each. Gold is only spent when you click Confirm."
       if ns.Buyer.Rose(o) then
-        text = "|cffff5555" .. text .. " That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% above the search.|r"
+        st.warn = "That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% more than the search showed (" .. C.Format(o.expected) .. ")."
       end
-      return text, { "Confirm", function()
+      st.primary = { "Confirm", function()
         local ok, why = ns.Buyer.Confirm()
         if not ok then message = why; LW.Refresh() end
-      end }, { "Cancel", function() ns.Buyer.Cancel() end }
+      end }
+      st.secondary = { "Cancel", function() ns.Buyer.Cancel() end }
     else
-      return "Buying " .. o.qty .. " " .. name .. "...", nil, nil
+      st.price = C.Format(o.total)
+      st.detail = "Buying..."
     end
+    return st
   end
   local id = current()
   if not id then return nil end
   local need = lastNeeds[id] or 0
   local w = ns.LiveAH.Fresh(id, need, FRESH)
-  local pos = #queue > 1 and (" (" .. qi .. " of " .. #queue .. ")") or ""
+  local st = { id = id, heading = need .. " x " .. itemName(id), secondary = { "Skip", skip } }
   if not w then
-    return "Getting listings for " .. itemName(id) .. pos .. "...", nil, { "Skip", skip }
+    st.detail = "Getting the cheapest listings..."
+    return st
   end
   if w.bought <= 0 then
-    return "None of " .. itemName(id) .. " listed right now" .. pos, nil, { "Skip", skip }
+    st.detail = "None listed right now."
+    return st
   end
-  local text = "Buy " .. w.bought .. " " .. itemName(id) .. " for " .. C.Format(w.total) .. pos
-  if w.bought < need then text = text .. " (only " .. w.bought .. " of " .. need .. " " .. (w.partial and "loaded" or "listed") .. ")" end
-  return text, { "Buy", function()
+  st.heading = w.bought .. " x " .. itemName(id)
+  st.price = C.Format(w.total)
+  st.detail = "From the cheapest listings, about " .. C.Format(math.ceil(w.total / w.bought)) .. " each."
+  if w.bought < need then
+    st.warn = "Only " .. w.bought .. " of the " .. need .. " you need are " .. (w.partial and "loaded" or "listed") .. "."
+  end
+  st.primary = { "Buy", function()
     local ok, why = ns.Buyer.Start(id, w.bought, w.total)
     if not ok then message = why end
     LW.Refresh()
-  end }, { "Skip", skip }
+  end }
+  return st
 end
+
+-- The buy popup: its own window in the middle of the screen, so a price waiting for Confirm
+-- cannot be missed.
+local popup
+local function buildPopup()
+  if popup then return end
+  popup = W.Panel("MerchantsEyeBuyPopup", UIParent)
+  popup:SetSize(380, 196)
+  popup:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
+  popup:SetFrameStrata("FULLSCREEN_DIALOG")
+  popup:SetClampedToScreen(true)
+  popup:SetMovable(true); popup:EnableMouse(true); popup:RegisterForDrag("LeftButton")
+  popup:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  popup:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+  popup:SetBackdropBorderColor(0.83, 0.63, 0.09, 1)
+  popup:Hide()
+  popup.title = W.Text(popup, "GameFontNormal", "CENTER")
+  popup.title:SetPoint("TOP", popup, "TOP", 0, -W.PAD)
+  popup.title:SetText("Merchant's Eye: buy from the auction house")
+  popup.step = W.Text(popup, "GameFontDisableSmall", "CENTER")
+  popup.step:SetPoint("TOP", popup.title, "BOTTOM", 0, -2)
+  popup.icon = popup:CreateTexture(nil, "ARTWORK")
+  popup.icon:SetSize(36, 36)
+  popup.icon:SetPoint("TOPLEFT", popup, "TOPLEFT", W.PAD + 4, -46)
+  popup.heading = W.Text(popup, "GameFontHighlightLarge", "LEFT")
+  popup.heading:SetPoint("TOPLEFT", popup.icon, "TOPRIGHT", 10, 0)
+  popup.heading:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
+  popup.price = W.Text(popup, "GameFontNormalLarge", "LEFT")
+  popup.price:SetPoint("TOPLEFT", popup.heading, "BOTTOMLEFT", 0, -4)
+  popup.price:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
+  popup.detail = W.Text(popup, "GameFontHighlightSmall", "LEFT")
+  if popup.detail.SetWordWrap then popup.detail:SetWordWrap(true) end
+  popup.detail:SetPoint("TOPLEFT", popup, "TOPLEFT", W.PAD + 4, -92)
+  popup.detail:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
+  popup.warn = W.Text(popup, "GameFontHighlightSmall", "LEFT")
+  if popup.warn.SetWordWrap then popup.warn:SetWordWrap(true) end
+  popup.warn:SetPoint("TOPLEFT", popup.detail, "BOTTOMLEFT", 0, -4)
+  popup.warn:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
+  popup.warn:SetTextColor(1, 0.35, 0.3)
+  popup.last = W.Text(popup, "GameFontDisableSmall", "LEFT")
+  popup.last:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", W.PAD + 4, W.PAD + 34)
+  popup.last:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
+  popup.primary = W.Button(popup, "Buy", 120, function() if popup.primary.run then popup.primary.run() end end)
+  popup.primary:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", W.PAD + 4, W.PAD)
+  popup.secondary = W.Button(popup, "Skip", 90, function() if popup.secondary.run then popup.secondary.run() end end)
+  popup.secondary:SetPoint("LEFT", popup.primary, "RIGHT", 8, 0)
+  popup.stop = W.Button(popup, "Stop", 80, function() LW.Stop() end)
+  popup.stop:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -W.PAD - 4, W.PAD)
+end
+
+local function drawPopup(st)
+  buildPopup()
+  if not st then popup:Hide(); return end
+  local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(st.id)
+  popup.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+  popup.step:SetText(queue and #queue > 1 and ("Material " .. qi .. " of " .. #queue) or "")
+  popup.heading:SetText(st.heading or "")
+  popup.price:SetText(st.price or "")
+  popup.detail:SetText(st.detail or "")
+  popup.warn:SetText(st.warn or "")
+  popup.last:SetText(message or "")
+  popup.primary:SetShown(st.primary ~= nil)
+  if st.primary then popup.primary:SetText(st.primary[1]); popup.primary.run = st.primary[2] end
+  popup.secondary:SetShown(st.secondary ~= nil)
+  if st.secondary then popup.secondary:SetText(st.secondary[1]); popup.secondary.run = st.secondary[2] end
+  popup.stop:SetShown(queue ~= nil and not (ns.Buyer.order and ns.Buyer.order.phase == "buying"))
+  popup:Show()
+end
+
+function LW.HidePopup() if popup then popup:Hide() end end
 
 ns.Buyer.onUpdate = function(kind, id, extra)
   if kind == "bought" then
@@ -246,7 +330,7 @@ local function build()
   frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
   frame:Hide()
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeList") end -- Esc closes it
-  frame:SetScript("OnHide", function() ns.Buyer.Cancel(); queue, qi = nil, 0 end)
+  frame:SetScript("OnHide", function() ns.Buyer.Cancel(); queue, qi = nil, 0; LW.HidePopup() end)
 
   frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
@@ -293,10 +377,6 @@ local function build()
     end)()) end
   end)
   frame.buyAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 20)
-  frame.primary = W.Button(frame, "Buy", 100, function() if frame.primary.run then frame.primary.run() end end)
-  frame.primary:SetPoint("LEFT", frame.buyAll, "RIGHT", 6, 0)
-  frame.secondary = W.Button(frame, "Skip", 70, function() if frame.secondary.run then frame.secondary.run() end end)
-  frame.secondary:SetPoint("LEFT", frame.primary, "RIGHT", 6, 0)
   frame.clear = W.Button(frame, "Clear", 64, function() LW.Clear() end)
   frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 20)
 
@@ -459,11 +539,10 @@ local function refresh()
   frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Format(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)
 
-  -- Buy bar
-  local text, primary, secondary = barState()
-  frame.primary:SetShown(primary ~= nil); frame.secondary:SetShown(secondary ~= nil)
-  if primary then frame.primary:SetText(primary[1]); frame.primary.run = primary[2] end
-  if secondary then frame.secondary:SetText(secondary[1]); frame.secondary.run = secondary[2] end
+  -- Buy popup
+  local st = buyState()
+  drawPopup(st)
+  local text = st and "Buying: see the window in the middle of the screen" or nil
   frame.buyAll:SetText(queue and "Stop" or "Buy all")
   frame.buyAll:SetEnabled(queue ~= nil or (open and not ns.Buyer.Busy() and #merged > 0))
   if clearArmed then
