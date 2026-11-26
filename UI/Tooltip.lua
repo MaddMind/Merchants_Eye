@@ -39,11 +39,85 @@ end
 -- The AH Price line, drawn with the game's own money frame (SetTooltipMoney, as its Sell Price
 -- line is), so the coins match exactly. Where that fails: text with coin icons at the size the
 -- Sell Price line uses (13 px, the game's small money frame, when there is none to measure).
+-- The gap between a money frame's label and its first coin, in pixels; nil when it can't be read.
+local UNITS = { "Gold", "Silver", "Copper" }
+local function part(mf, key)
+  return mf[key .. "Button"] or mf[key] or (mf.GetName and _G[mf:GetName() .. key .. "Button"]) or (mf.GetName and _G[mf:GetName() .. key])
+end
+local function labelGap(mf)
+  local prefix = mf.PrefixText or (mf.GetName and _G[mf:GetName() .. "PrefixText"])
+  local right = prefix and prefix.IsShown and prefix:IsShown() and prefix.GetRight and prefix:GetRight()
+  if not right then return nil end
+  for _, unit in ipairs(UNITS) do
+    local b = part(mf, unit)
+    if b and b.IsShown and b:IsShown() and b.GetLeft then
+      local left = b:GetLeft()
+      return left and (left - right) or nil
+    end
+  end
+end
+
+local function textOf(b)
+  return b and (b.Text or (b.GetFontString and b:GetFontString()) or (b.GetName and _G[b:GetName() .. "Text"]))
+end
+local function copyFont(to, from)
+  if not (to and from and to.SetFont and from.GetFont) then return false end
+  local font, size, flags = from:GetFont()
+  if not font then return false end
+  to:SetFont(font, size, flags)
+  if from.GetTextColor and to.SetTextColor then to:SetTextColor(from:GetTextColor()) end
+  if from.GetShadowOffset and to.SetShadowOffset then to:SetShadowOffset(from:GetShadowOffset()) end
+  return true
+end
+
+-- Make the AH Price money frame look exactly like the Sell Price one in the same tooltip (or the
+-- last one seen): the same fonts (another addon may restyle only the first money frame), then the
+-- same gap between the label and the first coin (the game places coins by its own width sums,
+-- which can leave a wider gap after "AH Price:"). Returns the pixels the coins moved, or nil.
+local ref -- { mf = Sell Price money frame, gap = label-to-coin gap }
+function Tip.MatchSellPrice(tooltip, money)
+  local name = tooltip.GetName and tooltip:GetName()
+  local n = tooltip.shownMoneyFrames
+  if not (name and n and n > 0) then return nil end
+  local ours = _G[name .. "MoneyFrame" .. n]
+  if not ours then return nil end
+  for i = 1, n - 1 do
+    local mf = _G[name .. "MoneyFrame" .. i]
+    local g = mf and mf.IsShown and mf:IsShown() and labelGap(mf)
+    if g then ref = { mf = mf, gap = g }; break end
+  end
+  if not ref then return nil end
+  local changed = false
+  if ref.mf ~= ours then -- with no Sell Price line, ours may be the very frame Sell Price used before
+    for _, unit in ipairs(UNITS) do
+      if copyFont(textOf(part(ours, unit)), textOf(part(ref.mf, unit))) then changed = true end
+    end
+    copyFont(ours.PrefixText or _G[ours:GetName() .. "PrefixText"], ref.mf.PrefixText or _G[ref.mf:GetName() .. "PrefixText"])
+  end
+  -- the coin widths come from the text widths, so lay the frame out again in the new font
+  if changed and MoneyFrame_Update and money then MoneyFrame_Update(ours:GetName(), money) end
+  local gap = labelGap(ours)
+  local copper = part(ours, "Copper")
+  if not (gap and copper and copper.GetPoint) then return nil end
+  local shift = ref.gap - gap
+  if math.abs(shift) < 0.5 then return 0 end
+  local point, rel, relPoint, x, y = copper:GetPoint(1)
+  if not point then return nil end
+  copper:ClearAllPoints()
+  copper:SetPoint(point, rel, relPoint, (x or 0) + shift, y or 0)
+  return shift
+end
+
 local moneyFailed -- the first failure is recorded for /meye status
 function Tip.AddInline(tooltip, l)
   if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then
     local ok, err = pcall(SetTooltipMoney, tooltip, l.money, nil, l.label, l.note ~= "" and l.note or nil)
-    if ok then Tip.inlineHow = "the game's money frame"; return "money frame" end
+    if ok then
+      local aok, shift = pcall(Tip.MatchSellPrice, tooltip, l.money)
+      if not aok then ns.Diagnostics.Record("tooltip match Sell Price", shift); shift = nil end
+      Tip.inlineHow = "the game's money frame" .. (shift and string.format(", font and spacing matched to Sell Price (coins moved %+.1f px)", shift) or " (not aligned: no Sell Price seen yet)")
+      return "money frame"
+    end
     if not moneyFailed then moneyFailed = true; ns.Diagnostics.Record("tooltip money frame", err) end
   end
   local measured = sellCoinSize(tooltip)

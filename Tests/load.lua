@@ -392,6 +392,33 @@ postCalls[1](mt, { id = 2589, lines = { { leftText = "Item2589" } } })
 check(#mt.lines == 0 and #moneyCalls == 1 and moneyCalls[1][1] == mt and moneyCalls[1][2] == 100 and moneyCalls[1][3] == "AH Price:" and moneyCalls[1][4] == nil,
   "AH Price drawn with the game's money frame")
 SetTooltipMoney = nil
+-- the AH Price money frame takes the Sell Price frame's fonts and label-to-coin gap
+local function fs(font) local f = { font = font }
+  function f:GetFont() return self.font, 12, "" end
+  function f:SetFont(a) self.font = a end
+  function f:GetTextColor() return 1, 1, 1 end; function f:SetTextColor() end
+  return f end
+local function mframe(name, prefixRight, firstLeft, font)
+  local copper = { IsShown = function() return true end, Text = fs(font), x = 0 }
+  function copper:GetLeft() return firstLeft + self.x end
+  function copper:GetPoint() return "RIGHT", "prefix", "RIGHT", self.x, 0 end
+  function copper:ClearAllPoints() end
+  function copper:SetPoint(_, _, _, x) self.x = x end
+  local p = fs(font); p.IsShown = function() return true end; p.GetRight = function() return prefixRight end
+  return { name = name, IsShown = function() return true end, GetName = function() return name end, PrefixText = p, CopperButton = copper }
+end
+_G.GameTooltipMoneyFrame1 = mframe("GameTooltipMoneyFrame1", 90, 96, "SellFont")
+_G.GameTooltipMoneyFrame2 = mframe("GameTooltipMoneyFrame2", 92, 106, "OtherFont")
+local relaid
+MoneyFrame_Update = function(n) relaid = n end
+SetTooltipMoney = function(f) f.shownMoneyFrames = 2 end
+local at = { lines = {}, GetName = function() return "GameTooltip" end }; at.AddLine = tip.AddLine; at.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](at, { id = 2589, lines = { { leftText = "Item2589" } } })
+local ours = _G.GameTooltipMoneyFrame2
+check(ours.CopperButton.x == -8 and ours.CopperButton.Text.font == "SellFont" and ours.PrefixText.font == "SellFont" and relaid == "GameTooltipMoneyFrame2"
+  and ns.Tooltip.inlineHow:find("matched to Sell Price", 1, true),
+  "AH Price coins match Sell Price's font and gap: " .. tostring(ours.CopperButton.x) .. " " .. tostring(ns.Tooltip.inlineHow))
+_G.GameTooltipMoneyFrame1, _G.GameTooltipMoneyFrame2, MoneyFrame_Update = nil, nil, nil
 -- without it, the coins are sized like the Sell Price coins in the same tooltip
 _G.GameTooltipMoneyFrame1 = { IsShown = function() return true end, GetName = function() return "GameTooltipMoneyFrame1" end }
 _G.GameTooltipMoneyFrame1SilverButton = { IsShown = function() return true end, GetHeight = function() return 15.2 end }
