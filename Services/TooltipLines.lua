@@ -116,6 +116,10 @@ function T.Build(q, ctx)
         add(gray(label) .. sign .. money(math.abs(tr.profit)), nil, tone(tr.profit >= 0 and "good" or "bad"))
       end
     end
+    if on.ledger ~= false and tr and tr.saleRate and (tr.failed or 0) > 0 then
+      add(gray("Your auctions sold: " .. tr.ahSales .. " of " .. (tr.ahSales + tr.failed) .. " (") .. math.floor(tr.saleRate * 100 + 0.5) .. "%" .. gray(")"),
+        nil, tone(tr.saleRate >= 0.5 and "good" or "bad"))
+    end
   end
   if q then
     if on.history ~= false and q.low30d and q.high30d then add(gray("30 days: ") .. money(q.low30d) .. gray(" to ") .. money(q.high30d)) end
@@ -199,6 +203,10 @@ function T.BuildTable(q, ctx)
         row(tr.costKnown and "Your profit" or "Your sales after cut", (tr.profit >= 0 and "+" or "-") .. money(math.abs(tr.profit)),
           tone(tr.profit >= 0 and "good" or "bad"))
       end
+    end
+    if on.ledger ~= false and tr and tr.saleRate and (tr.failed or 0) > 0 then
+      row("Your auctions sold", tr.ahSales .. " of " .. (tr.ahSales + tr.failed) .. " (" .. math.floor(tr.saleRate * 100 + 0.5) .. "%)",
+        tone(tr.saleRate >= 0.5 and "good" or "bad"))
     end
   end
   if q then

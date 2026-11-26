@@ -223,7 +223,7 @@ function RP.Build(parent, onItem)
   p.moreTitle = W.Text(side, "GameFontNormal"); p.moreTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -112)
   p.moreTitle:SetText("More numbers")
   p.more = {}
-  for i = 1, 6 do
+  for i = 1, 8 do
     local l = W.ValueRow(side)
     l:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -114 - i * 17); l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
     l:EnableMouse(true)
@@ -353,6 +353,11 @@ local function drawSummary(rep)
       t.bestDay and "The day in this period with the most profit." or "Average profit per day in this period." },
     { "Purchases and sales", t.buys .. " / " .. t.sales, "How many purchases and sales were recorded in this period." },
   }
+  local sold, failed, rate = ns.Ledger.SaleRate(t.ahSales, (t.expired or 0) + (t.cancelled or 0))
+  rows[#rows + 1] = { "Your auctions that sold", rate and (sold .. " of " .. (sold + failed) .. " (" .. math.floor(rate * 100 + 0.5) .. "%)") or "--",
+    "Auction sales against auctions that came back unsold, counted per mail. Hover an item on By item for its own rate." }
+  rows[#rows + 1] = { "Expired / cancelled", (t.expired or 0) .. " / " .. (t.cancelled or 0),
+    "Auctions that came back in the mail this period. Each one cost you its deposit." }
   for i, r in ipairs(rows) do panel.more[i]:Set(r[1], r[2]); panel.more[i].tip = r[3] end
 end
 

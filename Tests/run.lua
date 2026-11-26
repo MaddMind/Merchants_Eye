@@ -420,6 +420,16 @@ do
   LG.Add(led, { t = 400, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
   eq(LG.ForItem(led, 7).profit, 1980 - 98 - 200, "unsold stock not charged against profit")
   eq(LG.ForItem(led, 99, "nothing"), nil, "unknown item")
+  -- auctions that came back: kept apart, counted in the sale rate, never as money
+  LG.AddFailed(led, { t = 500, reason = "expired", name = "Weighted Throwing Axe", qty = 1 })
+  LG.AddFailed(led, { t = 510, reason = "cancelled", name = "Weighted Throwing Axe" })
+  eq(LG.AddFailed(led, { t = 1, reason = "lost", name = "x" }), nil, "unknown reason refused")
+  local ax2 = LG.ForItem(led, 7)
+  eq(ax2.failed, 2, "two came back"); eq(ax2.expired, 1, "one expired"); eq(ax2.ahSales, 1, "one AH sale")
+  eq(math.floor(ax2.saleRate * 100 + 0.5), 33, "sold 1 of 3"); eq(ax2.profit, 1980 - 98 - 200, "failed auctions cost no profit")
+  eq(#LG.Failed(led, 505), 1, "failed since"); eq(LG.Failed(led)[1].reason, "cancelled", "failed newest first")
+  local frep = ns.Report.Build(led, { from = 0, to = 600 })
+  eq(frep.totals.expired, 1, "report counts expired"); eq(frep.totals.cancelled, 1, "report counts cancelled"); eq(frep.totals.ahSales, 2, "report AH sales")
   -- mail invoices are counted once
   local base = LG.InvoiceBase("seller", "Weighted Throwing Axe", "Bob", 1980, 2)
   eq(LG.FirstSight(led, base, 10000, 20000), true, "first sight")

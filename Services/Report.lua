@@ -57,7 +57,11 @@ function R.Build(ledger, opts)
     local row = { day = d, start = d * 86400 - tz, income = 0, spent = 0, profit = 0, trades = 0 }
     days[#days + 1] = row; byDay[d] = row
   end
-  local t = { income = 0, spent = 0, fees = 0, deposits = 0, profit = 0, costOfSold = 0, buys = 0, sales = 0 }
+  local t = { income = 0, spent = 0, fees = 0, deposits = 0, profit = 0, costOfSold = 0, buys = 0, sales = 0, ahSales = 0,
+    expired = 0, cancelled = 0 }
+  for _, f in ipairs(ledger.failed or {}) do
+    if f.t >= (opts.from or 0) and f.t <= now then t[f.reason] = (t[f.reason] or 0) + 1 end
+  end
   local kinds = {}
   for _, k in ipairs(R.KINDS) do kinds[k] = { income = 0, profit = 0, sales = 0 } end
   local items = {}
@@ -78,6 +82,7 @@ function R.Build(ledger, opts)
         local p = net - cost
         t.income, t.fees, t.deposits = t.income + net, t.fees + (e.fee or 0), t.deposits + (e.deposit or 0)
         t.profit, t.costOfSold, t.sales = t.profit + p, t.costOfSold + cost, t.sales + 1
+        if e.src == "ah" then t.ahSales = t.ahSales + 1 end
         local kd = kinds[kindOf(e, ci)]
         kd.income, kd.profit, kd.sales = kd.income + net, kd.profit + p, kd.sales + 1
         it.profit, it.income, it.sold = it.profit + p, it.income + net, it.sold + e.qty

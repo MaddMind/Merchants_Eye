@@ -52,15 +52,18 @@ local HIST_COLS = {
   { key = "t", label = "When", width = 90, text = function(e) return "|cffaaaaaa" .. when(e.t) .. "|r" end, sort = function(e) return e.t end },
   { key = "name", label = "Item", width = 190, text = function(e) return e.qty .. " x " .. e.name end, sort = function(e) return (e.name or ""):lower() end },
   { key = "kind", label = "Trade", width = 100,
-    text = function(e) return (e.kind == "buy" and "Bought" or "Sold") .. " (" .. (e.src == "ah" and "AH" or "vendor") .. ")" end,
-    sort = function(e) return e.kind .. e.src end },
+    text = function(e)
+      if e.kind == "fail" then return "|cffe64d40" .. (e.reason == "expired" and "Expired" or "Cancelled") .. "|r (AH)" end
+      return (e.kind == "buy" and "Bought" or "Sold") .. " (" .. (e.src == "ah" and "AH" or "vendor") .. ")" end,
+    sort = function(e) return e.kind .. (e.src or e.reason or "") end },
   { key = "amount", label = "Amount", width = 90, justify = "RIGHT",
-    text = function(e) return e.kind == "buy" and signed(-e.total) or signed(e.total - (e.fee or 0)) end,
-    sort = function(e) return e.kind == "buy" and -e.total or e.total - (e.fee or 0) end },
+    text = function(e) if e.kind == "fail" then return "|cff888888--|r" end
+      return e.kind == "buy" and signed(-e.total) or signed(e.total - (e.fee or 0)) end,
+    sort = function(e) if e.kind == "fail" then return 0 end return e.kind == "buy" and -e.total or e.total - (e.fee or 0) end },
 }
 
 -- A row's identity across redraws (the ledger builds fresh tables each time).
-local function keyOf(r) return r and ((r.kind and (r.t .. ":" .. r.kind .. ":" .. (r.name or ""))) or ("item:" .. (r.name or ""))) end
+local function keyOf(r) return r and ((r.kind and (r.t .. ":" .. r.kind .. ":" .. (r.reason or "") .. ":" .. (r.name or ""))) or ("item:" .. (r.name or ""))) end
 local function matches(name) return filter == "" or (name or ""):lower():find(filter:lower(), 1, true) end
 
 local function drawDetail(totals)
@@ -69,10 +72,17 @@ local function drawDetail(totals)
   if sel and view == "items" then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(sel.last and ("Last trade " .. when(sel.last)) or "")
-    labels = { "Bought", "Average cost", "Sold", "Average sale", "AH cut paid", "Profit" }
+    labels = { "Bought", "Average cost", "Sold", "Average sale", "AH cut paid", "Profit", "Auctions sold", "Came back" }
     vals = { sel.bought > 0 and (sel.bought .. " for " .. money(sel.spent)) or "--", sel.avgCost and money(sel.avgCost) or "--",
       sel.sold > 0 and (sel.sold .. " for " .. money(sel.revenue)) or "--", sel.avgSale and money(sel.avgSale) or "--",
-      money(sel.fees or 0), sel.profit and signed(sel.profit) or "--" }
+      money(sel.fees or 0), sel.profit and signed(sel.profit) or "--",
+      sel.saleRate and (sel.ahSales .. " of " .. (sel.ahSales + sel.failed) .. " (" .. math.floor(sel.saleRate * 100 + 0.5) .. "%)") or "--",
+      (sel.failed or 0) > 0 and ((sel.expired or 0) .. " expired, " .. (sel.cancelled or 0) .. " cancelled") or "--" }
+  elseif sel and view == "history" and sel.kind == "fail" then
+    d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
+    d.state:SetText(when(sel.t))
+    labels = { "Auction", "Quantity" }
+    vals = { sel.reason == "expired" and "Expired unsold" or "Cancelled", tostring(sel.qty) }
   elseif sel and view == "history" then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(when(sel.t))
@@ -108,6 +118,9 @@ function LG.Refresh()
     for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do if matches(s.name) then data[#data + 1] = s end end
   else
     for _, e in ipairs(ns.Ledger.History(ns.db.ledger, from, 500)) do if matches(e.name) then data[#data + 1] = e end end
+    for _, f in ipairs(ns.Ledger.Failed(ns.db.ledger, from)) do
+      if matches(f.name) then f.kind = "fail"; data[#data + 1] = f end
+    end
   end
   -- Keep the pick on its fresh row; drop it when it is gone (or belongs to the other tab).
   local found
@@ -185,7 +198,7 @@ local function build()
   d.icon = side:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(side, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", side, "RIGHT", -10, 0)
   d.state = W.Text(side, "GameFontDisableSmall"); d.state:SetPoint("TOPLEFT", 52, -32)
-  for i = 1, 6 do
+  for i = 1, 8 do
     d.labels[i] = W.Text(side); d.labels[i]:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20)
     d.values[i] = W.Text(side, nil, "RIGHT"); d.values[i]:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); d.values[i]:SetWidth(150)
   end

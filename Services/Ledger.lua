@@ -4,6 +4,8 @@
 -- An entry is { t, kind = "buy"|"sell", src = "vendor"|"ah", id, name, qty, total, fee, deposit }.
 -- total is what changed hands before any cut (copper); fee is the auction house cut on a sale.
 -- Items are grouped by name, because auction house sale mails name the item but carry no ID.
+-- Auctions that came back unsold are kept apart in ledger.failed, as { t, reason = "expired" |
+-- "cancelled", id, name, qty }, so nothing that sums trades counts them as money.
 local _, ns = ...
 local L = {}
 ns.Ledger = L
@@ -16,6 +18,7 @@ function L.New(t)
   t = type(t) == "table" and t or {}
   t.entries = type(t.entries) == "table" and t.entries or {}
   t.seen = type(t.seen) == "table" and t.seen or {}
+  t.failed = type(t.failed) == "table" and t.failed or {}
   return t
 end
 
@@ -33,9 +36,35 @@ end
 -- Empties the ledger. Mail already read stays marked as read, so auction house mail still in the
 -- mailbox is not counted again (it belongs to the old data). Returns how many entries went.
 function L.Reset(ledger)
-  local n = #ledger.entries
-  ledger.entries = {}
+  local n = #ledger.entries + #(ledger.failed or {})
+  ledger.entries, ledger.failed = {}, {}
   return n
+end
+
+-- An auction that came back: expired or cancelled.
+function L.AddFailed(ledger, f)
+  if not (f and f.name and (f.reason == "expired" or f.reason == "cancelled")) then return nil end
+  f.qty = (f.qty and f.qty > 0) and f.qty or 1
+  ledger.failed = ledger.failed or {}
+  local list = ledger.failed
+  list[#list + 1] = f
+  while #list > L.MAX_ENTRIES do table.remove(list, 1) end
+  return f
+end
+
+-- Failed auctions since `since`, newest first.
+function L.Failed(ledger, since)
+  local out = {}
+  for _, f in ipairs(ledger.failed or {}) do if not since or f.t >= since then out[#out + 1] = f end end
+  table.sort(out, function(a, b) return a.t > b.t end)
+  return out
+end
+
+-- How often your auctions sell: AH sales against auctions that came back, counted per mail.
+-- Returns sold, failed, rate (0-1, nil with nothing to go on).
+function L.SaleRate(sold, failed)
+  local n = (sold or 0) + (failed or 0)
+  return sold or 0, failed or 0, n > 0 and (sold or 0) / n or nil
 end
 
 -- Mail invoices have no stable ID, so one is remembered by what it says plus roughly when it
@@ -66,7 +95,7 @@ end
 
 -- Per-item totals since `since` (unix seconds, optional). Returns an array sorted by last trade,
 -- newest first, of { name, id, bought, spent, sold, revenue, fees, deposits, last, avgCost,
--- avgSale, profit, costKnown }. profit is net sales minus the average cost of what was sold;
+-- avgSale, profit, costKnown, ahSales, failed, expired, cancelled, saleRate }. profit is net sales minus the average cost of what was sold;
 -- costKnown is false when nothing was bought (farmed or crafted), so profit is the net sales.
 function L.Summary(ledger, since)
   local by, order = {}, {}
@@ -75,21 +104,39 @@ function L.Summary(ledger, since)
       local k = key(e.name)
       local s = by[k]
       if not s then
-        s = { name = e.name, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, last = 0 }
+        s = { name = e.name, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, last = 0, ahSales = 0, failed = 0,
+          expired = 0, cancelled = 0 }
         by[k] = s; order[#order + 1] = s
       end
       s.id = s.id or e.id
       if e.kind == "buy" then s.bought, s.spent = s.bought + e.qty, s.spent + e.total
       elseif e.kind == "sell" then
         s.sold, s.revenue, s.fees, s.deposits = s.sold + e.qty, s.revenue + e.total, s.fees + e.fee, s.deposits + (e.deposit or 0)
+        if e.src == "ah" then s.ahSales = s.ahSales + 1 end
       end
       if e.t > s.last then s.last = e.t end
+    end
+  end
+  for _, f in ipairs(ledger.failed or {}) do
+    if not since or f.t >= since then
+      local k = key(f.name)
+      local s = by[k]
+      if not s then
+        s = { name = f.name, id = f.id, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, last = 0, ahSales = 0,
+          failed = 0, expired = 0, cancelled = 0 }
+        by[k] = s; order[#order + 1] = s
+      end
+      s.failed = s.failed + 1
+      s[f.reason] = (s[f.reason] or 0) + 1
+      if f.t > s.last then s.last = f.t end
     end
   end
   for _, s in ipairs(order) do
     s.avgCost = s.bought > 0 and math.floor(s.spent / s.bought + 0.5) or nil
     s.avgSale = s.sold > 0 and math.floor(s.revenue / s.sold + 0.5) or nil
     s.costKnown = s.bought > 0
+    local _, _, rate = L.SaleRate(s.ahSales, s.failed)
+    s.saleRate = rate
     if s.sold > 0 then
       s.profit = s.revenue - s.fees - (s.costKnown and math.floor(s.spent / s.bought * s.sold + 0.5) or 0)
     end

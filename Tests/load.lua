@@ -535,10 +535,12 @@ check(not table.concat(ctip.lines, "|"):find("Flip"), "no flip away from the mer
 local inbox = {
   { "seller", "Item5000", "Bob", 1980, 1980, 50, 98, 0, 0, 0, 2 },
   { "buyer", "Item2589", "Ann", 300, 300, 0, 0, 0, 0, 0, 3 },
+  {}, -- an auction that expired: no invoice, the item comes back
 }
 function GetInboxNumItems() return #inbox end
 function GetInboxInvoiceInfo(i) return unpack(inbox[i]) end
-function GetInboxHeaderInfo() return nil, nil, "Auction House", "Sold", 0, 0, 29.5 end
+function GetInboxHeaderInfo(i) return nil, nil, "Auction House", i == 3 and "Auction expired: Item5000" or "Sold", 0, 0, 29.5 end
+function GetInboxItem(i) if i == 3 then return "Item5000", 5000, nil, 2 end end
 function GetInboxItemLink(i) return i == 2 and "|Hitem:2589::|h[x]|h" or nil end
 local before = #ns.db.ledger.entries
 fire("MAIL_INBOX_UPDATE")
@@ -546,6 +548,9 @@ fire("MAIL_INBOX_UPDATE")
 check(#ns.db.ledger.entries == before + 2, "two invoices recorded once each: " .. (#ns.db.ledger.entries - before))
 local sale = ns.Ledger.ForItem(ns.db.ledger, 5000, "Item5000")
 check(sale.sold == 2 and sale.fees == 98 and sale.profit == 1980 - 98 - 40, "AH sale matched to the vendor cost: " .. tostring(sale.profit))
+check(#ns.db.ledger.failed == 1 and ns.db.ledger.failed[1].reason == "expired" and ns.db.ledger.failed[1].qty == 2, "expired auction recorded once")
+check(sale.expired == 1 and sale.saleRate == 0.5, "sale rate: 1 sold, 1 came back: " .. tostring(sale.saleRate))
+check(select(1, ns.LedgerRecorder.FailedReason("Auction cancelled: Linen Cloth")) == "cancelled", "cancelled mail recognised")
 SlashCmdList.MERCHANTSEYE("ledger")
 check(_G.MerchantsEyeLedger and _G.MerchantsEyeLedger.shown, "/meye ledger opens the ledger")
 local rep = ns.LedgerWindow.Refresh()
@@ -577,7 +582,7 @@ check(lw.views.byKey.items.selected and lw.detail.labels[1]:GetText() == "Bought
 ns.LedgerWindow.SetView("items")
 check(ns.LedgerWindow.Refresh() == 2, "ledger lists two items")
 ns.LedgerWindow.SetView("history")
-check(ns.LedgerWindow.Refresh() == 4, "history lists four trades")
+check(ns.LedgerWindow.Refresh() == 5, "history lists four trades and the expired auction")
 local lgf = _G.MerchantsEyeLedger
 check(lgf.views.byKey.history.selected and lgf.histList:IsShown() and not lgf.reportBox:IsShown(), "ledger: History tab shows the list")
 ns.LedgerWindow.Select(lgf.histList.rowsData[1])

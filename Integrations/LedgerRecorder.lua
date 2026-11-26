@@ -3,6 +3,7 @@
 --  * Vendor sales: after an item is right-clicked into an open merchant (UseContainerItem).
 --  * Auction house purchases and sales: from the invoices on auction house mail, whichever addon
 --    or window made the trade. They are read when the mailbox lists them, once per mail.
+--  * Auctions that come back unsold (expired or cancelled): from the returned item's mail.
 local _, ns = ...
 local R = {}
 ns.LedgerRecorder = R
@@ -50,6 +51,21 @@ local function idFromName(name)
   return nil
 end
 
+-- "Auction expired: %s" -> a Lua pattern that captures the item name.
+local function subjectPattern(fmt, fallback)
+  fmt = type(fmt) == "string" and fmt or fallback
+  local p = fmt:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)")
+  return "^" .. p .. "$"
+end
+function R.FailedReason(subject)
+  if type(subject) ~= "string" then return nil end
+  local name = subject:match(subjectPattern(AUCTION_EXPIRED_MAIL_SUBJECT, "Auction expired: %s"))
+  if name then return "expired", name end
+  name = subject:match(subjectPattern(AUCTION_REMOVED_MAIL_SUBJECT, "Auction cancelled: %s"))
+  if name then return "cancelled", name end
+  return nil
+end
+
 -- Reads every auction house invoice in the mailbox. Returns how many were new.
 function R.ScanMail(now)
   if not on() or not (GetInboxNumItems and GetInboxInvoiceInfo) then return 0 end
@@ -68,6 +84,20 @@ function R.ScanMail(now)
           id = id, name = name, qty = count, total = bid,
           fee = kind == "seller" and (consignment or 0) or 0, deposit = kind == "seller" and (deposit or 0) or 0 })
         added = added + 1
+      end
+    elseif not kind and GetInboxHeaderInfo then
+      local _, _, _, subject, _, _, daysLeft = GetInboxHeaderInfo(i)
+      local reason, subjName = R.FailedReason(subject)
+      if reason then
+        local receivedAt = math.floor(now - math.max(0, 30 - (daysLeft or 30)) * 86400)
+        local iname, id, _, count = nil, nil, nil, nil
+        if GetInboxItem then iname, id, _, count = GetInboxItem(i, 1) end
+        local name = iname or subjName
+        count = (count and count > 0) and count or 1
+        if ns.Ledger.FirstSight(ledger(), table.concat({ "fail", reason, name:lower(), tostring(count) }, "|"), receivedAt, now) then
+          ns.Ledger.AddFailed(ledger(), { t = receivedAt, reason = reason, id = id or idFromName(name), name = name, qty = count })
+          added = added + 1
+        end
       end
     end
   end
