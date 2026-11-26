@@ -76,13 +76,14 @@ In game:
   that sells one you are short of marks it "buy N" and names it under its window, and the tooltip
   says how many to buy. Its tabs are To buy, Stocked and Not tracked; pick an item to set how many
   to keep or to stop tracking it.
-- `/meye ledger` opens on a Report: profit, sales after the cut, total spent, return on cost,
-  cost of what sold, unsold stock at cost, AH cut paid and the best day; a daily chart (profit
-  bars with the running total, or your gold over time across characters; hover a day for its
-  numbers); where the profit came from (vendor flips, AH resales, farmed or crafted, vendor
-  sales); and the best and worst items. The By item and History tabs list every purchase and sale,
-  by item (bought, sold after the AH cut, profit) or as a dated history, for all time, 30 days,
-  7 days or today, with a search and the picked item or trade in the detail box. Vendor buys and sales are recorded as you make them; auction house buys and
+- `/meye ledger` opens on a Summary of the period you pick at the top right (Today, 7 days,
+  30 days, 90 days or All; it starts on 7 days): one sentence ("In the last 7 days, you made
+  +12g 40s from 9 sales. Best item: ..."), profit, sales after the cut and what you spent, the
+  sold items by profit (click one to open it on By item), where the profit came from, and the
+  finer numbers with hover explanations. The Chart tab shows profit by day with the running total,
+  or your gold over time across characters; it waits until there are 5 days of trading. The By
+  item and History tabs list every purchase and sale, with a search and the picked item or trade
+  in the detail box. Vendor buys and sales are recorded as you make them; auction house buys and
   sales come from their mail invoices, whichever addon made the trade, once you open the mailbox.
   Profit charges only the average cost of what you sold; "~" marks items you never bought
   (farmed or crafted), where it is just the sales after the cut. Item tooltips show "Vendor sells

@@ -110,7 +110,13 @@ function R.Build(ledger, opts)
     local left = ci.bought - (sold[k] or 0)
     if left > 0 and ci.avg then stock = stock + math.floor(ci.avg * left + 0.5) end
   end
-  return { days = days, totals = t, kinds = kinds, top = top, worst = worst, stock = stock }
+  -- Days in the range that have any trade, and the first recorded trade (for the chart's minimum).
+  local active = 0
+  for _, d in ipairs(days) do if d.trades > 0 then active = active + 1 end end
+  local firstEver
+  for _, e in ipairs(entries) do if not firstEver or e.t < firstEver then firstEver = e.t end end
+  return { days = days, totals = t, kinds = kinds, top = top, worst = worst, stock = stock, items = list,
+    activeDays = active, firstTrade = firstEver }
 end
 
 -- Gold log ------------------------------------------------------------------------------------

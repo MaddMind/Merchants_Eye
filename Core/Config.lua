@@ -41,7 +41,7 @@ Config.DEFAULTS = {
   },
   appraisal = { minGain = 100, allowUnknownPace = false, keepListItems = true, merchantButton = true },
   restock = { enabled = true },
-  ledger = { record = true, tooltip = true, period = "all" }, -- period: all, 30, 7 (days)
+  ledger = { record = true, tooltip = true, period = "7" }, -- period: all, 90, 30, 7, 1 (days)
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },
 }
 

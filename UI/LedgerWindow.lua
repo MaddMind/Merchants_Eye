@@ -1,5 +1,5 @@
--- The ledger window: what you bought, what you sold it for, and the profit, per item or as a
--- dated history. Opened by /meye ledger, the shopping list's Ledger button and the settings page.
+-- The ledger window: a plain Summary of the period, a daily Chart, and what you bought and sold
+-- per item (By item) or as a dated History. The period toggles sit at the top right. Opened by /meye ledger, the shopping list's Ledger button and the settings page.
 local _, ns = ...
 local W = ns.Widgets
 local C = ns.Currency
@@ -8,11 +8,14 @@ ns.LedgerWindow = LG
 
 local WIDTH, HEIGHT = 860, 520
 local frame
-local view, filter, sel = "report", "", nil
-local VIEWS = { { "report", "Report" }, { "items", "By item" }, { "history", "History" } }
+local view, filter, sel = "summary", "", nil
+local VIEWS = { { "summary", "Summary" }, { "chart", "Chart" }, { "items", "By item" }, { "history", "History" } }
+local REPORT_VIEWS = { summary = true, chart = true }
 
-local PERIODS = { "all", "90", "30", "7", "1" }
-local PERIOD_TEXT = { all = "All time", ["90"] = "Last 90 days", ["30"] = "Last 30 days", ["7"] = "Last 7 days", ["1"] = "Today" }
+-- The period buttons at the top right, left to right; the phrase opens the Summary sentence.
+local PERIODS = { { "1", "Today", "Today" }, { "7", "7 days", "In the last 7 days" }, { "30", "30 days", "In the last 30 days" },
+  { "90", "90 days", "In the last 90 days" }, { "all", "All", "Since you started recording" } }
+local function phraseOf(p) for _, d in ipairs(PERIODS) do if d[1] == p then return d[3] end end return "So far" end
 
 local function S() return ns.db.settings.ledger end
 local function money(c) return C.Coins(c, { compact = 100 }) end
@@ -24,6 +27,11 @@ local function signed(v) return v and ((v >= 0 and hex("good") .. "+" or hex("ba
 local function since()
   local p = S().period
   if p == "all" or not tonumber(p) then return nil end
+  if p == "1" and date then -- today: from local midnight
+    local now = time()
+    local d = date("*t", now)
+    return now - ((d.hour or 0) * 3600 + (d.min or 0) * 60 + (d.sec or 0))
+  end
   return time() - tonumber(p) * 86400
 end
 
@@ -86,13 +94,13 @@ function LG.Refresh()
   if not frame then return end
   local from = since()
   frame.views:Select(view)
-  frame.period:SetText(PERIOD_TEXT[S().period] or "All time")
-  local isReport = view == "report"
+  for k, b in pairs(frame.periods) do b:SetSelected(k == S().period) end
+  local isReport = REPORT_VIEWS[view] or false
   frame.report:SetShown(isReport)
   frame.reportBox:SetShown(isReport)
   frame.search:SetShown(not isReport)
   for _, f in ipairs({ frame.itemList, frame.histList, frame.side }) do f:SetShown(false) end
-  if isReport then return ns.LedgerReport.Refresh(from) end
+  if isReport then return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
   local list = view == "items" and frame.itemList or frame.histList
   list:Show(); frame.side:Show()
   local data = {}
@@ -114,9 +122,15 @@ end
 function LG.SetView(v) view = v; sel = nil; if frame and frame.itemList then frame.itemList.offset = 0; frame.histList.offset = 0 end end
 function LG.Select(r) sel = r; if frame then LG.Refresh() end end
 function LG.SetFilter(t) filter = t or ""; if frame then LG.Refresh() end end
+function LG.SetPeriod(p) S().period = p; S().periodPicked = true; sel = nil; if frame then LG.Refresh() end end
+-- From a Summary row: the item on the By item tab, picked.
+function LG.ShowItem(it) view = "items"; filter = ""; if frame then frame.search:SetText(""); frame.itemList.offset = 0 end
+  sel = { name = it.name }; if frame then LG.Refresh() end end
 
 local LIST_W = 560
 local function build()
+  -- the ledger used to open on All time; open on 7 days until a period is picked
+  if not S().periodPicked then S().period = "7" end
   frame = W.Panel("MerchantsEyeLedger", UIParent)
   frame:SetSize(WIDTH, HEIGHT)
   frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
@@ -133,11 +147,11 @@ local function build()
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Ledger")
 
-  -- Report: one box the full width, with the tabs on its top edge
+  -- Summary and Chart: one box the full width, with the tabs on its top edge
   frame.reportBox = W.Box(frame)
   frame.reportBox:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
   frame.reportBox:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
-  frame.report = ns.LedgerReport.Build(frame.reportBox)
+  frame.report = ns.LedgerReport.Build(frame.reportBox, function(it) LG.ShowItem(it) end)
   frame.report:SetPoint("TOPLEFT", frame.reportBox, "TOPLEFT", 10, -10)
   frame.report:SetPoint("BOTTOMRIGHT", frame.reportBox, "BOTTOMRIGHT", -10, 10)
 
@@ -159,8 +173,8 @@ local function build()
   frame.views = W.BoxTabs(frame.reportBox, VIEWS, 100, function(k) LG.SetView(k); LG.Refresh() end)
   for _, b in pairs(frame.views.byKey) do b:SetParent(frame); b:SetFrameLevel((frame.reportBox:GetFrameLevel() or 1) + 5) end
 
-  frame.search = W.Search(frame, 150, "Search the ledger", function(t) LG.SetFilter(t) end)
-  frame.search:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", W.PAD + LIST_W - 4, -40)
+  frame.search = W.Search(frame, 140, "Search the ledger", function(t) LG.SetFilter(t) end)
+  frame.search:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", W.PAD + LIST_W - 36, -40) -- clear of the period toggles
 
   local side = W.Box(frame)
   side:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD + LIST_W + 8, -44)
@@ -186,16 +200,23 @@ local function build()
   end
   frame.spent, frame.earned, frame.profit = frame.totals[1], frame.totals[2], frame.totals[3]
 
-  -- Bottom row: the period, Restock and Reset, and where AH trades come from
-  frame.period = W.Button(frame, "All time", 110, function()
-    local p, idx = S().period, 1
-    for i, v in ipairs(PERIODS) do if v == p then idx = i end end
-    S().period = PERIODS[idx % #PERIODS + 1]
-    LG.Refresh()
-  end)
-  frame.period:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 5)
+  -- The period, top right: a row of small toggles (Today, 7 days, 30 days, 90 days, All)
+  frame.periods = {}
+  local prev
+  for i = #PERIODS, 1, -1 do
+    local d = PERIODS[i]
+    local b = W.Tab(frame, d[2], d[1] == "all" and 40 or (d[1] == "1" and 52 or 58), function() LG.SetPeriod(d[1]) end)
+    b:SetHeight(22)
+    if prev then b:SetPoint("RIGHT", prev, "LEFT", -2, 0) else b:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -32, -8) end
+    b.join:Hide(); b.SetSelectedBase = b.SetSelected
+    function b:SetSelected(on) self:SetSelectedBase(on); self.join:Hide() end
+    frame.periods[d[1]] = b
+    prev = b
+  end
+
+  -- Bottom row: Restock and Reset, and where AH trades come from
   frame.restock = W.Button(frame, "Restock", 80, function() ns.RestockWindow.Toggle() end)
-  frame.restock:SetPoint("RIGHT", frame.period, "LEFT", -W.GAP, 0)
+  frame.restock:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 5)
   frame.reset = W.Button(frame, "Reset", 70, function() LG.Reset() end)
   frame.reset:SetPoint("RIGHT", frame.restock, "LEFT", -W.GAP, 0)
   frame.reset:SetScript("OnEnter", function(self)
