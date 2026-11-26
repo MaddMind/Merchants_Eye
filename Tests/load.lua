@@ -253,6 +253,20 @@ check(ns.DetailPanel.EdgeReach() == 0, "hidden tabs ignored")
 ns.DetailPanel.SetCollapsed(true)
 check(not panel.shown, "collapse hides panel")
 ns.DetailPanel.SetCollapsed(false)
+-- Several recipes and loose items draw in one go; the commodity check never passes an item ID
+-- to GetItemCommodityStatus (it wants a bag location and raises on a number in the game).
+C_AuctionHouse.GetItemCommodityStatus = function(loc) if type(loc) ~= "table" then error("Usage: GetItemCommodityStatus(itemLocation)") end end
+Enum.ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 }
+C_Item.GetItemInfo = function(id) return "Item" .. id, nil, nil, nil, nil, nil, nil, id == 9999 and 1 or 200 end
+ns.Lists.Clear(ns.db.lists, "Shopping")
+ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 1, outputID = 6001, crafts = 2, reagents = { { id = 2589, qty = 3 }, { id = 2592, qty = 1 } } }, 1)
+ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 2, outputID = 6002, crafts = 1, reagents = { { id = 4306, qty = 2 } } }, 1)
+ns.Lists.Add(ns.db.lists, nil, { { id = 9999, buy = 4 } }, 1)
+ns.ListWindow.Open()
+check(#ns.Diagnostics.Errors() == 0, "multi-recipe list draws without errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+check(lw.sub.text == "2 recipes, 3 materials to buy", "all recipes and materials counted (one is in the mail): " .. tostring(lw.sub.text))
+check(ns.LiveAH.IsCommodity(2589) == true and ns.LiveAH.IsCommodity(9999) == false, "commodity from stack size")
+ns.ListWindow.Hide()
 -- Item tooltips: our block is appended through the tooltip post-call
 check(#postCalls == 1, "tooltip post-call registered")
 local tip = { lines = {} }

@@ -350,7 +350,7 @@ local function hasItems()
   return #groups > 0
 end
 
-function LW.Refresh()
+local function refresh()
   if not frame then return end
   local now = time()
   local groups, needs, mailMap = plan()
@@ -485,6 +485,16 @@ function LW.Refresh()
   end
   frame.clear:SetEnabled(#groups > 0 and not busy)
   frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
+end
+
+-- A failure while drawing must not leave the window half drawn without a trace: it is recorded
+-- for /meye status.
+function LW.Refresh()
+  local ok, err = pcall(refresh)
+  if not ok then
+    ns.Diagnostics.Record("shopping list", err)
+    if frame then frame.status:SetText("|cffff5555Something went wrong drawing the list: /meye status shows it|r") end
+  end
 end
 
 -- Two clicks: the first arms it for a few seconds, so a stray click cannot empty the list.

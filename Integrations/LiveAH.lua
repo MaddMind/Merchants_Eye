@@ -46,10 +46,15 @@ local function record(id)
   return true
 end
 
+-- Whether an item is sold by the stack (a commodity). C_AuctionHouse.GetItemCommodityStatus
+-- wants an item location in the bags, not an item ID, so the item's stack size decides: items
+-- that stack are commodities. Unknown (item data not loaded yet) counts as a commodity.
 function Live.IsCommodity(id)
-  local AH = C_AuctionHouse
-  if not (AH and AH.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus) then return true end
-  return AH.GetItemCommodityStatus(id) ~= Enum.ItemCommodityStatus.Item
+  local getInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
+  if not getInfo then return true end
+  local ok, stack = pcall(function() return select(8, getInfo(id)) end)
+  if not ok or not stack then return true end
+  return stack > 1
 end
 
 local pump
