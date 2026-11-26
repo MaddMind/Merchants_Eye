@@ -22,6 +22,7 @@ for _, t in ipairs(tabs) do byKey[t.key] = t end
 
 local function A() return ns.db.settings.appearance end
 MW.ICON = "Interface\\AddOns\\MerchantsEye\\Media\\Icon"
+MW.ICON_ROUND = "Interface\\AddOns\\MerchantsEye\\Media\\IconRound"
 
 local function savePoint()
   local point, _, relPoint, x, y = host:GetPoint(1)
@@ -240,12 +241,12 @@ function MW.MinimapButton()
   mini:SetFrameLevel(8)
   mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   mini:RegisterForDrag("LeftButton")
+  -- The emblem already cut to a circle in the file (no mask), and named .icon, so minimap button
+  -- collectors (EllesmereUI's flyout and the like) find it and can resize or re-crop it safely.
   local icon = mini:CreateTexture(nil, "BACKGROUND")
-  icon:SetTexture(MW.ICON)
-  -- The emblem's round coin, cut to the button's circle.
-  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  icon:SetTexture(MW.ICON_ROUND)
   icon:SetSize(21, 21); icon:SetPoint("TOPLEFT", mini, "TOPLEFT", 6, -5)
-  if icon.SetMask then icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+  mini.icon = icon
   local border = mini:CreateTexture(nil, "OVERLAY")
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   border:SetSize(53, 53); border:SetPoint("TOPLEFT", mini, "TOPLEFT", 0, 0)
