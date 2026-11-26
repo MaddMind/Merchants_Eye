@@ -56,3 +56,11 @@ because Aj was undercut after listing several; unknown pace posts everything.
 Posting calls C_AuctionHouse.PostCommodity straight from the click, one post at a time; success is
 AUCTION_HOUSE_AUCTION_CREATED, and AUCTION_HOUSE_POST_WARNING turns Post into Confirm
 (ConfirmPostCommodity). Not verified on Forever: those events and arguments, the deposit, the 5% cut.
+
+## 2026-11-26: Result conditions and tab names
+- "Only show auctions where" conditions (price each, % of market, below market by, vendor pays
+  more, tooltip says) live in the Filter panel with Match All/Any, inspired by aux's usability
+  (no code copied). Conditions check the browse row's lowest price; a condition that can't be
+  checked (no market price, no vendor price) doesn't hold.
+- A condition alone (e.g. `/vendor`, `/<5g`) is a search, as it already was from the panel.
+- Tabs named for what you do: Search & Buy, Sell, and (next) My Auctions (Aj).

@@ -60,7 +60,7 @@ end
 local function toRow(r)
   local key = r.itemKey
   local info = C_AuctionHouse.GetItemKeyInfo and C_AuctionHouse.GetItemKeyInfo(key)
-  local name, _, stack, icon = ns.Bags.ItemInfo(key.itemID)
+  local name, _, stack, icon, sell = ns.Bags.ItemInfo(key.itemID)
   local commodity
   if info and info.isCommodity ~= nil then commodity = info.isCommodity else commodity = (stack or 1) > 1 end
   local q = ns.Eye.Quote(key.itemID)
@@ -68,13 +68,17 @@ local function toRow(r)
     key = key, id = key.itemID, name = (info and info.itemName) or name or ("item " .. key.itemID),
     quality = info and info.quality, icon = (info and info.iconFileID) or icon,
     commodity = commodity, qty = r.totalQuantity, price = r.minPrice, mine = r.containsOwnerItem,
-    market = q and (q.median or q.minBuyout),
+    market = q and (q.median or q.minBuyout), vendor = sell,
   }
 end
 
+-- Stat filters and a "tooltip says" condition need the item's tooltip.
+local function needsLines(q) return (q.stats and #q.stats > 0) or q.tip end
+
 local function consider(row, q)
-  if q.stats and #q.stats > 0 then
-    local lines = Browse.TooltipLines(row.key)
+  local lines
+  if needsLines(q) then
+    lines = Browse.TooltipLines(row.key)
     if not lines then
       run.pending[ns.Results.KeyString(row.key)] = { row = row, q = q }
       if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, row.id) end
@@ -82,7 +86,7 @@ local function consider(row, q)
     end
     if not ns.Query.StatsMatch(q.stats, lines) then return end
   end
-  ns.Results.Collect(Browse.rows, run.seen, { row }, q)
+  ns.Results.Collect(Browse.rows, run.seen, { row }, q, lines)
 end
 
 local nextSearch
@@ -197,7 +201,11 @@ ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
       local lines = Browse.TooltipLines(p.row.key)
       if lines then
         run.pending[ks] = nil
-        if ns.Query.StatsMatch(p.q.stats, lines) then ns.Results.Collect(Browse.rows, run.seen, { p.row }, p.q); changed = true end
+        if ns.Query.StatsMatch(p.q.stats, lines) then
+          local before = #Browse.rows
+          ns.Results.Collect(Browse.rows, run.seen, { p.row }, p.q, lines)
+          changed = changed or #Browse.rows > before
+        end
       end
     end
   end

@@ -16,7 +16,10 @@ local sortCol, sortDesc = "price", false
 local picked -- the auction picked for an item buy
 local needs = {} -- [itemID] = quantity a caller (Eye's shopping list) asked to buy
 local function allQualities() local q = {}; for n = 0, 5 do q[n] = true end; return q end
-local choice = { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false }
+local function freshChoice()
+  return { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false, vendor = false, any = false }
+end
+local choice = freshChoice()
 local open = {}         -- tree nodes opened
 local treeOffset = 0
 local view = "results"  -- results, favorites
@@ -46,7 +49,8 @@ local function setStatus(t) status = t or ""; if f then f.status:SetText(status)
 local function extra()
   local quals = P.QualityList()
   local x = { qualities = quals, class = choice.class, sub = choice.sub, slot = choice.slot, exact = choice.exact, usable = choice.usable, stats = {},
-    maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()) }
+    maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
+    below = C.Parse(f.below:GetText()), vendor = choice.vendor or nil, tip = f.tip:GetText(), any = choice.any or nil }
   for _, label in ipairs(choice.stats) do
     for _, st in ipairs(Q.STATS) do if st[1] == label then x.stats[#x.stats + 1] = st[2] end end
   end
@@ -166,7 +170,26 @@ function P.FilterCount()
   if f.minLevel:GetText() ~= "" or f.maxLevel:GetText() ~= "" then n = n + 1 end
   if f.maxPrice:GetText() ~= "" then n = n + 1 end
   if f.maxPct:GetText() ~= "" then n = n + 1 end
+  if f.below:GetText() ~= "" then n = n + 1 end
+  if choice.vendor then n = n + 1 end
+  if f.tip:GetText() ~= "" then n = n + 1 end
   return n
+end
+
+-- The whole search in plain words (each search on its own line), or what's wrong with it.
+function P.Words()
+  local text = f.box:GetText()
+  local qs, why = Q.ParseWith(text, extra())
+  if not qs then
+    if tostring(text or ""):gsub("[%s;]", "") == "" then return "Type a name, pick a category or set a filter" end
+    return "|cffff5555" .. tostring(why) .. "|r"
+  end
+  local out = {}
+  for _, q in ipairs(qs) do
+    if q.class == nil and choice.class then q.class, q.sub, q.slot = choice.class, choice.sub, choice.slot end
+    out[#out + 1] = Q.Words(q)
+  end
+  return table.concat(out, ";\n")
 end
 
 function P.ToggleFilters(show)
@@ -309,6 +332,8 @@ function P.Draw()
   local fc = P.FilterCount()
   f.filterBtn:SetText((fc > 0 and ("Filter (" .. fc .. ")") or "Filter") .. (f.flyout:IsShown() and " <" or " >"))
   for _, c in ipairs(f.checks) do c:Refresh() end
+  f.match:Refresh()
+  if f.flyout:IsShown() then f.words:SetText(P.Words()) end
   f.status:SetText(status)
   for _, d in ipairs(f.drops) do d:Refresh() end
   for _, t in ipairs(f.toggles) do t:Refresh() end
@@ -437,7 +462,7 @@ local function build(parent)
   -- Filter side panel, opened by Filter > (as the game's own)
   local fv = CreateFrame("Frame", "MerchantsHandFilters", f, "BackdropTemplate")
   f.flyout = fv
-  fv:SetSize(250, 372)
+  fv:SetSize(250, 496)
   fv:SetPoint("TOPRIGHT", f.filterBtn, "BOTTOMRIGHT", 0, -4)
   fv:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
   fv:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -462,11 +487,11 @@ local function build(parent)
     local n = m[2]
     local c = W.Check(fv, "|cff" .. QCOL[n] .. m[1] .. "|r", function() return choice.quals[n] end,
       function(v) choice.quals[n] = v; P.Draw() end)
-    c:SetPoint("TOPLEFT", x0, -98 - (i - 1) * 20)
+    c:SetPoint("TOPLEFT", x0 + ((i - 1) % 2) * 115, -98 - math.floor((i - 1) / 2) * 20)
     f.checks[#f.checks + 1] = c
   end
-  label(fv, "Stats, all of them", x0, -224)
-  local stat = W.Dropdown(fv, { width = 220, menuWidth = 200, multi = true,
+  label(fv, "Stats, all of them", x0, -164)
+  local stat = W.Dropdown(fv, { width = 226, menuWidth = 200, multi = true,
     label = function() return #choice.stats == 0 and "Any stats" or table.concat(choice.stats, ", ") end,
     items = function()
       local out = {}
@@ -481,12 +506,38 @@ local function build(parent)
       for i, l in ipairs(choice.stats) do if l == v then table.remove(choice.stats, i); return end end
       choice.stats[#choice.stats + 1] = v
     end })
-  stat:SetPoint("TOPLEFT", x0, -240)
-  label(fv, "Price each, at most", x0, -272)
-  f.maxPrice = W.Edit(fv, 100); f.maxPrice:SetPoint("TOPLEFT", x0 + 6, -288)
-  label(fv, "% of market, at most", x0 + 120, -272)
-  f.maxPct = W.Edit(fv, 44, true); f.maxPct:SetPoint("TOPLEFT", x0 + 126, -288)
-  for _, e in ipairs({ f.maxPrice, f.maxPct }) do e:SetScript("OnTextChanged", function() P.Draw() end) end
+  stat:SetPoint("TOPLEFT", x0, -180)
+
+  -- Only show auctions where (all or any of these)
+  local line = fv:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(0.6, 0.5, 0.3, 0.6)
+  line:SetPoint("TOPLEFT", x0, -212); line:SetSize(226, 1)
+  label(fv, "Only show auctions where", x0, -220)
+  local match = W.Button(fv, "All", 50, function() choice.any = not choice.any; P.Draw() end)
+  match:SetPoint("TOPRIGHT", -12, -214)
+  function match:Refresh() self:SetText(choice.any and "Any" or "All") end
+  f.match = match
+  label(fv, "Price each, at most", x0, -240)
+  f.maxPrice = W.Edit(fv, 100); f.maxPrice:SetPoint("TOPLEFT", x0 + 6, -256)
+  label(fv, "% of market, at most", x0 + 120, -240)
+  f.maxPct = W.Edit(fv, 44, true); f.maxPct:SetPoint("TOPLEFT", x0 + 126, -256)
+  label(fv, "Below market by at least", x0, -282)
+  f.below = W.Edit(fv, 100); f.below:SetPoint("TOPLEFT", x0 + 6, -298)
+  local vendor = W.Check(fv, "Vendor pays more", function() return choice.vendor end, function(v) choice.vendor = v; P.Draw() end)
+  vendor:SetPoint("TOPLEFT", x0 + 114, -295)
+  f.checks[#f.checks + 1] = vendor
+  label(fv, "Tooltip says", x0, -324)
+  f.tip = W.Edit(fv, 220); f.tip:SetPoint("TOPLEFT", x0 + 6, -340)
+  for _, e in ipairs({ f.maxPrice, f.maxPct, f.below, f.tip }) do e:SetScript("OnTextChanged", function() P.Draw() end) end
+
+  -- In words
+  local line2 = fv:CreateTexture(nil, "ARTWORK"); line2:SetColorTexture(0.6, 0.5, 0.3, 0.6)
+  line2:SetPoint("TOPLEFT", x0, -368); line2:SetSize(226, 1)
+  label(fv, "In words", x0, -376)
+  f.words = W.Text(fv, "GameFontHighlightSmall")
+  f.words:SetPoint("TOPLEFT", x0, -392); f.words:SetWidth(226); f.words:SetHeight(64)
+  f.words:SetJustifyV("TOP")
+  if f.words.SetWordWrap then f.words:SetWordWrap(true) end
+
   f.resetFilters = W.Button(fv, "Reset filters", 100, function() P.ClearFilters() end)
   f.resetFilters:SetPoint("BOTTOMLEFT", x0, 10)
   f.applyFilters = W.Button(fv, "Search", 80, function() P.Run() end)
@@ -497,7 +548,7 @@ local function build(parent)
 
   -- Tab: level from -> level to -> price -> percent -> level from. Enter searches.
   f.box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); P.Run() end)
-  local order = { f.minLevel, f.maxLevel, f.maxPrice, f.maxPct }
+  local order = { f.minLevel, f.maxLevel, f.maxPrice, f.maxPct, f.below, f.tip }
   for i, e in ipairs(order) do
     e:SetScript("OnTabPressed", function()
       local back = IsShiftKeyDown and IsShiftKeyDown()
@@ -557,7 +608,8 @@ function P.FullText()
   local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
   return Q.ToText(f.box:GetText(), { qualities = P.QualityList(), class = choice.class, sub = choice.sub, slot = choice.slot,
     stats = choice.stats, minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable,
-    maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()) })
+    maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
+    below = C.Parse(f.below:GetText()), vendor = choice.vendor, tip = f.tip:GetText(), any = choice.any })
 end
 
 -- Saves the whole search (text and dropdowns) as a favorite.
@@ -580,15 +632,17 @@ end
 
 -- Clears the side panel's filters (not the category or the search text).
 function P.ClearFilters()
-  choice.stats, choice.quals, choice.usable = {}, allQualities(), false
+  choice.stats, choice.quals, choice.usable, choice.vendor, choice.any = {}, allQualities(), false, false, false
   f.minLevel:SetText(""); f.maxLevel:SetText(""); f.maxPrice:SetText(""); f.maxPct:SetText("")
+  f.below:SetText(""); f.tip:SetText("")
   P.Draw()
 end
 
 function P.ClearChoices()
-  choice = { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false }
+  choice = freshChoice()
   open, treeOffset = {}, 0
   f.minLevel:SetText(""); f.maxLevel:SetText(""); f.maxPrice:SetText(""); f.maxPct:SetText("")
+  f.below:SetText(""); f.tip:SetText("")
   for _, t in ipairs(f.toggles) do t:Refresh() end
   for _, d in ipairs(f.drops) do d:Refresh() end
 end
@@ -636,6 +690,6 @@ ns.Buy.onUpdate = function(kind, id, info)
   P.Draw()
 end
 
-ns.Window.Add("search", "Search", build, function() P.Draw() end, function() P.Reset() end)
+ns.Window.Add("search", "Search & Buy", build, function() P.Draw() end, function() P.Reset() end)
 
 return P

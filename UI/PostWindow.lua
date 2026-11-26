@@ -326,6 +326,6 @@ end
 
 ns.On("BAG_UPDATE_DELAYED", function() Win.Refresh() end)
 
-ns.Window.Add("post", "Post", function(parent) build(parent); return f end, function() Win.Refresh() end)
+ns.Window.Add("post", "Sell", function(parent) build(parent); return f end, function() Win.Refresh() end)
 
 return Win

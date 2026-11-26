@@ -297,8 +297,18 @@ do
   sp2.maxLevel.SetFocus = function() focused = "max" end
   sp2.minLevel.scripts.OnTabPressed(sp2.minLevel)
   check(focused == "max", "Tab goes from the first level box to the second")
+  sp2.tip:SetText("unique"); sp2.below:SetText("50s")
+  sp2.match.scripts.OnClick(sp2.match)
+  check(ns.SearchPanel.Choice().any and sp2.match.text == "Any", "Match toggles to Any")
+  check(ns.SearchPanel.FilterCount() == 3, "conditions count as filters: " .. ns.SearchPanel.FilterCount())
+  local words = ns.SearchPanel.Words()
+  check(words:find("Cloth Chest items", 1, true) and words:find('tooltip says "unique"', 1, true) and words:find(" or ", 1, true), "in words: " .. words)
+  check(ns.SearchPanel.FullText():find("tooltip unique", 1, true) and ns.SearchPanel.FullText():find("/any", 1, true), "full text has conditions: " .. ns.SearchPanel.FullText())
+  ns.SearchPanel.Draw()
+  check(sp2.words.text == words, "In words shown in the panel")
   ns.SearchPanel.ClearFilters()
   check(ns.SearchPanel.FilterCount() == 0 and ns.SearchPanel.Choice().sub == "cloth", "Reset filters keeps the category")
+  check(not ns.SearchPanel.Choice().any and sp2.tip:GetText() == "", "Reset filters clears conditions")
   ns.SearchPanel.Reset()
   check(not sp2.flyout.shown and ns.SearchPanel.Choice().class == nil, "Clear all closes the panel and the category")
 end

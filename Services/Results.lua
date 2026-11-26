@@ -16,17 +16,42 @@ function R.Pct(price, market)
   return math.floor(price * 100 / market + 0.5)
 end
 
--- rows: { {key, id, name, quality, icon, commodity, qty, price, market} }; adds pct, drops repeats
--- (first kept) and rows over the query's price or market cap. q may be nil.
-function R.Collect(into, seen, rows, q)
+-- Whether a row meets the query's result conditions ("only show auctions where"): price each at
+-- most, % of market at most, at least this far below market, a vendor pays more, the tooltip says.
+-- All must hold, or with q.any at least one. A condition that can't be checked (no market price)
+-- doesn't hold. lines: the item's tooltip lines, needed only for q.tip. No conditions: true.
+function R.Passes(r, q, lines)
+  if not q then return true end
+  local checks = {}
+  local price, market = r.price, r.market
+  if q.maxPrice then checks[#checks + 1] = price ~= nil and price <= q.maxPrice end
+  if q.maxPct then
+    local pct = r.pct or R.Pct(price, market)
+    checks[#checks + 1] = pct ~= nil and pct <= q.maxPct
+  end
+  if q.below then checks[#checks + 1] = price ~= nil and market ~= nil and market - price >= q.below end
+  if q.vendor then checks[#checks + 1] = price ~= nil and (r.vendor or 0) > price end
+  if q.tip then
+    local want, found = q.tip:lower(), false
+    for _, l in ipairs(lines or {}) do if l:lower():find(want, 1, true) then found = true; break end end
+    checks[#checks + 1] = found
+  end
+  if #checks == 0 then return true end
+  for _, ok in ipairs(checks) do
+    if q.any and ok then return true end
+    if not q.any and not ok then return false end
+  end
+  return not q.any
+end
+
+-- rows: { {key, id, name, quality, icon, commodity, qty, price, market, vendor} }; adds pct, drops
+-- repeats (first kept) and rows that fail the query's conditions (R.Passes). q may be nil.
+function R.Collect(into, seen, rows, q, lines)
   for _, r in ipairs(rows) do
     local k = R.KeyString(r.key)
     if not seen[k] then
       r.pct = R.Pct(r.price, r.market)
-      local ok = true
-      if q and q.maxPrice and not (r.price and r.price <= q.maxPrice) then ok = false end
-      if q and q.maxPct and not (r.pct and r.pct <= q.maxPct) then ok = false end
-      if ok then seen[k] = true; into[#into + 1] = r end
+      if R.Passes(r, q, lines) then seen[k] = true; into[#into + 1] = r end
     end
   end
   return into

@@ -73,6 +73,15 @@ local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 local function filter(q, tok)
   if tok == "exact" then q.exact = true; return true end
   if tok == "usable" then q.usable = true; return true end
+  if tok == "vendor" then q.vendor = true; return true end
+  if tok == "any" then q.any = true; return true end
+  local tip = tok:match("^tooltip%s+(.+)$") or tok:match("^has%s+(.+)$")
+  if tip then q.tip = trim(tip); return true end
+  local below = tok:match("^below%s+(.+)$")
+  if below then
+    local c = ns.Currency.Parse(below)
+    if c then q.below = c; return true end
+  end
   if Query.QUALITIES[tok] then q.qualities[#q.qualities + 1] = Query.QUALITIES[tok]; return true end
   local atLeast = tok:match("^(%a+)%+$")
   if atLeast and Query.QUALITIES[atLeast] then
@@ -126,7 +135,8 @@ function Query.Parse(text)
           return nil, "Not a filter: /" .. pieces[i] .. "  (try exact, usable, rare, weapon, 20-30, <1g, <80%)"
         end
       end
-      if q.text == "" and #q.qualities == 0 and not q.class and not q.minLevel and not q.usable and #q.stats == 0 then
+      if q.text == "" and #q.qualities == 0 and not q.class and not q.minLevel and not q.usable and #q.stats == 0
+        and not q.vendor and not q.tip and not q.below and not q.maxPrice and not q.maxPct then
         return nil, "Type a name or a filter to search for"
       end
       if q.exact and q.text == "" then return nil, "/exact needs a name" end
@@ -227,7 +237,7 @@ Query.QUALITY_MENU = { { "Poor", 0 }, { "Common", 1 }, { "Uncommon", 2 }, { "Rar
 
 local function hasFilters(x)
   return x and ((x.qualities and #x.qualities > 0) or x.class or x.minLevel or x.maxLevel or x.usable
-    or (x.stats and #x.stats > 0) or x.maxPrice or x.maxPct)
+    or (x.stats and #x.stats > 0) or x.maxPrice or x.maxPct or x.below or x.vendor or (x.tip and x.tip ~= ""))
 end
 
 -- Parse plus the panel's dropdown choices (extra = the same fields a query has). A choice fills
@@ -250,6 +260,10 @@ function Query.ParseWith(text, extra)
     q.usable = q.usable or extra.usable or nil
     q.maxPrice = q.maxPrice or extra.maxPrice
     q.maxPct = q.maxPct or extra.maxPct
+    q.below = q.below or extra.below
+    q.vendor = q.vendor or extra.vendor or nil
+    if not q.tip and extra.tip and extra.tip ~= "" then q.tip = extra.tip end
+    q.any = q.any or extra.any or nil
     for _, st in ipairs(extra.stats or {}) do q.stats[#q.stats + 1] = st end
   end
   return qs
@@ -277,6 +291,10 @@ function Query.ToText(text, choice)
   for _, l in ipairs(choice.stats or {}) do f[#f + 1] = "+" .. l:lower() end
   if choice.maxPrice then f[#f + 1] = "<" .. ns.Currency.Format(choice.maxPrice):gsub(" ", "") end
   if choice.maxPct then f[#f + 1] = "<" .. choice.maxPct .. "%" end
+  if choice.below then f[#f + 1] = "below " .. ns.Currency.Format(choice.below):gsub(" ", "") end
+  if choice.vendor then f[#f + 1] = "vendor" end
+  if choice.tip and choice.tip ~= "" then f[#f + 1] = "tooltip " .. choice.tip:gsub("[/;]", " ") end
+  if choice.any then f[#f + 1] = "any" end
   local suffix = #f > 0 and ("/" .. table.concat(f, "/")) or ""
   local parts = {}
   for part in (tostring(text or "") .. ";"):gmatch("([^;]*);") do
@@ -285,6 +303,70 @@ function Query.ToText(text, choice)
   end
   if #parts == 0 then return suffix end
   return table.concat(parts, "; ")
+end
+
+-- One search in plain words, for the Filter panel's "In words" line:
+--   Uncommon or better Cloth Chest items named "silk", level 20-30, with Agility,
+--   where the price each is at most 1g or the vendor pays more than the price
+local QUALITY_NAME = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+local CLASS_NAME = { [6] = "Ammo", [11] = "Quiver" }
+for _, m in ipairs(Query.CLASS_MENU) do CLASS_NAME[m[2]] = m[1] end
+
+local function qualityWords(list)
+  if not list or #list == 0 then return nil end
+  local sorted = {}
+  for _, n in ipairs(list) do sorted[#sorted + 1] = n end
+  table.sort(sorted)
+  local run = sorted[#sorted] == 5 and #sorted > 1
+  for i = 2, #sorted do if sorted[i] ~= sorted[i - 1] + 1 then run = false end end
+  if run then return QUALITY_NAME[sorted[1]] .. " or better" end
+  local names = {}
+  for _, n in ipairs(sorted) do names[#names + 1] = QUALITY_NAME[n] end
+  return table.concat(names, " or ")
+end
+
+local function statName(words)
+  for _, st in ipairs(Query.STATS) do
+    if table.concat(st[2], " ") == table.concat(words, " ") then return st[1] end
+  end
+  return table.concat(words, " ")
+end
+
+-- The result conditions of a search, in words, in the order Results.Passes checks them.
+function Query.ConditionWords(q)
+  local C, out = ns.Currency, {}
+  if q.maxPrice then out[#out + 1] = "the price each is at most " .. C.Format(q.maxPrice) end
+  if q.maxPct then out[#out + 1] = "the price is at most " .. q.maxPct .. "% of market" end
+  if q.below then out[#out + 1] = "the price is at least " .. C.Format(q.below) .. " below market" end
+  if q.vendor then out[#out + 1] = "a vendor pays more than the price" end
+  if q.tip then out[#out + 1] = 'the tooltip says "' .. q.tip .. '"' end
+  return out
+end
+
+function Query.Words(q)
+  local head = {}
+  head[#head + 1] = qualityWords(q.qualities)
+  if q.sub and Query.SUBTYPES[q.sub] then head[#head + 1] = Query.SUBTYPES[q.sub][1]
+  elseif q.class and CLASS_NAME[q.class] then head[#head + 1] = CLASS_NAME[q.class] end
+  if q.slot and Query.SLOTS[q.slot] then head[#head + 1] = Query.SLOTS[q.slot][1] end
+  head[#head + 1] = "items"
+  local s = table.concat(head, " ")
+  if s == "items" then s = "Any items" end
+  if q.text and q.text ~= "" then s = s .. (q.exact and ' called exactly "' or ' named "') .. q.text .. '"' end
+  local extra = {}
+  if q.minLevel then
+    extra[#extra + 1] = (q.maxLevel and q.maxLevel ~= q.minLevel) and ("level " .. q.minLevel .. "-" .. q.maxLevel) or ("level " .. q.minLevel)
+  end
+  if q.usable then extra[#extra + 1] = "that you can use" end
+  if q.stats and #q.stats > 0 then
+    local names = {}
+    for _, w in ipairs(q.stats) do names[#names + 1] = statName(w) end
+    extra[#extra + 1] = "with " .. table.concat(names, " and ")
+  end
+  if #extra > 0 then s = s .. ", " .. table.concat(extra, ", ") end
+  local conds = Query.ConditionWords(q)
+  if #conds > 0 then s = s .. ", where " .. table.concat(conds, q.any and " or " or " and ") end
+  return s
 end
 
 -- Keeps a search in a most-recent-first list without repeats (case ignored), at most `max`.

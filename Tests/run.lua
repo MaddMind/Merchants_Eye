@@ -86,7 +86,8 @@ eq(Q.Parse("bolt/25")[1].minLevel, 25, "single level")
 eq(Q.Parse("x/trade")[1].class, 7, "trade goods")
 local bad, why = Q.Parse("linen/shiny"); eq(bad, nil, "unknown filter refused"); eq(why:find("/shiny", 1, true) ~= nil, true, "says which")
 eq(Q.Parse(""), nil, "empty refused"); eq(Q.Parse(" ; ; "), nil, "only separators refused")
-eq(Q.Parse("/<5g"), nil, "a price cap alone is not a search")
+eq(Q.Parse("/<5g")[1].maxPrice, 50000, "a price cap alone is a search (as from the Filter panel)")
+eq(Q.Parse("/any"), nil, "match any alone is not a search")
 eq(Q.Parse("/exact"), nil, "exact needs a name")
 eq(#Q.Parse("a;b;;c"), 3, "empty parts skipped")
 -- Stat filters: every word on one tooltip line
@@ -144,6 +145,45 @@ eq(Q.Parse("/ammo")[1].class, 6, "ammo")
 
 eq(Q.ToText("silk", { maxPrice = 15000, maxPct = 80 }), "silk/<1g50s00c/<80%", "price caps written out")
 eq(Q.Parse("silk/<1g50s00c/<80%")[1].maxPrice, 15000, "and read back")
+
+-- Result conditions: below market, vendor pays more, tooltip says, match any
+local cq = Q.Parse("/vendor/below 50s/tooltip Unique/any")[1]
+eq(cq.vendor, true, "vendor token"); eq(cq.below, 5000, "below token"); eq(cq.tip, "unique", "tooltip token"); eq(cq.any, true, "any token")
+eq(Q.Parse("/has bind on equip")[1].tip, "bind on equip", "has is tooltip too")
+eq(Q.Parse("/below xyz"), nil, "below needs money")
+eq(Q.ToText("", { below = 5000, vendor = true, tip = "unique", any = true }), "/below 50s00c/vendor/tooltip unique/any", "conditions written out")
+local back = Q.Parse(Q.ToText("silk", { below = 5000, vendor = true, tip = "Unique", any = true }))[1]
+eq(back.below, 5000, "below read back"); eq(back.vendor, true, "vendor read back"); eq(back.tip, "unique", "tip read back"); eq(back.any, true, "any read back")
+local pw = Q.ParseWith("", { vendor = true, tip = "unique", below = 100, any = true })
+eq(#pw, 1, "conditions alone search"); eq(pw[1].vendor and pw[1].tip and pw[1].below and pw[1].any and true, true, "conditions merged")
+eq(Q.ParseWith("", { tip = "" }), nil, "empty tooltip text is no filter")
+
+-- Passes
+local P_ = R.Passes
+eq(P_({ price = 90, market = 100 }, nil), true, "no query passes")
+eq(P_({ price = 90, market = 100 }, {}), true, "no conditions pass")
+eq(P_({ price = 90, market = 100 }, { below = 10 }), true, "10 below market")
+eq(P_({ price = 91, market = 100 }, { below = 10 }), false, "only 9 below")
+eq(P_({ price = 91 }, { below = 10 }), false, "no market: below fails")
+eq(P_({ price = 90, vendor = 95 }, { vendor = true }), true, "vendor pays more")
+eq(P_({ price = 95, vendor = 95 }, { vendor = true }), false, "vendor pays the same")
+eq(P_({ price = 95 }, { vendor = true }), false, "no vendor price")
+eq(P_({ price = 1 }, { tip = "unique" }, { "Thing", "Unique-Equipped" }), true, "tooltip says, case ignored")
+eq(P_({ price = 1 }, { tip = "unique" }, { "Thing" }), false, "tooltip lacks it")
+eq(P_({ price = 1 }, { tip = "unique" }), false, "no tooltip lines")
+eq(P_({ price = 200, vendor = 300, market = 100 }, { maxPrice = 100, vendor = true }), false, "all: one fails")
+eq(P_({ price = 200, vendor = 300, market = 100 }, { maxPrice = 100, vendor = true, any = true }), true, "any: one holds")
+eq(P_({ price = 200, market = 100 }, { maxPrice = 100, maxPct = 80, any = true }), false, "any: none hold")
+eq(#R.Collect({}, {}, { { key = 1, price = 10, vendor = 20 }, { key = 2, price = 30, vendor = 20 } }, { vendor = true }), 1, "collect uses conditions")
+
+-- In words
+eq(Q.Words(Q.Parse("silk/uncommon+/cloth/chest/20-30/usable/+agility/<1g/vendor/any")[1]),
+  'Uncommon or better Cloth Chest items named "silk", level 20-30, that you can use, with Agility, where the price each is at most 1g 00s 00c or a vendor pays more than the price',
+  "in words")
+eq(Q.Words(Q.Parse("linen cloth/exact")[1]), 'Any items called exactly "linen cloth"', "exact in words")
+eq(Q.Words(Q.Parse("/rare/epic/weapon/<80%/below 1g")[1]),
+  "Rare or Epic Weapon items, where the price is at most 80% of market and the price is at least 1g 00s 00c below market", "conditions joined with and")
+eq(Q.Words(Q.Parse("/+fire spell damage/+shadow spell damage/15")[1]), "Any items, level 15, with Fire Spell Damage and Shadow Spell Damage", "stats by name")
 
 -- Results
 eq(R.KeyString({ itemID = 5, itemLevel = 10 }), "5:10:0:0", "key string")

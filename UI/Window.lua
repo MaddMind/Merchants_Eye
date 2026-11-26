@@ -1,4 +1,4 @@
--- Merchant's Hand's window: one frame with a tab per panel (Search, Post). Opens beside the
+-- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell). Opens beside the
 -- auction house, or beside auxForever's window when that is open (aux is never moved or changed).
 -- Drag the title to move it; the position is kept.
 local _, ns = ...
@@ -92,10 +92,10 @@ local function build()
   for _, name in ipairs(Window.order) do
     local p = Window.panels[name]
     local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    b:SetSize(80, 22); b:SetPoint("TOPLEFT", x, -8); b:SetText(p.label)
+    b:SetSize(104, 22); b:SetPoint("TOPLEFT", x, -8); b:SetText(p.label)
     b:SetScript("OnClick", function() Window.Show(name) end)
     f.tabs[name] = b
-    x = x + 84
+    x = x + 108
     p.frame = p.build(f)
     p.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -Window.TOP)
     p.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
