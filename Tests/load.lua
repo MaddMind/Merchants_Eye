@@ -496,6 +496,18 @@ db.window = { point = "CENTER", x = 5 }
 byLabel["Window position"].button.scripts.OnClick(byLabel["Window position"].button)
 check(db.window.point == nil, "position reset")
 check(ns.Window.Frame().settings and ns.Window.Frame().settings.text == "Settings", "Settings button on the window")
+
+-- Real tabs: the shown panel's tab is selected, the others not
+ns.Window.Show("post")
+local tabs = ns.Window.Frame().tabs
+check(tabs.post.selected and not tabs.search.selected and not tabs.auctions.selected, "Sell tab selected")
+ns.Window.Show("search")
+check(tabs.search.selected and not tabs.post.selected, "Search & Buy tab selected")
+local vt = ns.SearchPanel.Frame().viewTabs
+ns.SearchPanel.ShowView("favorites")
+check(vt.favorites.selected and not vt.results.selected, "Favorites tab selected")
+ns.SearchPanel.ShowView("results")
+check(vt.results.selected and not vt.favorites.selected, "Results tab selected")
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

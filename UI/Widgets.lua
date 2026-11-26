@@ -133,6 +133,42 @@ function W.Check(parent, labelText, get, set)
   return c
 end
 
+-- A tab: a raised label with a border on three sides. The selected one is lit and joins the
+-- panel below it (its bottom edge is covered with the panel colour). bg = the panel's colour.
+local BORDER = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+  tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+function W.Tab(parent, label, w, onClick, bg)
+  bg = bg or { 0.06, 0.06, 0.08 }
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b:SetSize(w, 26)
+  if b.SetBackdrop then b:SetBackdrop(BORDER) end
+  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  b.label:SetPoint("CENTER", 0, -1)
+  if b.SetFontString then b:SetFontString(b.label) end
+  b:SetText(label)
+  b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 4, -4); b.hl:SetPoint("BOTTOMRIGHT", -4, 2)
+  b.hl:SetColorTexture(1, 1, 1, 0.08)
+  -- Covers the tab's own bottom edge and the panel's border under it, so the tab joins the panel.
+  b.join = b:CreateTexture(nil, "OVERLAY")
+  b.join:SetPoint("BOTTOMLEFT", 3, -4); b.join:SetPoint("BOTTOMRIGHT", -3, -4); b.join:SetHeight(8)
+  b.join:SetColorTexture(bg[1], bg[2], bg[3], 1)
+  b:SetScript("OnClick", onClick)
+  function b:SetSelected(on)
+    self.selected = on and true or false
+    if self.SetBackdropColor then
+      if on then
+        self:SetBackdropColor(bg[1], bg[2], bg[3], 1); self:SetBackdropBorderColor(0.8, 0.65, 0.3, 1)
+      else
+        self:SetBackdropColor(0.13, 0.13, 0.15, 1); self:SetBackdropBorderColor(0.4, 0.4, 0.45, 1)
+      end
+    end
+    if on then self.label:SetTextColor(1, 0.82, 0) else self.label:SetTextColor(0.7, 0.7, 0.7) end
+    self.join:SetShown(self.selected)
+  end
+  b:SetSelected(false)
+  return b
+end
+
 -- A toggle button: lit when on.
 function W.Toggle(parent, label, w, get, set)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")

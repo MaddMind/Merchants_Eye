@@ -319,7 +319,7 @@ function P.Draw()
     else b:Hide() end
   end
   for name, frame in pairs(f.views) do frame:SetShown(name == view) end
-  for name, b in pairs(f.viewTabs) do if b.SetEnabled then b:SetEnabled(name ~= view) end end
+  for name, b in pairs(f.viewTabs) do b:SetSelected(name == view) end
   drawTree()
   drawFavorites()
   drawDetail()
@@ -387,15 +387,25 @@ local function build(parent)
   end
 
   -- View tabs on the right
+  -- A bordered box for the views, with Results and Favorites as tabs on its top edge.
+  local box = CreateFrame("Frame", nil, f, "BackdropTemplate")
+  box:SetPoint("TOPLEFT", RIGHT_X - 8, treeTop - 20); box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD + 6, PAD + 26)
+  if box.SetBackdrop then
+    box:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    box:SetBackdropColor(0.09, 0.09, 0.11, 1); box:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
+  end
+  f.viewBox = box
   f.viewTabs, f.views = {}, {}
-  local tx = RIGHT_X
+  local tx = 6
   for _, v in ipairs({ { "results", "Results" }, { "favorites", "Favorites" } }) do
-    local b = W.Button(f, v[2], 84, function() P.ShowView(v[1]) end)
-    b:SetPoint("TOPLEFT", tx, treeTop + 2)
+    local b = W.Tab(box, v[2], 96, function() P.ShowView(v[1]) end, { 0.09, 0.09, 0.11 })
+    b:SetPoint("BOTTOMLEFT", box, "TOPLEFT", tx, -3)
     f.viewTabs[v[1]] = b
-    tx = tx + 88
+    tx = tx + 98
     local fr = CreateFrame("Frame", nil, f)
     fr:SetPoint("TOPLEFT", RIGHT_X, treeTop - 26); fr:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, PAD + 28)
+    fr:SetFrameLevel((box:GetFrameLevel() or 1) + 2)
     f.views[v[1]] = fr
   end
   f.category = W.Text(f); f.category:SetPoint("LEFT", f.viewTabs.favorites, "RIGHT", 12, 0); f.category:SetWidth(360)

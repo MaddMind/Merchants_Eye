@@ -62,6 +62,7 @@ local function build()
   f:SetBackdropColor(0.06, 0.06, 0.08, 1)
   f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
   f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true)
+  f:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", function(self)
@@ -94,15 +95,15 @@ local function build()
   f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
   f.settings:SetText("Settings")
   f.settings:SetScript("OnClick", function() ns.SettingsPanel.Open() end)
+  -- Tabs along the top edge of the window, as the game's own windows have.
   f.tabs = {}
-  local x = 160
+  local x = 14
   for _, name in ipairs(Window.order) do
     local p = Window.panels[name]
-    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    b:SetSize(104, 22); b:SetPoint("TOPLEFT", x, -8); b:SetText(p.label)
-    b:SetScript("OnClick", function() Window.Show(name) end)
+    local b = ns.Widgets.Tab(f, p.label, 120, function() Window.Show(name) end)
+    b:SetPoint("BOTTOMLEFT", f, "TOPLEFT", x, -3)
     f.tabs[name] = b
-    x = x + 108
+    x = x + 122
     p.frame = p.build(f)
     p.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -Window.TOP)
     p.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -126,7 +127,7 @@ function Window.Show(name)
   ns.Widgets.CloseMenu()
   for n, p in pairs(Window.panels) do
     if n == name then p.frame:Show() else p.frame:Hide() end
-    if f.tabs[n].SetEnabled then f.tabs[n]:SetEnabled(n ~= name) end
+    f.tabs[n]:SetSelected(n == name)
   end
   if ns.Search.IsOpen() then Window.HideGameAH() end
   if not f:IsShown() then position(); f:Show() end
