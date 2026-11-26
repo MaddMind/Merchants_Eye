@@ -267,6 +267,18 @@ check(#ns.Diagnostics.Errors() == 0, "multi-recipe list draws without errors: " 
 check(lw.sub.text == "2 recipes, 3 materials to buy", "all recipes and materials counted (one is in the mail): " .. tostring(lw.sub.text))
 check(ns.LiveAH.IsCommodity(2589) == true and ns.LiveAH.IsCommodity(9999) == false, "commodity from stack size")
 ns.ListWindow.Hide()
+-- Names, once seen, stay even when the game's lookup returns nil again
+check(ns.Items.Name(2589) == "Item2589", "name read")
+local realName = C_Item.GetItemNameByID
+C_Item.GetItemNameByID = function() return nil end
+local oldInfo = C_Item.GetItemInfo; C_Item.GetItemInfo = function() return nil end
+local asked = 0; C_Item.RequestLoadItemDataByID = function() asked = asked + 1 end
+check(ns.Items.Name(2589) == "Item2589", "name kept when the lookup forgets it")
+check(ns.db.names[2589] == "Item2589", "name saved for next session")
+check(ns.Items.Label(424242) == "Loading item 424242...", "unloaded item says it is loading")
+ns.Items.Name(424242); ns.Items.Name(424242)
+check(asked == 1, "a missing item is requested once: " .. asked)
+C_Item.GetItemNameByID, C_Item.GetItemInfo = realName, oldInfo
 -- Item tooltips: our block is appended through the tooltip post-call
 check(#postCalls == 1, "tooltip post-call registered")
 local tip = { lines = {} }

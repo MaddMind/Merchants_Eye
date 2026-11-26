@@ -12,6 +12,7 @@ Core\Sources.lua
 Core\Config.lua
 Core\Diagnostics.lua
 Core\Events.lua
+Core\Items.lua
 Services\Freshness.lua
 Services\Profit.lua
 Services\Shopping.lua

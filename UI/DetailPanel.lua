@@ -18,11 +18,7 @@ local matRows = {}     -- pooled material table rows
 
 local function S() return ns.db.settings end
 
-local function itemName(id)
-  local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
-  if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-  return name or ("item " .. id)
-end
+local function itemName(id) return ns.Items.Label(id) end
 
 local function owned(id)
   local includeBank = S().shopping.includeBank

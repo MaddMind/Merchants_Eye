@@ -28,11 +28,7 @@ local lastNeeds, lastMerged = {}, {}
 local function S() return ns.db.settings end
 local function listName() return ns.Lists.DEFAULT end
 
-local function itemName(id)
-  local name = id and C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
-  if id and not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-  return name or (id and ("item " .. id)) or "?"
-end
+local function itemName(id) return ns.Items.Label(id) end
 
 local function count(id, bank)
   if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, bank) or 0 end
