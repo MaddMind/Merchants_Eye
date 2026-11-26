@@ -7,7 +7,6 @@ local _, ns = ...
 local Column = {}
 ns.RecipeColumn = Column
 
-local COL_WIDTH = 58   -- room for "+1g 05s" or "-100%"
 local EDGE = 4         -- gap to the row's right edge
 local GAP = 6          -- gap between the name (or count) and the column
 local RESULT_SECONDS = 30
@@ -58,29 +57,62 @@ local function fitLabel(frame, columnLeftInset)
   end
 end
 
-function Column.Decorate(frame, node)
-  local recipeID = ns.Professions.RowRecipeID(node)
-  local fs = frame.MerchantsEyeValue
-  if not recipeID or Column.Blocked() then
-    if fs then fs:Hide() end
-    return
-  end
+-- Column slots per mode, right to left: each is { width, mode to format with }.
+-- "both" is two aligned columns (money, then percent) so neither is ever cut off.
+local SLOTS = {
+  percent = { { 44, "percent" } },
+  margin = { { 44, "margin" } },
+  money = { { 70, "money" } },
+  both = { { 44, "percent" }, { 70, "money" } },
+  pace = { { 20, "pace" } },
+  dot = { { 14, "dot" } },
+}
+local SLOT_GAP = 6
+
+local function slot(frame, i)
+  frame.MerchantsEyeSlots = frame.MerchantsEyeSlots or {}
+  local fs = frame.MerchantsEyeSlots[i]
   if not fs then
     fs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     fs:SetJustifyH("RIGHT")
-    fs:SetWidth(COL_WIDTH)
     if fs.SetWordWrap then fs:SetWordWrap(false) end
-    frame.MerchantsEyeValue = fs
+    frame.MerchantsEyeSlots[i] = fs
   end
-  local gap = ahledgerGap()
-  fs:ClearAllPoints()
-  fs:SetPoint("RIGHT", frame, "RIGHT", -(EDGE + gap), 0)
-  local text, tone = ns.RowFormat.Text(Column.Evaluate(recipeID, time()), settings().profit.listMode)
-  local c = ns.RowFormat.COLORS[tone]
-  fs:SetText(text)
-  fs:SetTextColor(c[1], c[2], c[3])
-  fs:Show()
-  fitLabel(frame, EDGE + gap + COL_WIDTH)
+  return fs
+end
+
+local function hideSlots(frame, from)
+  for i, fs in ipairs(frame.MerchantsEyeSlots or {}) do
+    if i >= from then fs:Hide() end
+  end
+end
+
+function Column.Decorate(frame, node)
+  local recipeID = ns.Professions.RowRecipeID(node)
+  local mode = settings().profit.listMode
+  local slots = SLOTS[mode]
+  if not recipeID or not slots or Column.Blocked() then
+    hideSlots(frame, 1)
+    return
+  end
+  local res = Column.Evaluate(recipeID, time())
+  local right = EDGE + ahledgerGap()
+  for i, def in ipairs(slots) do
+    local fs = slot(frame, i)
+    local text, tone = ns.RowFormat.Text(res, def[2])
+    local c = ns.RowFormat.COLORS[tone]
+    fs:SetText(text)
+    fs:SetTextColor(c[1], c[2], c[3])
+    -- Never cut a number: a rare value wider than its slot widens that row's slot.
+    local width = math.max(def[1], math.ceil((fs:GetStringWidth() or 0) + 2))
+    fs:SetWidth(width)
+    fs:ClearAllPoints()
+    fs:SetPoint("RIGHT", frame, "RIGHT", -right, 0)
+    fs:Show()
+    right = right + width + SLOT_GAP
+  end
+  hideSlots(frame, #slots + 1)
+  fitLabel(frame, right - SLOT_GAP)
 end
 
 -- Extra lines in the row's own tooltip: the numbers behind the column.
