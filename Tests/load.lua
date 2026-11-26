@@ -727,15 +727,22 @@ MWn.Hide()
 check(#ns.Diagnostics.Errors() == 0, "no errors in the inventory: " .. tostring(ns.Diagnostics.Errors()[1]))
 -- When Sell Price is text with coin atlases (Forever), AH Price copies that markup
 do
-  local fsl = { GetText = function() return "Sell Price: 42|A:coin-silver:13:13:1:0|a" end, GetTextColor = function() return 1, 1, 1 end }
+  local fsl = { GetText = function() return "Sell Price: 42|A:coin-silver:13:13:1:0|a" end, GetTextColor = function() return 1, 1, 1 end,
+    GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
+  -- the measuring string: 7 px per character, so "Sell Price:" is 77 and "AH Price:" 63 (pad 14)
+  local oldCF = CreateFrame
+  CreateFrame = function(...) local f = oldCF(...); f.CreateFontString = function()
+    local t = {}; return { SetFont = function() end, SetText = function(_, x) t.x = x end, GetStringWidth = function() return #(t.x or "") * 7 end }
+  end; return f end
   _G.AtlasTipTextLeft1 = fsl
   local added
   local at2 = { GetName = function() return "AtlasTip" end, NumLines = function() return 1 end,
     AddLine = function(_, text, r) added = { text, r } end }
-  local how = ns.Tooltip.AddInline(at2, { label = "AH Price:", textLabel = "AH  Price:", money = 10199 })
-  check(how == "atlas" and added and added[1] == "AH  Price: 1|A:coin-gold:13:13:1:0|a 1|A:coin-silver:13:13:1:0|a 99|A:coin-copper:13:13:1:0|a" and added[2] == 1,
+  local how = ns.Tooltip.AddInline(at2, { label = "AH Price:", money = 10199 })
+  check(how == "atlas" and added and added[1] == "AH|TInterface\\AddOns\\MerchantsEye\\Media\\Blank:1:14|t Price: 1|A:coin-gold:13:13:1:0|a 1|A:coin-silver:13:13:1:0|a 99|A:coin-copper:13:13:1:0|a" and added[2] == 1,
     "AH Price drawn in Sell Price's atlas markup: " .. tostring(added and added[1]))
   _G.AtlasTipTextLeft1 = nil
+  CreateFrame = oldCF
 end
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")

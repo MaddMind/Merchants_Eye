@@ -214,17 +214,48 @@ function Tip.SellPriceAtlas(tooltip)
     if args then
       local r, g, b = 1, 1, 1
       if fs.GetTextColor then r, g, b = fs:GetTextColor() end
-      return args, r, g, b
+      return args, r, g, b, fs, t:match("^(.-)%s*%-?%d")
     end
   end
   return nil
 end
 
+-- The AH Price label padded so "Price:" ends where Sell Price's does: the width difference of
+-- the two labels in the Sell Price line's own font, measured once per font and filled with a
+-- transparent inline texture between "AH" and "Price:". Falls back to the plain label.
+local BLANK = "Interface\\AddOns\\MerchantsEye\\Media\\Blank"
+local measurer, padCache = nil, {}
+function Tip.PaddedLabel(fs, sellLabel, label)
+  local first, rest = label:match("^(%S+)(%s.*)$")
+  if not (first and fs and fs.GetFont and sellLabel and CreateFrame) then return label end
+  local font, size, flags = fs:GetFont()
+  if not font then return label end
+  local key = font .. ":" .. tostring(size) .. ":" .. tostring(flags) .. ":" .. sellLabel .. ":" .. label
+  local pad = padCache[key]
+  if pad == nil then
+    if not measurer then
+      local f = CreateFrame("Frame", nil, UIParent); f:Hide()
+      measurer = f:CreateFontString(nil, "OVERLAY")
+    end
+    measurer:SetFont(font, size, flags)
+    measurer:SetText(sellLabel); local a = (measurer.GetStringWidth and measurer:GetStringWidth()) or 0
+    measurer:SetText(label); local b = (measurer.GetStringWidth and measurer:GetStringWidth()) or 0
+    pad = (a > 0 and b > 0) and math.floor(a - b + 0.5) or 0
+    padCache[key] = pad
+  end
+  if pad <= 0 then return label end
+  return first .. string.format("|T%s:1:%d|t", BLANK, pad) .. rest
+end
+
 function Tip.AddInline(tooltip, l)
-  local args, sr, sg, sb = Tip.SellPriceAtlas(tooltip)
+  local args, sr, sg, sb, sfs, sellLabel = Tip.SellPriceAtlas(tooltip)
   if args then
-    Tip.inlineHow = "text with coin atlas " .. args .. ", copied from Sell Price"
-    tooltip:AddLine((l.textLabel or l.label) .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. (l.note or ""), l.r or sr, l.g or sg, l.b or sb)
+    local label = l.label
+    local pok, padded = pcall(Tip.PaddedLabel, sfs, sellLabel, l.label)
+    if pok and padded then label = padded end
+    local padW = label:match(":1:(%d+)|t")
+    Tip.inlineHow = "text with coin atlas " .. args .. ", copied from Sell Price; label padded " .. (padW or "0") .. " px"
+    tooltip:AddLine(label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. (l.note or ""), l.r or sr, l.g or sg, l.b or sb)
     return "atlas"
   end
   if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then
