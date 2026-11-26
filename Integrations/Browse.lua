@@ -11,6 +11,7 @@ Browse.MAX_PER_SEARCH = 3000 -- results read per search (cheapest first); wide c
 local TIMEOUT = 8
 local run, gen = nil, 0
 local itemWait = nil -- { key, ks, gen }
+local loadLater, loadWaiting -- an item to load once the auction house is free (see LoadItem)
 
 local function notify(kind, a) if Browse.onUpdate then Browse.onUpdate(kind, a) end end
 
@@ -193,7 +194,6 @@ end
 
 -- Loads the auctions of a non-commodity item (for buying one). Returns true, or false and why.
 -- While the auction house is busy (or a search is still running) it waits and loads it after.
-local loadLater
 function Browse.LoadItem(key)
   local AH = C_AuctionHouse
   if not ns.Search.IsOpen() then return false, "Open the auction house first" end
@@ -230,7 +230,7 @@ end
 
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() if run and not run.done then readResults() end end)
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() if run and not run.done then readResults() end end)
-local function loadWaiting()
+loadWaiting = function()
   if loadLater and not (run and not run.done) then
     local key = loadLater
     Browse.LoadItem(key)

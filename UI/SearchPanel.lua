@@ -13,7 +13,8 @@ local LIST_W = 640
 local LISTINGS = 4
 local f, offset, sel, status = nil, 0, nil, ""
 local sortCol, sortDesc = "price", false
-local picked -- the auction picked for an item buy
+local picked -- the auction a single item buy goes to (always the cheapest listed)
+local batch  -- buying several of an item, one auction at a time: { id, want, left, estimate }
 local needs = {} -- [itemID] = quantity a caller (Eye's shopping list) asked to buy
 local function allQualities() local q = {}; for n = 0, 5 do q[n] = true end; return q end
 local function freshChoice()
@@ -110,11 +111,11 @@ local function sorted()
 end
 
 function P.Select(row)
-  sel, picked = row, nil
+  sel, picked, batch = row, nil, nil
   ns.Buy.Cancel()
+  f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or (f.qty:GetText() ~= "" and f.qty:GetText() or "1"))
   if row.commodity then
     ns.Search.Queue({ row.id }, true)
-    f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or (f.qty:GetText() ~= "" and f.qty:GetText() or "1"))
   else
     local ok, why = ns.Browse.LoadItem(row.key)
     if not ok then setStatus("|cffff5555" .. why .. "|r") end
@@ -126,16 +127,26 @@ local function listingsFor(row)
   return ns.Browse.listings[ns.Results.KeyString(row.key)]
 end
 
--- What the Buy button would spend: commodity walk for the typed quantity, or the picked auction.
+-- An item's auctions as tiers for Results.Walk (cheapest first; each groups `quantity` auctions).
+local function itemTiers(list)
+  local t = {}
+  for _, a in ipairs(list or {}) do t[#t + 1] = { unitPrice = a.buyout, quantity = a.quantity or 1 } end
+  return t
+end
+
+-- What the Buy button would spend for the typed quantity, cheapest listings first.
 function P.Estimate()
   if not sel then return nil end
+  local qty = tonumber(f.qty:GetText())
   if sel.commodity then
     local res = ns.Search.results[sel.id]
-    local qty = tonumber(f.qty:GetText())
     if not (res and qty and qty > 0) then return nil end
     return ns.Results.Walk(res.tiers, qty), qty
   end
-  return picked and { total = picked.buyout, got = 1, enough = true }, picked and 1
+  local list = listingsFor(sel)
+  if batch and batch.id == sel.id then qty = batch.left end
+  if not (list and qty and qty > 0) then return nil end
+  return ns.Results.Walk(itemTiers(list), qty), qty
 end
 
 local function drawFavorites()
@@ -245,6 +256,7 @@ local function drawDetail()
   local d = f.detail
   for _, l in ipairs(d.listings) do l:Hide() end
   d.qty:Hide(); d.qtyLabel:Hide()
+  if sel then d.qty:Show(); d.qtyLabel:Show() end
   if not sel then
     d.name:SetText("Pick a result to buy it")
     d.info:SetText(""); d.cost:SetText(""); f.buy:Disable(); f.buy:SetText("Buy")
@@ -256,7 +268,6 @@ local function drawDetail()
     .. (cost and ("   you paid " .. C.Coins(cost)) or ""))
   local phase = ns.Buy.Phase()
   if sel.commodity then
-    d.qty:Show(); d.qtyLabel:Show()
     local w, qty = P.Estimate()
     if not ns.Search.results[sel.id] then d.cost:SetText("Loading listings...")
     elseif w then
@@ -268,7 +279,15 @@ local function drawDetail()
     if not list then d.cost:SetText("Loading auctions...")
     elseif #list == 0 then d.cost:SetText("No auctions with a buyout")
     else
-      d.cost:SetText(picked and ("Buyout " .. C.Coins(picked.buyout)) or "Pick an auction")
+      picked = list[1] -- always the cheapest
+      local w = P.Estimate()
+      if batch and batch.id == sel.id then
+        d.cost:SetText("Bought " .. (batch.want - batch.left) .. " of " .. batch.want .. ", " .. batch.left .. " to go"
+          .. (w and ("  about " .. C.Coins(w.total) .. " more") or ""))
+      elseif w then
+        d.cost:SetText("Cost " .. C.Coins(w.total) .. (w.enough and "" or ("  |cffff5555only " .. w.got .. " up|r"))
+          .. (w.top and ("  up to " .. C.Coins(w.top) .. " each") or "") .. "  |cffaaaaaacheapest first|r")
+      else d.cost:SetText("Type how many") end
       for i = 1, LISTINGS do
         local a, b = list[i], d.listings[i]
         if a then
@@ -286,6 +305,8 @@ local function drawDetail()
     setStatus((ns.Buy.Rose(o) and "|cffff7755Price rose since the search: |r" or "") .. "Confirm to pay " .. C.Coins(o.total))
   elseif phase == "quoting" or phase == "buying" then
     f.buy:SetText(phase == "quoting" and "Asking..." or "Buying..."); f.buy:Disable()
+  elseif batch and batch.id == sel.id and batch.left > 0 then
+    f.buy:SetText(picked and ("Buy next " .. C.Short(picked.buyout)) or "Loading..."); if picked then f.buy:Enable() else f.buy:Disable() end
   else
     f.buy:SetText("Buy")
     if sel.commodity or picked then f.buy:Enable() else f.buy:Disable() end
@@ -460,7 +481,7 @@ local function build(parent)
   d.info = W.Text(rv); d.info:SetPoint("TOPLEFT", 0, dy - 18); d.info:SetWidth(LIST_W)
   d.qtyLabel = W.Text(rv); d.qtyLabel:SetPoint("TOPLEFT", 0, dy - 40); d.qtyLabel:SetText("Buy how many")
   f.qty = W.Edit(rv, 60, true); f.qty:SetPoint("TOPLEFT", 90, dy - 36)
-  f.qty:SetScript("OnTextChanged", function() ns.Buy.Cancel(); drawDetail() end)
+  f.qty:SetScript("OnTextChanged", function(_, user) if user then batch = nil end; ns.Buy.Cancel(); drawDetail() end)
   f.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   d.qty = f.qty
   d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 160, dy - 40); d.cost:SetWidth(460)
@@ -603,8 +624,26 @@ function P.Buy()
     if not w then return false, "Type how many" end
     if not w.enough then setStatus("|cffff5555Only " .. w.got .. " listed|r"); return false, "not enough" end
     ok, why = ns.Buy.StartCommodity(sel.id, qty, w.total)
-  else
+  elseif batch and batch.id == sel.id and batch.left > 0 then
+    -- Later items of a batch: you confirmed the batch, so each click buys the cheapest one left.
+    local list = listingsFor(sel)
+    picked = list and list[1]
     ok, why = ns.Buy.ArmItem(sel.id, picked)
+    if ok then ok, why = ns.Buy.Confirm() end
+  else
+    local w, qty = P.Estimate()
+    if not w then return false, "Type how many" end
+    if not w.enough then setStatus("|cffff5555Only " .. w.got .. " up|r"); return false, "not enough" end
+    picked = listingsFor(sel)[1]
+    ok, why = ns.Buy.ArmItem(sel.id, picked)
+    if ok then
+      batch = qty > 1 and { id = sel.id, want = qty, left = qty, estimate = w.total } or nil
+      if batch then
+        setStatus("Confirm to buy " .. qty .. ", cheapest first, about " .. C.Coins(w.total) .. ": then one click per item")
+        P.Draw()
+        return ok, why
+      end
+    end
   end
   if not ok then setStatus("|cffff5555" .. why .. "|r") end
   P.Draw()
@@ -689,12 +728,25 @@ ns.Search.onUpdate = function(id)
 end
 ns.Buy.onUpdate = function(kind, id, info)
   if kind == "bought" then
-    setStatus("|cff55ff55Bought " .. ((info and info.qty) or (info and info.auction and info.auction.quantity) or "") .. ": it comes by mail|r")
-    if sel and sel.id == id then
-      if sel.commodity then ns.Search.Queue({ id }, true) else ns.Browse.LoadItem(sel.key) end
+    if batch and batch.id == id and info and info.kind == "item" then
+      batch.left = batch.left - 1
+      if batch.left > 0 then
+        setStatus("|cff55ff55Bought " .. (batch.want - batch.left) .. " of " .. batch.want .. "|r: click Buy next for another")
+      else
+        setStatus("|cff55ff55Bought all " .. batch.want .. ": they come by mail|r")
+        batch = nil
+      end
+    else
+      setStatus("|cff55ff55Bought " .. ((info and info.qty) or 1) .. ": it comes by mail|r")
     end
-  elseif kind == "failed" then setStatus("|cffff5555" .. tostring(info) .. "|r")
-  elseif kind == "cancelled" then setStatus("")
+    if sel and sel.id == id then
+      if sel.commodity then ns.Search.Queue({ id }, true)
+      else ns.Browse.listings[ns.Results.KeyString(sel.key)] = nil; picked = nil; ns.Browse.LoadItem(sel.key) end
+    end
+  elseif kind == "failed" then setStatus("|cffff5555" .. tostring(info) .. "|r"); batch = nil
+  elseif kind == "cancelled" then
+    setStatus("")
+    if batch and batch.left == batch.want then batch = nil end -- backed out before buying any
   end
   P.Draw()
 end

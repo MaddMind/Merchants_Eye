@@ -353,6 +353,31 @@ check(ns.SearchPanel.Buy() and bid and bid[1] == 77 and bid[2] == 900, "Confirm 
 fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 77)
 check(not ns.Buy.Busy() and ns.SearchPanel.Status():find("Bought", 1, true), "bought: " .. ns.SearchPanel.Status())
 
+-- Buying several of an item: cheapest auction first, then one click each for the next cheapest
+itemResults = { { auctionID = 81, quantity = 2, buyoutAmount = 2175 }, { auctionID = 80, quantity = 2, buyoutAmount = 1925 } }
+ns.SearchPanel.Select(swordRow)
+fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
+sp.qty.text = "3"
+local wb = ns.SearchPanel.Estimate()
+check(wb and wb.total == 2 * 1925 + 2175, "estimate walks the cheapest auctions: " .. tostring(wb and wb.total))
+bid = nil
+check(ns.SearchPanel.Buy() and ns.Buy.Phase() == "quoted" and not bid, "first click arms the batch")
+check(ns.SearchPanel.Buy() and bid and bid[1] == 80 and bid[2] == 1925, "confirm buys the cheapest first: " .. tostring(bid and bid[1]))
+itemResults = { { auctionID = 81, quantity = 2, buyoutAmount = 2175 }, { auctionID = 80, quantity = 1, buyoutAmount = 1925 } }
+fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 80)
+fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
+check(sp.buy.text:find("^Buy next"), "then offers the next: " .. tostring(sp.buy.text))
+bid = nil
+check(ns.SearchPanel.Buy() and bid and bid[1] == 80, "next click buys the cheapest left at once")
+itemResults = { { auctionID = 81, quantity = 2, buyoutAmount = 2175 } }
+fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 80)
+fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
+bid = nil
+check(ns.SearchPanel.Buy() and bid and bid[1] == 81 and bid[2] == 2175, "then the next price up")
+fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 81)
+fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
+check(ns.SearchPanel.Status():find("Bought all 3", 1, true) and sp.buy.text == "Buy", "batch ends after 3: " .. ns.SearchPanel.Status())
+
 -- Buying a commodity: quantity walk, quote, confirm
 local started, confirmed2
 C_AuctionHouse.StartCommoditiesPurchase = function(id, q) started = { id, q } end
