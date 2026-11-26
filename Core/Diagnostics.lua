@@ -32,6 +32,8 @@ function Diagnostics.Status()
       ns.Freshness.Age(info.updated, time()), info.snapshot and " (shipped snapshot)" or "",
       ahl.Extra.IsScannerOnly() and "on" or "off"))
   end
+  local blocked = ns.RecipeColumn.Blocked()
+  p("recipe column: " .. (blocked and ("off (" .. blocked .. ")") or ns.db.settings.profit.listMode))
   p(#errors == 0 and "no errors" or (#errors .. " errors: " .. errors[#errors]))
 end
 

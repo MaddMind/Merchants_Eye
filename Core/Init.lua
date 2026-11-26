@@ -4,25 +4,6 @@ ns.name = addonName
 ns.title = "Merchant's Eye"
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(addonName, "Version") or "dev"
 
-local frame = CreateFrame("Frame")
-local handlers = {}
-
--- ns.On("EVENT", fn): one frame, one registration per event, many handlers.
-function ns.On(event, fn)
-  if not handlers[event] then
-    handlers[event] = {}
-    frame:RegisterEvent(event)
-  end
-  table.insert(handlers[event], fn)
-end
-
-frame:SetScript("OnEvent", function(_, event, ...)
-  for _, fn in ipairs(handlers[event] or {}) do
-    local ok, err = pcall(fn, event, ...)
-    if not ok then ns.Diagnostics.Record(event, err) end
-  end
-end)
-
 function ns.Print(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cffd4a017" .. ns.title .. "|r: " .. tostring(msg))
 end
@@ -51,7 +32,18 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg:match("^price ") then
     local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
     ns.Diagnostics.Price(id)
+  elseif msg:match("^mode") then
+    local mode = msg:match("^mode%s+(%a+)")
+    local valid = {}
+    for _, m in ipairs(ns.RowFormat.MODES) do valid[m] = true end
+    if valid[mode] then
+      ns.db.settings.profit.listMode = mode
+      ns.RecipeColumn.Refresh(true)
+      ns.Print("recipe list shows: " .. mode)
+    else
+      ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
+    end
   else
-    ns.Print("/meye status  |  /meye price <item id or link>")
+    ns.Print("/meye status  |  /meye price <item id or link>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end
