@@ -2,6 +2,12 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-11-26 Search in Hand
+Aj asked for a shopping list button that sends the materials to Merchant's Hand's search window
+instead of buying here. "Search in Hand" shows only when `MerchantsHandAPI` version 1 with
+`SearchItems` is present; it sends { id, qty, name } for everything left to buy, and Hand runs one
+exact search per material with the quantity filled in. Eye's own Buy buttons stay for Eye alone.
+
 ## 2026-11-26 Public API for Merchant's Hand
 Aj started a companion addon, Merchant's Hand (github.com/MaddMind/Merchants_Hand), for the
 things Eye does not do: posting, undercut watch, buying from the AH window, account-wide views.

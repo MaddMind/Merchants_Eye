@@ -391,6 +391,9 @@ local function build()
     end)()) end
   end)
   frame.buyAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 20)
+  -- With Merchant's Hand installed: send every material to its Search tab instead of buying here.
+  frame.toHand = W.Button(frame, "Search in Hand", 110, function() LW.SearchInHand() end)
+  frame.toHand:SetPoint("LEFT", frame.buyAll, "RIGHT", W.GAP, 0)
   frame.clear = W.Button(frame, "Clear", 64, function() LW.Clear() end)
   frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 20)
   frame.ledger = W.Button(frame, "Ledger", 70, function() ns.LedgerWindow.Toggle() end)
@@ -584,7 +587,33 @@ local function refresh()
     frame.status:SetText("Open the auction house to buy")
   end
   frame.clear:SetEnabled(#groups > 0 and not busy)
+  frame.toHand:SetShown(LW.HandAPI() ~= nil)
+  frame.toHand:SetEnabled(open and not busy and #merged > 0)
   frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
+end
+
+-- Merchant's Hand's public API (version 1 with SearchItems), or nil when Hand is not installed.
+function LW.HandAPI()
+  local h = _G.MerchantsHandAPI
+  if type(h) == "table" and h.VERSION == 1 and type(h.SearchItems) == "function" then return h end
+end
+
+-- Sends what is left to buy to Hand's Search tab: one exact search per material, with the
+-- quantity filled in. Buying then happens in Hand's window.
+function LW.SearchInHand()
+  local h = LW.HandAPI()
+  if not h then return false end
+  local items = {}
+  for _, it in ipairs(lastMerged or {}) do
+    items[#items + 1] = { id = it.id, qty = it.qty, name = ns.Items and ns.Items.Name(it.id) or nil }
+  end
+  if #items == 0 then return false end
+  local ok, res, why = pcall(h.SearchItems, items)
+  if not ok then ns.Diagnostics.Record("MerchantsHandAPI.SearchItems", res); message = "Merchant's Hand could not search: /meye status"
+  elseif not res then message = why or "Merchant's Hand could not search"
+  else message = "Sent " .. #items .. " materials to Merchant's Hand" end
+  LW.Refresh()
+  return ok and res
 end
 
 -- A failure while drawing must not leave the window half drawn without a trace: it is recorded
