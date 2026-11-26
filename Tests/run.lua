@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "Services/Disenchant.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "Services/Disenchant.lua", "Services/Holdings.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -649,6 +649,33 @@ do
   ns.db.settings.profit.craftIntermediates = false
   eq(ns.Market.CraftPrices(0, "minBuyout").craft, nil, "setting off: no craft pricing")
   ns.Professions, ns.Market.Quote, ns.db = oldProf, oldQuote, nil
+end
+
+-- Holdings: what you own across characters
+do
+  local H, db = ns.Holdings, {}
+  H.Set(db, "Aj-Realm", "bags", { [10] = 3, [11] = 0 }, 5)
+  H.Set(db, "Aj-Realm", "bank", { [10] = 2 }, 5)
+  H.Set(db, "Alt-Realm", "mail", { [10] = 4, [12] = 1 }, 6)
+  H.Set(db, "Alt-Realm", "ah", { [12] = 2 }, 6)
+  H.Set(db, "Alt-Realm", "nowhere", { [99] = 1 }, 6)
+  eq(db["Aj-Realm"].bags[11], nil, "zero counts are dropped")
+  eq(db["Alt-Realm"].nowhere, nil, "unknown places are ignored")
+  local items = H.Items(db)
+  table.sort(items, function(a, b) return a.id < b.id end)
+  eq(#items, 2, "two items across characters")
+  eq(items[1].total, 9, "item 10: 3 bags + 2 bank + 4 mail")
+  eq(items[1].bags .. "/" .. items[1].bank .. "/" .. items[1].mail, "3/2/4", "item 10 per place")
+  eq(items[1].chars["Alt-Realm"].mail, 4, "per character breakdown")
+  eq(items[2].ah, 2, "item 12 on the AH")
+  local total, where = H.Where(db, 10, "Aj-Realm")
+  eq(total, 9, "where: total over all characters")
+  eq(where, "Alt: 4 mail", "where names only the other characters")
+  eq(select(2, H.Where(db, 10, "Nobody")), "Aj: 3 bags, 2 bank; Alt: 4 mail", "where for a stranger names everyone")
+  H.Set(db, "Aj-Realm", "bags", {}, 7)
+  eq(H.Items(db)[1] and #H.Items(db), 2, "a place set empty replaces its counts")
+  H.Forget(db, "Alt-Realm")
+  eq(db["Alt-Realm"], nil, "forget a character")
 end
 
 

@@ -30,6 +30,7 @@ Services\Restock.lua
 Services\Report.lua
 Services\Crates.lua
 Services\Disenchant.lua
+Services\Holdings.lua
 UI\RowFormat.lua
 Integrations\AHledgerSource.lua
 Integrations\AuctionatorSource.lua
@@ -39,6 +40,7 @@ Integrations\VendorAdapter.lua
 Integrations\LiveAH.lua
 Integrations\Buyer.lua
 Integrations\LedgerRecorder.lua
+Integrations\HoldingsRecorder.lua
 Integrations\PublicAPI.lua
 UI\RecipeColumn.lua
 UI\Widgets.lua
@@ -50,6 +52,7 @@ UI\LedgerReport.lua
 UI\LedgerWindow.lua
 UI\AppraisalWindow.lua
 UI\RestockWindow.lua
+UI\InventoryWindow.lua
 UI\Settings.lua
 UI\MainWindow.lua
 Core\Init.lua

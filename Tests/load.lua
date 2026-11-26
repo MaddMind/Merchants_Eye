@@ -695,6 +695,26 @@ C_Item.GetItemInfoInstant = function() return nil end
 ns.Items.Name(4242)
 check(ns.Items.IdByName("late item") == 4242, "names learned later are found by name")
 C_Item.GetItemNameByID, C_Item.GetItemInfoInstant = oldNameByID, oldInstant
+-- Inventory: bags are recorded and the tab lists them with their worth
+bagInfo["0:1"] = { itemID = 2589, stackCount = 4 }
+fire("BAG_UPDATE_DELAYED")
+local me = ns.LedgerRecorder.Who()
+check(me and ns.db.holdings[me] and ns.db.holdings[me].bags[2589] == 4, "bags recorded for this character")
+ns.Holdings.Set(ns.db.holdings, "Alt-Elsewhere", "bank", { [2589] = 6 }, 1)
+MWn.Open("inventory")
+local inv = ns.InventoryWindow.Refresh()
+local cloth
+for _, it in ipairs(inv or {}) do if it.id == 2589 then cloth = it end end
+check(_G.MerchantsEyeInventory and _G.MerchantsEyeInventory.MerchantsEyeEmbedded and cloth and cloth.total >= 10 and cloth.bank == 6,
+  "inventory tab lists items across characters: " .. tostring(cloth and cloth.total))
+ns.InventoryWindow.Select(cloth); ns.InventoryWindow.ShowGroup("bank")
+check(#ns.InventoryWindow.Refresh() >= 1, "bank group shows the alt's bank")
+ns.InventoryWindow.SetFilter("zzz")
+check(#ns.InventoryWindow.Refresh() == 0, "search filters the inventory")
+ns.InventoryWindow.SetFilter(""); ns.InventoryWindow.ShowGroup("all")
+ns.Holdings.Forget(ns.db.holdings, "Alt-Elsewhere")
+MWn.Hide()
+check(#ns.Diagnostics.Errors() == 0, "no errors in the inventory: " .. tostring(ns.Diagnostics.Errors()[1]))
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
 local before = #ns.db.ledger.entries

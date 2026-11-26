@@ -1,4 +1,4 @@
--- One Merchant's Eye window with tabs: Shopping, Ledger, Restock and Bags. Each tab is the
+-- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Bags and Inventory. Each tab is the
 -- existing window's frame, embedded in the host's body (its own border, title, close button and
 -- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
 -- every button, slash command and auto-open keeps working and lands on the right tab.
@@ -16,6 +16,7 @@ local tabs = {
   { key = "ledger", label = "Ledger", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger" },
   { key = "restock", label = "Restock", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock" },
   { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal" },
+  { key = "inventory", label = "Inventory", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory" },
 }
 local byKey, original = {}, {}
 local listAlone = false -- the shopping list is up as its own window (beside the AH)

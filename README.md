@@ -26,7 +26,7 @@ The panel collapses to a small tab. No settings window yet.
 
 In game:
 - One Merchant's Eye window in Merchant's Hand's style, with tabs on its top edge: Shopping,
-  Ledger, Restock and Bags, plus a Settings button. Lists sit in boxes with their own tabs and
+  Ledger, Restock, Bags and Inventory, plus a Settings button. Lists sit in boxes with their own tabs and
   counts, a search box, columns you click to sort, and a detail box for the row you pick.
   Open it with the minimap button (right-click: settings; drag to move it), the game's addon menu,
   or `/meye open`. It remembers the last tab and where you dragged it. The shopping list still
@@ -76,6 +76,11 @@ In game:
   disenchanting pays more than the AH or a vendor (Settings > Tooltips > Disenchant value: only
   then, on all gear, or off); Shift lists the expected dust, essences and shards with their
   chances and AH prices. Uses the standard pre-Outland disenchant tables by item level.
+- `/meye inventory` (the Inventory tab) shows what you own across your characters: bags, bank,
+  mail and your auctions, as last seen on each (bags always, the bank and mailbox when you open
+  them, auctions when the AH lists them). Each item shows its count per place and its worth at
+  the AH price after the cut, or the vendor price. Pick one for a per-character breakdown; the
+  box underneath adds your gold on every character for your net worth.
 - `/meye restock` lists your regular vendor flips (bought at a vendor and sold on the AH, from the
   ledger) with what you hold and how many to keep (a day's sales unless you set it). A merchant
   that sells one you are short of marks it "buy N" and names it under its window, and the tooltip

@@ -106,6 +106,7 @@ function Config.Load(db)
   db.ledger.expenses = type(db.ledger.expenses) == "table" and db.ledger.expenses or {}
   db.names = type(db.names) == "table" and db.names or {}
   db.crafts = type(db.crafts) == "table" and db.crafts or {}
+  db.holdings = type(db.holdings) == "table" and db.holdings or {}
   return db
 end
 

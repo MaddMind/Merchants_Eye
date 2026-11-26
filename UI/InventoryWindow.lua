@@ -1,0 +1,176 @@
+-- Inventory window: everything you own across your characters (bags, bank, mail, auctions, as
+-- last seen on each), what it is worth, and your net worth with gold. Opened by /meye inventory
+-- and the main window's Inventory tab.
+local _, ns = ...
+local W = ns.Widgets
+local C = ns.Currency
+local IW = {}
+ns.InventoryWindow = IW
+
+local WIDTH, HEIGHT = 860, 520
+local frame
+local show, filter, sel = "all", "", nil
+local SHOWS = { { "all", "All" }, { "bags", "Bags" }, { "bank", "Bank" }, { "mail", "Mail" }, { "ah", "On the AH" } }
+
+local function money(c) return C.Coins(c, { compact = 100 }) end
+local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local function n(v) return v > 0 and tostring(v) or "|cff555555-|r" end
+
+-- What one unit is worth: the AH sale price after the cut (spikes held to the usual price), else
+-- what a vendor pays. Returns copper, "ah" | "vendor", or nil.
+function IW.UnitValue(id, now)
+  local sale = ns.VendorDeals.SalePrice(ns.Market.Quote(id, now))
+  if sale then return sale - math.floor(sale * ns.db.settings.profit.feeBps / 10000), "ah" end
+  local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(id))
+  if sell and sell > 0 then return sell, "vendor" end
+  return nil
+end
+
+local COLUMNS = {
+  { key = "name", label = "Item", width = 190, text = function(it) return W.Quality(it.name, it.quality) end,
+    sort = function(it) return (it.name or ""):lower() end },
+  { key = "bags", label = "Bags", width = 44, justify = "RIGHT", text = function(it) return n(it.bags) end, sort = function(it) return it.bags end },
+  { key = "bank", label = "Bank", width = 44, justify = "RIGHT", text = function(it) return n(it.bank) end, sort = function(it) return it.bank end },
+  { key = "mail", label = "Mail", width = 40, justify = "RIGHT", text = function(it) return n(it.mail) end, sort = function(it) return it.mail end },
+  { key = "ah", label = "AH", width = 40, justify = "RIGHT", text = function(it) return n(it.ah) end, sort = function(it) return it.ah end },
+  { key = "total", label = "Total", width = 44, justify = "RIGHT", text = function(it) return it.total end, sort = function(it) return it.total end },
+  { key = "value", label = "Worth", width = 80, justify = "RIGHT",
+    text = function(it) return it.value and money(it.value) or "|cff888888--|r" end, sort = function(it) return it.value or 0 end },
+}
+
+-- Latest gold per character, from the ledger's gold log.
+local function goldByChar()
+  local out, total = {}, 0
+  for who, list in pairs(ns.db.gold or {}) do
+    local last = type(list) == "table" and list[#list]
+    local m = type(last) == "table" and last.m or nil
+    if m then out[who] = m; total = total + m end
+  end
+  return out, total
+end
+
+local function drawDetail(totalValue, gold)
+  local d = frame.detail
+  frame.totals[1]:Set("Items, at AH or vendor value", money(totalValue))
+  frame.totals[2]:Set("Gold, all characters", money(gold))
+  frame.totals[3]:Set("Net worth", money(totalValue + gold), 1, 0.82, 0)
+  for _, r in ipairs(d.rows) do r:Hide() end
+  if not sel then
+    d.icon:SetTexture(nil); d.name:SetText("|cff888888Pick an item|r"); d.state:SetText("")
+    return
+  end
+  d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
+  d.state:SetText(sel.unit and ((sel.how == "ah" and "AH " or "Vendor ") .. money(sel.unit) .. " each") or "|cff888888No price|r")
+  local whos = {}
+  for who in pairs(sel.chars) do whos[#whos + 1] = who end
+  table.sort(whos)
+  local i = 0
+  for _, who in ipairs(whos) do
+    local ch, bits = sel.chars[who], {}
+    for _, place in ipairs(ns.Holdings.PLACES) do
+      if ch[place] then bits[#bits + 1] = ch[place] .. " " .. (place == "ah" and "on AH" or place) end
+    end
+    i = i + 1
+    local r = d.rows[i]
+    if not r then break end
+    r:Set(who:match("^[^-]+") or who, table.concat(bits, ", ")); r:Show()
+  end
+end
+
+-- Redraws; returns the item rows (for tests).
+function IW.Refresh()
+  if not frame then return end
+  local now = time()
+  local items = ns.Holdings.Items(ns.db.holdings)
+  local counts, shown, needle, totalValue = { all = #items, bags = 0, bank = 0, mail = 0, ah = 0 }, {}, filter:lower(), 0
+  for _, it in ipairs(items) do
+    it.name = ns.Items.Label(it.id)
+    it.quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(it.id) or nil
+    it.unit, it.how = IW.UnitValue(it.id, now)
+    it.value = it.unit and it.unit * it.total or nil
+    totalValue = totalValue + (it.value or 0)
+    for _, place in ipairs(ns.Holdings.PLACES) do if it[place] > 0 then counts[place] = counts[place] + 1 end end
+    if (show == "all" or it[show] > 0) and (needle == "" or (it.name or ""):lower():find(needle, 1, true)) then shown[#shown + 1] = it end
+    if sel and sel.id == it.id then sel = it end
+  end
+  for _, t in ipairs(SHOWS) do frame.shows:Label(t[1], t[2] .. (counts[t[1]] > 0 and (" (" .. counts[t[1]] .. ")") or "")) end
+  frame.shows:Select(show)
+  frame.list:SetEmpty(#items == 0 and "Nothing seen yet: log in each character and open its bank and mailbox once"
+    or (filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "None here"))
+  frame.list:SetRows(shown)
+  local _, gold = goldByChar()
+  drawDetail(totalValue, gold)
+  return shown
+end
+
+function IW.Select(it) sel = it; if frame then frame.list:Draw(); IW.Refresh() end end
+function IW.ShowGroup(k) show = k or "all"; if frame then frame.list.offset = 0; IW.Refresh() end end
+function IW.SetFilter(t) filter = t or ""; if frame then frame.list.offset = 0; IW.Refresh() end end
+
+local LIST_W = 600
+local function build()
+  frame = W.Panel("MerchantsEyeInventory", UIParent)
+  frame:SetSize(WIDTH, HEIGHT)
+  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  frame:SetFrameStrata("HIGH")
+  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+  frame:SetClampedToScreen(true)
+  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeInventory") end
+  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.title = W.Text(frame, "GameFontNormal")
+  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
+  frame.title:SetText("Inventory")
+
+  frame.list = W.Table(frame, { columns = COLUMNS, sort = "value", desc = true,
+    icon = function(it) return icon(it.id) end, item = function(it) return it.id end,
+    onClick = function(it) IW.Select(it) end, selected = function(it) return sel ~= nil and sel.id == it.id end })
+  frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+  frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
+  frame.list:SetWidth(LIST_W)
+  frame.shows = W.BoxTabs(frame.list, SHOWS, 88, function(k) IW.ShowGroup(k) end)
+  frame.search = W.Search(frame, 140, "Search inventory", function(t) IW.SetFilter(t) end)
+  frame.search:SetPoint("BOTTOMRIGHT", frame.list, "TOPRIGHT", -4, 4)
+
+  local db = W.Box(frame)
+  db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
+  db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  local d = { rows = {} }
+  frame.detail = d
+  d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
+  d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
+  for i = 1, 10 do
+    local r = W.ValueRow(db)
+    r:SetPoint("TOPLEFT", db, "TOPLEFT", 12, -60 - (i - 1) * 18); r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+    r:Hide(); d.rows[i] = r
+  end
+  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  div:SetPoint("BOTTOMLEFT", 10, 70); div:SetPoint("BOTTOMRIGHT", -10, 70); div:SetHeight(1)
+  frame.totals = {}
+  for i = 1, 3 do
+    local r = W.ValueRow(db)
+    r:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 48 - (i - 1) * 18); r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+    frame.totals[i] = r
+  end
+
+  frame.sub = W.Text(frame, "GameFontDisableSmall")
+  frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
+  frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+  frame.sub:SetText("As last seen on each character: bags always, the bank and mailbox when opened, auctions when the AH lists them.")
+  frame:SetScript("OnShow", function() IW.Refresh() end)
+end
+
+function IW.Show()
+  if not frame then build() end
+  frame:Show()
+  local ok, err = pcall(IW.Refresh)
+  if not ok then ns.Diagnostics.Record("inventory", err) end
+end
+function IW.Hide() if frame then frame:Hide() end end
+function IW.IsShown() return frame ~= nil and frame:IsShown() end
+function IW.Toggle() if IW.IsShown() then IW.Hide() else IW.Show() end end
+
+return IW

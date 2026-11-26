@@ -49,6 +49,8 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg == "crates" then
     local n = ns.AppraisalWindow.AddCrateFills()
     ns.Print(n > 0 and ("added the cheapest fill for " .. n .. " crate type(s) to the shopping list") or "no crates with a priced bundle in your bags")
+  elseif msg == "inventory" or msg == "inv" then
+    ns.InventoryWindow.Toggle()
   elseif msg == "restock" then
     ns.RestockWindow.Toggle()
   elseif msg == "list reset" then
@@ -103,6 +105,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye restock  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end
