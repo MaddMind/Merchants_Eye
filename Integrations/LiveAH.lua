@@ -88,6 +88,13 @@ function Live.Check(items)
   return n
 end
 
+-- auxForever replaces the auction house window while it is open (aux_frame is its window's
+-- public name) and keeps the game's own window shrunk and invisible.
+function Live.AuxShown()
+  local f = _G.aux_frame
+  return type(f) == "table" and f.IsShown and f:IsShown() and true or false
+end
+
 -- Shows the item in the game's own auction house window (Buy tab), where the player buys it.
 function Live.ShowInAH(name)
   if not (Live.open and AuctionHouseFrame and name) then return false end

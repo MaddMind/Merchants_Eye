@@ -60,8 +60,27 @@ local function showStep()
   frame.status:SetText(string.format("Showing %d of %d in the auction house: %s (buy %d)", seqIndex, #seq, name, it.qty))
 end
 
--- Searches the given items ({id, qty}, qty = the whole list's need) one after another in the
--- game's auction house window, and fetches live prices for all of them.
+-- auxForever has no way for another addon to start a search, so the search goes in a copy
+-- box: one paste into aux's search box lists every item at once.
+local function auxSearch(list)
+  local names, missing = {}, 0
+  for _, it in ipairs(list) do
+    local n = itemName(it.id)
+    if n then names[#names + 1] = n else missing = missing + 1 end
+  end
+  local query, skipped = ns.Lists.AuxQuery(names)
+  if not query then
+    frame.status:SetText("Item names are still loading: try again in a moment")
+    return
+  end
+  LW.ShowCopy(query, "Ctrl+C, click aux's search box, Ctrl+A, Ctrl+V, Enter")
+  local left = missing + #skipped
+  frame.status:SetText(#names - #skipped .. " items in one aux search" .. (left > 0 and (" (" .. left .. " left out: name not loaded or unusable)") or ""))
+end
+
+-- Searches the given items ({id, qty}, qty = the whole list's need): all at once in auxForever
+-- when it is open, else one after another in the game's own auction house window. Live prices
+-- for all of them load either way.
 function LW.Search(items)
   if not ns.LiveAH.IsOpen() then
     frame.status:SetText("Open the auction house to search")
@@ -73,9 +92,16 @@ function LW.Search(items)
     frame.status:SetText("Nothing left to buy here")
     return
   end
+  if ns.LiveAH.AuxShown() then
+    -- aux shows the prices itself; our own queries could cut into its search, so none are sent.
+    seq, seqIndex = nil, 0
+    frame.next:Hide()
+    auxSearch(list)
+    return
+  end
+  ns.LiveAH.Check(list)
   seq, seqIndex = list, 1
   showStep()
-  ns.LiveAH.Check(list)
 end
 
 function LW.Next()
@@ -232,6 +258,8 @@ local function place()
   local p = S().appearance.listPoint
   if type(p) == "table" and p[1] then
     frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+  elseif ns.LiveAH.IsOpen() and ns.LiveAH.AuxShown() then
+    frame:SetPoint("TOPLEFT", _G.aux_frame, "TOPRIGHT", 4, 0)
   elseif ns.LiveAH.IsOpen() and AuctionHouseFrame then
     frame:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 4, 0)
   else
@@ -377,7 +405,8 @@ function LW.Refresh()
     elseif #merged == 0 then
       frame.status:SetText(#groups > 0 and "You have everything on the list" or "")
     elseif open then
-      frame.status:SetText("Search a recipe, Search all, or click one material")
+      frame.status:SetText(ns.LiveAH.AuxShown() and "Search or Search all gives one aux search for every material"
+        or "Search a recipe, Search all, or click one material")
     else
       frame.status:SetText("Open the auction house to search and get live prices")
     end
@@ -412,6 +441,11 @@ end
 function LW.Export()
   local line = ns.Lists.ExportLine(ns.db.lists, listName(), lastMerged)
   if not line then return end
+  LW.ShowCopy(line, "Ctrl+C, then type /ahl list import and paste")
+end
+
+-- A copy box under the window with text selected for Ctrl+C.
+function LW.ShowCopy(text, help)
   if not frame.copy then
     local box = W.Panel(nil, frame)
     box:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
@@ -419,7 +453,6 @@ function LW.Export()
     box:SetHeight(70)
     box.help = W.Text(box, "GameFontDisableSmall")
     box.help:SetPoint("TOPLEFT", box, "TOPLEFT", W.PAD, -10)
-    box.help:SetText("Ctrl+C, then type /ahl list import and paste")
     box.edit = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
     box.edit:SetPoint("TOPLEFT", box.help, "BOTTOMLEFT", 4, -6)
     box.edit:SetPoint("RIGHT", box, "RIGHT", -W.PAD - 24, 0)
@@ -429,7 +462,8 @@ function LW.Export()
     box.close:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
     frame.copy = box
   end
-  frame.copy.edit:SetText(line)
+  frame.copy.help:SetText(help)
+  frame.copy.edit:SetText(text)
   frame.copy:Show()
   frame.copy.edit:SetFocus()
   frame.copy.edit:HighlightText()

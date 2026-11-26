@@ -189,6 +189,9 @@ L.Clear(gl, nil); eq(#L.Groups(gl, nil), 0, "clear removes groups")
 -- A live walk for the whole list's quantity is shared out across rows
 local sh = L.Cost({ { id = 1, qty = 3 }, { id = 1, qty = 1 } }, { [1] = { total = 400, bought = 4, need = 4, sufficient = true, at = 0 } }, function() end, 0, { [1] = 4 })
 eq(sh[1].cost, 300, "shared live cost"); eq(sh[2].cost, 100, "shared live cost 2")
+eq(L.AuxQuery({ "Linen Cloth", "Wool Cloth" }), "linen cloth/exact;wool cloth/exact", "aux multi-search")
+local aq, askip = L.AuxQuery({ "A/B", "Copper Ore" }); eq(aq, "copper ore/exact", "aux skips slash"); eq(askip[1], "A/B", "skipped named")
+eq(L.AuxQuery({}), nil, "no names no query")
 -- Costing a list: fresh live walk for the same quantity wins, else estimate, else unknown
 local cl = {}
 L.Add(cl, nil, { { id = 1, buy = 10 }, { id = 2, buy = 4 }, { id = 3, buy = 5 }, { id = 4, buy = 2 } }, 0)

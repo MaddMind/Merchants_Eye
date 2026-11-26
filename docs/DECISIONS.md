@@ -37,3 +37,11 @@ can be changed on the list and the materials follow. Owned stock is handed to th
 order so a stack is counted once; vendor goods are left off. The game's auction house shows one
 search at a time, so Search and Search all step through the materials (Next item) while live
 prices for all of them load in the background. Older loose items show under "Other items".
+
+## 2026-11-26 Searching through auxForever
+auxForever hides the game's auction house window (shrunk, invisible) while its own window
+(public name `aux_frame`) is open, so searches sent to the game's window showed nothing. With aux
+open, Search and Search all build one aux search, `name/exact;name/exact;...`, in a copy box to
+paste into aux's search box; aux lists every item at once and handles buying. auxForever has no
+public API to start a search and its modules are private, so nothing in aux is called or changed.
+No live queries of our own are sent while aux is open, so they cannot cut into its scans.

@@ -181,6 +181,13 @@ check(sent[1] == 2589, "live price query sent")
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 -- 17 to buy: 5 at 90c + 12 at 150c = 22s 50c
 check(lw.total.value.text == "22s 50c", "live total for 17: " .. tostring(lw.total.value.text))
+-- With auxForever's window open: one aux search line for everything, no queries of our own
+aux_frame = newObject("aux_frame")
+local before = #sent
+lw.searchAll.scripts.OnClick()
+check(lw.copy.edit.text == "item2589/exact", "aux search line: " .. tostring(lw.copy.edit.text))
+check(#sent == before, "no own queries while aux is open")
+aux_frame = nil
 fire("AUCTION_HOUSE_CLOSED")
 ns.ListWindow.Clear()
 check(#ns.Lists.Groups(ns.db.lists, "Shopping") == 1, "first clear click only arms")

@@ -209,6 +209,20 @@ function Lists.Cost(items, live, estimate, now, needOf)
   return out, total, liveCount, unknown
 end
 
+-- One auxForever search for several items: "linen cloth/exact;wool cloth/exact". Names holding
+-- "/" or ";" would break the search text and are left out (returned in skipped).
+function Lists.AuxQuery(names)
+  local parts, skipped = {}, {}
+  for _, name in ipairs(names) do
+    if type(name) == "string" and name ~= "" then
+      if name:find("[/;]") then skipped[#skipped + 1] = name
+      else parts[#parts + 1] = name:lower() .. "/exact" end
+    end
+  end
+  if #parts == 0 then return nil, skipped end
+  return table.concat(parts, ";"), skipped
+end
+
 -- A line AHledger accepts with /ahl list import: AHL-LIST:1:<name>:<id>x<qty>,...
 -- (AHledger keeps at most 100 items and 10000 of each.)
 function Lists.ExportLine(lists, name, items)
