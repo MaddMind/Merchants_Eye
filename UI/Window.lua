@@ -89,7 +89,7 @@ local function build()
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
   f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.gameAH:SetSize(90, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
+  f.gameAH:SetSize(104, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
   f.gameAH:SetScript("OnClick", function() Window.ToggleGameAH() end)
   f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
@@ -136,23 +136,34 @@ function Window.Show(name)
   if p.refresh then p.refresh() end
 end
 
--- The title bar button: show the game's window for a moment (or hide it again).
-function Window.ToggleGameAH()
-  if hidden then
-    Window.ShowGameAH()
-    S().hideGameAH = false
-  else
-    S().hideGameAH = true
-    Window.HideGameAH()
-  end
-  Window.DrawGameAHButton()
+-- A "Merchant's Hand" tab on top of the game's auction house window, to switch back to Hand.
+local backTab
+local function ensureBackTab()
+  local ah = AuctionHouseFrame
+  if backTab or not ah or Window.AuxLoaded() then return backTab end
+  backTab = ns.Widgets.Tab(ah, "Merchant's Hand", 140, function() Window.Show() end)
+  backTab:SetPoint("BOTTOMRIGHT", ah, "TOPRIGHT", -24, -2)
+  return backTab
 end
+function Window.BackTab() return backTab end
+
+-- The title bar button: swap to the game's own auction house window. Hand hides (the auction
+-- house stays open) and the game's window gets a Merchant's Hand tab to swap back.
+function Window.SwitchToGameAH()
+  if not (AuctionHouseFrame and ns.Search.IsOpen()) then return false end
+  ensureBackTab()
+  Window.ShowGameAH()
+  if f then f:Hide() end
+  return true
+end
+Window.ToggleGameAH = Window.SwitchToGameAH
 
 function Window.DrawGameAHButton()
   if not f then return end
   local can = AuctionHouseFrame and not Window.AuxLoaded() and ns.Search.IsOpen()
   f.gameAH:SetShown(can and true or false)
-  f.gameAH:SetText(hidden and "Game AH" or "Hide game AH")
+  f.gameAH:SetText("Blizzard's AH")
+  if can then ensureBackTab() end
 end
 
 -- Forgets where the window was dragged; it docks beside the auction house again.

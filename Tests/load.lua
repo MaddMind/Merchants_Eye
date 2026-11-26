@@ -111,10 +111,18 @@ fire("AUCTION_HOUSE_SHOW")
 local main = _G.MerchantsHandFrame
 check(main and main.shown and ns.Window.Current() == "search", "window opens with the auction house, on Search")
 check(AuctionHouseFrame.alpha == 0 and AuctionHouseFrame.scale < 0.01, "the game's AH window is hidden")
-ns.Window.ToggleGameAH()
-check(AuctionHouseFrame.alpha == 1 and AuctionHouseFrame.scale == 1 and not MerchantsHandDB.settings.hideGameAH, "Game AH button brings it back")
-ns.Window.ToggleGameAH()
-check(AuctionHouseFrame.alpha == 0 and MerchantsHandDB.settings.hideGameAH, "and hides it again")
+local closedBySwap = false
+C_AuctionHouse.CloseAuctionHouse = function() closedBySwap = true end
+check(main.gameAH.text == "Blizzard's AH" and main.gameAH.shown, "Blizzard's AH button shown")
+main.gameAH.scripts.OnClick(main.gameAH)
+main.scripts.OnHide(main)
+check(AuctionHouseFrame.alpha == 1 and AuctionHouseFrame.scale == 1 and not main.shown, "swapped: the game's AH back, Hand hidden")
+check(not closedBySwap and ns.Search.IsOpen() and MerchantsHandDB.settings.hideGameAH, "the auction house stays open, setting kept")
+local back = ns.Window.BackTab()
+check(back and back.text == "Merchant's Hand", "the game's window has a Merchant's Hand tab")
+back.scripts.OnClick(back)
+check(main.shown and AuctionHouseFrame.alpha == 0, "and it swaps back")
+C_AuctionHouse.CloseAuctionHouse = nil
 ns.Window.Show("post")
 local f = _G.MerchantsHandPost
 check(f and f.shown and not _G.MerchantsHandSearch.shown, "Post tab shown, Search hidden")

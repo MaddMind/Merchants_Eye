@@ -6,8 +6,8 @@ Hand does it at the auction house.
 
 ## What it does (0.3)
 
-One window in place of the game's auction house window (hidden while Hand is open; **Game AH**
-brings it back), or beside auxForever's window when aux is loaded. Three tabs:
+One window in place of the game's auction house window (hidden while Hand is open; **Blizzard's AH**
+swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), or beside auxForever's window when aux is loaded. Three tabs:
 
 **Search & Buy**
 - The game's category tree on the left, read from the game's own auction house so every
