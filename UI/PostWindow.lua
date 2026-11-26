@@ -1,10 +1,10 @@
--- The Post tab: commodities in your bags, a suggested price and quantity for the one you pick,
--- and a Post button.
+-- The Sell tab: commodities in your bags on the left; the picked one's quantity, duration,
+-- pricing, totals and Post button on the right, with the live listings underneath.
 local _, ns = ...
 local Win = {}
 ns.PostWindow = Win
 
-local ROWS, ROW_H, PAD = 8, 20, 12
+local PAD = 12
 local C = ns.Currency
 local f, rows, sel, offset = nil, {}, nil, 0
 local edited = {} -- price/qty the player typed for the selected item, kept until it changes
@@ -84,40 +84,73 @@ function Win.SuggestFor(row)
   }), res
 end
 
+-- Layout: bag items on the left; on the right the picked item (quantity, duration), its pricing,
+-- the totals with the Post button, and the live listings underneath.
+local LEFT_W, ITEM_H, ITEM_ROWS = 236, 26, 16
+local RX = PAD + LEFT_W + 14          -- left edge of the right side
+local LIST_ROWS, LIST_H = 14, 18
+local QCOL = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
+local CLASS_NAME = { [0] = "Consumables", [1] = "Containers", [3] = "Gems", [5] = "Reagents", [6] = "Ammo",
+  [7] = "Trade Goods", [8] = "Enhancements", [9] = "Recipes", [12] = "Quest Items", [15] = "Miscellaneous" }
+local entries = {} -- the left list: { header = "Trade Goods" } or { row = bag row }
+
+local function box(parent, x, y, w, h)
+  local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  b:SetPoint("TOPLEFT", x, y); b:SetSize(w, h)
+  if b.SetBackdrop then
+    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    b:SetBackdropColor(0.09, 0.09, 0.11, 1); b:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
+  end
+  return b
+end
+
+-- A row of buttons where one is picked (durations, pricing modes).
+local function segmented(parent, items, w, onPick)
+  local out = {}
+  for i, it in ipairs(items) do
+    local b = button(parent, it[2], w, function() onPick(it[1]) end)
+    if i > 1 then b:SetPoint("LEFT", out[i - 1], "RIGHT", 2, 0) end
+    b.value = it[1]
+    out[i] = b
+  end
+  function out.Refresh(cur)
+    for _, b in ipairs(out) do b:SetText(b.value == cur and ("|cffffd100" .. b.label .. "|r") or b.label) end
+  end
+  for i, it in ipairs(items) do out[i].label = it[2] end
+  return out
+end
+
+local function classOf(id)
+  local get = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+  if not get then return nil end
+  local ok, _, _, _, _, _, classID = pcall(get, id)
+  return ok and classID or nil
+end
+
 local function build(parent)
   f = CreateFrame("Frame", "MerchantsHandPost", parent)
-  f.header = text(f); f.header:SetPoint("TOPLEFT", PAD, -4)
-  f.priceAll = button(f, "Price all", 80, function() Win.PriceAll() end)
-  f.priceAll:SetPoint("TOPRIGHT", -PAD, 0)
-  f.mode = ns.Widgets.Dropdown(f, { width = 170,
-    label = function() return MODE_LABEL[Win.ModeFor(sel and sel.id)] or "Undercut the lowest" end,
-    items = function()
-      local cur, out = Win.ModeFor(sel and sel.id), {}
-      for _, m in ipairs(ns.Pricing.MODES) do out[#out + 1] = { text = m[2], value = m[1], checked = m[1] == cur } end
-      return out
-    end,
-    onPick = function(v) Win.SetMode(v) end })
-  f.mode:SetPoint("RIGHT", f.priceAll, "LEFT", -110, 0)
-  f.modeValue = editBox(f, 50)
-  f.modeValue:SetPoint("LEFT", f.mode, "RIGHT", 6, 0)
-  f.modeValue:SetScript("OnEnterPressed", function(self) self:ClearFocus(); setModeValue(Win.ModeFor(sel and sel.id), self:GetText()) end)
-  f.modeValue:SetScript("OnEditFocusLost", function(self) setModeValue(Win.ModeFor(sel and sel.id), self:GetText()) end)
-  f.modeUnit = text(f); f.modeUnit:SetPoint("LEFT", f.modeValue, "RIGHT", 2, 0)
 
-  f.list = CreateFrame("Frame", nil, f)
-  f.list:SetPoint("TOPLEFT", PAD, -26); f.list:SetPoint("TOPRIGHT", -PAD, -26)
-  f.list:SetHeight(ROWS * ROW_H)
+  -- Left: your bag items, grouped by kind
+  local left = box(f, PAD, 0, LEFT_W, ITEM_ROWS * ITEM_H + 34)
+  f.header = text(left, "GameFontNormal"); f.header:SetPoint("TOPLEFT", 10, -10)
+  f.priceAll = button(left, "Price all", 72, function() Win.PriceAll() end)
+  f.priceAll:SetPoint("TOPRIGHT", -6, -5)
+  f.list = CreateFrame("Frame", nil, left)
+  f.list:SetPoint("TOPLEFT", 5, -30); f.list:SetSize(LEFT_W - 10, ITEM_ROWS * ITEM_H)
   f.list:EnableMouseWheel(true)
-  f.list:SetScript("OnMouseWheel", function(_, delta) Win.Scroll(-delta) end)
-  for i = 1, ROWS do
+  f.list:SetScript("OnMouseWheel", function(_, delta) Win.Scroll(-delta * 2) end)
+  for i = 1, ITEM_ROWS do
     local b = CreateFrame("Button", nil, f.list)
-    b:SetHeight(ROW_H)
-    b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H); b:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12); b.hl:Hide()
-    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 2, 0)
-    b.price = text(b, nil, "RIGHT"); b.price:SetPoint("RIGHT", -2, 0); b.price:SetWidth(70)
-    b.count = text(b, nil, "RIGHT"); b.count:SetPoint("RIGHT", b.price, "LEFT", -6, 0); b.count:SetWidth(40)
-    b.name = text(b); b.name:SetPoint("LEFT", b.icon, "RIGHT", 4, 0); b.name:SetPoint("RIGHT", b.count, "LEFT", -6, 0)
+    b:SetHeight(ITEM_H)
+    b:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_H); b:SetPoint("TOPRIGHT", 0, -(i - 1) * ITEM_H)
+    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 0.82, 0, 0.18); b.hl:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 1, 1, 0.08)
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22, 22); b.icon:SetPoint("LEFT", 2, 0)
+    b.count = text(b, "NumberFontNormalSmall", "RIGHT"); b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 1, 0)
+    b.price = text(b, nil, "RIGHT"); b.price:SetPoint("RIGHT", -4, 0); b.price:SetWidth(56)
+    b.name = text(b); b.name:SetPoint("LEFT", b.icon, "RIGHT", 6, 0); b.name:SetPoint("RIGHT", b.price, "LEFT", -4, 0)
+    b.head = text(b, "GameFontNormalSmall"); b.head:SetPoint("LEFT", 4, -2)
     b:SetScript("OnClick", function(self) if self.row then Win.Select(self.row) end end)
     b:SetScript("OnEnter", function(self)
       if self.row and self.row.link and GameTooltip then
@@ -128,31 +161,87 @@ local function build(parent)
     f.list[i] = b
   end
 
-  local y = -26 - ROWS * ROW_H - 10
-  f.item = text(f, "GameFontNormal"); f.item:SetPoint("TOPLEFT", PAD, y); f.item:SetPoint("RIGHT", -PAD, 0)
-  f.lines = {}
-  for i = 1, 5 do
-    local l = text(f); l:SetPoint("TOPLEFT", PAD, y - 18 - (i - 1) * 15); l:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
-    f.lines[i] = l
-  end
-  local ey = y - 18 - 5 * 15 - 8
-  local pl = text(f); pl:SetPoint("TOPLEFT", PAD, ey - 4); pl:SetText("Price each")
-  f.price = editBox(f, 110); f.price:SetPoint("TOPLEFT", PAD + 70, ey)
-  f.price:SetScript("OnTextChanged", function(self, user) if user then edited.price = self:GetText() end; Win.UpdateTotals() end)
-  local ql = text(f); ql:SetPoint("TOPLEFT", PAD + 196, ey - 4); ql:SetText("Qty")
-  f.qty = editBox(f, 50); f.qty:SetPoint("TOPLEFT", PAD + 224, ey)
-  f.qty:SetNumeric(true)
+  -- Right, top: the item, quantity and duration
+  local top = box(f, RX, 0, 848 - RX, 168)
+  f.top = top
+  f.icon = top:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(36, 36); f.icon:SetPoint("TOPLEFT", 10, -10)
+  f.item = text(top, "GameFontNormalLarge"); f.item:SetPoint("TOPLEFT", 52, -12); f.item:SetWidth(170)
+  f.have = text(top); f.have:SetPoint("TOPLEFT", 52, -32)
+  local ql = text(top); ql:SetPoint("TOPLEFT", 12, -66); ql:SetText("Quantity")
+  f.minus = button(top, "-", 22, function() Win.Nudge(-1) end); f.minus:SetPoint("TOPLEFT", 70, -61)
+  f.qty = editBox(top, 44); f.qty:SetPoint("LEFT", f.minus, "RIGHT", 6, 0)
+  f.qty:SetNumeric(true); f.qty:SetJustifyH("CENTER")
   f.qty:SetScript("OnTextChanged", function(self, user) if user then edited.qty = self:GetText() end; Win.UpdateTotals() end)
-  f.duration = button(f, "24h", 50, function()
-    local d = S().post.duration % 3 + 1
-    S().post.duration = d
-    Win.UpdateTotals()
-  end)
-  f.duration:SetPoint("TOPRIGHT", -PAD, ey + 1)
-  f.totals = text(f); f.totals:SetPoint("TOPLEFT", PAD, ey - 28); f.totals:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
-  f.post = button(f, "Post", 90, function() Win.Post() end)
-  f.post:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-  f.status = text(f); f.status:SetPoint("BOTTOMLEFT", PAD, PAD + 5); f.status:SetPoint("RIGHT", f.post, "LEFT", -8, 0)
+  f.plus = button(top, "+", 22, function() Win.Nudge(1) end); f.plus:SetPoint("LEFT", f.qty, "RIGHT", 2, 0)
+  f.max = button(top, "Max", 40, function() Win.Nudge("max") end); f.max:SetPoint("LEFT", f.plus, "RIGHT", 2, 0)
+  local dl = text(top); dl:SetPoint("TOPLEFT", 12, -98); dl:SetText("Duration")
+  f.durations = segmented(top, { { 1, ns.Config.DURATIONS[1] }, { 2, ns.Config.DURATIONS[2] }, { 3, ns.Config.DURATIONS[3] } }, 46,
+    function(d) S().post.duration = d; Win.UpdateTotals() end)
+  f.durations[1]:SetPoint("TOPLEFT", 70, -93)
+
+  -- Right, middle: how it is priced
+  local mx = 228
+  local div1 = top:CreateTexture(nil, "ARTWORK"); div1:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  div1:SetPoint("TOPLEFT", mx - 10, -10); div1:SetSize(1, 148)
+  local short = { undercut = "Undercut", match = "Match", market = "Market", pct = "% mkt", margin = "Margin" }
+  local modes = {}
+  for _, m in ipairs(ns.Pricing.MODES) do modes[#modes + 1] = { m[1], short[m[1]] or m[2] } end
+  f.modes = segmented(top, modes, 68, function(m) Win.SetMode(m) end)
+  f.modes[1]:SetPoint("TOPLEFT", mx, -8)
+  if f.modes[4] then f.modes[4]:ClearAllPoints(); f.modes[4]:SetPoint("TOPLEFT", mx, -32) end -- second row
+  f.mode = { Refresh = function() f.modes.Refresh(Win.ModeFor(sel and sel.id)) end }
+  f.modeName = text(top); f.modeName:SetPoint("TOPLEFT", mx, -60); f.modeName:SetWidth(208)
+  f.modeValue = editBox(top, 48)
+  f.modeValue:SetPoint("TOPLEFT", mx + 146, -33)
+  f.modeValue:SetScript("OnEnterPressed", function(self) self:ClearFocus(); setModeValue(Win.ModeFor(sel and sel.id), self:GetText()) end)
+  f.modeValue:SetScript("OnEditFocusLost", function(self) setModeValue(Win.ModeFor(sel and sel.id), self:GetText()) end)
+  f.modeUnit = text(top); f.modeUnit:SetPoint("LEFT", f.modeValue, "RIGHT", 3, 0)
+  local pl = text(top, "GameFontNormal"); pl:SetPoint("TOPLEFT", mx, -80); pl:SetText("Price each")
+  f.price = editBox(top, 116); f.price:SetPoint("TOPLEFT", mx + 4, -96)
+  f.price:SetScript("OnTextChanged", function(self, user) if user then edited.price = self:GetText() end; Win.UpdateTotals() end)
+  f.pricePct = text(top); f.pricePct:SetPoint("LEFT", f.price, "RIGHT", 8, 0)
+  f.why = text(top); f.why:SetPoint("TOPLEFT", mx, -122); f.why:SetWidth(208); f.why:SetHeight(42)
+  f.why:SetJustifyV("TOP")
+  if f.why.SetWordWrap then f.why:SetWordWrap(true) end
+
+  -- Right, top right: totals and Post
+  local tx = 446
+  local div2 = top:CreateTexture(nil, "ARTWORK"); div2:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  div2:SetPoint("TOPLEFT", tx - 10, -10); div2:SetSize(1, 148)
+  f.sum = {}
+  for i, l in ipairs({ "Total", "AH cut", "You get", "Deposit" }) do
+    local a = text(top); a:SetPoint("TOPLEFT", tx, -10 - (i - 1) * 18); a:SetText(l)
+    local v = text(top, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -10, -10 - (i - 1) * 18); v:SetWidth(84)
+    f.sum[i] = v
+  end
+  f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -84); f.totals:SetWidth(78)
+  f.totals:SetPoint("RIGHT", top, "RIGHT", -10, 0)
+  if f.totals.SetWordWrap then f.totals:SetWordWrap(true) end
+  f.post = button(top, "Post", 126, function() Win.Post() end)
+  f.post:SetHeight(30); f.post:SetPoint("BOTTOMRIGHT", -10, 10)
+
+  -- Right, below: the live listings, cheapest first; click one to match its price
+  local lb = box(f, RX, -176, 848 - RX, LIST_ROWS * LIST_H + 32)
+  local cols = { { "For sale", 10, 70, "RIGHT" }, { "Price each", 100, 110, "RIGHT" }, { "% of market", 230, 90, "RIGHT" },
+    { "", 340, 200, "LEFT" } }
+  for _, c in ipairs(cols) do
+    local h = text(lb, "GameFontNormalSmall", c[4]); h:SetPoint("TOPLEFT", c[2], -9); h:SetWidth(c[3]); h:SetText(c[1])
+  end
+  f.listings = {}
+  for i = 1, LIST_ROWS do
+    local b = CreateFrame("Button", nil, lb)
+    b:SetSize(848 - RX - 10, LIST_H); b:SetPoint("TOPLEFT", 5, -26 - (i - 1) * LIST_H)
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 1, 1, 0.08)
+    b.cells = {}
+    for k, c in ipairs(cols) do
+      local t = text(b, nil, c[4]); t:SetPoint("LEFT", c[2] - 5, 0); t:SetWidth(c[3]); b.cells[k] = t
+    end
+    b:SetScript("OnClick", function(self) if self.unit then Win.UsePrice(self.unit) end end)
+    f.listings[i] = b
+  end
+  f.lines = {} -- kept for callers that read the old info lines
+
+  f.status = text(f); f.status:SetPoint("BOTTOMLEFT", RX + 4, PAD); f.status:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
 end
 
 local function priceText(row)
@@ -163,17 +252,45 @@ local function priceText(row)
 end
 
 function Win.Scroll(step)
-  offset = math.max(0, math.min(offset + step, math.max(0, #rows - ROWS)))
+  offset = math.max(0, math.min(offset + step, math.max(0, #entries - ITEM_ROWS)))
   Win.DrawList()
 end
 
+-- The left list, with a header for each kind of item.
+local function buildEntries()
+  local groups, order = {}, {}
+  for _, r in ipairs(rows) do
+    local name = CLASS_NAME[classOf(r.id) or -1] or "Other"
+    if not groups[name] then groups[name] = {}; order[#order + 1] = name end
+    table.insert(groups[name], r)
+  end
+  table.sort(order)
+  entries = {}
+  for _, name in ipairs(order) do
+    if #order > 1 then entries[#entries + 1] = { header = name } end
+    for _, r in ipairs(groups[name]) do entries[#entries + 1] = { row = r } end
+  end
+end
+
 function Win.DrawList()
-  f.header:SetText(#rows == 0 and "Nothing to post in your bags" or ("In your bags: " .. #rows .. " items"))
-  for i = 1, ROWS do
-    local b, row = f.list[i], rows[i + offset]
-    b.row = row
-    if row then
-      b.icon:SetTexture(row.icon); b.name:SetText(row.name); b.count:SetText("x" .. row.count)
+  buildEntries()
+  offset = math.max(0, math.min(offset, math.max(0, #entries - ITEM_ROWS)))
+  f.header:SetText(#rows == 0 and "Nothing to post" or ("Your bags  |cffaaaaaa" .. #rows .. "|r"))
+  for i = 1, ITEM_ROWS do
+    local b, e = f.list[i], entries[i + offset]
+    b.row = e and e.row
+    if e and e.header then
+      b.head:SetText(e.header); b.head:Show()
+      b.icon:Hide(); b.name:SetText(""); b.count:SetText(""); b.price:SetText(""); b.hl:Hide()
+      b:Show()
+    elseif e then
+      local row = e.row
+      b.head:Hide(); b.icon:Show()
+      b.icon:SetTexture(row.icon)
+      local _, _, q = nil, nil, nil
+      if C_Item and C_Item.GetItemQualityByID then q = C_Item.GetItemQualityByID(row.id) end
+      b.name:SetText("|cff" .. (QCOL[q or 1] or "ffffff") .. row.name .. "|r")
+      b.count:SetText(row.count > 1 and row.count or "")
       b.price:SetText(priceText(row))
       if sel and sel.id == row.id then b.hl:Show() else b.hl:Hide() end
       b:Show()
@@ -181,66 +298,140 @@ function Win.DrawList()
   end
 end
 
-local function setLines(t)
-  for i = 1, #f.lines do f.lines[i]:SetText(t[i] or "") end
+-- Scrolls the left list so the row shows.
+function Win.Reveal(id)
+  buildEntries()
+  for i, e in ipairs(entries) do
+    if e.row and e.row.id == id and (i <= offset or i > offset + ITEM_ROWS) then
+      offset = math.max(0, math.min(i - 1, #entries - ITEM_ROWS))
+    end
+  end
 end
+
+local function setLines() end
+
+local MODE_HELP = {
+  undercut = "Undercut the lowest other seller by",
+  match = "Same price as the lowest other seller",
+  market = "Merchant's Eye's market price",
+  pct = "A percent of the market price:",
+  margin = "What you paid, plus a margin of",
+}
 
 local function drawMode()
   local mode = Win.ModeFor(sel and sel.id)
   f.mode:Refresh()
+  f.modeName:SetText(MODE_HELP[mode] or "")
   local v = modeValueText(mode)
   if v then
     f.modeValue:Show(); f.modeUnit:Show()
     if not (f.modeValue.HasFocus and f.modeValue:HasFocus()) then f.modeValue:SetText(v) end
-    f.modeUnit:SetText(mode == "undercut" and "under" or "%")
+    f.modeUnit:SetText(mode == "undercut" and "" or "%")
   else f.modeValue:Hide(); f.modeUnit:Hide() end
+end
+
+-- The listings table: other sellers' tiers cheapest first, and yours.
+local function drawListings(res)
+  local list = {}
+  if res then
+    for _, t in ipairs(res.tiers) do list[#list + 1] = { qty = t.quantity, unit = t.unitPrice } end
+    if res.ownQty and res.ownQty > 0 then list[#list + 1] = { qty = res.ownQty, unit = res.ownLowest, mine = true } end
+    table.sort(list, function(a, b) return a.unit < b.unit end)
+  end
+  local q = sel and ns.Eye.Quote(sel.id)
+  local market = q and (q.median or q.minBuyout)
+  for i, b in ipairs(f.listings) do
+    local l = list[i]
+    b.unit = l and l.unit
+    if l then
+      local pct = ns.Results.Pct(l.unit, market)
+      local pc = not pct and "|cff888888--|r" or ((pct <= 100 and "|cff55ff55" or "|cffff7755") .. pct .. "%|r")
+      b.cells[1]:SetText(l.qty); b.cells[2]:SetText(C.Coins(l.unit)); b.cells[3]:SetText(pc)
+      b.cells[4]:SetText(l.mine and "|cff6fb7d4yours|r" or "")
+      b:Show()
+    elseif i == 1 and sel then
+      b.cells[1]:SetText(""); b.cells[2]:SetText("")
+      b.cells[3]:SetText("")
+      b.cells[4]:SetText(res and "|cff888888Nobody else is selling it|r" or "|cff888888Searching...|r")
+      b:Show()
+    else b:Hide() end
+  end
 end
 
 function Win.DrawDetail()
   drawMode()
   if not sel then
-    f.item:SetText("Pick an item to post")
-    setLines({}); f.price:SetText(""); f.qty:SetText(""); f.totals:SetText("")
+    f.icon:SetTexture(nil); f.item:SetText("Pick an item to sell"); f.have:SetText("")
+    f.why:SetText(""); f.price:SetText(""); f.qty:SetText(""); f.totals:SetText(""); f.pricePct:SetText("")
+    drawListings(nil)
     f.post:Disable(); Win.UpdateTotals()
     return
   end
-  f.item:SetText(sel.name .. "  |cffaaaaaa(" .. sel.count .. " in bags)|r")
+  f.icon:SetTexture(sel.icon)
+  f.item:SetText(sel.name)
+  f.have:SetText(sel.count .. " in your bags")
   local s, res = Win.SuggestFor(sel)
+  drawListings(res)
   if not s then
-    setLines({ ns.Search.IsOpen() and "Searching the auction house..." or "Open the auction house to price it" })
+    f.why:SetText(ns.Search.IsOpen() and "Searching the auction house..." or "Open the auction house to price it")
     f.post:Disable()
+    Win.UpdateTotals()
     return
   end
   local cost = ns.Eye.CostBasis(sel.id, sel.name)
   local perDay = ns.Eye.SoldPerDay(sel.id)
-  local q = ns.Eye.Quote(sel.id)
-  setLines({
-    s.lowest and ("Lowest other seller: " .. C.Coins(s.lowest) .. "  (" .. s.lowestQty .. " there)") or "Nobody else is listing it",
-    res.ownQty > 0 and ("You have " .. res.ownQty .. " listed, lowest at " .. C.Coins(res.ownLowest)) or "You have none listed",
-    ns.Eye.Available() and ("Market " .. C.Coins(q and (q.median or q.minBuyout)) .. ", sells "
-      .. (perDay and string.format("%.1f", perDay) or "?") .. " a day") or "Install Merchant's Eye for market data and your costs",
-    "Floor " .. C.Coins(s.floor) .. (cost and ("  (you paid " .. C.Coins(cost) .. ")") or (sel.vendorSell and sel.vendorSell > 0 and "  (vendor price)" or "")),
-    "|cffffcc66" .. table.concat(s.notes, ". ") .. "|r",
-  })
+  local why = {}
+  if #s.notes > 0 then why[#why + 1] = "|cffffcc66" .. table.concat(s.notes, ". ") .. "|r" end
+  why[#why + 1] = "Floor " .. C.Coins(s.floor) .. (cost and (" (you paid " .. C.Coins(cost) .. ")") or (sel.vendorSell and sel.vendorSell > 0 and " (vendor)" or ""))
+  if perDay then why[#why + 1] = string.format("Sells about %.1f a day", perDay) end
+  if res.ownQty > 0 then why[#why + 1] = "You have " .. res.ownQty .. " listed" end
+  f.why:SetText(table.concat(why, "\n"))
   f.price:SetText(edited.price or (s.price and C.Format(s.price) or ""))
   f.qty:SetText(edited.qty or tostring(s.qty))
   f.post:Enable()
   Win.UpdateTotals()
 end
 
+-- Quantity: -1, +1 or "max" (everything in your bags).
+function Win.Nudge(step)
+  if not sel then return end
+  local q = tonumber(f.qty:GetText()) or 0
+  if step == "max" then q = sel.count else q = math.max(1, math.min(sel.count, q + step)) end
+  edited.qty = tostring(q)
+  f.qty:SetText(edited.qty)
+  Win.UpdateTotals()
+end
+
+-- Uses a listing's price (clicked in the table).
+function Win.UsePrice(unit)
+  if not sel or not unit then return end
+  edited.price = C.Format(unit)
+  f.price:SetText(edited.price)
+  Win.UpdateTotals()
+end
+
 function Win.UpdateTotals()
   if not f then return end
   local d = S().post.duration
-  f.duration:SetText(ns.Config.DURATIONS[d] or "?")
+  f.durations.Refresh(d)
+  for _, v in ipairs(f.sum) do v:SetText("") end
+  f.post:SetText(ns.Poster.Warned() and "Confirm" or "Post")
   if not sel then f.status:SetText(status); return end
   local unit, qty = C.Parse(f.price:GetText()), tonumber(f.qty:GetText())
+  local q = ns.Eye.Quote(sel.id)
+  local pct = unit and ns.Results.Pct(unit, q and (q.median or q.minBuyout))
+  f.pricePct:SetText(pct and (((pct <= 100) and "|cff55ff55" or "|cffff7755") .. pct .. "%|r of market") or "")
   if unit and qty and qty > 0 then
     local net, cut = ns.Pricing.Net(unit, qty, cutBps())
     local dep = ns.Poster.Deposit(sel.id, d, qty)
     local s = Win.SuggestFor(sel)
-    local warn = (s and unit < s.floor) and "  |cffff5555below your floor|r" or ""
-    f.totals:SetText("Total " .. C.Coins(unit * qty) .. ", after cut " .. C.Coins(net)
-      .. (dep and (", deposit " .. C.Coins(dep)) or "") .. warn)
+    f.sum[1]:SetText(C.Coins(unit * qty))
+    f.sum[2]:SetText("|cffff7755-" .. C.Coins(cut or (unit * qty - net)) .. "|r")
+    f.sum[3]:SetText("|cff55ff55" .. C.Coins(net) .. "|r")
+    f.sum[4]:SetText(dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?")
+    local warn = (s and unit < s.floor) and "|cffff5555Below your floor|r" or ""
+    f.totals:SetText((dep and ("deposit " .. C.Short(dep)) or "") .. (warn ~= "" and ("\n" .. warn) or ""))
+    if not ns.Poster.Warned() then f.post:SetText("Post " .. qty .. (qty == 1 and " item" or " items")) end
   else
     f.totals:SetText(f.price:GetText() ~= "" and not unit and "|cffff5555Price not understood: try 1g 2s 3c|r" or "")
   end
@@ -287,7 +478,6 @@ function Win.Refresh()
     if not keep then edited = {} end
     sel = keep
   end
-  offset = math.max(0, math.min(offset, math.max(0, #rows - ROWS)))
   Win.DrawList(); Win.DrawDetail()
   return rows
 end
@@ -298,7 +488,7 @@ function Win.PickItem(id)
   ns.Window.Show("post")
   for i, r in ipairs(rows) do
     if r.id == id then
-      if i <= offset or i > offset + ROWS then offset = math.max(0, math.min(i - 1, #rows - ROWS)) end
+      Win.Reveal(id)
       Win.Select(r)
       return true
     end

@@ -35,7 +35,11 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
   you need filled in.
 
 **Sell**
-- The commodities in your bags. Pick one and Hand searches its live listings and suggests a price
+- Your bags on the left (grouped by kind, with icons and the suggested price); the picked item on
+  the right with quantity (- / + / Max), duration buttons, pricing buttons, the price and its % of
+  market, totals (cut, what you get, deposit) and a **Post N items** button. The live listings sit
+  underneath, yours marked; click one to use its price.
+- Pick an item (or right-click it in your bags) and Hand searches its live listings and suggests a price
   and quantity. Pricing dropdown: undercut the lowest (by an amount), match the lowest, market
   price, a percent of market, or your cost plus a margin. Your choice is remembered per item.
 - Never below your **floor**: what you paid (from Eye's ledger) or the vendor price, after the cut.

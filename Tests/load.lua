@@ -187,7 +187,7 @@ check(f.post.text == "Confirm" and ns.Poster.Warned(), "warning turns Post into 
 ns.PostWindow.Post()
 check(confirmed and confirmed.price == 49 and confirmed.qty == 3, "Confirm sends the same post")
 fire("AUCTION_HOUSE_AUCTION_CREATED", 2)
-check(f.post.text == "Post" and not ns.Poster.Busy(), "back to Post after it went through")
+check(f.post.text:find("^Post") and not ns.Poster.Busy(), "back to Post after it went through: " .. f.post.text)
 
 -- Refusals
 f.qty.text = "50"
@@ -591,6 +591,34 @@ do
   check(AuctionHouseFrame.alpha == 1, "gear swaps to the game's window, which has it ready")
   ns.Window.Show("search")
   hooksecurefunc = nil
+  fire("AUCTION_HOUSE_CLOSED")
+end
+
+-- Sell tab layout: quantity buttons, durations, listings table, totals
+do
+  fire("AUCTION_HOUSE_SHOW")
+  ns.Window.Show("post")
+  local pf = _G.MerchantsHandPost
+  local r = ns.PostWindow.Refresh()
+  ns.PostWindow.Select(r[1])
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  pf.max.scripts.OnClick(pf.max)
+  check(pf.qty.text == "20", "Max puts everything up: " .. pf.qty.text)
+  pf.minus.scripts.OnClick(pf.minus)
+  check(pf.qty.text == "19", "minus one")
+  check(pf.post.text == "Post 19 items", "Post says how many: " .. pf.post.text)
+  check(pf.listings[1].cells[2].text ~= "" and pf.listings[1].unit == 50, "cheapest listing first")
+  local mine = false
+  for _, b in ipairs(pf.listings) do if b.cells[4].text:find("yours", 1, true) then mine = true end end
+  check(mine, "your own listing marked")
+  pf.listings[1].scripts.OnClick(pf.listings[1])
+  check(pf.price.text == "50c", "clicking a listing uses its price: " .. pf.price.text)
+  pf.durations[1].scripts.OnClick(pf.durations[1])
+  check(MerchantsHandDB.settings.post.duration == 1 and pf.durations[1].text:find("ffd100", 1, true), "duration picked and lit")
+  check(pf.sum[3].text ~= "" and pf.sum[4].text ~= "", "you get and deposit shown")
+  pf.modes[2].scripts.OnClick(pf.modes[2])
+  check(MerchantsHandDB.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
+  MerchantsHandDB.settings.post.duration = 3
   fire("AUCTION_HOUSE_CLOSED")
 end
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
