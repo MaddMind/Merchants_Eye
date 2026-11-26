@@ -32,6 +32,13 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg:match("^price ") then
     local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
     ns.Diagnostics.Price(id)
+  elseif msg:match("^offset") then
+    local px = tonumber(msg:match("^offset%s+(-?%d+)"))
+    if px then
+      ns.db.settings.appearance.panelOffset = math.max(-200, math.min(400, px))
+      ns.DetailPanel.Place()
+    end
+    ns.Print("panel offset: " .. ns.db.settings.appearance.panelOffset .. " px beyond the detected edge (/meye offset <px>)")
   elseif msg:match("^mode") then
     local mode = msg:match("^mode%s+(%a+)")
     local valid = {}
@@ -44,6 +51,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye status  |  /meye price <item id or link>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye status  |  /meye price <item id or link>  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

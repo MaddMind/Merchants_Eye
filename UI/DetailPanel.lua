@@ -57,8 +57,6 @@ local function build()
   if frame then return end
   frame = W.Panel("MerchantsEyePanel", ProfessionsFrame)
   frame:SetWidth(S().appearance.panelWidth)
-  frame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 2, 0)
-  frame:SetPoint("BOTTOMLEFT", ProfessionsFrame, "BOTTOMRIGHT", 2, 0)
   frame:SetFrameStrata(ProfessionsFrame:GetFrameStrata())
 
   frame.collapse = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
@@ -137,11 +135,50 @@ local function build()
   -- Collapsed tab: a narrow button on the profession window's edge to bring the panel back.
   tab = CreateFrame("Button", nil, ProfessionsFrame, "UIPanelButtonTemplate")
   tab:SetSize(22, 64)
-  tab:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 2, -40)
   tab:SetText("<")
   tab:SetScript("OnClick", function() Panel.SetCollapsed(false) end)
   tab:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(ns.title); GameTooltip:Show() end)
   tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- Things other UI hangs on the profession window's right edge (profession shortcut tabs, from
+-- the game or another addon). Returns how far past the edge they reach, so the panel starts
+-- beyond them instead of underneath.
+local function scanList(list, pfRight, pfTop, pfBottom, reach)
+  for _, child in ipairs(list) do
+    if child ~= frame and child ~= tab and child.IsShown and child:IsShown() and child.GetLeft then
+      local l, r, t, b = child:GetLeft(), child:GetRight(), child:GetTop(), child:GetBottom()
+      if l and r and t and b and (r - l) <= 96 and l >= pfRight - 24 and l <= pfRight + 64
+        and r > pfRight and b < pfTop and t > pfBottom then
+        reach = math.max(reach, r - pfRight)
+      end
+    end
+  end
+  return reach
+end
+
+function Panel.EdgeReach()
+  local pf = ProfessionsFrame
+  local pfRight, pfTop, pfBottom = pf:GetRight(), pf:GetTop(), pf:GetBottom()
+  if not (pfRight and pfTop and pfBottom) then return 0 end
+  local kids = { pf:GetChildren() }
+  local reach = scanList(kids, pfRight, pfTop, pfBottom, 0)
+  for _, kid in ipairs(kids) do
+    if kid ~= frame and kid.GetChildren then reach = scanList({ kid:GetChildren() }, pfRight, pfTop, pfBottom, reach) end
+  end
+  if UIParent and UIParent.GetChildren then reach = scanList({ UIParent:GetChildren() }, pfRight, pfTop, pfBottom, reach) end
+  return reach
+end
+
+-- Anchors panel and tab beyond anything on the edge. A manual offset (/meye offset) adds to it.
+function Panel.Place()
+  if not frame then return end
+  local x = 2 + math.ceil(Panel.EdgeReach()) + (S().appearance.panelOffset or 0)
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", x, 0)
+  frame:SetPoint("BOTTOMLEFT", ProfessionsFrame, "BOTTOMRIGHT", x, 0)
+  tab:ClearAllPoints()
+  tab:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", x, -40)
 end
 
 function Panel.SetCollapsed(collapsed)
@@ -279,7 +316,16 @@ function Panel.Refresh()
   if vendTotal > 0 then items[#items + 1] = rows.vendorTotal end
   frame.buttons:Show(); items[#items + 1] = frame.buttons
 
-  content:SetHeight(W.Stack(content, items, 0, 1) + 4)
+  local height = W.Stack(content, items, 0, 1) + 4
+  content:SetHeight(height)
+  -- The scrollbar shows only when the content is taller than the panel.
+  local sf = frame.scroll
+  local bar = sf.ScrollBar or (sf.GetName and sf:GetName() and _G[sf:GetName() .. "ScrollBar"])
+  if type(bar) == "table" and bar.SetShown then
+    local needs = height > (sf:GetHeight() or 0) + 1
+    bar:SetShown(needs)
+    if not needs then sf:SetVerticalScroll(0) end
+  end
 end
 
 function Panel.AddToList()
@@ -337,6 +383,8 @@ local function hook()
     local ok, err = pcall(Panel.Select, recipeInfo and recipeInfo.recipeID)
     if not ok then ns.Diagnostics.Record("detail panel", err) end
   end)
+  ProfessionsFrame:HookScript("OnShow", function() C_Timer.After(0, Panel.Place) end)
+  Panel.Place()
   Panel.SetCollapsed(S().appearance.panelCollapsed)
   local info = form.GetRecipeInfo and form:GetRecipeInfo()
   if info then Panel.Select(info.recipeID) end
@@ -345,7 +393,7 @@ Panel.Hook = hook
 
 ns.On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
 ns.On("PLAYER_LOGIN", hook)
-ns.On("TRADE_SKILL_SHOW", function() hook(); Panel.Refresh() end)
+ns.On("TRADE_SKILL_SHOW", function() hook(); Panel.Place(); Panel.Refresh() end)
 -- Bag changes and item names arriving come in bursts: refresh once, a moment later.
 local pending = false
 local function soon()

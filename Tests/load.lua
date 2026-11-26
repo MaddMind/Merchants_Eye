@@ -142,6 +142,20 @@ ns.DetailPanel.Export()
 check(panel.copy and panel.copy.edit.text == "AHL-LIST:1:Shopping:2589x7", "export line: " .. tostring(panel.copy and panel.copy.edit.text))
 ns.DetailPanel.SetCrafts(0)
 check(ns.DetailPanel.Crafts() == 1, "craft count floors at 1")
+-- Edge tabs another frame hangs on the window's right edge push the panel past them
+function ProfessionsFrame.GetRight() return 1000 end
+function ProfessionsFrame.GetTop() return 800 end
+function ProfessionsFrame.GetBottom() return 100 end
+local edgeTab = newObject("Button")
+function edgeTab.GetLeft() return 1002 end; function edgeTab.GetRight() return 1088 end
+function edgeTab.GetTop() return 760 end; function edgeTab.GetBottom() return 680 end
+local farFrame = newObject("Frame") -- a big frame elsewhere must not count
+function farFrame.GetLeft() return 1500 end; function farFrame.GetRight() return 1900 end
+function farFrame.GetTop() return 700 end; function farFrame.GetBottom() return 200 end
+function ProfessionsFrame.GetChildren() return edgeTab, farFrame end
+check(ns.DetailPanel.EdgeReach() == 88, "edge tabs detected: " .. tostring(ns.DetailPanel.EdgeReach()))
+edgeTab:Hide()
+check(ns.DetailPanel.EdgeReach() == 0, "hidden tabs ignored")
 ns.DetailPanel.SetCollapsed(true)
 check(not panel.shown, "collapse hides panel")
 ns.DetailPanel.SetCollapsed(false)
