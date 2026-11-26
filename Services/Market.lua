@@ -42,8 +42,26 @@ function Market.Invalidate() cache, cacheAt = {}, {} end
 
 -- Price lookups in the shape Crafting.Evaluate takes. vendorPrice(itemID) is supplied by the
 -- vendor adapter (prices the player has seen at merchants); nil when unknown.
-function Market.CraftPrices(now, basis, vendorPrice)
+-- Intermediates you can craft (ns.Professions.RecipeFor) are priced at their own material cost
+-- when that is cheaper, two levels deep at most.
+Market.CRAFT_DEPTH = 2
+function Market.CraftPrices(now, basis, vendorPrice, depth)
+  depth = depth or 0
+  local craft
+  if depth < Market.CRAFT_DEPTH and ns.Professions and ns.Professions.RecipeFor and ns.db and ns.db.settings.profit.craftIntermediates ~= false then
+    local memo = {}
+    craft = function(id)
+      if memo[id] ~= nil then return memo[id] or nil end
+      memo[id] = false -- guards against a recipe that needs its own output
+      local rid = ns.Professions.RecipeFor(id)
+      local model = rid and ns.Professions.Model(rid)
+      local unit = model and ns.Crafting.UnitCost(model, Market.CraftPrices(now, basis, vendorPrice, depth + 1)) or nil
+      memo[id] = unit or false
+      return unit
+    end
+  end
   return {
+    craft = craft,
     buy = function(id) return Market.BuyPrice(Market.Quote(id, now)) end,
     vendor = vendorPrice,
     sale = function(id) return Market.SalePrice(Market.Quote(id, now), basis) end,

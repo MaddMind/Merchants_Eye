@@ -17,6 +17,7 @@ Config.DEFAULTS = {
     feeBps = 500,          -- 5% AH commission (unverified on Forever)
     neutralFeeBps = 1500,  -- neutral auction house
     saleBasis = "minBuyout", -- or "median"
+    craftIntermediates = true, -- price reagents you can craft at their material cost when cheaper
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
     showPace = false,      -- extra sales-pace column beside any mode
     compactList = true,    -- short numbers and narrow columns, so recipe names keep their room
@@ -104,6 +105,7 @@ function Config.Load(db)
   db.ledger.failed = type(db.ledger.failed) == "table" and db.ledger.failed or {}
   db.ledger.expenses = type(db.ledger.expenses) == "table" and db.ledger.expenses or {}
   db.names = type(db.names) == "table" and db.names or {}
+  db.crafts = type(db.crafts) == "table" and db.crafts or {}
   return db
 end
 

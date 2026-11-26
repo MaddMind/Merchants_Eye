@@ -69,4 +69,34 @@ end
 
 function Professions.Invalidate() models = {} end
 
+-- Recipes you know, by what they make (saved, so intermediates are priced at their craft cost
+-- even with the profession window closed). Filled when a profession window lists its recipes.
+function Professions.RecipeFor(itemID)
+  local known = ns.db and ns.db.crafts
+  return known and known[itemID] or nil
+end
+function Professions.IndexKnown()
+  if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo and ns.db) then return 0 end
+  ns.db.crafts = ns.db.crafts or {}
+  local n = 0
+  for _, rid in ipairs(C_TradeSkillUI.GetAllRecipeIDs() or {}) do
+    local info = C_TradeSkillUI.GetRecipeInfo(rid)
+    if info and info.learned then
+      local model = Professions.Model(rid)
+      if model and model.outputItemID and not model.unsupported and #model.reagents > 0 then
+        ns.db.crafts[model.outputItemID] = rid; n = n + 1
+      end
+    end
+  end
+  return n
+end
+local indexed = false
+ns.On("TRADE_SKILL_SHOW", function() indexed = false end)
+ns.On("TRADE_SKILL_LIST_UPDATE", function()
+  if indexed then return end
+  indexed = true
+  local ok, err = pcall(Professions.IndexKnown)
+  if not ok then ns.Diagnostics.Record("recipe index", err) end
+end)
+
 return Professions

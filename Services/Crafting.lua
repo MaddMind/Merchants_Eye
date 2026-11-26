@@ -8,18 +8,34 @@
 --   vendor(itemID) -> unit copper a vendor sells it for, or nil
 --   sale(itemID)   -> unit copper the output sells for, or nil
 --   pace(itemID)   -> { perDay, quantity } or nil
+--   craft(itemID)  -> unit copper to craft it yourself (a recipe you know), or nil (optional)
 -- }
 -- opts: { feeBps }
 local _, ns = ...
 local Crafting = {}
 ns.Crafting = Crafting
 
--- Cost of one reagent unit: a vendor price wins when there is no AH price or it is cheaper.
+-- Cost of one reagent unit: the cheapest of the AH, a vendor, and crafting it yourself (when you
+-- know a recipe for it). how: "listing" | "median" | "vendor" | "craft".
 function Crafting.ReagentPrice(prices, itemID)
-  local ah, how = prices.buy(itemID)
+  local best, how = prices.buy(itemID)
   local vend = prices.vendor and prices.vendor(itemID) or nil
-  if vend and (not ah or vend <= ah) then return vend, "vendor" end
-  return ah, how
+  if vend and (not best or vend <= best) then best, how = vend, "vendor" end
+  local craft = prices.craft and prices.craft(itemID) or nil
+  if craft and (not best or craft < best) then best, how = craft, "craft" end
+  return best, how
+end
+
+-- Cost of one unit of a recipe's output from its materials, or nil when any is unpriced.
+function Crafting.UnitCost(model, prices)
+  if not model or model.unsupported or not model.reagents then return nil end
+  local total = 0
+  for _, r in ipairs(model.reagents) do
+    local unit = Crafting.ReagentPrice(prices, r.id)
+    if not unit then return nil end
+    total = total + unit * r.qty
+  end
+  return math.floor(total / math.max(1, model.outputMin or 1) + 0.5)
 end
 
 function Crafting.Evaluate(model, prices, opts)

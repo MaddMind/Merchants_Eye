@@ -626,6 +626,31 @@ do
   eq(AP.Classify({ id = 9, name = "Bracers", count = 1, sell = 50, bound = true, de = 400 }, { minGain = 100, disenchant = false }).group, "vendor", "disenchant suggestions off")
 end
 
+-- Intermediates you can craft are priced at their material cost when cheaper
+do
+  local CR = ns.Crafting
+  local prices = { buy = function(id) return ({ [1] = 100, [2] = 500, [3] = 10 })[id] end,
+    craft = function(id) return id == 2 and 300 or nil end }
+  local u, how = CR.ReagentPrice(prices, 2); eq(u, 300, "crafting it is cheaper"); eq(how, "craft", "how: craft")
+  eq(select(2, CR.ReagentPrice(prices, 1)), nil, "no recipe: AH price kept")
+  eq(CR.UnitCost({ outputMin = 2, reagents = { { id = 3, qty = 5 }, { id = 1, qty = 1 } } }, prices), 75, "unit cost per item made")
+  eq(CR.UnitCost({ outputMin = 1, reagents = { { id = 9, qty = 1 } } }, prices), nil, "unpriced material: no cost")
+  -- Market.CraftPrices: Bolt (2) made from 2 Cloth (3) per bolt; Shirt needs a Bolt
+  local oldProf, oldQuote = ns.Professions, ns.Market.Quote
+  ns.Professions = { RecipeFor = function(id) return id == 2 and 77 or (id == 4 and 78) or nil end,
+    Model = function(rid) if rid == 77 then return { outputMin = 1, reagents = { { id = 3, qty = 2 } } } end
+      if rid == 78 then return { outputMin = 1, reagents = { { id = 4, qty = 1 } } } end end }
+  ns.Market.Quote = function(id) return ({ [2] = { minBuyout = 500 }, [3] = { minBuyout = 10 }, [4] = { minBuyout = 50 } })[id] end
+  ns.db = { settings = { profit = {} } }
+  local mp = ns.Market.CraftPrices(0, "minBuyout", function() return nil end)
+  eq(mp.craft(2), 20, "bolt crafted from cloth: 2 x 10c")
+  eq(select(2, CR.ReagentPrice(mp, 2)), "craft", "bolt priced at craft cost")
+  eq(mp.craft(4), 50, "a recipe needing its own output stops, priced at the AH")
+  ns.db.settings.profit.craftIntermediates = false
+  eq(ns.Market.CraftPrices(0, "minBuyout").craft, nil, "setting off: no craft pricing")
+  ns.Professions, ns.Market.Quote, ns.db = oldProf, oldQuote, nil
+end
+
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -359,7 +359,7 @@ function Panel.Refresh()
       if row.vendor then vendTotal = vendTotal + cost else ahTotal = ahTotal + cost end
       cash = cash + cost
     elseif row.buy > 0 then unknown = true end
-    r.name:SetText(itemName(row.id) .. (row.vendor and " (vendor)" or ""))
+    r.name:SetText(itemName(row.id) .. (row.vendor and " (vendor)" or how == "craft" and " (you craft it)" or ""))
     r.need:SetText(row.need); r.own:SetText(row.owned); r.buy:SetText(row.buy)
     r.cost:SetText((how == "median" and "~" or "") .. C.Format(cost, { compact = 1 }))
     r.buy:SetTextColor(row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5)

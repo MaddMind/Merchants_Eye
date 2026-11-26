@@ -119,6 +119,8 @@ local function entries()
   cycle("Count sales at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis")
   add({ kind = "number", label = "Auction house cut", unit = "%", min = 0, max = 50,
     get = function() return P().feeBps / 100 end, set = function(v) P().feeBps = math.floor(v * 100 + 0.5) end })
+  check("Price materials you can craft at their own cost", P, "craftIntermediates",
+    "When a recipe you know makes a material more cheaply than buying it (open the profession once so it is known)")
 
   section("Price sources", "Where prices come from. The first one that is loaded and has a price wins.")
   add({ kind = "sources" })
