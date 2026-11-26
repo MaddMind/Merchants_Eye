@@ -105,6 +105,9 @@ for line in toc:gmatch("[^\r\n]+") do
 end
 local bought = {}
 function BuyMerchantItem(i, q) bought[#bought + 1] = { i, q } end
+function RepairAllItems() end; function GetRepairAllCost() return 512, true end
+function TakeTaxiNode() end; function TaxiNodeCost() return 150 end
+function SendMail() end; function GetSendMailPrice() return 30 end
 local bagInfo = {}
 C_Container = { UseContainerItem = function() end, GetContainerItemInfo = function(b, s) return bagInfo[b .. ":" .. s] end }
 local function fire(e, ...) events.handler(nil, e, ...) end
@@ -526,6 +529,12 @@ postCalls[1](vt, { id = 5000 })
 IsShiftKeyDown = function() return false end
 local vtext = table.concat(vt.lines, " | ")
 check(vtext:find("Vendor sells for=20c", 1, true) and vtext:find("You bought=3 at 20c", 1, true), "tooltip shows vendor price and what you paid: " .. vtext)
+-- other costs: Repair All (not from the guild bank), postage, flights
+fire("MERCHANT_SHOW")
+RepairAllItems(); RepairAllItems(true)
+TakeTaxiNode(2); SendMail("Bob", "hi", "")
+local ex = ns.Ledger.Expenses(ns.db.ledger)
+check(ex.repair == 512 and ex.flight == 150 and ex.postage == 30 and ex.total == 692, "repairs, flights and postage recorded: " .. ex.total)
 fire("MERCHANT_CLOSED")
 check(not axe.shown and ns.Vendor.Current(5000) == nil, "markers and current prices cleared on close")
 local ctip = { lines = {} }; ctip.AddLine = tip.AddLine; ctip.AddDoubleLine = tip.AddDoubleLine

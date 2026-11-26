@@ -4,6 +4,8 @@
 --  * Auction house purchases and sales: from the invoices on auction house mail, whichever addon
 --    or window made the trade. They are read when the mailbox lists them, once per mail.
 --  * Auctions that come back unsold (expired or cancelled): from the returned item's mail.
+--  * Other costs: repairs (Repair All at a merchant, not from the guild bank), postage (mail you
+--    send) and flights, at the price the game shows for each.
 local _, ns = ...
 local R = {}
 ns.LedgerRecorder = R
@@ -105,10 +107,40 @@ function R.ScanMail(now)
   return added
 end
 
+-- The Repair All price, read before the repair happens (the hook runs after it, when it is 0).
+local repairCost = 0
+local function readRepairCost()
+  if GetRepairAllCost then
+    local cost, can = GetRepairAllCost()
+    repairCost = (can and cost) or 0
+  end
+end
+function R.Repaired(guildBank)
+  if not on() or guildBank or repairCost <= 0 then return end
+  local x = ns.Ledger.AddExpense(ledger(), { t = time(), kind = "repair", total = repairCost })
+  repairCost = 0
+  return x
+end
+function R.Posted(price)
+  if not on() then return end
+  return ns.Ledger.AddExpense(ledger(), { t = time(), kind = "postage", total = price or 0 })
+end
+function R.Flew(index)
+  if not on() or not TaxiNodeCost then return end
+  return ns.Ledger.AddExpense(ledger(), { t = time(), kind = "flight", total = TaxiNodeCost(index) or 0 })
+end
+
 local hooked = false
 local function hook()
   if hooked or not hooksecurefunc then return end
   hooked = true
+  local function safe(fn) return function(...) local ok, err = pcall(fn, ...); if not ok then ns.Diagnostics.Record("ledger", err) end end end
+  if RepairAllItems then hooksecurefunc("RepairAllItems", safe(R.Repaired)) end
+  if TakeTaxiNode then hooksecurefunc("TakeTaxiNode", safe(R.Flew)) end
+  if SendMail and GetSendMailPrice then
+    -- the price is read as the mail goes (the send form still holds it)
+    hooksecurefunc("SendMail", safe(function() R.Posted(GetSendMailPrice()) end))
+  end
   if BuyMerchantItem then
     hooksecurefunc("BuyMerchantItem", function(index, quantity)
       local ok, err = pcall(R.VendorBuy, index, quantity)
@@ -137,6 +169,8 @@ end
 ns.On("PLAYER_LOGIN", hook)
 ns.On("PLAYER_LOGIN", gold)
 ns.On("PLAYER_MONEY", gold)
+ns.On("MERCHANT_SHOW", readRepairCost)
+ns.On("UPDATE_INVENTORY_DURABILITY", function() if MerchantFrame and MerchantFrame:IsShown() then readRepairCost() end end)
 ns.On("MAIL_INBOX_UPDATE", function()
   local ok, err = pcall(R.ScanMail)
   if not ok then ns.Diagnostics.Record("ledger", err) end

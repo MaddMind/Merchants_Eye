@@ -19,7 +19,32 @@ function L.New(t)
   t.entries = type(t.entries) == "table" and t.entries or {}
   t.seen = type(t.seen) == "table" and t.seen or {}
   t.failed = type(t.failed) == "table" and t.failed or {}
+  t.expenses = type(t.expenses) == "table" and t.expenses or {}
   return t
+end
+
+-- Money that leaves without buying an item: { t, kind = "repair" | "postage" | "flight", total }.
+L.EXPENSE_KINDS = { "repair", "postage", "flight" }
+L.EXPENSE_TEXT = { repair = "Repairs", postage = "Postage", flight = "Flights" }
+function L.AddExpense(ledger, x)
+  if not (x and L.EXPENSE_TEXT[x.kind] and x.total and x.total > 0) then return nil end
+  ledger.expenses = ledger.expenses or {}
+  local list = ledger.expenses
+  list[#list + 1] = x
+  while #list > L.MAX_ENTRIES do table.remove(list, 1) end
+  return x
+end
+
+-- Expenses between from and to (either may be nil): totals per kind, and .total.
+function L.Expenses(ledger, from, to)
+  local out = { total = 0 }
+  for _, k in ipairs(L.EXPENSE_KINDS) do out[k] = 0 end
+  for _, x in ipairs(ledger.expenses or {}) do
+    if (not from or x.t >= from) and (not to or x.t <= to) then
+      out[x.kind] = (out[x.kind] or 0) + x.total; out.total = out.total + x.total
+    end
+  end
+  return out
 end
 
 local function key(name) return name and name:lower() or nil end
@@ -36,8 +61,8 @@ end
 -- Empties the ledger. Mail already read stays marked as read, so auction house mail still in the
 -- mailbox is not counted again (it belongs to the old data). Returns how many entries went.
 function L.Reset(ledger)
-  local n = #ledger.entries + #(ledger.failed or {})
-  ledger.entries, ledger.failed = {}, {}
+  local n = #ledger.entries + #(ledger.failed or {}) + #(ledger.expenses or {})
+  ledger.entries, ledger.failed, ledger.expenses = {}, {}, {}
   return n
 end
 

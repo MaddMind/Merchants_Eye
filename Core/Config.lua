@@ -102,6 +102,7 @@ function Config.Load(db)
   db.ledger.entries = type(db.ledger.entries) == "table" and db.ledger.entries or {}
   db.ledger.seen = type(db.ledger.seen) == "table" and db.ledger.seen or {}
   db.ledger.failed = type(db.ledger.failed) == "table" and db.ledger.failed or {}
+  db.ledger.expenses = type(db.ledger.expenses) == "table" and db.ledger.expenses or {}
   db.names = type(db.names) == "table" and db.names or {}
   return db
 end

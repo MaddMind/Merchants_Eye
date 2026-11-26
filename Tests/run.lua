@@ -429,6 +429,10 @@ do
   eq(math.floor(ax2.saleRate * 100 + 0.5), 33, "sold 1 of 3"); eq(ax2.profit, 1980 - 98 - 200, "failed auctions cost no profit")
   eq(#LG.Failed(led, 505), 1, "failed since"); eq(LG.Failed(led)[1].reason, "cancelled", "failed newest first")
   local frep = ns.Report.Build(led, { from = 0, to = 600 })
+  eq(LG.AddExpense(led, { t = 1, kind = "bribe", total = 5 }), nil, "unknown expense refused")
+  LG.AddExpense(led, { t = 550, kind = "repair", total = 400 }); LG.AddExpense(led, { t = 560, kind = "postage", total = 30 })
+  local ex = LG.Expenses(led, 555)
+  eq(ex.total, 30, "expenses since"); eq(LG.Expenses(led).repair, 400, "repairs total")
   eq(frep.totals.expired, 1, "report counts expired"); eq(frep.totals.cancelled, 1, "report counts cancelled"); eq(frep.totals.ahSales, 2, "report AH sales")
   -- mail invoices are counted once
   local base = LG.InvoiceBase("seller", "Weighted Throwing Axe", "Bob", 1980, 2)

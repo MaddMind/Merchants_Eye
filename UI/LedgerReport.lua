@@ -223,7 +223,7 @@ function RP.Build(parent, onItem)
   p.moreTitle = W.Text(side, "GameFontNormal"); p.moreTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -112)
   p.moreTitle:SetText("More numbers")
   p.more = {}
-  for i = 1, 8 do
+  for i = 1, 10 do
     local l = W.ValueRow(side)
     l:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -114 - i * 17); l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
     l:EnableMouse(true)
@@ -356,6 +356,16 @@ local function drawSummary(rep)
   local sold, failed, rate = ns.Ledger.SaleRate(t.ahSales, (t.expired or 0) + (t.cancelled or 0))
   rows[#rows + 1] = { "Your auctions that sold", rate and (sold .. " of " .. (sold + failed) .. " (" .. math.floor(rate * 100 + 0.5) .. "%)") or "--",
     "Auction sales against auctions that came back unsold, counted per mail. Hover an item on By item for its own rate." }
+  local ex = ns.Ledger.Expenses(ns.db.ledger, panel.since, time())
+  local parts = {}
+  for _, k in ipairs(ns.Ledger.EXPENSE_KINDS) do
+    if ex[k] > 0 then parts[#parts + 1] = ns.Ledger.EXPENSE_TEXT[k] .. " " .. money(ex[k]) end
+  end
+  rows[#rows + 1] = { "Repairs, postage, flights", money(ex.total),
+    #parts > 0 and table.concat(parts, ", ") or "Repair All at a merchant, mail you send and flights are counted here." }
+  local after = t.profit - ex.total
+  rows[#rows + 1] = { "Profit after those costs", signed(after),
+    "Profit on what sold, less repairs, postage and flights in this period." }
   rows[#rows + 1] = { "Expired / cancelled", (t.expired or 0) .. " / " .. (t.cancelled or 0),
     "Auctions that came back in the mail this period. Each one cost you its deposit." }
   for i, r in ipairs(rows) do panel.more[i]:Set(r[1], r[2]); panel.more[i].tip = r[3] end
