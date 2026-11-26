@@ -5,8 +5,12 @@ local P = {}
 ns.AuctionsPanel = P
 
 local W, C = ns.Widgets, ns.Currency
-local PAD, ROW_H, ROWS, LIST_W = 12, 18, 21, 836
+local PAD, ROW_H, ROWS = 12, 20, 19
+local LIST_W, BOX_H = 572, 420             -- the auctions list box; the detail box sits to its right
+local DX = PAD + LIST_W + 8                 -- left edge of the detail box
 local f, sel, offset, status = nil, nil, 0, ""
+local filter, show = "", "all"              -- name search; which auctions: all, undercut, lowest, sold
+local sortCol, sortDesc = "status", false
 
 local QUALITY_COLOR = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80" }
 local function coloured(name, q) return "|cff" .. (QUALITY_COLOR[q or 1] or "ffffff") .. name .. "|r" end
@@ -24,28 +28,82 @@ end
 
 local function setStatus(t) status = t or ""; if f then f.status:SetText(status) end end
 
--- Undercut first, then by name; sold ones last.
+-- Which "show" group a row is in.
+local function groupOf(r)
+  if r.sold then return "sold" end
+  local st = (r.status or {}).state
+  if st == "undercut" then return "undercut" end
+  if st == "lowest" or st == "alone" or st == "tied" then return "lowest" end
+  return "other"
+end
+
+local SHOWS = { { "all", "All" }, { "undercut", "Undercut" }, { "lowest", "Lowest" }, { "sold", "Sold" } }
+
+-- Status: undercut first, then tied, unchecked, lowest; sold ones last.
 local RANK = { undercut = 0, tied = 1, unknown = 2, lowest = 3, alone = 3 }
-local function sorted()
-  local rows = {}
-  for _, r in ipairs(ns.Owned.rows) do rows[#rows + 1] = r end
+local function rank(r) return r.sold and 9 or RANK[(r.status or {}).state or "unknown"] or 2 end
+local KEYS = {
+  name = function(r) return (r.name or ""):lower() end,
+  qty = function(r) return r.qty or 0 end,
+  each = function(r) return r.unit or 0 end,
+  low = function(r) return (not r.sold and ns.Owned.Lowest(r)) or math.huge end,
+  status = rank,
+  time = function(r) return r.sold and math.huge or r.timeLeftSeconds or ((r.timeLeft or 0) * 1e6) end,
+}
+
+-- The auctions shown: the search and the "show" tab applied, sorted by the picked column.
+function P.Rows()
+  local rows, needle = {}, filter:lower()
+  for _, r in ipairs(ns.Owned.rows) do
+    local nameOK = needle == "" or (r.name or ""):lower():find(needle, 1, true)
+    if nameOK and (show == "all" or groupOf(r) == show) then rows[#rows + 1] = r end
+  end
+  local key = KEYS[sortCol] or rank
   table.sort(rows, function(a, b)
-    local x = a.sold and 9 or RANK[(a.status or {}).state or "unknown"] or 2
-    local y = b.sold and 9 or RANK[(b.status or {}).state or "unknown"] or 2
-    if x ~= y then return x < y end
+    local x, y = key(a), key(b)
+    if x ~= y then if sortDesc then return x > y end return x < y end
     if (a.name or "") ~= (b.name or "") then return (a.name or "") < (b.name or "") end
     return (a.auctionID or 0) < (b.auctionID or 0)
   end)
   return rows
 end
 
+local function counts()
+  local n = { all = #ns.Owned.rows, undercut = 0, lowest = 0, sold = 0, other = 0 }
+  for _, r in ipairs(ns.Owned.rows) do local g = groupOf(r); n[g] = n[g] + 1 end
+  return n
+end
+
+local function drawDetail()
+  local d = f.detail
+  if not sel then
+    d.icon:SetTexture(nil); d.name:SetText("|cff888888Pick an auction|r")
+    for _, v in ipairs(d.values) do v:SetText("") end
+    d.state:SetText(""); d.sell:Hide()
+    return
+  end
+  d.icon:SetTexture(sel.icon)
+  d.name:SetText(coloured(sel.name or "?", sel.quality))
+  local low = not sel.sold and ns.Owned.Lowest(sel)
+  local vals = {
+    tostring(sel.qty or 1),
+    sel.unit and C.Coins(sel.unit) or "|cff888888bid only|r",
+    sel.buyout and C.Coins(sel.buyout) or "",
+    low and C.Coins(low) or (low == false and "|cff888888nobody else|r" or "|cff888888--|r"),
+    sel.sold and "" or ns.Undercut.TimeText(sel.timeLeftSeconds, sel.timeLeft),
+  }
+  for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
+  d.state:SetText(P.StatusText(sel))
+  if sel.sold then d.sell:Hide() else d.sell:Show() end
+end
+
 function P.Draw()
   if not (f and f:IsShown()) then return end
-  local rows = sorted()
+  local rows = P.Rows()
   offset = math.max(0, math.min(offset, math.max(0, #rows - ROWS)))
   if sel then
     local still = false
-    for _, r in ipairs(rows) do if r.auctionID == sel.auctionID then still = true end end
+    for _, r in ipairs(ns.Owned.rows) do if r.auctionID == sel.auctionID then still = true; sel = r end end
     if not still then sel = nil; ns.Owned.Disarm() end
   end
   for i = 1, ROWS do
@@ -53,7 +111,7 @@ function P.Draw()
     b.row = r
     if r then
       b.icon:SetTexture(r.icon)
-      b.name:SetText(coloured(r.name, r.quality))
+      b.name:SetText(coloured(r.name or "?", r.quality))
       b.qty:SetText(r.qty or "")
       b.each:SetText(r.unit and C.Short(r.unit) or "|cff888888bid only|r")
       local low = not r.sold and ns.Owned.Lowest(r)
@@ -61,29 +119,63 @@ function P.Draw()
       b.state:SetText(P.StatusText(r))
       b.time:SetText(r.sold and "" or ns.Undercut.TimeText(r.timeLeftSeconds, r.timeLeft))
       if sel and sel.auctionID == r.auctionID then b.hl:Show() else b.hl:Hide() end
+      if i % 2 == 0 then b.stripe:Show() else b.stripe:Hide() end
       b:Show()
     else b:Hide() end
   end
-  local sum = ns.Undercut.Summary(ns.Owned.rows)
-  if not ns.Owned.loaded then f.summary:SetText(ns.Search.IsOpen() and "Loading your auctions..." or "Open the auction house to see your auctions")
-  elseif #ns.Owned.rows == 0 then f.summary:SetText("You have no auctions up")
-  else
-    f.summary:SetText(string.format("%d up%s, %s%d undercut|r, worth %s%s", sum.active,
-      sum.sold > 0 and (", " .. sum.sold .. " sold") or "", sum.undercut > 0 and "|cffff5555" or "|cff55ff55",
-      sum.undercut, C.Short(sum.value), ns.Owned.Checking() and "  |cff888888(checking prices...)|r" or ""))
+  for col, h in pairs(f.heads) do
+    h.text:SetText(h.label .. (col == sortCol and (sortDesc and " v" or " ^") or ""))
   end
+  local n = counts()
+  for _, t in ipairs(SHOWS) do
+    local tab = f.shows[t[1]]
+    tab:SetText(t[2] .. ((n[t[1]] or 0) > 0 and (" (" .. n[t[1]] .. ")") or ""))
+    tab:SetSelected(show == t[1])
+  end
+  f.empty:SetText("")
+  if not ns.Owned.loaded then f.empty:SetText(ns.Search.IsOpen() and "Loading your auctions..." or "Open the auction house to see your auctions")
+  elseif #ns.Owned.rows == 0 then f.empty:SetText("You have no auctions up")
+  elseif #rows == 0 then f.empty:SetText(filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "None here") end
+  f.range:SetText(#rows > ROWS and string.format("%d-%d of %d", offset + 1, math.min(offset + ROWS, #rows), #rows) or "")
+
+  local sum = ns.Undercut.Summary(ns.Owned.rows)
+  if not ns.Owned.loaded or #ns.Owned.rows == 0 then f.summary:SetText("")
+  else
+    f.summary:SetText(string.format("%d up%s, %s%d undercut|r%s", sum.active,
+      sum.sold > 0 and (", " .. sum.sold .. " sold") or "", sum.undercut > 0 and "|cffff5555" or "|cff55ff55",
+      sum.undercut, ns.Owned.Checking() and "  |cff888888(checking prices...)|r" or ""))
+  end
+  f.worth:SetText(ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value)) or "")
+
   local armed = ns.Owned.Armed()
   if armed then
     f.cancel:SetText(armed.cost and armed.cost > 0 and ("Confirm (fee " .. C.Short(armed.cost) .. ")") or "Confirm cancel")
   else f.cancel:SetText("Cancel auction") end
   if f.cancel.SetEnabled then f.cancel:SetEnabled(sel ~= nil and not sel.sold) end
+  drawDetail()
   f.status:SetText(status)
 end
 
 function P.Select(r)
   if sel ~= r then ns.Owned.Disarm() end
   sel = r
-  setStatus(r and r.link and ("Picked " .. (r.name or "")) or "")
+  setStatus("")
+  P.Draw()
+end
+
+-- The name search (part of a name, any case).
+function P.SetFilter(text)
+  filter = text or ""
+  offset = 0
+  if f and f.search and f.search:GetText() ~= filter then f.search:SetText(filter) end
+  if f and f.hint then f.hint:SetShown(filter == "") end
+  P.Draw()
+end
+
+function P.Show(kind) show = kind or "all"; offset = 0; P.Draw() end
+
+function P.SortBy(col)
+  if sortCol == col then sortDesc = not sortDesc else sortCol, sortDesc = col, false end
   P.Draw()
 end
 
@@ -102,40 +194,85 @@ function P.Cancel()
   return ok, why
 end
 
+-- Sell more of the picked item: opens it in the Sell tab when some is in your bags.
+function P.SellMore()
+  if not sel then return false end
+  if ns.PostWindow and ns.PostWindow.PickItem and ns.PostWindow.PickItem(sel.id) then return true end
+  ns.Window.Show("auctions")
+  setStatus("You have no " .. (sel.name or "more") .. " in your bags to sell")
+  return false
+end
+
 function P.Refresh()
   local ok, why = ns.Owned.Refresh(true)
   if not ok then setStatus(why) else setStatus("") end
   P.Draw()
 end
 
-local function header(parent, label, x, w, justify)
-  local t = W.Text(parent, "GameFontNormalSmall", justify); t:SetPoint("TOPLEFT", x, 0); t:SetWidth(w); t:SetText(label)
+local function box(parent, x, y, w, h)
+  local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  b:SetPoint("TOPLEFT", x, y); b:SetSize(w, h)
+  if b.SetBackdrop then
+    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    b:SetBackdropColor(0.09, 0.09, 0.11, 1); b:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
+  end
+  return b
 end
+
+-- Columns of the list: key, label, x, width, justify.
+local COLS = {
+  { "name", "Name", 26, 190, "LEFT" }, { "qty", "Qty", 218, 36, "RIGHT" }, { "each", "Each", 258, 66, "RIGHT" },
+  { "low", "Lowest", 328, 66, "RIGHT" }, { "status", "Status", 404, 96, "LEFT" }, { "time", "Time left", 502, 62, "LEFT" },
+}
 
 local function build(parent)
   f = CreateFrame("Frame", "MerchantsHandAuctions", parent)
-  f.summary = W.Text(f, "GameFontNormal"); f.summary:SetPoint("TOPLEFT", PAD + 4, -4); f.summary:SetWidth(560)
-  f.refresh = W.Button(f, "Refresh and check", 130, function() P.Refresh() end)
-  f.refresh:SetPoint("TOPRIGHT", -PAD, 0)
-  f.head = CreateFrame("Frame", nil, f); f.head:SetPoint("TOPLEFT", PAD, -30); f.head:SetSize(LIST_W, 16)
-  header(f.head, "Name", 20, 300, "LEFT"); header(f.head, "Qty", 324, 50, "RIGHT")
-  header(f.head, "Each", 380, 90, "RIGHT"); header(f.head, "Lowest other", 476, 96, "RIGHT")
-  header(f.head, "Status", 586, 140, "LEFT"); header(f.head, "Time left", 732, 100, "LEFT")
-  f.list = CreateFrame("Frame", nil, f); f.list:SetPoint("TOPLEFT", PAD, -48); f.list:SetSize(LIST_W, ROWS * ROW_H)
+
+  -- The list, in a box with All / Undercut / Lowest / Sold as tabs on its top edge
+  local lb = box(f, PAD, -30, LIST_W, BOX_H)
+  f.listBox = lb
+  f.shows = {}
+  local tx = 6
+  for _, t in ipairs(SHOWS) do
+    local b = W.Tab(lb, t[2], 96, function() P.Show(t[1]) end, { 0.09, 0.09, 0.11 })
+    b:SetPoint("BOTTOMLEFT", lb, "TOPLEFT", tx, -3)
+    f.shows[t[1]] = b
+    tx = tx + 98
+  end
+  f.search = W.Edit(f, 150)
+  f.search:SetPoint("BOTTOMRIGHT", lb, "TOPRIGHT", -4, 4)
+  f.search:SetScript("OnTextChanged", function(self) P.SetFilter(self:GetText()) end)
+  f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  f.hint = W.Text(f.search, "GameFontDisableSmall"); f.hint:SetPoint("LEFT", 2, 0); f.hint:SetText("Search your auctions")
+
+  f.heads = {}
+  for _, c in ipairs(COLS) do
+    local h = CreateFrame("Button", nil, lb)
+    h:SetSize(c[4], 16); h:SetPoint("TOPLEFT", c[3], -8)
+    h.text = W.Text(h, "GameFontNormalSmall", c[5]); h.text:SetAllPoints()
+    h.label = c[2]; h.text:SetText(c[2])
+    h:SetScript("OnClick", function() P.SortBy(c[1]) end)
+    f.heads[c[1]] = h
+  end
+  f.list = CreateFrame("Frame", nil, lb); f.list:SetPoint("TOPLEFT", 5, -26); f.list:SetSize(LIST_W - 10, ROWS * ROW_H)
   f.list:EnableMouseWheel(true)
   f.list:SetScript("OnMouseWheel", function(_, d) offset = math.max(0, offset - d * 3); P.Draw() end)
+  f.empty = W.Text(f.list, "GameFontDisable", "CENTER"); f.empty:SetPoint("TOP", 0, -60); f.empty:SetWidth(LIST_W - 20)
+  f.range = W.Text(lb, nil, "RIGHT"); f.range:SetPoint("BOTTOMRIGHT", -10, 6)
   f.rows = {}
   for i = 1, ROWS do
     local b = CreateFrame("Button", nil, f.list)
-    b:SetSize(LIST_W, ROW_H); b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12); b.hl:Hide()
-    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 2, 0)
-    b.name = W.Text(b); b.name:SetPoint("LEFT", 20, 0); b.name:SetWidth(300)
-    b.qty = W.Text(b, nil, "RIGHT"); b.qty:SetPoint("LEFT", 324, 0); b.qty:SetWidth(50)
-    b.each = W.Text(b, nil, "RIGHT"); b.each:SetPoint("LEFT", 380, 0); b.each:SetWidth(90)
-    b.low = W.Text(b, nil, "RIGHT"); b.low:SetPoint("LEFT", 476, 0); b.low:SetWidth(96)
-    b.state = W.Text(b); b.state:SetPoint("LEFT", 586, 0); b.state:SetWidth(140)
-    b.time = W.Text(b); b.time:SetPoint("LEFT", 732, 0); b.time:SetWidth(100)
+    b:SetSize(LIST_W - 10, ROW_H); b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(1, 1, 1, 0.03)
+    b.hl = b:CreateTexture(nil, "BORDER"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 0.82, 0, 0.18); b.hl:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 1, 1, 0.08)
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 2, 0)
+    local function cell(c, template)
+      local t = W.Text(b, template, c[5]); t:SetPoint("LEFT", c[3] - 5, 0); t:SetWidth(c[4]); return t
+    end
+    b.name, b.qty, b.each = cell(COLS[1]), cell(COLS[2]), cell(COLS[3])
+    b.low, b.state, b.time = cell(COLS[4]), cell(COLS[5]), cell(COLS[6])
     b:SetScript("OnClick", function(self) if self.row then P.Select(self.row) end end)
     b:SetScript("OnEnter", function(self)
       if self.row and GameTooltip then
@@ -146,9 +283,31 @@ local function build(parent)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     f.rows[i] = b
   end
-  f.cancel = W.Button(f, "Cancel auction", 150, function() P.Cancel() end)
-  f.cancel:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-  f.status = W.Text(f); f.status:SetPoint("BOTTOMLEFT", PAD + 4, PAD + 5); f.status:SetPoint("RIGHT", f.cancel, "LEFT", -8, 0)
+
+  -- Right: the picked auction, with Cancel and Sell more; the totals underneath
+  local db = box(f, DX, -30, 848 - DX, BOX_H)
+  local d = { values = {} }
+  f.detail = d
+  d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
+  d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetWidth(848 - DX - 62)
+  d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
+  for i, l in ipairs({ "Quantity", "Price each", "Buyout", "Lowest other", "Time left" }) do
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20); a:SetText(l)
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); v:SetWidth(140)
+    d.values[i] = v
+  end
+  f.cancel = W.Button(db, "Cancel auction", 848 - DX - 24, function() P.Cancel() end)
+  f.cancel:SetHeight(28); f.cancel:SetPoint("TOPLEFT", 12, -170)
+  d.sell = W.Button(db, "Sell more", 848 - DX - 24, function() P.SellMore() end)
+  d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -6)
+  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
+  f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 70); f.summary:SetWidth(848 - DX - 24)
+  f.worth = W.Text(db); f.worth:SetPoint("BOTTOMLEFT", 12, 50); f.worth:SetWidth(848 - DX - 24)
+  f.refresh = W.Button(db, "Refresh and check", 848 - DX - 24, function() P.Refresh() end)
+  f.refresh:SetPoint("BOTTOMLEFT", 12, 12)
+
+  f.status = W.Text(f); f.status:SetPoint("TOPLEFT", lb, "BOTTOMLEFT", 4, -8); f.status:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
   return f
 end
 
