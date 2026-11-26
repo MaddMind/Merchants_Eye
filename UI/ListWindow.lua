@@ -104,6 +104,7 @@ local function buyState()
       st.secondary = { "Cancel", function() ns.Buyer.Cancel() end }
     elseif o.phase == "quoted" then
       st.price = "Pay " .. C.Format(o.total) .. "?"
+      st.cost = o.total
       st.detail = C.Format(math.ceil(o.total / o.qty)) .. " each. Gold is only spent when you click Confirm."
       if ns.Buyer.Rose(o) then
         st.warn = "That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% more than the search showed (" .. C.Format(o.expected) .. ")."
@@ -134,6 +135,7 @@ local function buyState()
   end
   st.heading = w.bought .. " x " .. itemName(id)
   st.price = C.Format(w.total)
+  st.cost = w.total
   st.detail = "From the cheapest listings, about " .. C.Format(math.ceil(w.total / w.bought)) .. " each."
   if w.bought < need then
     st.warn = "Only " .. w.bought .. " of the " .. need .. " you need are " .. (w.partial and "loaded" or "listed") .. "."
@@ -152,7 +154,7 @@ local popup
 local function buildPopup()
   if popup then return end
   popup = W.Panel("MerchantsEyeBuyPopup", UIParent)
-  popup:SetSize(380, 196)
+  popup:SetSize(380, 212)
   popup:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
   popup:SetFrameStrata("FULLSCREEN_DIALOG")
   popup:SetClampedToScreen(true)
@@ -184,6 +186,9 @@ local function buildPopup()
   popup.warn:SetPoint("TOPLEFT", popup.detail, "BOTTOMLEFT", 0, -4)
   popup.warn:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
   popup.warn:SetTextColor(1, 0.35, 0.3)
+  popup.gold = W.Text(popup, "GameFontHighlightSmall", "LEFT")
+  popup.gold:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", W.PAD + 4, W.PAD + 50)
+  popup.gold:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
   popup.last = W.Text(popup, "GameFontDisableSmall", "LEFT")
   popup.last:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", W.PAD + 4, W.PAD + 34)
   popup.last:SetPoint("RIGHT", popup, "RIGHT", -W.PAD, 0)
@@ -206,6 +211,8 @@ local function drawPopup(st)
   popup.detail:SetText(st.detail or "")
   popup.warn:SetText(st.warn or "")
   popup.last:SetText(message or "")
+  local gold = GetMoney and GetMoney() or 0
+  popup.gold:SetText("You have " .. C.Format(gold, { compact = 1 }) .. (st.cost and st.cost > gold and "  |cffff5555(not enough)|r" or ""))
   popup.primary:SetShown(st.primary ~= nil)
   if st.primary then popup.primary:SetText(st.primary[1]); popup.primary.run = st.primary[2] end
   popup.secondary:SetShown(st.secondary ~= nil)
@@ -356,12 +363,19 @@ local function build()
   frame.head = head
 
   local sf
-  sf, content = W.Scroll(frame, W.PAD, W.PAD + 38 + W.LINE + 2, W.PAD + 22, W.PAD + 100)
+  sf, content = W.Scroll(frame, W.PAD, W.PAD + 38 + W.LINE + 2, W.PAD + 22, W.PAD + 136)
   frame.scroll = sf
 
+  -- Money: what you have, what the list costs, and what is left after buying it.
+  frame.gold = W.ValueRow(frame)
+  frame.gold:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 114)
+  frame.gold:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 114)
   frame.total = W.ValueRow(frame)
-  frame.total:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 80)
-  frame.total:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 80)
+  frame.total:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 97)
+  frame.total:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 97)
+  frame.left = W.ValueRow(frame)
+  frame.left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 80)
+  frame.left:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 80)
   frame.status = W.Text(frame, "GameFontHighlightSmall")
   if frame.status.SetWordWrap then frame.status:SetWordWrap(true) end
   frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 50)
@@ -538,6 +552,15 @@ local function refresh()
     or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"))
   frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Format(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)
+  local gold = GetMoney and GetMoney() or 0
+  frame.gold:Set("Your gold", C.Format(gold, { compact = 1 }))
+  local after = gold - total
+  if after >= 0 then
+    frame.left:Set("Left after buying", C.Format(after, { compact = 1 }) .. (unknown > 0 and " or less" or ""), 0.25, 0.85, 0.35)
+  else
+    frame.left:Set("Short by", C.Format(-after, { compact = 1 }), 1, 0.35, 0.3)
+  end
+  frame.left:SetShown(#merged > 0)
 
   -- Buy popup
   local st = buyState()
@@ -637,5 +660,6 @@ end
 ns.On("GET_ITEM_INFO_RECEIVED", soon)
 ns.On("BAG_UPDATE_DELAYED", soon) -- mail collected: receipts resolve against the bags
 ns.On("MAIL_INBOX_UPDATE", soon)
+ns.On("PLAYER_MONEY", soon) -- the gold line follows spending
 
 return LW

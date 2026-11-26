@@ -192,12 +192,14 @@ Enum.AuctionHouseSortOrder = { Price = 0 }
 C_Timer.After = function() end -- timeouts never fire in this test
 fire("AUCTION_HOUSE_SHOW")
 check(lw.buyAll.enabled == true, "buy all on at the AH")
+check(lw.gold.value.text == "1000g 00s", "your gold shown: " .. tostring(lw.gold.value.text))
 lw.buyAll.scripts.OnClick()
 check(sent[1] == 2589, "buying searches the material first")
 check(lw.buyAll.text == "Stop", "buy all turns into Stop")
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 -- 17 to buy: 5 at 90c + 12 at 150c = 22s 50c
 check(lw.total.value.text == "22s 50c", "live total for 17: " .. tostring(lw.total.value.text))
+check(lw.left.label.text == "Left after buying" and lw.left.value.text == "999g 77s", "gold left after buying: " .. tostring(lw.left.value.text))
 check(_G.MerchantsEyeBuyPopup.primary.shown and _G.MerchantsEyeBuyPopup.primary.text == "Buy", "Buy offered after the search")
 local pop = _G.MerchantsEyeBuyPopup
 check(pop.shown and pop.heading.text == "17 x Item2589" and pop.price.text == "22s 50c", "buy popup: " .. tostring(pop.heading.text) .. " / " .. tostring(pop.price.text))
