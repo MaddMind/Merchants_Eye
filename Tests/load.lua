@@ -581,6 +581,9 @@ ns.LedgerWindow.ShowItem(lw.report.items.rowsData[1])
 check(lw.views.byKey.items.selected and lw.detail.labels[1]:GetText() == "Bought", "summary row opens the item")
 ns.LedgerWindow.SetView("items")
 check(ns.LedgerWindow.Refresh() == 2, "ledger lists two items")
+ns.LedgerWindow.SetView("resales")
+local nres = ns.LedgerWindow.Refresh(); local rrow = _G.MerchantsEyeLedger.resaleList.rowsData[1]
+check(nres == 2 and rrow and rrow.bought > 0 and rrow.sold > 0, "resales list items bought and resold: " .. tostring(nres) .. " " .. tostring(rrow and rrow.name))
 ns.LedgerWindow.SetView("history")
 check(ns.LedgerWindow.Refresh() == 5, "history lists four trades and the expired auction")
 local lgf = _G.MerchantsEyeLedger

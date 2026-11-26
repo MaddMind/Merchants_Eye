@@ -9,7 +9,7 @@ ns.LedgerWindow = LG
 local WIDTH, HEIGHT = 860, 520
 local frame
 local view, filter, sel = "summary", "", nil
-local VIEWS = { { "summary", "Summary" }, { "chart", "Chart" }, { "items", "By item" }, { "history", "History" } }
+local VIEWS = { { "summary", "Summary" }, { "chart", "Chart" }, { "items", "By item" }, { "resales", "Resales" }, { "history", "History" } }
 local REPORT_VIEWS = { summary = true, chart = true }
 
 -- The period buttons at the top right, left to right; the phrase opens the Summary sentence.
@@ -48,6 +48,20 @@ local ITEM_COLS = {
     text = function(s) return s.profit and ((s.costKnown and "" or "~") .. signed(s.profit)) or "|cff888888--|r" end,
     sort = function(s) return s.profit or -math.huge end },
 }
+-- Resales: items you both bought and sold, to see which flips actually pay.
+local function netEach(s) return s.sold > 0 and math.floor((s.revenue - s.fees) / s.sold + 0.5) or nil end
+local function pct(s) local n = netEach(s); return (n and s.avgCost and s.avgCost > 0) and (n - s.avgCost) / s.avgCost * 100 or nil end
+local RESALE_COLS = {
+  { key = "name", label = "Item", width = 170, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
+  { key = "buy", label = "Avg buy", width = 76, justify = "RIGHT", text = function(s) return money(s.avgCost) end, sort = function(s) return s.avgCost or 0 end },
+  { key = "sell", label = "Avg sale (net)", width = 90, justify = "RIGHT", text = function(s) return money(netEach(s)) end,
+    sort = function(s) return netEach(s) or 0 end },
+  { key = "pct", label = "Profit %", width = 64, justify = "RIGHT",
+    text = function(s) local v = pct(s); return v and ((v >= 0 and hex("good") .. "+" or hex("bad")) .. math.floor(v + 0.5) .. "%|r") or "--" end,
+    sort = function(s) return pct(s) or -math.huge end },
+  { key = "profit", label = "Profit", width = 90, justify = "RIGHT", text = function(s) return signed(s.profit) end,
+    sort = function(s) return s.profit or -math.huge end },
+}
 local HIST_COLS = {
   { key = "t", label = "When", width = 90, text = function(e) return "|cffaaaaaa" .. when(e.t) .. "|r" end, sort = function(e) return e.t end },
   { key = "name", label = "Item", width = 190, text = function(e) return e.qty .. " x " .. e.name end, sort = function(e) return (e.name or ""):lower() end },
@@ -69,7 +83,7 @@ local function matches(name) return filter == "" or (name or ""):lower():find(fi
 local function drawDetail(totals)
   local d = frame.detail
   local labels, vals = {}, {}
-  if sel and view == "items" then
+  if sel and (view == "items" or view == "resales") then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(sel.last and ("Last trade " .. when(sel.last)) or "")
     labels = { "Bought", "Average cost", "Sold", "Average sale", "AH cut paid", "Profit", "Auctions sold", "Came back" }
@@ -90,7 +104,7 @@ local function drawDetail(totals)
     vals = { sel.kind == "buy" and "Bought" or "Sold", sel.src == "ah" and "Auction house" or "Vendor", tostring(sel.qty), money(sel.total),
       sel.fee and sel.fee > 0 and money(sel.fee) or "--", sel.qty > 0 and money(math.floor(sel.total / sel.qty + 0.5)) or "--" }
   else
-    d.icon:SetTexture(nil); d.name:SetText(view == "items" and "|cff888888Pick an item|r" or "|cff888888Pick a trade|r"); d.state:SetText("")
+    d.icon:SetTexture(nil); d.name:SetText(view == "history" and "|cff888888Pick a trade|r" or "|cff888888Pick an item|r"); d.state:SetText("")
   end
   for i = 1, #d.labels do d.labels[i]:SetText(labels[i] or ""); d.values[i]:SetText(vals[i] or "") end
   frame.totals[1]:Set("Total spent", money(totals.spent))
@@ -109,13 +123,17 @@ function LG.Refresh()
   frame.report:SetShown(isReport)
   frame.reportBox:SetShown(isReport)
   frame.search:SetShown(not isReport)
-  for _, f in ipairs({ frame.itemList, frame.histList, frame.side }) do f:SetShown(false) end
+  for _, f in ipairs({ frame.itemList, frame.resaleList, frame.histList, frame.side }) do f:SetShown(false) end
   if isReport then return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
-  local list = view == "items" and frame.itemList or frame.histList
+  local list = view == "items" and frame.itemList or view == "resales" and frame.resaleList or frame.histList
   list:Show(); frame.side:Show()
   local data = {}
   if view == "items" then
     for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do if matches(s.name) then data[#data + 1] = s end end
+  elseif view == "resales" then
+    for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do
+      if s.bought > 0 and s.sold > 0 and matches(s.name) then data[#data + 1] = s end
+    end
   else
     for _, e in ipairs(ns.Ledger.History(ns.db.ledger, from, 500)) do if matches(e.name) then data[#data + 1] = e end end
     for _, f in ipairs(ns.Ledger.Failed(ns.db.ledger, from)) do
@@ -126,13 +144,15 @@ function LG.Refresh()
   local found
   for _, r in ipairs(data) do if sel and keyOf(r) == keyOf(sel) then found = r end end
   sel = found
-  list:SetEmpty(filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "Nothing recorded yet")
+  list:SetEmpty(filter ~= "" and ("Nothing matches \"" .. filter .. "\"")
+    or view == "resales" and "Nothing both bought and sold in this period" or "Nothing recorded yet")
   list:SetRows(data)
   drawDetail(ns.Ledger.Totals(ns.Ledger.Summary(ns.db.ledger, from)))
   return #data
 end
 
-function LG.SetView(v) view = v; sel = nil; if frame and frame.itemList then frame.itemList.offset = 0; frame.histList.offset = 0 end end
+function LG.SetView(v) view = v; sel = nil
+  if frame and frame.itemList then frame.itemList.offset = 0; frame.resaleList.offset = 0; frame.histList.offset = 0 end end
 function LG.Select(r) sel = r; if frame then LG.Refresh() end end
 function LG.SetFilter(t) filter = t or ""; if frame then LG.Refresh() end end
 function LG.SetPeriod(p) S().period = p; S().periodPicked = true; sel = nil; if frame then LG.Refresh() end end
@@ -179,11 +199,12 @@ local function build()
     return t
   end
   frame.itemList = listBox(ITEM_COLS, "profit")
+  frame.resaleList = listBox(RESALE_COLS, "pct")
   frame.histList = listBox(HIST_COLS, "t")
 
   -- The view tabs sit on whichever box is showing; they are drawn on the report box's edge and
   -- the list box has the same top-left corner.
-  frame.views = W.BoxTabs(frame.reportBox, VIEWS, 100, function(k) LG.SetView(k); LG.Refresh() end)
+  frame.views = W.BoxTabs(frame.reportBox, VIEWS, 96, function(k) LG.SetView(k); LG.Refresh() end)
   for _, b in pairs(frame.views.byKey) do b:SetParent(frame); b:SetFrameLevel((frame.reportBox:GetFrameLevel() or 1) + 5) end
 
   frame.search = W.Search(frame, 140, "Search the ledger", function(t) LG.SetFilter(t) end)
