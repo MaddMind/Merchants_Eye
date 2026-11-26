@@ -292,6 +292,53 @@ function Win.Refresh()
   return rows
 end
 
+-- Opens the Sell tab on an item from your bags (scrolled into view and picked). Returns true,
+-- or false when Hand can't post it (not a commodity, or not in your bags).
+function Win.PickItem(id)
+  ns.Window.Show("post")
+  for i, r in ipairs(rows) do
+    if r.id == id then
+      if i <= offset or i > offset + ROWS then offset = math.max(0, math.min(i - 1, #rows - ROWS)) end
+      Win.Select(r)
+      return true
+    end
+  end
+  return false
+end
+
+-- Right-clicking an item in your bags (or dropping it on the auction house) hands it to the
+-- game's sell frame. While Hand stands in for that window, the item goes to Hand's Sell tab
+-- instead; something Hand can't post yet (gear) swaps to the game's window, which has it ready.
+local lastPick = {}
+function Win.FromGameAH(loc)
+  if not (loc and ns.Window.IsShown() and ns.Window.GameAHHidden()) then return false end
+  if loc.IsValid and not loc:IsValid() then return false end
+  local id = C_Item and C_Item.GetItemID and C_Item.GetItemID(loc)
+  if not id then return false end
+  local now = GetTime()
+  if lastPick.id == id and lastPick.at == now then return true end -- the same click seen twice
+  lastPick.id, lastPick.at = id, now
+  if Win.PickItem(id) then return true end
+  ns.Window.SwitchToGameAH()
+  ns.Print("Hand can only post stackable goods so far, so the game's auction house has this one ready. The Merchant's Hand tab on it switches back.")
+  return false
+end
+
+local hooked = false
+function Win.HookGameAH()
+  local ah = AuctionHouseFrame
+  if hooked or not (ah and hooksecurefunc) then return hooked end
+  hooked = true
+  local function on(_, loc) pcall(Win.FromGameAH, loc) end
+  if ah.SetPostItem then hooksecurefunc(ah, "SetPostItem", on) end
+  for _, key in ipairs({ "CommoditiesSellFrame", "ItemSellFrame" }) do
+    local fr = ah[key]
+    if fr and fr.SetItem then hooksecurefunc(fr, "SetItem", on) end
+  end
+  return hooked
+end
+ns.On("AUCTION_HOUSE_SHOW", function() Win.HookGameAH() end)
+
 function Win.Show() ns.Window.Show("post") end
 function Win.Hide() ns.Window.Hide() end
 function Win.Toggle() ns.Window.Toggle("post") end

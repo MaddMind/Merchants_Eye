@@ -562,6 +562,37 @@ do
   fire("AUCTION_HOUSE_CLOSED")
   ns.Browse.rows = {}
 end
+
+-- Right-clicking a bag item while Hand stands in for the game's window: it goes to Hand's Sell tab
+do
+  local hooks = {}
+  function hooksecurefunc(obj, name, fn) hooks[#hooks + 1] = { obj = obj, name = name, fn = fn } end
+  AuctionHouseFrame.SetPostItem = function() end
+  AuctionHouseFrame.CommoditiesSellFrame = { SetItem = function() end }
+  AuctionHouseFrame.ItemSellFrame = { SetItem = function() end }
+  C_Item.GetItemID = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return i and i.itemID end
+  fire("AUCTION_HOUSE_SHOW")
+  check(#hooks == 3, "the game's sell frames are hooked: " .. #hooks)
+  ns.Window.Show("search")
+  local function rightClick(b, s)
+    local loc = ItemLocation:CreateFromBagAndSlot(b, s)
+    for _, h in ipairs(hooks) do if h.name == "SetPostItem" then h.fn(AuctionHouseFrame, loc) end end
+  end
+  local linenAt
+  for k, v in pairs(bag) do if v.itemID == 2589 and not v.isBound then linenAt = k end end
+  local b, s = linenAt:match("(%d+):(%d+)")
+  rightClick(tonumber(b), tonumber(s))
+  check(ns.Window.Current() == "post" and ns.PostWindow.Selected() and ns.PostWindow.Selected().id == 2589, "linen picked in the Sell tab")
+  local swordAt
+  for k, v in pairs(bag) do if v.itemID == 1200 then swordAt = k end end
+  now = now + 1
+  b, s = swordAt:match("(%d+):(%d+)")
+  rightClick(tonumber(b), tonumber(s))
+  check(AuctionHouseFrame.alpha == 1, "gear swaps to the game's window, which has it ready")
+  ns.Window.Show("search")
+  hooksecurefunc = nil
+  fire("AUCTION_HOUSE_CLOSED")
+end
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")
