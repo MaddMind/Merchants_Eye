@@ -17,14 +17,15 @@ Query.QUALITIES = { poor = 0, common = 1, uncommon = 2, rare = 3, epic = 4, lege
 Query.CLASSES = {
   consumable = 0, container = 1, bag = 1, weapon = 2, gem = 3, armor = 4, reagent = 5,
   trade = 7, tradegoods = 7, ["trade goods"] = 7, enhancement = 8, recipe = 9, quest = 12,
-  misc = 15, miscellaneous = 15, glyph = 16, pet = 17,
+  misc = 15, miscellaneous = 15, glyph = 16, pet = 17, ammo = 6, projectile = 6, quiver = 11,
 }
 Query.MAX = 10 -- searches in one go
 
 -- Subtypes: key -> { label, classID, subclass IDs }. A group (one-handed) covers several.
 Query.SUBTYPES = {
   cloth = { "Cloth", 4, { 1 } }, leather = { "Leather", 4, { 2 } }, mail = { "Mail", 4, { 3 } },
-  plate = { "Plate", 4, { 4 } }, shield = { "Shield", 4, { 6 } },
+  plate = { "Plate", 4, { 4 } }, shield = { "Shield", 4, { 6 } }, relic = { "Relic", 4, { 7, 8, 9, 10, 11 } },
+  ["misc armor"] = { "Miscellaneous", 4, { 0 } },
   ["1h"] = { "One-Handed", 2, { 0, 4, 7, 13, 15 } }, ["2h"] = { "Two-Handed", 2, { 1, 5, 6, 8, 10 } },
   ranged = { "Ranged", 2, { 2, 3, 16, 18, 19 } },
   axe = { "Axe (1H)", 2, { 0 } }, ["2h axe"] = { "Axe (2H)", 2, { 1 } }, mace = { "Mace (1H)", 2, { 4 } },
@@ -35,7 +36,7 @@ Query.SUBTYPES = {
 }
 Query.SUBTYPE_ALIASES = { ["one-handed"] = "1h", ["two-handed"] = "2h", ["1h axe"] = "axe", ["1h mace"] = "mace", ["1h sword"] = "sword" }
 Query.SUBTYPE_MENU = {
-  [4] = { "cloth", "leather", "mail", "plate", "shield" },
+  [4] = { "cloth", "leather", "mail", "plate", "shield", "relic", "misc armor" },
   [2] = { "1h", "2h", "ranged", "axe", "2h axe", "mace", "2h mace", "sword", "2h sword", "dagger", "fist", "polearm",
           "staff", "bow", "gun", "crossbow", "thrown", "wand" },
 }
@@ -73,6 +74,11 @@ local function filter(q, tok)
   if tok == "exact" then q.exact = true; return true end
   if tok == "usable" then q.usable = true; return true end
   if Query.QUALITIES[tok] then q.qualities[#q.qualities + 1] = Query.QUALITIES[tok]; return true end
+  local atLeast = tok:match("^(%a+)%+$")
+  if atLeast and Query.QUALITIES[atLeast] then
+    for n = Query.QUALITIES[atLeast], 5 do q.qualities[#q.qualities + 1] = n end
+    return true
+  end
   if Query.CLASSES[tok] then q.class = Query.CLASSES[tok]; return true end
   local subKey = Query.SUBTYPE_ALIASES[tok] or tok
   if Query.SUBTYPES[subKey] then q.sub = subKey; q.class = Query.SUBTYPES[subKey][2]; return true end
@@ -169,6 +175,49 @@ Query.STATS = {
   { "Arcane Resistance", { "arcane", "resistance" } },
 }
 
+-- The category tree, like the game's auction house: { label, class, sub, slot, children }.
+-- Armor types open into the slots they come in; jewelry and cloaks sit under Armor directly.
+local ARMOR_SLOTS = { "head", "shoulder", "chest", "waist", "legs", "feet", "wrist", "hands" }
+local function armorType(sub)
+  local node = { label = Query.SUBTYPES[sub][1], class = 4, sub = sub, children = {} }
+  for _, sl in ipairs(ARMOR_SLOTS) do
+    node.children[#node.children + 1] = { label = Query.SLOTS[sl][1], class = 4, sub = sub, slot = sl }
+  end
+  return node
+end
+local function weaponType(sub) return { label = Query.SUBTYPES[sub][1], class = 2, sub = sub } end
+Query.TREE = {
+  { label = "Weapons", class = 2, children = {
+    weaponType("1h"), weaponType("2h"), weaponType("ranged"), weaponType("axe"), weaponType("2h axe"),
+    weaponType("bow"), weaponType("crossbow"), weaponType("dagger"), weaponType("fist"), weaponType("gun"),
+    weaponType("mace"), weaponType("2h mace"), weaponType("polearm"), weaponType("staff"), weaponType("sword"),
+    weaponType("2h sword"), weaponType("thrown"), weaponType("wand") } },
+  { label = "Armor", class = 4, children = {
+    armorType("cloth"), armorType("leather"), armorType("mail"), armorType("plate"),
+    { label = "Shield", class = 4, sub = "shield" }, { label = "Relic", class = 4, sub = "relic" },
+    { label = "Miscellaneous", class = 4, sub = "misc armor" },
+    { label = "Back", class = 4, slot = "back" }, { label = "Neck", class = 4, slot = "neck" },
+    { label = "Finger", class = 4, slot = "finger" }, { label = "Trinket", class = 4, slot = "trinket" },
+    { label = "Off Hand", class = 4, slot = "off hand" } } },
+  { label = "Containers", class = 1 }, { label = "Consumables", class = 0 }, { label = "Trade Goods", class = 7 },
+  { label = "Reagents", class = 5 }, { label = "Ammo", class = 6 }, { label = "Quivers", class = 11 },
+  { label = "Recipes", class = 9 }, { label = "Gems", class = 3 }, { label = "Enhancements", class = 8 },
+  { label = "Quest Items", class = 12 }, { label = "Miscellaneous", class = 15 },
+}
+
+-- The visible rows of the tree: open = { [node] = true }. Returns { {node, depth} }.
+function Query.TreeRows(open)
+  local out = {}
+  local function walk(nodes, depth)
+    for _, n in ipairs(nodes) do
+      out[#out + 1] = { node = n, depth = depth }
+      if n.children and open[n] then walk(n.children, depth + 1) end
+    end
+  end
+  walk(Query.TREE, 0)
+  return out
+end
+
 -- Item types offered in the dropdown, in menu order.
 Query.CLASS_MENU = {
   { "Weapon", 2 }, { "Armor", 4 }, { "Container", 1 }, { "Consumable", 0 }, { "Trade Goods", 7 },
@@ -207,7 +256,7 @@ function Query.ParseWith(text, extra)
 end
 
 local CLASS_TOKEN = { [0] = "consumable", [1] = "container", [2] = "weapon", [3] = "gem", [4] = "armor",
-  [5] = "reagent", [7] = "trade", [8] = "enhancement", [9] = "recipe", [12] = "quest", [15] = "misc" }
+  [5] = "reagent", [6] = "ammo", [7] = "trade", [8] = "enhancement", [9] = "recipe", [11] = "quiver", [12] = "quest", [15] = "misc" }
 local QUALITY_TOKEN = { [0] = "poor", "common", "uncommon", "rare", "epic", "legendary" }
 
 -- The dropdown choices written as typed filters, so a search can be saved as one line of text:
@@ -215,6 +264,7 @@ local QUALITY_TOKEN = { [0] = "poor", "common", "uncommon", "rare", "epic", "leg
 -- Each search in text gets the filters; with no text, the filters alone ("/rare/weapon").
 function Query.ToText(text, choice)
   local f = {}
+  if choice.minQuality and choice.minQuality > 0 then f[#f + 1] = QUALITY_TOKEN[choice.minQuality] .. "+" end
   for _, n in ipairs(choice.qualities or {}) do f[#f + 1] = QUALITY_TOKEN[n] end
   if choice.sub and Query.SUBTYPES[choice.sub] then f[#f + 1] = choice.sub
   elseif choice.class and CLASS_TOKEN[choice.class] then f[#f + 1] = CLASS_TOKEN[choice.class] end
@@ -225,6 +275,8 @@ function Query.ToText(text, choice)
   if choice.exact then f[#f + 1] = "exact" end
   if choice.usable then f[#f + 1] = "usable" end
   for _, l in ipairs(choice.stats or {}) do f[#f + 1] = "+" .. l:lower() end
+  if choice.maxPrice then f[#f + 1] = "<" .. ns.Currency.Format(choice.maxPrice):gsub(" ", "") end
+  if choice.maxPct then f[#f + 1] = "<" .. choice.maxPct .. "%" end
   local suffix = #f > 0 and ("/" .. table.concat(f, "/")) or ""
   local parts = {}
   for part in (tostring(text or "") .. ";"):gmatch("([^;]*);") do

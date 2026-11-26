@@ -19,6 +19,7 @@ function Stub.SetText(o, t) o.text = t end
 function Stub.GetText(o) return o.text end
 function Stub.Show(o) o.shown = true end
 function Stub.Hide(o) o.shown = false end
+function Stub.SetShown(o, v) o.shown = v and true or false end
 function Stub.IsShown(o) return o.shown end
 function Stub.Enable(o) o.enabled = true end
 function Stub.Disable(o) o.enabled = false end
@@ -204,7 +205,8 @@ SlashCmdList.MERCHANTSHAND("status")
 -- Dropdown menus close on an outside click and when the window closes
 do
   ns.Window.Show("search")
-  local drop = _G.MerchantsHandSearch.drops[3]
+  ns.SearchPanel.ToggleFilters(true)
+  local drop = _G.MerchantsHandSearch.statDrop
   drop.scripts.OnClick(drop)
   local menu, catcher = _G.MerchantsHandMenu, _G.MerchantsHandMenuCatcher
   check(menu.shown and catcher.shown, "stats menu opens")
@@ -265,30 +267,40 @@ check(#ns.SearchPanel.Choice().stats == 0, "reset clears the dropdowns")
 local bad = ns.SearchPanel.Run("sword/shiny")
 check(not bad and ns.SearchPanel.Status():find("shiny", 1, true), "bad filter reported")
 
--- Subtype and slot dropdowns, Tab between the level boxes
+-- Category tree, Filter side panel, Tab between the level boxes
 do
   local sp2 = _G.MerchantsHandSearch
-  local sub, slot = sp2.drops[4], sp2.drops[5]
-  sub.scripts.OnClick(sub)
-  local menu = _G.MerchantsHandMenu
-  check(menu.rows[1].text.text:find("Pick Armor or Weapon", 1, true), "subtype asks for a type first")
-  _G.MerchantsHandMenuCatcher.scripts.OnClick()
-  slot.scripts.OnClick(slot)
-  menu.rows[6].scripts.OnClick() -- Chest
-  check(ns.SearchPanel.Choice().slot == "chest" and ns.SearchPanel.Choice().class == 4, "a slot picks Armor")
-  sub.scripts.OnClick(sub)
-  menu.rows[2].scripts.OnClick() -- Cloth
-  check(ns.SearchPanel.Choice().sub == "cloth", "cloth picked")
+  local function treeRow(label)
+    for _, b in ipairs(sp2.tree) do if b.node and b.node.label == label and b.shown then return b end end
+  end
+  treeRow("Armor").scripts.OnClick(treeRow("Armor"))
+  check(ns.SearchPanel.Choice().class == 4 and treeRow("Cloth"), "Armor picked and opened")
+  treeRow("Cloth").scripts.OnClick(treeRow("Cloth"))
+  check(ns.SearchPanel.Choice().sub == "cloth" and treeRow("Chest"), "Cloth opens to its slots")
+  treeRow("Chest").scripts.OnClick(treeRow("Chest"))
+  check(ns.SearchPanel.Choice().slot == "chest" and ns.SearchPanel.CategoryText() == "Armor > Cloth > Chest", "category path: " .. ns.SearchPanel.CategoryText())
+  check(treeRow("Relic") and treeRow("Miscellaneous"), "Relic and Miscellaneous under Armor")
+  ns.SearchPanel.ToggleFilters(true)
+  check(sp2.flyout.shown, "Filter opens the side panel")
+  sp2.checks[2].SetChecked = function(self, v) self.checked = v end
+  sp2.checks[2].GetChecked = function(self) return false end
+  sp2.checks[2].scripts.OnClick(sp2.checks[2]) -- untick Poor
+  check(#ns.SearchPanel.QualityList() == 5 and ns.SearchPanel.FilterCount() == 1, "rarity unticked counts as a filter")
+  check(sp2.filterBtn.text:find("Filter (1)", 1, true), "Filter button shows the count: " .. sp2.filterBtn.text)
   browseSent = {}
   ns.SearchPanel.Run("")
   local icf = browseSent[1] and browseSent[1].itemClassFilters
   check(icf and #icf == 2 and icf[1].subClassID == 1 and icf[1].inventoryType == 5, "cloth chest sent as class filters")
+  check(#browseSent[1].filters == 5, "five rarities sent: " .. #browseSent[1].filters)
   fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
   local focused
   sp2.maxLevel.SetFocus = function() focused = "max" end
   sp2.minLevel.scripts.OnTabPressed(sp2.minLevel)
   check(focused == "max", "Tab goes from the first level box to the second")
+  ns.SearchPanel.ClearFilters()
+  check(ns.SearchPanel.FilterCount() == 0 and ns.SearchPanel.Choice().sub == "cloth", "Reset filters keeps the category")
   ns.SearchPanel.Reset()
+  check(not sp2.flyout.shown and ns.SearchPanel.Choice().class == nil, "Clear all closes the panel and the category")
 end
 
 -- Favorites keep the dropdowns; closing the window forgets the search

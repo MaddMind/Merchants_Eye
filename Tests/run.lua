@@ -133,6 +133,18 @@ eq(Q.ClassFilters(Q.Parse("/feet")[1])[1].classID, 4, "a slot alone is armor")
 eq(Q.ToText("", { class = 4, sub = "leather", slot = "feet" }), "/leather/feet", "subtype and slot written out")
 local pw2 = Q.ParseWith("", { class = 2, sub = "dagger" }); eq(pw2[1].sub, "dagger", "subtype from dropdown")
 
+-- Rarity at least, the tree
+local rq = Q.Parse("/uncommon+")[1].qualities; eq(#rq, 4, "uncommon and better"); eq(rq[1], 2, "from uncommon")
+eq(Q.ToText("", { minQuality = 3, class = 4 }), "/rare+/armor", "rarity at least written out")
+local tr = Q.TreeRows({}); eq(tr[1].node.label, "Weapons", "tree starts closed"); eq(#tr, #Q.TREE, "top level only")
+local open = { [Q.TREE[2]] = true }; open[Q.TREE[2].children[1]] = true
+tr = Q.TreeRows(open); eq(tr[3].node.label, "Cloth", "armor opens to cloth"); eq(tr[4].depth, 2, "cloth opens to slots")
+eq(tr[4].node.slot, "head", "first slot"); eq(Q.ClassFilters(tr[6].node)[1].inventoryType, 5, "chest node filters chest")
+eq(Q.Parse("/ammo")[1].class, 6, "ammo")
+
+eq(Q.ToText("silk", { maxPrice = 15000, maxPct = 80 }), "silk/<1g50s00c/<80%", "price caps written out")
+eq(Q.Parse("silk/<1g50s00c/<80%")[1].maxPrice, 15000, "and read back")
+
 -- Results
 eq(R.KeyString({ itemID = 5, itemLevel = 10 }), "5:10:0:0", "key string")
 eq(R.Pct(80, 100), 80, "pct"); eq(R.Pct(80, nil), nil, "pct without market")

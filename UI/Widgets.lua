@@ -122,6 +122,17 @@ function W.Dropdown(parent, opts)
   return b
 end
 
+-- A checkbox with a label to its right.
+function W.Check(parent, labelText, get, set)
+  local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+  c:SetSize(22, 22)
+  c.label = W.Text(parent); c.label:SetPoint("LEFT", c, "RIGHT", 2, 0); c.label:SetText(labelText)
+  function c:Refresh() self:SetChecked(get() and true or false) end
+  c:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
+  c:Refresh()
+  return c
+end
+
 -- A toggle button: lit when on.
 function W.Toggle(parent, label, w, get, set)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")

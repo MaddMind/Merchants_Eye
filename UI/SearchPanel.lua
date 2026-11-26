@@ -1,18 +1,25 @@
--- The Search tab: a search box (several searches with ";", filters with "/"), dropdowns for
--- quality, type, stats and level, saved and recent searches, a sortable results table with the
--- price against Eye's market, and Buy then Confirm for the item you pick.
+-- The Search tab: a search bar (several searches with ";", typed filters with "/"), the game-style
+-- category tree on the left (Armor > Cloth > Chest), and three views on the right: Results (a
+-- sortable table with the price against Eye's market, Buy then Confirm) and Favorites (saved and
+-- recent searches). Filter > opens a side panel, as the game's own: level range, I can use, a
+-- checkbox per rarity, stats and price caps.
 local _, ns = ...
 local P = {}
 ns.SearchPanel = P
 
 local W, C, Q = ns.Widgets, ns.Currency, ns.Query
-local PAD, ROW_H, ROWS, LIST_W, SIDE_W = 12, 18, 12, 470, 170
+local PAD, ROW_H, ROWS, TREE_W, TREE_ROWS, RIGHT_X = 12, 18, 13, 170, 27, 196
+local LIST_W = 640
 local LISTINGS = 4
 local f, offset, sel, status = nil, 0, nil, ""
 local sortCol, sortDesc = "price", false
 local picked -- the auction picked for an item buy
 local needs = {} -- [itemID] = quantity a caller (Eye's shopping list) asked to buy
-local choice = { qualities = {}, stats = {}, class = nil, exact = false, usable = false }
+local function allQualities() local q = {}; for n = 0, 5 do q[n] = true end; return q end
+local choice = { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false }
+local open = {}         -- tree nodes opened
+local treeOffset = 0
+local view = "results"  -- results, favorites
 
 local function S() return ns.db.settings end
 local function store()
@@ -37,7 +44,9 @@ local function setStatus(t) status = t or ""; if f then f.status:SetText(status)
 
 -- Dropdown choices as the extra fields Query.ParseWith takes.
 local function extra()
-  local x = { qualities = choice.qualities, class = choice.class, sub = choice.sub, slot = choice.slot, exact = choice.exact, usable = choice.usable, stats = {} }
+  local quals = P.QualityList()
+  local x = { qualities = quals, class = choice.class, sub = choice.sub, slot = choice.slot, exact = choice.exact, usable = choice.usable, stats = {},
+    maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()) }
   for _, label in ipairs(choice.stats) do
     for _, st in ipairs(Q.STATS) do if st[1] == label then x.stats[#x.stats + 1] = st[2] end end
   end
@@ -67,6 +76,7 @@ function P.RunItems(items)
   f.box:SetText("")
   sel, picked, offset = nil, nil, 0
   ns.Buy.Cancel()
+  view = "results"
   setStatus("Shopping list: " .. #qs .. " items" .. (missing > 0 and (" (" .. missing .. " not loaded yet, try again)") or ""))
   P.Draw()
   return true
@@ -86,7 +96,7 @@ function P.Run(text)
   needs = {}
   sel, picked, offset = nil, nil, 0
   ns.Buy.Cancel()
-  P.Draw()
+  P.ShowView("results")
   return true
 end
 
@@ -123,19 +133,100 @@ function P.Estimate()
   return picked and { total = picked.buyout, got = picked.quantity, enough = true }, picked and picked.quantity
 end
 
-local function drawSide()
-  local s = store()
+local function drawFavorites()
+  local st = store()
   local items = {}
-  for _, t in ipairs(s.saved) do items[#items + 1] = { text = t, saved = true } end
-  for _, t in ipairs(s.recent) do items[#items + 1] = { text = t } end
-  for i, b in ipairs(f.side) do
+  for _, t in ipairs(st.saved) do items[#items + 1] = { text = t, saved = true } end
+  for _, t in ipairs(st.recent) do items[#items + 1] = { text = t } end
+  for i, b in ipairs(f.favRows) do
     local it = items[i]
     b.item = it
     if it then
-      b.text:SetText((it.saved and "|cffffd100*|r " or "  ") .. it.text)
+      b.text:SetText((it.saved and "|cffffd100*|r  " or "    ") .. it.text)
       b:Show()
     else b:Hide() end
   end
+  f.favEmpty:SetShown(#items == 0)
+end
+
+-- The rarities ticked, as a list, or {} when all are ticked (no filter).
+function P.QualityList()
+  local out, all = {}, true
+  for n = 0, 5 do if choice.quals[n] then out[#out + 1] = n else all = false end end
+  if all then return {} end
+  return out
+end
+
+-- How many filters in the side panel are in use (shown on the Filter button).
+function P.FilterCount()
+  local n = 0
+  if #P.QualityList() > 0 then n = n + 1 end
+  if choice.usable then n = n + 1 end
+  if #choice.stats > 0 then n = n + 1 end
+  if f.minLevel:GetText() ~= "" or f.maxLevel:GetText() ~= "" then n = n + 1 end
+  if f.maxPrice:GetText() ~= "" then n = n + 1 end
+  if f.maxPct:GetText() ~= "" then n = n + 1 end
+  return n
+end
+
+function P.ToggleFilters(show)
+  if show == nil then show = not f.flyout:IsShown() end
+  f.flyout:SetShown(show)
+  if not show then ns.Widgets.CloseMenu() end
+  P.Draw()
+end
+
+local function nodeSelected(n)
+  return n.class == choice.class and n.sub == choice.sub and n.slot == choice.slot
+end
+
+-- The category path, for the Filters view: "Armor > Cloth > Chest" or "Any".
+function P.CategoryText()
+  local parts = {}
+  local function find(nodes, path)
+    for _, n in ipairs(nodes) do
+      local p2 = { unpack(path) }; p2[#p2 + 1] = n.label
+      if nodeSelected(n) then parts = p2; return true end
+      if n.children and find(n.children, p2) then return true end
+    end
+  end
+  if choice.class == nil then return "Any" end
+  find(Q.TREE, {})
+  return #parts > 0 and table.concat(parts, " > ") or "Any"
+end
+
+local function drawTree()
+  local list = Q.TreeRows(open)
+  treeOffset = math.max(0, math.min(treeOffset, math.max(0, #list - TREE_ROWS)))
+  for i, b in ipairs(f.tree) do
+    local r = list[i + treeOffset]
+    b.node = r and r.node
+    if r then
+      local n = r.node
+      local mark = n.children and (open[n] and "- " or "+ ") or "  "
+      b.text:SetPoint("LEFT", 4 + r.depth * 12, 0)
+      b.text:SetText((r.depth == 0 and "|cffffd100" or "|cffffffff") .. mark .. n.label .. "|r")
+      if nodeSelected(n) then b.sel:Show() else b.sel:Hide() end
+      b:Show()
+    else b:Hide() end
+  end
+end
+
+-- Picks a tree node (clicking the picked one again clears it). Opens it when it has children.
+function P.PickNode(n)
+  if n and nodeSelected(n) and not (n.children and not open[n]) then
+    choice.class, choice.sub, choice.slot = nil, nil, nil
+    open[n] = nil
+  elseif n then
+    choice.class, choice.sub, choice.slot = n.class, n.sub, n.slot
+    if n.children then open[n] = true end
+  end
+  P.Draw()
+end
+
+function P.ShowView(v)
+  view = v
+  P.Draw()
 end
 
 local function drawDetail()
@@ -209,10 +300,18 @@ function P.Draw()
       b:Show()
     else b:Hide() end
   end
-  drawSide()
+  for name, frame in pairs(f.views) do frame:SetShown(name == view) end
+  for name, b in pairs(f.viewTabs) do if b.SetEnabled then b:SetEnabled(name ~= view) end end
+  drawTree()
+  drawFavorites()
   drawDetail()
+  f.category:SetText("Category:  |cffffffff" .. P.CategoryText() .. "|r")
+  local fc = P.FilterCount()
+  f.filterBtn:SetText((fc > 0 and ("Filter (" .. fc .. ")") or "Filter") .. (f.flyout:IsShown() and " <" or " >"))
+  for _, c in ipairs(f.checks) do c:Refresh() end
   f.status:SetText(status)
   for _, d in ipairs(f.drops) do d:Refresh() end
+  for _, t in ipairs(f.toggles) do t:Refresh() end
 end
 
 local function header(parent, label, col, w, x, justify)
@@ -226,96 +325,149 @@ local function header(parent, label, col, w, x, justify)
   return b
 end
 
+local function label(parent, text, x, y, template)
+  local l = W.Text(parent, template or "GameFontNormalSmall"); l:SetPoint("TOPLEFT", x, y); l:SetText(text)
+  return l
+end
+
 local function build(parent)
   f = CreateFrame("Frame", "MerchantsHandSearch", parent)
 
-  -- Row 1: the search box
-  f.box = W.Edit(f, 280)
+  -- Search bar
+  f.box = W.Edit(f, 340)
   f.box:SetPoint("TOPLEFT", PAD + 4, 0)
-  f.box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); P.Run() end)
-  local lvl = W.Text(f); lvl:SetPoint("LEFT", f.box, "RIGHT", 10, 0); lvl:SetText("Lvl")
-  f.minLevel = W.Edit(f, 30, true); f.minLevel:SetPoint("LEFT", lvl, "RIGHT", 8, 0)
-  f.maxLevel = W.Edit(f, 30, true); f.maxLevel:SetPoint("LEFT", f.minLevel, "RIGHT", 8, 0)
-  -- Tab moves box -> min level -> max level -> box; Enter in any of them searches.
-  local order = { f.box, f.minLevel, f.maxLevel }
-  for i, e in ipairs(order) do
-    e:SetScript("OnTabPressed", function()
-      local nxt = order[(IsShiftKeyDown and IsShiftKeyDown()) and ((i - 2) % #order + 1) or (i % #order + 1)]
-      nxt:SetFocus()
-    end)
-    e:SetScript("OnEnterPressed", function(self) self:ClearFocus(); P.Run() end)
-  end
-  f.go = W.Button(f, "Search", 70, function() P.Run() end); f.go:SetPoint("LEFT", f.maxLevel, "RIGHT", 10, 0)
-  f.save = W.Button(f, "Save", 54, function() P.SaveCurrent() end); f.save:SetPoint("LEFT", f.go, "RIGHT", 4, 0)
-  f.clear = W.Button(f, "Reset", 60, function() P.Reset() end); f.clear:SetPoint("LEFT", f.save, "RIGHT", 4, 0)
+  local exact = W.Toggle(f, "Exact", 54, function() return choice.exact end, function(v) choice.exact = v end)
+  exact:SetPoint("LEFT", f.box, "RIGHT", 8, 0)
+  f.go = W.Button(f, "Search", 70, function() P.Run() end); f.go:SetPoint("LEFT", exact, "RIGHT", 6, 0)
+  f.clear = W.Button(f, "Clear all", 72, function() P.Reset() end); f.clear:SetPoint("LEFT", f.go, "RIGHT", 4, 0)
+  f.save = W.Button(f, "Save to favorites", 124, function() P.SaveCurrent() end); f.save:SetPoint("LEFT", f.clear, "RIGHT", 4, 0)
+  f.filterBtn = W.Button(f, "Filter >", 100, function() P.ToggleFilters() end); f.filterBtn:SetPoint("TOPRIGHT", -PAD, 0)
 
-  -- Row 2: dropdowns
-  f.drops = {}
-  local quality = W.Dropdown(f, { width = 95, multi = true,
-    label = function() return #choice.qualities == 0 and "Any quality" or (#choice.qualities == 1 and Q.QUALITY_MENU[choice.qualities[1] + 1][1] or (#choice.qualities .. " qualities")) end,
-    items = function()
-      local out = {}
-      for _, m in ipairs(Q.QUALITY_MENU) do
-        local on = false
-        for _, n in ipairs(choice.qualities) do if n == m[2] then on = true end end
-        out[#out + 1] = { text = m[1], value = m[2], checked = on }
+  -- Category tree
+  local treeTop = -30
+  f.treeBox = CreateFrame("Frame", nil, f)
+  f.treeBox:SetPoint("TOPLEFT", PAD, treeTop); f.treeBox:SetSize(TREE_W, TREE_ROWS * 16)
+  f.treeBox:EnableMouseWheel(true)
+  f.treeBox:SetScript("OnMouseWheel", function(_, delta) treeOffset = math.max(0, treeOffset - delta * 3); drawTree() end)
+  local tbg = f.treeBox:CreateTexture(nil, "BACKGROUND"); tbg:SetAllPoints(); tbg:SetColorTexture(1, 1, 1, 0.04)
+  f.tree = {}
+  for i = 1, TREE_ROWS do
+    local b = CreateFrame("Button", nil, f.treeBox)
+    b:SetSize(TREE_W, 16); b:SetPoint("TOPLEFT", 0, -(i - 1) * 16)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
+    b.sel = b:CreateTexture(nil, "BACKGROUND"); b.sel:SetAllPoints(); b.sel:SetColorTexture(1, 0.82, 0, 0.22); b.sel:Hide()
+    b.text = W.Text(b); b.text:SetPoint("RIGHT", -2, 0)
+    b:SetScript("OnClick", function(self)
+      local n = self.node
+      if not n then return end
+      if n.children and open[n] and nodeSelected(n) then open[n] = nil; P.Draw(); return end
+      P.PickNode(n)
+    end)
+    f.tree[i] = b
+  end
+
+  -- View tabs on the right
+  f.viewTabs, f.views = {}, {}
+  local tx = RIGHT_X
+  for _, v in ipairs({ { "results", "Results" }, { "favorites", "Favorites" } }) do
+    local b = W.Button(f, v[2], 84, function() P.ShowView(v[1]) end)
+    b:SetPoint("TOPLEFT", tx, treeTop + 2)
+    f.viewTabs[v[1]] = b
+    tx = tx + 88
+    local fr = CreateFrame("Frame", nil, f)
+    fr:SetPoint("TOPLEFT", RIGHT_X, treeTop - 26); fr:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, PAD + 28)
+    f.views[v[1]] = fr
+  end
+  f.category = W.Text(f); f.category:SetPoint("LEFT", f.viewTabs.favorites, "RIGHT", 12, 0); f.category:SetWidth(360)
+
+  -- Results view
+  local rv = f.views.results
+  f.head = CreateFrame("Frame", nil, rv)
+  f.head:SetPoint("TOPLEFT", 0, 0); f.head:SetSize(LIST_W, 16)
+  header(f.head, "Name", "name", 400, 20, "LEFT")
+  header(f.head, "Qty", "qty", 60, 424, "RIGHT")
+  header(f.head, "Price", "price", 80, 488, "RIGHT")
+  header(f.head, "Mkt", "pct", 60, 572, "RIGHT")
+  f.list = CreateFrame("Frame", nil, rv)
+  f.list:SetPoint("TOPLEFT", 0, -18); f.list:SetSize(LIST_W, ROWS * ROW_H)
+  f.list:EnableMouseWheel(true)
+  f.list:SetScript("OnMouseWheel", function(_, delta) offset = math.max(0, offset - delta * 3); P.Draw() end)
+  f.rows = {}
+  for r = 1, ROWS do
+    local b = CreateFrame("Button", nil, f.list)
+    b:SetSize(LIST_W, ROW_H); b:SetPoint("TOPLEFT", 0, -(r - 1) * ROW_H)
+    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12); b.hl:Hide()
+    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 2, 0)
+    b.name = W.Text(b); b.name:SetPoint("LEFT", 20, 0); b.name:SetWidth(400)
+    b.qty = W.Text(b, nil, "RIGHT"); b.qty:SetPoint("LEFT", 424, 0); b.qty:SetWidth(60)
+    b.price = W.Text(b, nil, "RIGHT"); b.price:SetPoint("LEFT", 488, 0); b.price:SetWidth(80)
+    b.pct = W.Text(b, nil, "RIGHT"); b.pct:SetPoint("LEFT", 572, 0); b.pct:SetWidth(60)
+    b:SetScript("OnClick", function(self) if self.row then P.Select(self.row) end end)
+    b:SetScript("OnEnter", function(self)
+      if self.row and GameTooltip then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(ns.Browse.LinkFor(self.row.key)); GameTooltip:Show()
       end
-      return out
-    end,
-    onPick = function(v)
-      for i, n in ipairs(choice.qualities) do if n == v then table.remove(choice.qualities, i); return end end
-      choice.qualities[#choice.qualities + 1] = v
-      table.sort(choice.qualities)
-    end })
-  quality:SetPoint("TOPLEFT", PAD, -26)
-  local kind = W.Dropdown(f, { width = 95,
-    label = function()
-      for _, m in ipairs(Q.CLASS_MENU) do if m[2] == choice.class then return m[1] end end
-      return "Any type"
-    end,
-    items = function()
-      local out = { { text = "Any type", value = false, checked = choice.class == nil } }
-      for _, m in ipairs(Q.CLASS_MENU) do out[#out + 1] = { text = m[1], value = m[2], checked = choice.class == m[2] } end
-      return out
-    end,
-    onPick = function(v)
-      choice.class = v or nil
-      if choice.sub and not (Q.SUBTYPES[choice.sub][2] == choice.class) then choice.sub = nil end
-      if choice.slot and choice.class ~= 4 then choice.slot = nil end
-      P.Draw()
-    end })
-  kind:SetPoint("LEFT", quality, "RIGHT", 4, 0)
-  local sub = W.Dropdown(f, { width = 105, menuWidth = 130,
-    label = function() return choice.sub and Q.SUBTYPES[choice.sub][1] or "Any subtype" end,
-    items = function()
-      local keys = Q.SUBTYPE_MENU[choice.class or -1]
-      if not keys then return { { text = "Pick Armor or Weapon first", value = false } } end
-      local out = { { text = "Any subtype", value = false, checked = choice.sub == nil } }
-      for _, k in ipairs(keys) do out[#out + 1] = { text = Q.SUBTYPES[k][1], value = k, checked = choice.sub == k } end
-      return out
-    end,
-    onPick = function(v)
-      choice.sub = v or nil
-      if v then choice.class = Q.SUBTYPES[v][2] end
-      if choice.class ~= 4 then choice.slot = nil end
-      P.Draw()
-    end })
-  sub:SetPoint("LEFT", kind, "RIGHT", 4, 0)
-  local slot = W.Dropdown(f, { width = 90,
-    label = function() return choice.slot and Q.SLOTS[choice.slot][1] or "Any slot" end,
-    items = function()
-      local out = { { text = "Any slot", value = false, checked = choice.slot == nil } }
-      for _, k in ipairs(Q.SLOT_MENU) do out[#out + 1] = { text = Q.SLOTS[k][1], value = k, checked = choice.slot == k } end
-      return out
-    end,
-    onPick = function(v)
-      choice.slot = v or nil
-      if v and choice.class ~= 4 then choice.class, choice.sub = 4, nil end
-      P.Draw()
-    end })
-  slot:SetPoint("LEFT", sub, "RIGHT", 4, 0)
-  local stat = W.Dropdown(f, { width = 130, menuWidth = 170, multi = true,
-    label = function() return #choice.stats == 0 and "Any stats" or (#choice.stats == 1 and choice.stats[1] or (#choice.stats .. " stats")) end,
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    f.rows[r] = b
+  end
+  f.count = W.Text(rv); f.count:SetPoint("TOPLEFT", 0, -20 - ROWS * ROW_H)
+  local dy = -40 - ROWS * ROW_H
+  local d = {}
+  f.detail = d
+  d.name = W.Text(rv, "GameFontNormal"); d.name:SetPoint("TOPLEFT", 0, dy); d.name:SetWidth(LIST_W)
+  d.info = W.Text(rv); d.info:SetPoint("TOPLEFT", 0, dy - 18); d.info:SetWidth(LIST_W)
+  d.qtyLabel = W.Text(rv); d.qtyLabel:SetPoint("TOPLEFT", 0, dy - 40); d.qtyLabel:SetText("Buy how many")
+  f.qty = W.Edit(rv, 60, true); f.qty:SetPoint("TOPLEFT", 90, dy - 36)
+  f.qty:SetScript("OnTextChanged", function() ns.Buy.Cancel(); drawDetail() end)
+  f.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  d.qty = f.qty
+  d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 160, dy - 40); d.cost:SetWidth(460)
+  d.listings = {}
+  for i = 1, LISTINGS do
+    local b = CreateFrame("Button", nil, rv)
+    b:SetSize(360, 16); b:SetPoint("TOPLEFT", 0, dy - 56 - (i - 1) * 16)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
+    b.text = W.Text(b); b.text:SetAllPoints()
+    b:SetScript("OnClick", function(self) picked = self.auction; ns.Buy.Cancel(); drawDetail() end)
+    b:Hide()
+    d.listings[i] = b
+  end
+
+  -- Filter side panel, opened by Filter > (as the game's own)
+  local fv = CreateFrame("Frame", "MerchantsHandFilters", f, "BackdropTemplate")
+  f.flyout = fv
+  fv:SetSize(250, 372)
+  fv:SetPoint("TOPRIGHT", f.filterBtn, "BOTTOMRIGHT", 0, -4)
+  fv:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
+  fv:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  fv:SetBackdropColor(0.08, 0.08, 0.1, 1)
+  fv:SetBackdropBorderColor(0.6, 0.5, 0.3, 1)
+  fv:EnableMouse(true)
+  fv:Hide()
+  local x0 = 12
+  label(fv, "Level range", x0, -10)
+  f.minLevel = W.Edit(fv, 44, true); f.minLevel:SetPoint("TOPLEFT", x0 + 6, -26)
+  label(fv, "-", x0 + 56, -30, "GameFontHighlightSmall")
+  f.maxLevel = W.Edit(fv, 44, true); f.maxLevel:SetPoint("TOPLEFT", x0 + 70, -26)
+  for _, e in ipairs({ f.minLevel, f.maxLevel }) do e:SetScript("OnTextChanged", function() P.Draw() end) end
+  f.checks = {}
+  local usable = W.Check(fv, "Usable only", function() return choice.usable end, function(v) choice.usable = v; P.Draw() end)
+  usable:SetPoint("TOPLEFT", x0, -54)
+  f.checks[#f.checks + 1] = usable
+  label(fv, "Rarity", x0, -84)
+  local QCOL = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
+  for i, m in ipairs(Q.QUALITY_MENU) do
+    local n = m[2]
+    local c = W.Check(fv, "|cff" .. QCOL[n] .. m[1] .. "|r", function() return choice.quals[n] end,
+      function(v) choice.quals[n] = v; P.Draw() end)
+    c:SetPoint("TOPLEFT", x0, -98 - (i - 1) * 20)
+    f.checks[#f.checks + 1] = c
+  end
+  label(fv, "Stats, all of them", x0, -224)
+  local stat = W.Dropdown(fv, { width = 220, menuWidth = 200, multi = true,
+    label = function() return #choice.stats == 0 and "Any stats" or table.concat(choice.stats, ", ") end,
     items = function()
       local out = {}
       for _, st in ipairs(Q.STATS) do
@@ -329,54 +481,39 @@ local function build(parent)
       for i, l in ipairs(choice.stats) do if l == v then table.remove(choice.stats, i); return end end
       choice.stats[#choice.stats + 1] = v
     end })
-  stat:SetPoint("LEFT", slot, "RIGHT", 4, 0)
-  f.drops = { quality, kind, stat, sub, slot }
-  local exact = W.Toggle(f, "Exact", 50, function() return choice.exact end, function(v) choice.exact = v end)
-  exact:SetPoint("LEFT", stat, "RIGHT", 6, 0)
-  local usable = W.Toggle(f, "Usable", 58, function() return choice.usable end, function(v) choice.usable = v end)
-  usable:SetPoint("LEFT", exact, "RIGHT", 4, 0)
-  f.toggles = { exact, usable }
+  stat:SetPoint("TOPLEFT", x0, -240)
+  label(fv, "Price each, at most", x0, -272)
+  f.maxPrice = W.Edit(fv, 100); f.maxPrice:SetPoint("TOPLEFT", x0 + 6, -288)
+  label(fv, "% of market, at most", x0 + 120, -272)
+  f.maxPct = W.Edit(fv, 44, true); f.maxPct:SetPoint("TOPLEFT", x0 + 126, -288)
+  for _, e in ipairs({ f.maxPrice, f.maxPct }) do e:SetScript("OnTextChanged", function() P.Draw() end) end
+  f.resetFilters = W.Button(fv, "Reset filters", 100, function() P.ClearFilters() end)
+  f.resetFilters:SetPoint("BOTTOMLEFT", x0, 10)
+  f.applyFilters = W.Button(fv, "Search", 80, function() P.Run() end)
+  f.applyFilters:SetPoint("BOTTOMRIGHT", -12, 10)
+  f.drops = { stat }
+  f.statDrop = stat
+  f.toggles = { exact }
 
-  -- Results table
-  local top = -56
-  f.head = CreateFrame("Frame", nil, f)
-  f.head:SetPoint("TOPLEFT", PAD, top); f.head:SetSize(LIST_W, 16)
-  header(f.head, "Name", "name", 280, 20, "LEFT")
-  header(f.head, "Qty", "qty", 50, 304, "RIGHT")
-  header(f.head, "Price", "price", 66, 356, "RIGHT")
-  header(f.head, "Mkt", "pct", 44, 426, "RIGHT")
-  f.list = CreateFrame("Frame", nil, f)
-  f.list:SetPoint("TOPLEFT", PAD, top - 18); f.list:SetSize(LIST_W, ROWS * ROW_H)
-  f.list:EnableMouseWheel(true)
-  f.list:SetScript("OnMouseWheel", function(_, delta) offset = math.max(0, offset - delta * 3); P.Draw() end)
-  f.rows = {}
-  for r = 1, ROWS do
-    local b = CreateFrame("Button", nil, f.list)
-    b:SetSize(LIST_W, ROW_H); b:SetPoint("TOPLEFT", 0, -(r - 1) * ROW_H)
-    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12); b.hl:Hide()
-    b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 2, 0)
-    b.name = W.Text(b); b.name:SetPoint("LEFT", 20, 0); b.name:SetWidth(280)
-    b.qty = W.Text(b, nil, "RIGHT"); b.qty:SetPoint("LEFT", 304, 0); b.qty:SetWidth(50)
-    b.price = W.Text(b, nil, "RIGHT"); b.price:SetPoint("LEFT", 356, 0); b.price:SetWidth(66)
-    b.pct = W.Text(b, nil, "RIGHT"); b.pct:SetPoint("LEFT", 426, 0); b.pct:SetWidth(44)
-    b:SetScript("OnClick", function(self) if self.row then P.Select(self.row) end end)
-    b:SetScript("OnEnter", function(self)
-      if self.row and GameTooltip then
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(ns.Browse.LinkFor(self.row.key)); GameTooltip:Show()
-      end
+  -- Tab: level from -> level to -> price -> percent -> level from. Enter searches.
+  f.box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); P.Run() end)
+  local order = { f.minLevel, f.maxLevel, f.maxPrice, f.maxPct }
+  for i, e in ipairs(order) do
+    e:SetScript("OnTabPressed", function()
+      local back = IsShiftKeyDown and IsShiftKeyDown()
+      order[back and ((i - 2) % #order + 1) or (i % #order + 1)]:SetFocus()
     end)
-    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    f.rows[r] = b
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus(); P.Run() end)
   end
-  f.count = W.Text(f); f.count:SetPoint("TOPLEFT", PAD, top - 20 - ROWS * ROW_H)
 
-  -- Saved and recent searches
-  local sideTitle = W.Text(f, "GameFontNormalSmall"); sideTitle:SetPoint("TOPLEFT", PAD + LIST_W + 14, top)
-  sideTitle:SetText("|cffffd100*|r Favorites, then recent")
-  f.side = {}
-  for i = 1, 13 do
-    local b = CreateFrame("Button", nil, f)
-    b:SetSize(SIDE_W, 16); b:SetPoint("TOPLEFT", PAD + LIST_W + 14, top - 18 - (i - 1) * 16)
+  -- Favorites view
+  local sv = f.views.favorites
+  label(sv, "|cffffd100*|r Favorites, then recent searches. Click to run; right-click to remove.", 0, 0, "GameFontHighlightSmall")
+  f.favEmpty = label(sv, "Nothing yet: run a search, or Save to favorites.", 0, -22, "GameFontDisableSmall")
+  f.favRows = {}
+  for i = 1, 22 do
+    local b = CreateFrame("Button", nil, sv)
+    b:SetSize(LIST_W, 16); b:SetPoint("TOPLEFT", 0, -20 - (i - 1) * 17)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
     b.text = W.Text(b); b.text:SetAllPoints()
@@ -384,33 +521,12 @@ local function build(parent)
       if not self.item then return end
       if button == "RightButton" then P.Forget(self.item.text) else P.ClearChoices(); P.Run(self.item.text) end
     end)
-    f.side[i] = b
+    f.favRows[i] = b
   end
 
-  -- Detail and buying
-  local dy = top - 40 - ROWS * ROW_H
-  local d = {}
-  f.detail = d
-  d.name = W.Text(f, "GameFontNormal"); d.name:SetPoint("TOPLEFT", PAD, dy); d.name:SetWidth(LIST_W)
-  d.info = W.Text(f); d.info:SetPoint("TOPLEFT", PAD, dy - 18); d.info:SetWidth(LIST_W + 150)
-  d.qtyLabel = W.Text(f); d.qtyLabel:SetPoint("TOPLEFT", PAD, dy - 40); d.qtyLabel:SetText("Buy how many")
-  f.qty = W.Edit(f, 60, true); f.qty:SetPoint("TOPLEFT", PAD + 90, dy - 36)
-  f.qty:SetScript("OnTextChanged", function() ns.Buy.Cancel(); drawDetail() end)
-  d.qty = f.qty
-  d.cost = W.Text(f); d.cost:SetPoint("TOPLEFT", PAD + 160, dy - 40); d.cost:SetWidth(320)
-  d.listings = {}
-  for i = 1, LISTINGS do
-    local b = CreateFrame("Button", nil, f)
-    b:SetSize(300, 16); b:SetPoint("TOPLEFT", PAD, dy - 56 - (i - 1) * 16)
-    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
-    b.text = W.Text(b); b.text:SetAllPoints()
-    b:SetScript("OnClick", function(self) picked = self.auction; ns.Buy.Cancel(); drawDetail() end)
-    b:Hide()
-    d.listings[i] = b
-  end
   f.buy = W.Button(f, "Buy", 90, function() P.Buy() end)
   f.buy:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-  f.status = W.Text(f); f.status:SetPoint("BOTTOMLEFT", PAD, PAD + 5); f.status:SetPoint("RIGHT", f.buy, "LEFT", -8, 0)
+  f.status = W.Text(f); f.status:SetPoint("BOTTOMLEFT", RIGHT_X, PAD + 5); f.status:SetPoint("RIGHT", f.buy, "LEFT", -8, 0)
   return f
 end
 
@@ -439,8 +555,9 @@ end
 -- The search as one line: the typed text with the dropdown choices written in as filters.
 function P.FullText()
   local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
-  return Q.ToText(f.box:GetText(), { qualities = choice.qualities, class = choice.class, sub = choice.sub, slot = choice.slot, stats = choice.stats,
-    minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable })
+  return Q.ToText(f.box:GetText(), { qualities = P.QualityList(), class = choice.class, sub = choice.sub, slot = choice.slot,
+    stats = choice.stats, minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable,
+    maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()) })
 end
 
 -- Saves the whole search (text and dropdowns) as a favorite.
@@ -448,7 +565,7 @@ function P.SaveCurrent()
   local t = P.FullText()
   if t == "" then setStatus("Type a search or pick filters to save"); return end
   if not Q.Parse(t) then setStatus("|cffff5555That search would not run|r"); return end
-  Q.Remember(store().saved, t, 13)
+  Q.Remember(store().saved, t, 15)
   setStatus("Saved to favorites: " .. t)
   P.Draw()
 end
@@ -461,9 +578,17 @@ function P.Forget(text)
   P.Draw()
 end
 
+-- Clears the side panel's filters (not the category or the search text).
+function P.ClearFilters()
+  choice.stats, choice.quals, choice.usable = {}, allQualities(), false
+  f.minLevel:SetText(""); f.maxLevel:SetText(""); f.maxPrice:SetText(""); f.maxPct:SetText("")
+  P.Draw()
+end
+
 function P.ClearChoices()
-  choice = { qualities = {}, stats = {}, class = nil, sub = nil, slot = nil, exact = false, usable = false }
-  f.minLevel:SetText(""); f.maxLevel:SetText("")
+  choice = { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false }
+  open, treeOffset = {}, 0
+  f.minLevel:SetText(""); f.maxLevel:SetText(""); f.maxPrice:SetText(""); f.maxPct:SetText("")
   for _, t in ipairs(f.toggles) do t:Refresh() end
   for _, d in ipairs(f.drops) do d:Refresh() end
 end
@@ -476,6 +601,8 @@ function P.Reset()
   ns.Browse.Stop("reset")
   ns.Browse.rows = {}
   sel, picked, offset, needs = nil, nil, 0, {}
+  view = "results"
+  f.flyout:Hide()
   setStatus("")
   P.Draw()
 end
@@ -484,6 +611,7 @@ function P.Frame() return f end
 function P.Selected() return sel end
 function P.Status() return status end
 function P.Choice() return choice end
+function P.View() return view end
 function P.Pick(a) picked = a; drawDetail() end
 
 ns.Browse.onUpdate = function(kind, a)

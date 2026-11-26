@@ -10,19 +10,21 @@ One window in place of the game's auction house window (hidden while Hand is ope
 brings it back), or beside auxForever's window when aux is loaded. Two tabs:
 
 **Search**
-- Type one or several searches separated by `;`, with filters after `/`:
-  `linen cloth/exact; wool cloth/exact`, `/rare/weapon/20-30`, `silk/<1g/<80%`, `/armor/+agility`.
-  Filters: `exact`, `usable`, a quality, an item type, a subtype (`cloth`, `plate`, `1h`, `2h`,
-  `dagger`, `bow`...), an armor slot (`chest`, `feet`, `finger`...), a level or range, `<price`, `<NN%` of market,
-  and stats with `+` (read from the tooltip: `+agility`, `+shadow spell damage`).
-- Or use the dropdowns: quality, type, subtype, slot, stats (several at once), level (Tab moves
-  between the boxes), Exact, Usable.
-- Favorites and recent searches on the right: **Save** keeps the whole search, dropdowns included;
-  click one to run it, right-click to remove it. Closing the window clears the search.
-- Results: name, quantity, lowest price, and % of Merchant's Eye's market price (green at or
-  under 80%). Click a header to sort.
-- Buy: commodities by quantity (the cost walks the listings), then **Confirm** on the game's
-  quote; other items: pick an auction, **Buy**, then **Confirm**.
+- The game's category tree on the left: Weapons (One-Handed, Two-Handed, each weapon type),
+  Armor (Cloth, Leather, Mail, Plate open into slots; Shield, Relic, Back, Neck, Finger, Trinket...),
+  Containers, Consumables, Trade Goods, Ammo, Recipes and more. Click the picked one again to clear it.
+- **Filter >** opens a side panel, like the game's: level range (Tab moves between the boxes),
+  Usable only, a checkbox per rarity, stats (several at once, read from the tooltip), price each at
+  most, and % of market at most. The button shows how many filters are on.
+- The search bar takes a name (**Exact** for an exact name), several searches with `;`, and typed
+  filters after `/`: `linen cloth/exact; wool cloth/exact`, `/cloth/chest/uncommon+/+agility`,
+  `silk/<1g/<80%`, `/1h/20-30`.
+- **Results**: name, quantity, lowest price, and % of Merchant's Eye's market price (green at or
+  under 80%). Click a header to sort. Buy: commodities by quantity (the cost walks the listings),
+  then **Confirm** on the game's quote; other items: pick an auction, **Buy**, then **Confirm**.
+- **Favorites**: **Save to favorites** keeps the whole search (category and filters included);
+  recent searches are listed too. Click to run, right-click to remove. Closing the window clears the
+  search.
 - Merchant's Eye's shopping list can send its materials here (**Search in Hand**), with how many
   you need filled in.
 

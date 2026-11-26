@@ -2,6 +2,14 @@
 
 Newest first. Design: https://claude.ai/artifact/2cm6e6vpxNfD9XQetfpP4f
 
+## 2026-11-26 Category tree and Filter side panel
+Aj compared auxForever's labeled filter form with the game's own Browse Auctions and chose a
+category tree plus filters; then pointed out the game keeps its filters in a side panel opened by
+Filter. So: the tree (Query.TREE, our own data: classes, subclasses and inventory types, armor
+types opening into slots) picks the item class filters; Filter > opens a panel with level range,
+Usable only, rarity checkboxes (all ticked = no filter), stats and price caps; Results and
+Favorites are tabs beside the tree. The window is 860 x 560.
+
 ## 2026-11-26 Hiding the game's AH; menus; favorites
 Aj asked to hide the game's auction house window. It must stay open (closing it ends the AH
 session), so while Hand is open it is scaled down, made transparent and click-through, and put
