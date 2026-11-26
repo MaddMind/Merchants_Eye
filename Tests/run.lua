@@ -1,7 +1,8 @@
 -- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
-  "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua" }) do
+  "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
+  "Services/Crafting.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -98,6 +99,44 @@ eq(F.State({ hasPrice = true, updated = now - 5 * 3600 }, now), "stale", "stale"
 eq(F.State({ hasPrice = true, updated = now - 3 * 86400 }, now), "historical", "old")
 eq(F.State({ hasPrice = true, updated = now, snapshot = true }, now), "historical", "snapshot")
 eq(F.Age(now - 300, now), "5 min ago", "age")
+
+-- Crafting: vendor vs AH reagent prices, output quantity, missing and unsupported
+local Cr, RF = ns.Crafting, ns.RowFormat
+local book = { buy = { [1] = 2250, [2] = 200, [3] = 50 }, how = { [3] = "median" }, vendor = { [2] = 135 }, sale = { [100] = 1830, [200] = 100 } }
+local prices = {
+  buy = function(id) return book.buy[id], book.buy[id] and (book.how[id] or "listing") or nil end,
+  vendor = function(id) return book.vendor[id] end,
+  sale = function(id) return book.sale[id] end,
+  pace = function(id) if id == 100 then return { perDay = 508, quantity = 1000 } end end,
+}
+local bagModel = { outputItemID = 100, outputMin = 1, reagents = { { id = 1, qty = 1 }, { id = 2, qty = 1 } } }
+local r = Cr.Evaluate(bagModel, prices, { feeBps = 500 })
+eq(r.status, "ok", "craft ok"); eq(r.materialCost, 2385, "vendor cheaper wins"); eq(r.vendorMaterials, 135, "vendor split")
+eq(r.reagents[2].how, "vendor", "reagent source"); eq(r.estimated, false, "not estimated")
+local u, how = Cr.ReagentPrice(prices, 9); eq(u, nil, "unpriced reagent")
+book.vendor[4] = 30; u, how = Cr.ReagentPrice(prices, 4); eq(how, "vendor", "vendor only item")
+local est = Cr.Evaluate({ outputItemID = 200, outputMin = 2, outputMax = 4, reagents = { { id = 3, qty = 1 } } }, prices, { feeBps = 0 })
+eq(est.estimated, true, "median reagent marks estimate"); eq(est.revenue, 200, "guaranteed yield"); eq(est.variableYield, true, "variable yield")
+eq(Cr.Evaluate({ outputItemID = 100, unsupported = "needs a currency" }, prices).status, "unsupported", "unsupported")
+eq(Cr.Evaluate({ reagents = {} }, prices).status, "no_output", "no output")
+eq(Cr.Evaluate({ outputItemID = 999, reagents = { { id = 1, qty = 1 } } }, prices).status, "no_sale_price", "no sale")
+
+-- RowFormat
+local t, tone = RF.Text(r, "percent"); eq(t, "-27%", "row percent"); eq(tone, "bad", "row tone -27 is heavy loss")
+t = RF.Text(r, "money"); eq(t, "-6s 46c", "row money")
+t = RF.Text(r, "margin"); eq(t, "-35%", "row margin")
+t = RF.Text(r, "both"); eq(t, "-6s 46c -27%", "row both")
+t, tone = RF.Text(r, "pace"); eq(t, "N", "row pace steady"); eq(tone, "neutral", "pace tone")
+eq(RF.Text(r, "hidden"), "", "row hidden")
+t, tone = RF.Text(est, "percent"); eq(t:sub(1, 1), "~", "estimate marked")
+eq(RF.Text({ status = "no_sale_price" }, "percent"), "--", "missing is --")
+eq(RF.Text({ status = "unsupported" }, "percent"), "?", "unsupported is ?")
+eq(RF.Text({ status = "ok", roi = 0, netProfit = 0, margin = 0 }, "percent"), "0%", "zero is 0%")
+eq(RF.Tone(10), "good", "tone good"); eq(RF.Tone(0), "neutral", "tone neutral"); eq(RF.Tone(-10), "warn", "tone warn"); eq(RF.Tone(nil), "missing", "tone missing")
+eq(RF.PaceTier({ perDay = 0 }), "none", "pace none"); eq(RF.PaceTier({ perDay = 10, quantity = 5 }), "fast", "pace fast")
+eq(RF.PaceTier({ perDay = 1, quantity = 100 }), "barely", "pace barely"); eq(RF.PaceTier(nil), nil, "pace unknown")
+local big = { status = "ok", roi = 50, netProfit = 1234567, margin = 30 }
+eq(RF.Text(big, "money"), "+123g 45s", "big money compact")
 
 -- Sources: priority order, fallback, disabled, errors contained
 local Src = ns.Sources

@@ -20,7 +20,7 @@ Config.DEFAULTS = {
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
   },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true },
-  compatibility = { askScannerOnly = true },
+  compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },
 }
 
 local function copy(v)
@@ -57,6 +57,7 @@ function Config.Load(db)
   db.settings = type(db.settings) == "table" and db.settings or {}
   fill(db.settings, Config.DEFAULTS)
   db.lists = type(db.lists) == "table" and db.lists or {}
+  db.vendor = type(db.vendor) == "table" and db.vendor or {}
   return db
 end
 

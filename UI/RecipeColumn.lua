@@ -1,0 +1,146 @@
+-- Numeric profit beside each recipe in the profession window's recipe list.
+--
+-- Rows are recycled by Blizzard's ScrollBox, so nothing is created per recipe: each row frame
+-- gets one font string the first time it is shown, and every (re)initialisation rewrites it.
+-- The recipe name is narrowed only as far as needed to keep clear of the column.
+local _, ns = ...
+local Column = {}
+ns.RecipeColumn = Column
+
+local COL_WIDTH = 58   -- room for "+1g 05s" or "-100%"
+local EDGE = 4         -- gap to the row's right edge
+local GAP = 6          -- gap between the name (or count) and the column
+local RESULT_SECONDS = 30
+
+local results = {}     -- recipeID -> { at, res }
+local hooked = false
+
+local function settings() return ns.db.settings end
+
+-- Why the column is not shown, or nil when it is.
+function Column.Blocked()
+  if settings().profit.listMode == "hidden" then return "hidden in settings" end
+  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+  if loaded and loaded("AHledger_UIPlus") then return "AHledger UI-Plus decorates the same rows" end
+  return nil
+end
+
+-- Extra room left at the right edge for AHledger's own recipe dot while AHledger draws it.
+local function ahledgerGap()
+  local ahl = ns.Sources.Get("ahledger")
+  if ahl and ns.Sources.IsAvailable("ahledger") and not ahl.Extra.IsScannerOnly() then
+    return settings().compatibility.ahledgerDotWidth or 30
+  end
+  return 0
+end
+
+function Column.Evaluate(recipeID, now)
+  local cached = results[recipeID]
+  if cached and now - cached.at < RESULT_SECONDS then return cached.res end
+  local s = settings().profit
+  local model = ns.Professions.Model(recipeID)
+  local res = ns.Crafting.Evaluate(model, ns.Market.CraftPrices(now, s.saleBasis, ns.Vendor.Price), { feeBps = s.feeBps })
+  results[recipeID] = { at = now, res = res }
+  return res
+end
+
+local function fitLabel(frame, columnLeftInset)
+  local label = frame.Label
+  if not (label and label.GetLeft and frame.GetLeft) then return end
+  local rowLeft, labelLeft, rowWidth = frame:GetLeft(), label:GetLeft(), frame:GetWidth()
+  if not (rowLeft and labelLeft and rowWidth) then return end
+  local countWidth = 0
+  if frame.Count and frame.Count:IsShown() then countWidth = (frame.Count:GetStringWidth() or 0) + 4 end
+  local available = rowWidth - columnLeftInset - GAP - (labelLeft - rowLeft) - countWidth
+  if available > 20 and (label:GetWidth() or 0) > available then
+    label:SetWidth(available)
+    if label.SetWordWrap then label:SetWordWrap(false) end
+  end
+end
+
+function Column.Decorate(frame, node)
+  local recipeID = ns.Professions.RowRecipeID(node)
+  local fs = frame.MerchantsEyeValue
+  if not recipeID or Column.Blocked() then
+    if fs then fs:Hide() end
+    return
+  end
+  if not fs then
+    fs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetJustifyH("RIGHT")
+    fs:SetWidth(COL_WIDTH)
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    frame.MerchantsEyeValue = fs
+  end
+  local gap = ahledgerGap()
+  fs:ClearAllPoints()
+  fs:SetPoint("RIGHT", frame, "RIGHT", -(EDGE + gap), 0)
+  local text, tone = ns.RowFormat.Text(Column.Evaluate(recipeID, time()), settings().profit.listMode)
+  local c = ns.RowFormat.COLORS[tone]
+  fs:SetText(text)
+  fs:SetTextColor(c[1], c[2], c[3])
+  fs:Show()
+  fitLabel(frame, EDGE + gap + COL_WIDTH)
+end
+
+-- Extra lines in the row's own tooltip: the numbers behind the column.
+function Column.TooltipLines(frame)
+  if not (GameTooltip and GameTooltip:IsOwned(frame)) or Column.Blocked() then return end
+  local recipeID = ns.Professions.RowRecipeID(frame.GetElementData and frame:GetElementData() or frame.node)
+  if not recipeID then return end
+  local res = Column.Evaluate(recipeID, time())
+  local C = ns.Currency
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine(ns.title)
+  if res.status == "unsupported" then
+    GameTooltip:AddLine("Profit unknown: " .. tostring(res.reason), 0.6, 0.6, 0.6)
+  elseif res.status ~= "ok" then
+    GameTooltip:AddDoubleLine("Materials", C.Format(res.materialCost or res.partialMaterialCost), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddLine(res.status == "no_sale_price" and "No sale price for the result" or "Some materials have no price", 0.6, 0.6, 0.6)
+  else
+    GameTooltip:AddDoubleLine("Materials", C.Format(res.materialCost), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Expected sale" .. (res.outputQty > 1 and (" x" .. res.outputQty) or ""), C.Format(res.revenue), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("AH fee", "-" .. C.Format(res.fee), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Net profit", C.Format(res.netProfit), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Return / margin", C.Percent(res.roi) .. " / " .. C.Percent(res.margin), 1, 1, 1, 1, 1, 1)
+    if res.estimated then GameTooltip:AddLine("~ some materials priced at median, not a listing", 0.6, 0.6, 0.6) end
+    if res.variableYield then GameTooltip:AddLine("Variable yield: costed at the guaranteed amount", 0.6, 0.6, 0.6) end
+  end
+  for _, line in ipairs(ns.Sources.Credits(settings().sources)) do GameTooltip:AddLine(line, 0.5, 0.5, 0.5) end
+  GameTooltip:Show()
+end
+
+function Column.Refresh(clearResults)
+  if clearResults then results = {} end
+  local box = ns.Professions.RecipeScrollBox()
+  if box and box.ForEachFrame then
+    box:ForEachFrame(function(frame, node) pcall(Column.Decorate, frame, node) end)
+  end
+end
+
+local function hook()
+  if hooked or not ProfessionsFrame then return end
+  local box = ns.Professions.RecipeScrollBox()
+  if not box then return end
+  hooked = true
+  -- Every row (re)initialisation, including recycled rows while scrolling.
+  if ScrollBoxListMixin and ScrollBoxListMixin.Event and box.RegisterCallback then
+    box:RegisterCallback(ScrollBoxListMixin.Event.OnInitializedFrame, function(_, frame, node)
+      local ok, err = pcall(Column.Decorate, frame, node)
+      if not ok then ns.Diagnostics.Record("recipe row", err) end
+    end, Column)
+  end
+  if ProfessionsRecipeListRecipeMixin and ProfessionsRecipeListRecipeMixin.OnEnter then
+    hooksecurefunc(ProfessionsRecipeListRecipeMixin, "OnEnter", function(frame) pcall(Column.TooltipLines, frame) end)
+  end
+  Column.Refresh()
+end
+Column.Hook = hook
+
+ns.On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
+ns.On("PLAYER_LOGIN", hook)
+ns.On("TRADE_SKILL_SHOW", function() hook(); Column.Refresh() end)
+ns.On("TRADE_SKILL_LIST_UPDATE", function() Column.Refresh() end)
+ns.On("MERCHANT_CLOSED", function() Column.Refresh(true) end)
+
+return Column

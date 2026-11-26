@@ -2,7 +2,7 @@
 ## Title: Merchant's Eye
 ## Notes: Market prices, crafting profit and material shopping for WoW: Forever. Prices from AHledger (ahledger.com) and other installed sources.
 ## Author: MaddMind
-## Version: 0.1.0-dev
+## Version: 0.2.0-dev
 ## OptionalDeps: AHledger, Auctionator, auxForever
 ## SavedVariables: MerchantsEyeDB
 ## X-Category: Auction & Economy
@@ -11,12 +11,18 @@ Core\Currency.lua
 Core\Sources.lua
 Core\Config.lua
 Core\Diagnostics.lua
+Core\Events.lua
 Services\Freshness.lua
 Services\Profit.lua
 Services\Shopping.lua
 Services\Depth.lua
 Services\Market.lua
+Services\Crafting.lua
+UI\RowFormat.lua
 Integrations\AHledgerSource.lua
 Integrations\AuctionatorSource.lua
 Integrations\AuxForeverSource.lua
+Integrations\ProfessionAdapter.lua
+Integrations\VendorAdapter.lua
+UI\RecipeColumn.lua
 Core\Init.lua

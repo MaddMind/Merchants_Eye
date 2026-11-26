@@ -17,17 +17,25 @@ from one source, so its age and market are consistent.
 
 ## Status
 
-Phase 1a: calculation core, market source layer, settings and diagnostics. No windows or
-profession display yet.
+Phase 1b: profit beside every recipe in the profession window, with the numbers behind it in
+the row's tooltip. No settings window or shopping panel yet.
 
-In game: `/meye status` lists sources and their state; `/meye price <item id or link>` shows
-which source priced an item and how fresh it is.
+In game:
+- `/meye status` lists sources, the recipe column state and any errors.
+- `/meye price <item id or link>` shows which source priced an item and how fresh it is.
+- `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.
+
+The column reads `--` when a price is missing, `?` when a recipe needs something we cannot price
+(a currency), and a leading `~` when a material was priced at its median instead of a listing.
+Vendor materials use the price you last saw at a merchant, once you have opened one that sells
+them.
 
 ## Development
 
 Pure modules (`Core/`, `Services/`) use no WoW globals and run under plain Lua 5.1:
 
-    lua5.1 Tests/run.lua
+    lua5.1 Tests/run.lua    # calculations
+    lua5.1 Tests/load.lua   # loads every file in .toc order against WoW stubs
 
 Adapters in `Integrations/` are the only code that reads other addons. See `docs/DECISIONS.md`.
 

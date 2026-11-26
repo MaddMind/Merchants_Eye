@@ -40,4 +40,19 @@ end
 
 function Market.Invalidate() cache, cacheAt = {}, {} end
 
+-- Price lookups in the shape Crafting.Evaluate takes. vendorPrice(itemID) is supplied by the
+-- vendor adapter (prices the player has seen at merchants); nil when unknown.
+function Market.CraftPrices(now, basis, vendorPrice)
+  return {
+    buy = function(id) return Market.BuyPrice(Market.Quote(id, now)) end,
+    vendor = vendorPrice,
+    sale = function(id) return Market.SalePrice(Market.Quote(id, now), basis) end,
+    pace = function(id)
+      local q = Market.Quote(id, now)
+      if q and q.soldPerDay then return { perDay = q.soldPerDay, quantity = q.quantity } end
+      return nil
+    end,
+  }
+end
+
 return Market
