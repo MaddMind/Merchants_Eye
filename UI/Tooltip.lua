@@ -44,22 +44,61 @@ local UNITS = { "Gold", "Silver", "Copper" }
 local function part(mf, key)
   return mf[key .. "Button"] or mf[key] or (mf.GetName and _G[mf:GetName() .. key .. "Button"]) or (mf.GetName and _G[mf:GetName() .. key])
 end
+-- The space between a money frame's label and its first coin. Read from the game's own anchors
+-- (the coins hang off the label's right edge by an offset, minus the coin widths), so it works
+-- while the tooltip is still being built and has no screen positions yet.
+local function prefixOf(mf) return mf.PrefixText or (mf.GetName and _G[mf:GetName() .. "PrefixText"]) end
 local function labelGap(mf)
-  local prefix = mf.PrefixText or (mf.GetName and _G[mf:GetName() .. "PrefixText"])
+  local prefix, copper = prefixOf(mf), part(mf, "Copper")
+  if not (prefix and prefix.IsShown and prefix:IsShown() and copper and copper.GetPoint) then return nil end
+  local _, rel, _, x = copper:GetPoint(1)
+  if rel ~= prefix or not x then return nil end
+  local used = 0
+  for _, unit in ipairs(UNITS) do
+    local btn = part(mf, unit)
+    if btn and btn.IsShown and btn:IsShown() and btn.GetWidth then used = used + (btn:GetWidth() or 0) end
+  end
+  return x - used
+end
+
+-- The same space as drawn on screen: label's right edge to the first digit's left edge. Only
+-- known once the tooltip has been laid out (a frame later).
+local function textOf(b)
+  return b and (b.Text or (b.GetFontString and b:GetFontString()) or (b.GetName and _G[b:GetName() .. "Text"]))
+end
+local function drawnGap(mf)
+  local prefix = prefixOf(mf)
   local right = prefix and prefix.IsShown and prefix:IsShown() and prefix.GetRight and prefix:GetRight()
   if not right then return nil end
   for _, unit in ipairs(UNITS) do
-    local b = part(mf, unit)
-    if b and b.IsShown and b:IsShown() and b.GetLeft then
-      local left = b:GetLeft()
+    local btn = part(mf, unit)
+    if btn and btn.IsShown and btn:IsShown() then
+      local t = textOf(btn)
+      local left = t and t.GetLeft and t:GetLeft()
       return left and (left - right) or nil
     end
   end
 end
+local function r1(v) return v and math.floor(v * 10 + 0.5) / 10 end
 
-local function textOf(b)
-  return b and (b.Text or (b.GetFontString and b:GetFontString()) or (b.GetName and _G[b:GetName() .. "Text"]))
+-- What the money frames in a tooltip look like, for /meye status.
+local function describe(tooltip, name, n)
+  local out = { "frames " .. tostring(n) }
+  for i = 1, (n or 0) do
+    local mf = _G[name .. "MoneyFrame" .. i]
+    if not mf then out[#out + 1] = "#" .. i .. " missing"
+    else
+      local prefix = prefixOf(mf)
+      local copper = part(mf, "Copper")
+      local _, rel, _, x = copper and copper.GetPoint and copper:GetPoint(1)
+      out[#out + 1] = string.format("#%d %s label=%q anchor=%s x=%s gap=%s drawn=%s", i, mf.IsShown and mf:IsShown() and "shown" or "hidden",
+        tostring(prefix and prefix.GetText and prefix:GetText()), rel == prefix and "label" or tostring(rel and rel.GetName and rel:GetName() or rel),
+        tostring(r1(x)), tostring(r1(labelGap(mf))), tostring(r1(drawnGap(mf))))
+    end
+  end
+  return table.concat(out, "; ")
 end
+
 local function copyFont(to, from)
   if not (to and from and to.SetFont and from.GetFont) then return false end
   local font, size, flags = from:GetFont()
@@ -83,28 +122,50 @@ function Tip.MatchSellPrice(tooltip, money)
   if not ours then return nil end
   for i = 1, n - 1 do
     local mf = _G[name .. "MoneyFrame" .. i]
-    local g = mf and mf.IsShown and mf:IsShown() and labelGap(mf)
-    if g then ref = { mf = mf, gap = g }; break end
+    local p = mf and mf.IsShown and mf:IsShown() and prefixOf(mf)
+    if p and p.IsShown and p:IsShown() then ref = { mf = mf, gap = labelGap(mf) or (ref and ref.gap) }; break end
   end
-  if not ref then return nil end
-  local changed = false
-  if ref.mf ~= ours then -- with no Sell Price line, ours may be the very frame Sell Price used before
+  if ref and ref.mf ~= ours then -- with no Sell Price line, ours may be the very frame Sell Price used before
+    local changed = false
     for _, unit in ipairs(UNITS) do
       if copyFont(textOf(part(ours, unit)), textOf(part(ref.mf, unit))) then changed = true end
     end
-    copyFont(ours.PrefixText or _G[ours:GetName() .. "PrefixText"], ref.mf.PrefixText or _G[ref.mf:GetName() .. "PrefixText"])
+    copyFont(prefixOf(ours), prefixOf(ref.mf))
+    -- the coin widths come from the text widths, so lay the frame out again in the new font
+    if changed and MoneyFrame_Update and money then MoneyFrame_Update(ours:GetName(), money) end
   end
-  -- the coin widths come from the text widths, so lay the frame out again in the new font
-  if changed and MoneyFrame_Update and money then MoneyFrame_Update(ours:GetName(), money) end
-  local gap = labelGap(ours)
-  local copper = part(ours, "Copper")
-  if not (gap and copper and copper.GetPoint) then return nil end
-  local shift = ref.gap - gap
-  if math.abs(shift) < 0.5 then return 0 end
-  local point, rel, relPoint, x, y = copper:GetPoint(1)
-  if not point then return nil end
-  copper:ClearAllPoints()
-  copper:SetPoint(point, rel, relPoint, (x or 0) + shift, y or 0)
+  local shift
+  local gap, copper = labelGap(ours), part(ours, "Copper")
+  if gap and ref and ref.gap and copper then
+    shift = ref.gap - gap
+    if math.abs(shift) >= 0.5 then
+      local point, rel, relPoint, x, y = copper:GetPoint(1)
+      copper:ClearAllPoints()
+      copper:SetPoint(point, rel, relPoint, x + shift, y or 0)
+    else
+      shift = 0
+    end
+  end
+  Tip.moneyFrames = describe(tooltip, name, n)
+  -- a frame later, when the tooltip has screen positions: check the gap as actually drawn and
+  -- close whatever difference is left (fonts can draw narrower than the game measured them)
+  local refMf = ref and ref.mf ~= ours and ref.mf
+  if refMf and C_Timer and C_Timer.After then
+    C_Timer.After(0, function()
+      local ok, err = pcall(function()
+        if not (ours.IsShown and ours:IsShown() and refMf.IsShown and refMf:IsShown()) then return end
+        local want, have = drawnGap(refMf), drawnGap(ours)
+        if want and have and math.abs(want - have) >= 0.5 then
+          local point, rel, relPoint, x, y = copper:GetPoint(1)
+          copper:ClearAllPoints()
+          copper:SetPoint(point, rel, relPoint, x + (want - have), y or 0)
+          Tip.inlineHow = (Tip.inlineHow or "") .. string.format("; drawn gap fixed %+.1f px", want - have)
+        end
+        Tip.moneyFrames = describe(tooltip, name, n)
+      end)
+      if not ok then ns.Diagnostics.Record("tooltip drawn gap", err) end
+    end)
+  end
   return shift
 end
 

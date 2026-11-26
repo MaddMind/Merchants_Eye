@@ -398,24 +398,24 @@ local function fs(font) local f = { font = font }
   function f:SetFont(a) self.font = a end
   function f:GetTextColor() return 1, 1, 1 end; function f:SetTextColor() end
   return f end
-local function mframe(name, prefixRight, firstLeft, font)
-  local copper = { IsShown = function() return true end, Text = fs(font), x = 0 }
-  function copper:GetLeft() return firstLeft + self.x end
-  function copper:GetPoint() return "RIGHT", "prefix", "RIGHT", self.x, 0 end
+local function mframe(name, x, font)
+  local p = fs(font); p.IsShown = function() return true end; p.GetText = function() return "Price:" end
+  local copper = { IsShown = function() return true end, Text = fs(font), x = x }
+  function copper:GetWidth() return 34 end
+  function copper:GetPoint() return "RIGHT", p, "RIGHT", self.x, 0 end
   function copper:ClearAllPoints() end
-  function copper:SetPoint(_, _, _, x) self.x = x end
-  local p = fs(font); p.IsShown = function() return true end; p.GetRight = function() return prefixRight end
+  function copper:SetPoint(_, _, _, nx) self.x = nx end
   return { name = name, IsShown = function() return true end, GetName = function() return name end, PrefixText = p, CopperButton = copper }
 end
-_G.GameTooltipMoneyFrame1 = mframe("GameTooltipMoneyFrame1", 90, 96, "SellFont")
-_G.GameTooltipMoneyFrame2 = mframe("GameTooltipMoneyFrame2", 92, 106, "OtherFont")
+_G.GameTooltipMoneyFrame1 = mframe("GameTooltipMoneyFrame1", 40, "SellFont")
+_G.GameTooltipMoneyFrame2 = mframe("GameTooltipMoneyFrame2", 48, "OtherFont")
 local relaid
 MoneyFrame_Update = function(n) relaid = n end
 SetTooltipMoney = function(f) f.shownMoneyFrames = 2 end
 local at = { lines = {}, GetName = function() return "GameTooltip" end }; at.AddLine = tip.AddLine; at.AddDoubleLine = tip.AddDoubleLine
 postCalls[1](at, { id = 2589, lines = { { leftText = "Item2589" } } })
 local ours = _G.GameTooltipMoneyFrame2
-check(ours.CopperButton.x == -8 and ours.CopperButton.Text.font == "SellFont" and ours.PrefixText.font == "SellFont" and relaid == "GameTooltipMoneyFrame2"
+check(ours.CopperButton.x == 40 and ns.Tooltip.moneyFrames:find("#1 shown", 1, true) and ours.CopperButton.Text.font == "SellFont" and ours.PrefixText.font == "SellFont" and relaid == "GameTooltipMoneyFrame2"
   and ns.Tooltip.inlineHow:find("matched to Sell Price", 1, true),
   "AH Price coins match Sell Price's font and gap: " .. tostring(ours.CopperButton.x) .. " " .. tostring(ns.Tooltip.inlineHow))
 _G.GameTooltipMoneyFrame1, _G.GameTooltipMoneyFrame2, MoneyFrame_Update = nil, nil, nil

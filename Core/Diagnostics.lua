@@ -35,6 +35,7 @@ function Diagnostics.Status()
   local blocked = ns.RecipeColumn.Blocked()
   p("recipe column: " .. (blocked and ("off (" .. blocked .. ")") or ns.db.settings.profit.listMode))
   if ns.Tooltip and ns.Tooltip.inlineHow then p("tooltip AH Price drawn as: " .. ns.Tooltip.inlineHow) end
+  if ns.Tooltip and ns.Tooltip.moneyFrames then p("tooltip money frames: " .. ns.Tooltip.moneyFrames) end
   p(#errors == 0 and "no errors" or (#errors .. " errors: " .. errors[#errors]))
 end
 
