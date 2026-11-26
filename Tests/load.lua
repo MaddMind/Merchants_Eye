@@ -68,7 +68,7 @@ local chat = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
 SlashCmdList = {}
 Enum = { CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 } }
-C_TradeSkillUI = { GetRecipeSchematic = function(id)
+C_TradeSkillUI = { GetRecipeInfo = function() return { relativeDifficulty = 1 } end, GetRecipeSchematic = function(id)
   return { outputItemID = 5000, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {
     { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 2589 } } } } }
 end }
@@ -164,7 +164,10 @@ check(panel ~= nil and panel.shown, "panel built and shown")
 check(panel.title.text == "Item5000", "panel title is the crafted item: " .. tostring(panel.title.text))
 ns.DetailPanel.SetCrafts(5)
 -- recipe needs 2 x item 2589 per craft, 3 owned: need 10, buy 7 at 1s each
-local mr = ns.DetailPanel and panel and nil
+local prow = ns.DetailPanel._rows()
+check(prow.buyInstead.shown and prow.buyInstead.value.text == "25s 00c (crafting saves 15s 00c)", "craft or buy row: " .. tostring(prow.buyInstead.value.text))
+check(prow.skill.shown and prow.skill.value.text == "Skill-up likely (yellow)", "skill-up row: " .. tostring(prow.skill.value.text))
+check(prow.canMake.shown and prow.canMake.value.text == "1", "can craft now from 3 owned: " .. tostring(prow.canMake.value.text))
 check(#ns.Diagnostics.Errors() == 0, "no errors after panel refresh: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.DetailPanel.AddToList()
 local groups = ns.Lists.Groups(ns.db.lists, "Shopping")

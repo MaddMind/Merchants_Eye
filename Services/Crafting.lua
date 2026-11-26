@@ -67,4 +67,42 @@ function Crafting.Scale(res, n)
   return out
 end
 
+-- Craft or buy for a (scaled) result: the finished item's buy price (per unit) against what the
+-- materials cost. Returns nil without both, else { buyTotal, craftTotal, saving, cheaper }
+-- where saving > 0 means crafting saves that much.
+function Crafting.CraftOrBuy(res, buyUnit)
+  if not (res and res.materialCost and buyUnit and buyUnit > 0) then return nil end
+  local items = res.items or res.outputQty or 1
+  local buyTotal = buyUnit * items
+  local saving = buyTotal - res.materialCost
+  return { buyTotal = buyTotal, craftTotal = res.materialCost, saving = saving,
+    cheaper = saving > 0 and "craft" or (saving < 0 and "buy" or "same") }
+end
+
+-- Skill-up chance from the recipe's difficulty colour (Enum.TradeskillRelativeDifficulty:
+-- 0 optimal/orange, 1 medium/yellow, 2 easy/green, 3 trivial/gray). Returns text, tone or nil.
+local SKILL = {
+  [0] = { "Skill-up every craft (orange)", "good" },
+  [1] = { "Skill-up likely (yellow)", "good" },
+  [2] = { "Skill-up sometimes (green)", "warn" },
+  [3] = { "No skill-ups (gray)", "missing" },
+}
+function Crafting.SkillUp(difficulty)
+  local s = SKILL[difficulty]
+  if s then return s[1], s[2] end
+  return nil
+end
+
+-- How many crafts the owned materials cover. owned: itemID -> count. nil without reagents.
+function Crafting.CanMake(reagents, owned)
+  local n
+  for _, r in ipairs(reagents or {}) do
+    if r.qty and r.qty > 0 then
+      local k = math.floor((owned[r.id] or 0) / r.qty)
+      if not n or k < n then n = k end
+    end
+  end
+  return n
+end
+
 return Crafting

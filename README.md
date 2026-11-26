@@ -43,6 +43,9 @@ In game:
   Settings > Vendor flips; raise the minimum as small flips get crowded). Yellow means the market
   already has more than a week of listings. Hovering any merchant item shows the flip, even a
   losing one, and how many to list at a time (about a day's sales) so you are not undercut.
+- The recipe panel also shows "Buying it instead" (the finished item's AH price against the
+  materials, and which is cheaper), "Levelling" (the skill-up chance from the recipe's colour, and
+  what each craft costs when it loses money) and "You can craft now" (crafts your bags cover).
 - `/meye ledger` (or the shopping list's Ledger button) opens the ledger: every purchase and sale,
   by item (bought, sold after the AH cut, profit) or as a dated history, for all time, 30 days,
   7 days or today. Vendor buys and sales are recorded as you make them; auction house buys and

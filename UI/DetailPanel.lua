@@ -77,7 +77,7 @@ local function build()
   sf, content = W.Scroll(frame, W.PAD, W.PAD + 36, W.PAD + 22, W.PAD + 18)
   frame.scroll = sf
 
-  for _, key in ipairs({ "materials", "ahMats", "vendorMats", "sale", "fee", "profit", "roi", "margin", "pace" }) do
+  for _, key in ipairs({ "materials", "ahMats", "vendorMats", "sale", "fee", "profit", "roi", "margin", "pace", "buyInstead", "skill", "canMake" }) do
     rows[key] = W.ValueRow(content)
   end
   frame.note = CreateFrame("Frame", nil, content)
@@ -291,6 +291,31 @@ function Panel.Refresh()
     elseif res.status == "ok" then
       notes[#notes + 1] = "No sales-pace data for the result."
     end
+    -- Craft or buy: what the finished item costs on the AH against the materials.
+    local outBuy = outQ and ns.Market.BuyPrice(outQ)
+    local cob = ns.Crafting.CraftOrBuy(res, outBuy)
+    if cob then
+      if cob.cheaper == "buy" then
+        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal) .. " (saves " .. C.Format(-cob.saving) .. ")", "warn")
+      else
+        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal) .. " (crafting saves " .. C.Format(cob.saving) .. ")")
+      end
+    end
+    -- Skill-ups, and what levelling costs when the craft loses money.
+    local info = C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(recipeID)
+    local skillText, skillTone = ns.Crafting.SkillUp(info and info.relativeDifficulty)
+    if skillText then
+      if res.status == "ok" and res.netProfit < 0 and info.relativeDifficulty < 3 then
+        skillText = skillText .. ", costs " .. C.Format(math.floor(-res.netProfit / crafts + 0.5)) .. " each"
+      end
+      show("skill", "Levelling", skillText, skillTone)
+    end
+    if model and model.reagents and #model.reagents > 0 then
+      local have = {}
+      for _, r in ipairs(model.reagents) do have[r.id] = owned(r.id) end
+      local n = ns.Crafting.CanMake(model.reagents, have)
+      if n then show("canMake", "You can craft now", n == 0 and "none" or tostring(n), n > 0 and "good" or "missing") end
+    end
     if res.estimated then notes[#notes + 1] = "Some materials are priced at their median, not a current listing." end
     if res.variableYield then notes[#notes + 1] = "Variable yield: costed at the guaranteed amount." end
     if model and model.choice then notes[#notes + 1] = "A choice slot is priced at its first option." end
@@ -363,6 +388,8 @@ end
 
 -- Puts this recipe on the shopping list with the chosen craft count. The list keeps the
 -- materials per craft, so the count can be changed there later.
+function Panel._rows() return rows end
+
 function Panel.AddToList()
   local model = state.model
   if not (model and state.recipeID and #model.reagents > 0) then

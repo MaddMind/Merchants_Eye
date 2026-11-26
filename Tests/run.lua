@@ -416,5 +416,20 @@ do
   eq(table.concat(f, "|"):find("You sold 20 at 20c|Your sales after the cut: +3s 80c", 1, true) ~= nil, true, "farmed lines: " .. table.concat(f, "|"))
 end
 
+
+-- Craft or buy, skill-ups, crafts you can make now
+do
+  local CR = ns.Crafting
+  local cob = CR.CraftOrBuy({ materialCost = 1000, items = 5 }, 500)
+  eq(cob.buyTotal, 2500, "buy total"); eq(cob.saving, 1500, "crafting saves"); eq(cob.cheaper, "craft", "craft cheaper")
+  eq(CR.CraftOrBuy({ materialCost = 1000, items = 1 }, 400).cheaper, "buy", "buying cheaper")
+  eq(CR.CraftOrBuy({ partialMaterialCost = 10 }, 400), nil, "no craft-or-buy on a partial cost")
+  eq(CR.CraftOrBuy({ materialCost = 10 }, nil), nil, "no craft-or-buy without a buy price")
+  eq(CR.SkillUp(0), "Skill-up every craft (orange)", "orange"); eq(select(2, CR.SkillUp(3)), "missing", "gray tone")
+  eq(CR.SkillUp(nil), nil, "no difficulty")
+  eq(CR.CanMake({ { id = 1, qty = 2 }, { id = 2, qty = 1 } }, { [1] = 7, [2] = 5 }), 3, "can make limited by the scarcest")
+  eq(CR.CanMake({ { id = 1, qty = 2 } }, {}), 0, "can make none"); eq(CR.CanMake({}, {}), nil, "no reagents")
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
