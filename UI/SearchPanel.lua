@@ -80,7 +80,8 @@ function P.Run(text)
   if not qs then setStatus("|cffff5555" .. why .. "|r"); return false, why end
   local ok, err = ns.Browse.Run(qs)
   if not ok then setStatus("|cffff5555" .. err .. "|r"); return false, err end
-  if text:gsub("%s", "") ~= "" then Q.Remember(store().recent, text, 10) end
+  local full = P.FullText()
+  if full ~= "" then Q.Remember(store().recent, full, 10) end
   needs = {}
   sel, picked, offset = nil, nil, 0
   ns.Buy.Cancel()
@@ -327,7 +328,7 @@ local function build(parent)
 
   -- Saved and recent searches
   local sideTitle = W.Text(f, "GameFontNormalSmall"); sideTitle:SetPoint("TOPLEFT", PAD + LIST_W + 14, top)
-  sideTitle:SetText("Saved and recent")
+  sideTitle:SetText("|cffffd100*|r Favorites, then recent")
   f.side = {}
   for i = 1, 13 do
     local b = CreateFrame("Button", nil, f)
@@ -337,7 +338,7 @@ local function build(parent)
     b.text = W.Text(b); b.text:SetAllPoints()
     b:SetScript("OnClick", function(self, button)
       if not self.item then return end
-      if button == "RightButton" then P.Forget(self.item.text) else P.Run(self.item.text) end
+      if button == "RightButton" then P.Forget(self.item.text) else P.ClearChoices(); P.Run(self.item.text) end
     end)
     f.side[i] = b
   end
@@ -391,11 +392,20 @@ function P.Buy()
   return ok, why
 end
 
+-- The search as one line: the typed text with the dropdown choices written in as filters.
+function P.FullText()
+  local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
+  return Q.ToText(f.box:GetText(), { qualities = choice.qualities, class = choice.class, stats = choice.stats,
+    minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable })
+end
+
+-- Saves the whole search (text and dropdowns) as a favorite.
 function P.SaveCurrent()
-  local t = f.box:GetText():gsub("^%s+", ""):gsub("%s+$", "")
-  if t == "" then setStatus("Type a search to save"); return end
-  Q.Remember(store().saved, t, 14)
-  setStatus("Saved: " .. t)
+  local t = P.FullText()
+  if t == "" then setStatus("Type a search or pick filters to save"); return end
+  if not Q.Parse(t) then setStatus("|cffff5555That search would not run|r"); return end
+  Q.Remember(store().saved, t, 13)
+  setStatus("Saved to favorites: " .. t)
   P.Draw()
 end
 
@@ -407,10 +417,21 @@ function P.Forget(text)
   P.Draw()
 end
 
-function P.Reset()
+function P.ClearChoices()
   choice = { qualities = {}, stats = {}, class = nil, exact = false, usable = false }
-  f.box:SetText(""); f.minLevel:SetText(""); f.maxLevel:SetText("")
+  f.minLevel:SetText(""); f.maxLevel:SetText("")
   for _, t in ipairs(f.toggles) do t:Refresh() end
+  for _, d in ipairs(f.drops) do d:Refresh() end
+end
+
+-- Clears the search box, the dropdowns, the results and the pick.
+function P.Reset()
+  if not f then return end
+  P.ClearChoices()
+  f.box:SetText("")
+  ns.Browse.Stop("reset")
+  ns.Browse.rows = {}
+  sel, picked, offset, needs = nil, nil, 0, {}
   setStatus("")
   P.Draw()
 end
@@ -443,6 +464,6 @@ ns.Buy.onUpdate = function(kind, id, info)
   P.Draw()
 end
 
-ns.Window.Add("search", "Search", build, function() P.Draw() end)
+ns.Window.Add("search", "Search", build, function() P.Draw() end, function() P.Reset() end)
 
 return P

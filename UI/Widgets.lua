@@ -26,11 +26,12 @@ function W.Edit(parent, w, numeric)
   return e
 end
 
-local menu, menuOwner
+local menu, menuOwner, catcher
 local MENU_ROW = 16
 
 local function closeMenu()
   if menu then menu:Hide() end
+  if catcher then catcher:Hide() end
   menuOwner = nil
 end
 W.CloseMenu = closeMenu
@@ -46,6 +47,20 @@ local function menuFrame()
   menu:EnableMouse(true)
   menu.rows = {}
   menu:Hide()
+  -- A clear frame over the whole screen, just under the menu: a click anywhere else closes it.
+  catcher = CreateFrame("Button", "MerchantsHandMenuCatcher", UIParent)
+  catcher:SetFrameStrata("DIALOG")
+  catcher:SetAllPoints(UIParent)
+  catcher:EnableMouse(true)
+  catcher:RegisterForClicks("AnyUp")
+  catcher:SetScript("OnClick", closeMenu)
+  catcher:Hide()
+  menu:SetFrameLevel((catcher:GetFrameLevel() or 1) + 10)
+  menu:SetScript("OnHide", function() if catcher then catcher:Hide() end; menuOwner = nil end)
+  -- Closes when the dropdown it belongs to is no longer on screen (window closed, tab changed).
+  menu:SetScript("OnUpdate", function(self)
+    if not (menuOwner and menuOwner:IsVisible()) then closeMenu() end
+  end)
   table.insert(UISpecialFrames, "MerchantsHandMenu")
   return menu
 end
@@ -81,7 +96,7 @@ function W.Dropdown(parent, opts)
         self:Refresh()
         if opts.multi then
           menuOwner = nil
-          self:GetScript("OnClick")(self) -- reopen with the new ticks
+          self:GetScript("OnClick")(self) -- redraw with the new ticks; stays open
         else
           closeMenu()
         end
@@ -92,6 +107,7 @@ function W.Dropdown(parent, opts)
     m:SetSize(w, 8 + #items * MENU_ROW)
     m:ClearAllPoints()
     m:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
+    catcher:Show()
     m:Show()
   end)
   b:Refresh()

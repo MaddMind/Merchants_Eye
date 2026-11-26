@@ -22,6 +22,12 @@ function Stub.Hide(o) o.shown = false end
 function Stub.IsShown(o) return o.shown end
 function Stub.Enable(o) o.enabled = true end
 function Stub.Disable(o) o.enabled = false end
+function Stub.SetScale(o, v) o.scale = v end
+function Stub.GetScale(o) return o.scale or 1 end
+function Stub.SetAlpha(o, v) o.alpha = v end
+function Stub.GetAlpha(o) return o.alpha or 1 end
+function Stub.IsVisible(o) return o.shown end
+function Stub.GetScript(o, name) local sc = rawget(o, "scripts"); return sc and sc[name] end
 function Stub.GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
 function CreateFrame(kind, name) local f = newObject(kind); if name then _G[name] = f end; return f end
 
@@ -103,6 +109,11 @@ check(MerchantsHandAPI and MerchantsHandAPI.VERSION == 1, "MerchantsHandAPI publ
 fire("AUCTION_HOUSE_SHOW")
 local main = _G.MerchantsHandFrame
 check(main and main.shown and ns.Window.Current() == "search", "window opens with the auction house, on Search")
+check(AuctionHouseFrame.alpha == 0 and AuctionHouseFrame.scale < 0.01, "the game's AH window is hidden")
+ns.Window.ToggleGameAH()
+check(AuctionHouseFrame.alpha == 1 and AuctionHouseFrame.scale == 1 and not MerchantsHandDB.settings.hideGameAH, "Game AH button brings it back")
+ns.Window.ToggleGameAH()
+check(AuctionHouseFrame.alpha == 0 and MerchantsHandDB.settings.hideGameAH, "and hides it again")
 ns.Window.Show("post")
 local f = _G.MerchantsHandPost
 check(f and f.shown and not _G.MerchantsHandSearch.shown, "Post tab shown, Search hidden")
@@ -190,6 +201,28 @@ SlashCmdList.MERCHANTSHAND("duration 48")
 check(MerchantsHandDB.settings.post.duration == 3, "duration setting")
 SlashCmdList.MERCHANTSHAND("status")
 
+-- Dropdown menus close on an outside click and when the window closes
+do
+  ns.Window.Show("search")
+  local drop = _G.MerchantsHandSearch.drops[3]
+  drop.scripts.OnClick(drop)
+  local menu, catcher = _G.MerchantsHandMenu, _G.MerchantsHandMenuCatcher
+  check(menu.shown and catcher.shown, "stats menu opens")
+  menu.rows[1].scripts.OnClick()
+  check(menu.shown and ns.SearchPanel.Choice().stats[1] == "Agility", "ticking a stat keeps the menu open")
+  catcher.scripts.OnClick()
+  check(not menu.shown and not catcher.shown, "a click outside closes it")
+  drop.scripts.OnClick(drop)
+  ns.Window.Show("post")
+  check(not menu.shown, "changing tab closes it")
+  drop.scripts.OnClick(drop)
+  drop.shown = false
+  menu.scripts.OnUpdate(menu)
+  check(not menu.shown, "closes once its dropdown is off screen")
+  drop.shown = true
+  ns.SearchPanel.Reset()
+end
+
 -- Search tab: two exact searches merged into one table, a stat filter read from tooltips
 local browseSent = {}
 local browseFor = {
@@ -231,6 +264,18 @@ ns.SearchPanel.Reset()
 check(#ns.SearchPanel.Choice().stats == 0, "reset clears the dropdowns")
 local bad = ns.SearchPanel.Run("sword/shiny")
 check(not bad and ns.SearchPanel.Status():find("shiny", 1, true), "bad filter reported")
+
+-- Favorites keep the dropdowns; closing the window forgets the search
+ns.SearchPanel.Choice().class = 4
+ns.SearchPanel.Choice().stats = { "Agility" }
+_G.MerchantsHandSearch.box.text = "boots"
+ns.SearchPanel.SaveCurrent()
+check(MerchantsHandDB.searches.saved[1] == "boots/armor/+agility", "favorite saved with its filters: " .. tostring(MerchantsHandDB.searches.saved[1]))
+main.scripts.OnHide(main)
+check(_G.MerchantsHandSearch.box.text == "" and ns.SearchPanel.Choice().class == nil and #ns.Browse.rows == 0, "closing forgets the search")
+check(MerchantsHandDB.searches.saved[1] == "boots/armor/+agility", "but keeps favorites")
+fire("AUCTION_HOUSE_SHOW")
+ns.Window.Show("search")
 
 -- Buying a non-commodity: pick an auction, Buy arms it, Confirm buys it out
 ns.SearchPanel.Run("sword")
@@ -284,6 +329,22 @@ check(sp.qty.text == "12", "quantity filled in from the list: " .. sp.qty.text)
 -- Closing the AH closes the window and stops searches
 fire("AUCTION_HOUSE_CLOSED")
 check(not main.shown and not ns.Search.IsOpen(), "closes with the auction house")
+check(AuctionHouseFrame.alpha == 1 and AuctionHouseFrame.scale == 1, "the game's window is put back")
+
+-- Closing Hand while the game's window is hidden closes the auction house
+local closedAH = false
+C_AuctionHouse.CloseAuctionHouse = function() closedAH = true end
+fire("AUCTION_HOUSE_SHOW")
+main.scripts.OnHide(main)
+check(closedAH and AuctionHouseFrame.alpha == 1, "closing Hand closes the auction house")
+fire("AUCTION_HOUSE_CLOSED")
+
+-- auxForever loaded: the game's window is left alone
+aux_frame = newObject("aux"); aux_frame.shown = false
+fire("AUCTION_HOUSE_SHOW")
+check(AuctionHouseFrame.alpha == 1, "not hidden while auxForever is loaded")
+fire("AUCTION_HOUSE_CLOSED")
+aux_frame = nil
 check(ns.Search.Queue({ 2589 }) == 0, "no searches while closed")
 
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))

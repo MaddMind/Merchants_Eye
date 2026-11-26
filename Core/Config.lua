@@ -18,6 +18,7 @@ Config.DEFAULTS = {
     autoOpen = true,       -- open the post window with the auction house
   },
   window = {},             -- saved position, when the player has moved it
+  hideGameAH = true,       -- hide the game's auction house window while Hand is open (not with auxForever)
 }
 
 local function copy(v)

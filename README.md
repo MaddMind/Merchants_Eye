@@ -6,7 +6,8 @@ Hand does it at the auction house.
 
 ## What it does (0.2)
 
-One window beside the auction house (or beside auxForever's window), with two tabs.
+One window in place of the game's auction house window (hidden while Hand is open; **Game AH**
+brings it back), or beside auxForever's window when aux is loaded. Two tabs:
 
 **Search**
 - Type one or several searches separated by `;`, with filters after `/`:
@@ -14,7 +15,8 @@ One window beside the auction house (or beside auxForever's window), with two ta
   Filters: `exact`, `usable`, a quality, an item type, a level or range, `<price`, `<NN%` of market,
   and stats with `+` (read from the tooltip: `+agility`, `+shadow spell damage`).
 - Or use the dropdowns: quality, item type, stats (several at once), level, Exact, Usable.
-- Saved and recent searches on the right (Save keeps one; right-click removes).
+- Favorites and recent searches on the right: **Save** keeps the whole search, dropdowns included;
+  click one to run it, right-click to remove it. Closing the window clears the search.
 - Results: name, quantity, lowest price, and % of Merchant's Eye's market price (green at or
   under 80%). Click a header to sort.
 - Buy: commodities by quantity (the cost walks the listings), then **Confirm** on the game's

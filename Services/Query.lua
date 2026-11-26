@@ -36,6 +36,9 @@ local function filter(q, tok)
   if n then q.minLevel, q.maxLevel = tonumber(n), tonumber(n); return true end
   local stat = tok:match("^%+%s*(.+)$")
   if stat then
+    for _, st in ipairs(Query.STATS or {}) do
+      if st[1]:lower() == stat then q.stats[#q.stats + 1] = st[2]; return true end
+    end
     local words = {}
     for w in stat:gmatch("%a+") do words[#words + 1] = w end
     if #words > 0 then q.stats[#q.stats + 1] = words; return true end
@@ -150,6 +153,33 @@ function Query.ParseWith(text, extra)
     for _, st in ipairs(extra.stats or {}) do q.stats[#q.stats + 1] = st end
   end
   return qs
+end
+
+local CLASS_TOKEN = { [0] = "consumable", [1] = "container", [2] = "weapon", [3] = "gem", [4] = "armor",
+  [5] = "reagent", [7] = "trade", [8] = "enhancement", [9] = "recipe", [12] = "quest", [15] = "misc" }
+local QUALITY_TOKEN = { [0] = "poor", "common", "uncommon", "rare", "epic", "legendary" }
+
+-- The dropdown choices written as typed filters, so a search can be saved as one line of text:
+-- choice = { qualities = {n}, class, stats = {label}, minLevel, maxLevel, exact, usable }.
+-- Each search in text gets the filters; with no text, the filters alone ("/rare/weapon").
+function Query.ToText(text, choice)
+  local f = {}
+  for _, n in ipairs(choice.qualities or {}) do f[#f + 1] = QUALITY_TOKEN[n] end
+  if choice.class and CLASS_TOKEN[choice.class] then f[#f + 1] = CLASS_TOKEN[choice.class] end
+  if choice.minLevel then
+    f[#f + 1] = (choice.maxLevel and choice.maxLevel ~= choice.minLevel) and (choice.minLevel .. "-" .. choice.maxLevel) or tostring(choice.minLevel)
+  end
+  if choice.exact then f[#f + 1] = "exact" end
+  if choice.usable then f[#f + 1] = "usable" end
+  for _, l in ipairs(choice.stats or {}) do f[#f + 1] = "+" .. l:lower() end
+  local suffix = #f > 0 and ("/" .. table.concat(f, "/")) or ""
+  local parts = {}
+  for part in (tostring(text or "") .. ";"):gmatch("([^;]*);") do
+    part = trim(part)
+    if part ~= "" then parts[#parts + 1] = part .. suffix end
+  end
+  if #parts == 0 then return suffix end
+  return table.concat(parts, "; ")
 end
 
 -- Keeps a search in a most-recent-first list without repeats (case ignored), at most `max`.

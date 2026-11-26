@@ -112,6 +112,16 @@ eq(#pw[1].stats, 1, "stat from dropdown"); eq(pw[1].exact, true, "exact from tog
 eq(Q.ParseWith("", {}), nil, "nothing at all refused")
 eq(Q.ParseWith("/+agility", { stats = { { "stamina" } } })[1].stats[2][1], "stamina", "stats add up")
 
+-- Saving dropdown choices as text
+eq(Q.ToText("sword", { qualities = { 3 }, class = 2, stats = { "Shadow Spell Damage" }, minLevel = 20, maxLevel = 30, exact = true }),
+  "sword/rare/weapon/20-30/exact/+shadow spell damage", "choices written as filters")
+eq(Q.ToText("a; b", { usable = true }), "a/usable; b/usable", "each search gets them")
+eq(Q.ToText("", { class = 4, stats = { "Agility" } }), "/armor/+agility", "filters alone")
+eq(Q.ToText("linen", {}), "linen", "no choices")
+local rt = Q.Parse(Q.ToText("", { qualities = { 3, 4 }, class = 2, stats = { "Mana Regen" }, minLevel = 25 }))
+eq(rt[1].class, 2, "round trip type"); eq(#rt[1].qualities, 2, "round trip qualities"); eq(rt[1].minLevel, 25, "round trip level")
+eq(rt[1].stats[1][2], "per", "a dropdown stat typed back keeps its words")
+
 -- Results
 eq(R.KeyString({ itemID = 5, itemLevel = 10 }), "5:10:0:0", "key string")
 eq(R.Pct(80, 100), 80, "pct"); eq(R.Pct(80, nil), nil, "pct without market")

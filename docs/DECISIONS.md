@@ -2,6 +2,15 @@
 
 Newest first. Design: https://claude.ai/artifact/2cm6e6vpxNfD9XQetfpP4f
 
+## 2026-11-26 Hiding the game's AH; menus; favorites
+Aj asked to hide the game's auction house window. It must stay open (closing it ends the AH
+session), so while Hand is open it is scaled down, made transparent and click-through, and put
+back when the AH closes; a title bar button shows it again (remembered). It is left alone while
+auxForever is loaded, since aux manages it. Closing Hand while it hides that window closes the AH.
+Dropdown menus close on a click anywhere else (a clear full-screen frame under the menu), on a tab
+change, and when their window closes. The search forgets its text, dropdowns and results when the
+window closes; Save keeps the whole search (dropdowns written in as filters) as a favorite.
+
 ## 2026-11-26 Search, buying and pricing modes
 Aj asked for search like auxForever's in usability (no code taken): several searches at once,
 filters, dropdowns, stats, a nice window. Our syntax: `;` between searches, `/` before filters.

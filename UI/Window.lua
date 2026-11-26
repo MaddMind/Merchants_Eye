@@ -10,6 +10,35 @@ local f, current
 
 local function S() return ns.db.settings end
 
+-- The game's own auction house window. While Hand is open it is made invisible and click-through
+-- (it has to stay open: closing it ends the auction house session). Never touched while
+-- auxForever is loaded, since aux handles that window itself.
+local hidden -- { scale, alpha } to put back
+
+function Window.AuxLoaded() return type(_G.aux_frame) == "table" end
+
+function Window.HideGameAH()
+  local ah = AuctionHouseFrame
+  if hidden or not ah or Window.AuxLoaded() or not S().hideGameAH then return false end
+  hidden = { scale = ah:GetScale() or 1, alpha = ah:GetAlpha() or 1 }
+  ah:SetScale(0.001)
+  ah:SetAlpha(0)
+  if ah.EnableMouse then ah:EnableMouse(false) end
+  return true
+end
+
+function Window.ShowGameAH()
+  local ah = AuctionHouseFrame
+  if not (hidden and ah) then return false end
+  ah:SetScale(hidden.scale)
+  ah:SetAlpha(hidden.alpha)
+  if ah.EnableMouse then ah:EnableMouse(true) end
+  hidden = nil
+  return true
+end
+
+function Window.GameAHHidden() return hidden ~= nil end
+
 local function position()
   f:ClearAllPoints()
   local p = S().window
@@ -17,10 +46,10 @@ local function position()
   local aux = _G.aux_frame
   if ns.Search.AuxShown() and aux then
     f:SetPoint("TOPLEFT", aux, "TOPRIGHT", 8, 0)
-  elseif AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+  elseif AuctionHouseFrame and AuctionHouseFrame:IsShown() and not hidden then
     f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 8, 0)
   else
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -110)
   end
 end
 
@@ -42,10 +71,22 @@ local function build()
   end)
   f:Hide()
   table.insert(UISpecialFrames, "MerchantsHandFrame")
+  -- Closing Hand while it hides the game's window closes the auction house, as that window would.
+  f:SetScript("OnHide", function()
+    ns.Widgets.CloseMenu()
+    for _, p in pairs(Window.panels) do if p.close then pcall(p.close) end end
+    if hidden then
+      Window.ShowGameAH()
+      if ns.Search.IsOpen() and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse() end
+    end
+  end)
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 12, -12); title:SetText("Merchant's Hand")
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
+  f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  f.gameAH:SetSize(90, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
+  f.gameAH:SetScript("OnClick", function() Window.ToggleGameAH() end)
   f.tabs = {}
   local x = 130
   for _, name in ipairs(Window.order) do
@@ -63,8 +104,9 @@ local function build()
 end
 
 -- Registers a panel: build(parent) returns its frame; refresh() redraws it when shown.
-function Window.Add(name, label, buildFn, refreshFn)
-  Window.panels[name] = { label = label, build = buildFn, refresh = refreshFn }
+-- onClose() runs when the window closes (the search forgets its filters and results).
+function Window.Add(name, label, buildFn, refreshFn, onClose)
+  Window.panels[name] = { label = label, build = buildFn, refresh = refreshFn, close = onClose }
   Window.order[#Window.order + 1] = name
 end
 
@@ -74,13 +116,35 @@ function Window.Show(name)
   if not Window.panels[name] then name = Window.order[1] end
   current = name
   S().tab = name
+  ns.Widgets.CloseMenu()
   for n, p in pairs(Window.panels) do
     if n == name then p.frame:Show() else p.frame:Hide() end
     if f.tabs[n].SetEnabled then f.tabs[n]:SetEnabled(n ~= name) end
   end
+  if ns.Search.IsOpen() then Window.HideGameAH() end
   if not f:IsShown() then position(); f:Show() end
+  Window.DrawGameAHButton()
   local p = Window.panels[name]
   if p.refresh then p.refresh() end
+end
+
+-- The title bar button: show the game's window for a moment (or hide it again).
+function Window.ToggleGameAH()
+  if hidden then
+    Window.ShowGameAH()
+    S().hideGameAH = false
+  else
+    S().hideGameAH = true
+    Window.HideGameAH()
+  end
+  Window.DrawGameAHButton()
+end
+
+function Window.DrawGameAHButton()
+  if not f then return end
+  local can = AuctionHouseFrame and not Window.AuxLoaded() and ns.Search.IsOpen()
+  f.gameAH:SetShown(can and true or false)
+  f.gameAH:SetText(hidden and "Game AH" or "Hide game AH")
 end
 
 function Window.Hide() if f then f:Hide() end end
@@ -90,5 +154,7 @@ function Window.Toggle(name)
 end
 function Window.Frame() return f end
 function Window.Current() return current end
+
+ns.On("AUCTION_HOUSE_CLOSED", function() Window.ShowGameAH(); Window.DrawGameAHButton() end)
 
 return Window
