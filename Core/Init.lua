@@ -36,6 +36,8 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     ns.Diagnostics.Price(id)
   elseif msg == "list" or msg == "shopping" then
     ns.ListWindow.Toggle()
+  elseif msg == "ledger" then
+    ns.LedgerWindow.Toggle()
   elseif msg == "list reset" then
     ns.ListWindow.ResetPosition()
     ns.Print("shopping list window will dock beside the auction house again")
@@ -88,6 +90,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye list  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye list  |  /meye ledger  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

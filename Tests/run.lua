@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -366,6 +366,54 @@ do
   eq(VD.Lines(crowd, m)[3].left, "List about 2 at a time (crowded: 40 listed)", "crowded line")
   eq(VD.Lines(loss, m)[1].right, "-5s 25c each", "loss line"); eq(VD.Lines(loss, m)[1].tone, "bad", "loss tone")
   eq(VD.Lines(unknown, m)[3].left, "Sales pace unknown: list one and see", "unknown pace line")
+end
+
+
+-- Ledger: two axes bought at a vendor for 1s each and sold on the AH for 19s 80c (98c cut)
+do
+  local LG = ns.Ledger
+  local led = LG.New({})
+  LG.Add(led, { t = 100, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
+  LG.Add(led, { t = 200, kind = "sell", src = "ah", name = "Weighted Throwing Axe", qty = 2, total = 1980, fee = 98 })
+  LG.Add(led, { t = 300, kind = "sell", src = "ah", name = "Linen Cloth", qty = 20, total = 400, fee = 20 })
+  eq(LG.Add(led, { t = 1, kind = "buy", name = "x", qty = 0, total = 5 }), nil, "zero quantity refused")
+  local sum = LG.Summary(led)
+  eq(#sum, 2, "two items"); eq(sum[1].name, "Linen Cloth", "newest first")
+  local axe = LG.ForItem(led, 7)
+  eq(axe.bought, 2, "axe bought"); eq(axe.spent, 200, "axe spent"); eq(axe.sold, 2, "axe sold")
+  eq(axe.avgCost, 100, "axe avg cost"); eq(axe.avgSale, 990, "axe avg sale")
+  eq(axe.profit, 1980 - 98 - 200, "axe profit"); eq(axe.costKnown, true, "axe cost known")
+  eq(LG.ForItem(led, nil, "weighted throwing axe").id, 7, "found by name, id from the vendor buy")
+  local linen = LG.ForItem(led, nil, "Linen Cloth")
+  eq(linen.costKnown, false, "farmed: no cost"); eq(linen.profit, 380, "farmed profit is net sales")
+  local tot = LG.Totals(sum)
+  eq(tot.spent, 200, "total spent"); eq(tot.earned, 1882 + 380, "total earned"); eq(tot.profit, 1682 + 380, "total profit")
+  eq(#LG.Summary(led, 250), 1, "period filter")
+  eq(LG.History(led)[1].name, "Linen Cloth", "history newest first"); eq(#LG.History(led, nil, 2), 2, "history limit")
+  -- partly sold: cost of only what was sold
+  LG.Add(led, { t = 400, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
+  eq(LG.ForItem(led, 7).profit, 1980 - 98 - 200, "unsold stock not charged against profit")
+  eq(LG.ForItem(led, 99, "nothing"), nil, "unknown item")
+  -- mail invoices are counted once
+  local base = LG.InvoiceBase("seller", "Weighted Throwing Axe", "Bob", 1980, 2)
+  eq(LG.FirstSight(led, base, 10000, 20000), true, "first sight")
+  eq(LG.FirstSight(led, base, 10300, 20100), false, "same mail seen again")
+  eq(LG.FirstSight(led, base, 10000 + 3 * 3600, 20200), true, "identical sale hours later is a new mail")
+  eq(LG.FirstSight(led, base, 10000, 10000 + 40 * 86400), true, "seen marks expire")
+  -- tooltip lines
+  local plainT = function(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local lines = ns.TooltipLines.Build({ minBuyout = 990, updated = 1 }, { now = 1, vendorBuy = 100, vendorSell = 25, trades = axe,
+    lines = {}, money = function(c) return C.Format(c) end })
+  local all = {}
+  for _, l in ipairs(lines) do all[#all + 1] = plainT(l.left) end
+  all = table.concat(all, "|")
+  eq(all:find("Vendor sells for 1s 00c   pays 25c", 1, true) ~= nil, true, "vendor sells-for line: " .. all)
+  eq(all:find("You bought 2 at 1s 00c, sold 2 at 9s 90c", 1, true) ~= nil, true, "ledger line: " .. all)
+  eq(all:find("Your profit on them: +16s 82c", 1, true) ~= nil, true, "ledger profit line: " .. all)
+  local farmed = ns.TooltipLines.Build(nil, { now = 1, trades = linen, lines = {}, money = function(c) return C.Format(c) end })
+  local f = {}
+  for _, l in ipairs(farmed) do f[#f + 1] = plainT(l.left) end
+  eq(table.concat(f, "|"):find("You sold 20 at 20c|Your sales after the cut: +3s 80c", 1, true) ~= nil, true, "farmed lines: " .. table.concat(f, "|"))
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

@@ -12,7 +12,7 @@ local current, slots = {}, {}
 -- Unit price at the merchant that is open now, or nil.
 function Vendor.Current(itemID) return itemID and current[itemID] or nil end
 -- itemID, unit price for a merchant slot index on the open merchant.
-function Vendor.Slot(index) local s = slots[index]; if s then return s.id, s.p end end
+function Vendor.Slot(index) local s = slots[index]; if s then return s.id, s.p, s.stack end end
 
 function Vendor.Price(itemID)
   local v = store()
@@ -39,7 +39,7 @@ local function record()
       local unit = math.ceil(price / math.max(1, quantity or 1))
       v[id] = { p = unit, t = time(), limited = numAvailable and numAvailable >= 0 or nil }
       if not current[id] or unit < current[id] then current[id] = unit end
-      slots[i] = { id = id, p = unit }
+      slots[i] = { id = id, p = unit, stack = math.max(1, quantity or 1) }
     end
   end
 end

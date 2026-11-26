@@ -393,6 +393,8 @@ local function build()
   frame.buyAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 20)
   frame.clear = W.Button(frame, "Clear", 64, function() LW.Clear() end)
   frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 20)
+  frame.ledger = W.Button(frame, "Ledger", 70, function() ns.LedgerWindow.Toggle() end)
+  frame.ledger:SetPoint("RIGHT", frame.clear, "LEFT", -W.GAP, 0)
 
   frame.credit = W.Text(frame, "GameFontDisableSmall")
   frame.credit:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)

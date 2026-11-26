@@ -12,7 +12,7 @@ local KEY_TEXT = { shift = "Shift", alt = "Alt", ctrl = "Ctrl", always = "Always
 local MODE_TEXT = { percent = "Return %", money = "Profit (gold)", both = "Return % and profit", margin = "Margin %",
   pace = "Sales pace", dot = "Coloured dot", hidden = "Hidden" }
 local LINE_TEXT = { market = "Lowest, median and listed", trend = "7-day trend", pace = "How fast it sells",
-  vendor = "Vendor price", freshness = "How old the data is", owned = "What yours are worth (Shift)",
+  vendor = "Vendor prices (sells for / pays)", ledger = "What you bought and sold it for", freshness = "How old the data is", owned = "What yours are worth (Shift)",
   history = "30-day range and medians (Shift / Alt)" }
 local CAT_TEXT = { reagent = "Profession reagents", equipment = "Equipment", consumable = "Consumables", other = "Other items",
   crate = "Waylaid crates (auxForever already prices these)" }
@@ -83,6 +83,11 @@ local function entries()
     get = function() return V().minProfit / 100 end, set = function(v) V().minProfit = math.floor(v * 100 + 0.5) end })
   add({ kind = "number", label = "Minimum sales a day", min = 0, max = 100000,
     get = function() return V().minPerDay end, set = function(v) V().minPerDay = v end })
+  local LG = function() return S().ledger end
+  add({ kind = "header", label = "Ledger" })
+  check("Record purchases and sales", LG, "record", "Vendor trades as they happen; auction house trades from their mail")
+  check("Show what you paid and sold for in tooltips", LG, "tooltip")
+  add({ kind = "button", label = "Ledger window", button = "Open ledger", run = function() ns.LedgerWindow.Show() end })
   add({ kind = "header", label = "Price sources (first available wins)" })
   add({ kind = "sources" })
   add({ kind = "header", label = "Other addons" })

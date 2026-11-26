@@ -12,7 +12,7 @@ local T = {}
 ns.TooltipLines = T
 
 T.LEVELS = { basic = 1, detail = 2, history = 3 }
-T.LINES = { "market", "trend", "pace", "vendor", "freshness", "owned", "history" }
+T.LINES = { "market", "trend", "pace", "vendor", "ledger", "freshness", "owned", "history" }
 
 local GRAY = "|cff9d9d9d"
 local function gray(s) return GRAY .. s .. "|r" end
@@ -96,7 +96,24 @@ function T.Build(q, ctx)
       if text then add(text, nil, tone(t)) end
     end
   end
-  if on.vendor ~= false and ctx.vendorSell and ctx.vendorSell > 0 then add(gray("Vendor pays ") .. money(ctx.vendorSell)) end
+  if on.vendor ~= false then
+    local parts = {}
+    if ctx.vendorBuy and ctx.vendorBuy > 0 then parts[#parts + 1] = gray("Vendor sells for ") .. money(ctx.vendorBuy) end
+    if ctx.vendorSell and ctx.vendorSell > 0 then parts[#parts + 1] = gray(#parts > 0 and "pays " or "Vendor pays ") .. money(ctx.vendorSell) end
+    if #parts > 0 then add(table.concat(parts, "   ")) end
+  end
+  local tr = ctx.trades
+  if on.ledger ~= false and tr and (tr.bought > 0 or tr.sold > 0) then
+    local parts = {}
+    if tr.bought > 0 then parts[#parts + 1] = gray("You bought " .. T.Count(tr.bought) .. " at ") .. money(tr.avgCost) end
+    if tr.sold > 0 then parts[#parts + 1] = gray((#parts > 0 and "sold " or "You sold ") .. T.Count(tr.sold) .. " at ") .. money(tr.avgSale) end
+    add(table.concat(parts, gray(", ")))
+    if tr.profit then
+      local label = tr.costKnown and "Your profit on them: " or "Your sales after the cut: "
+      local sign = tr.profit >= 0 and "+" or "-"
+      add(gray(label) .. sign .. money(math.abs(tr.profit)), nil, tone(tr.profit >= 0 and "good" or "bad"))
+    end
+  end
   if level >= 2 and q then
     if on.history ~= false and q.low30d and q.high30d then add(gray("30 days: ") .. money(q.low30d) .. gray(" to ") .. money(q.high30d)) end
     if on.owned ~= false and ctx.owned and ctx.owned > 0 then

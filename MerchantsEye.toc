@@ -22,6 +22,7 @@ Services\Crafting.lua
 Services\Lists.lua
 Services\TooltipLines.lua
 Services\VendorDeals.lua
+Services\Ledger.lua
 UI\RowFormat.lua
 Integrations\AHledgerSource.lua
 Integrations\AuctionatorSource.lua
@@ -30,11 +31,13 @@ Integrations\ProfessionAdapter.lua
 Integrations\VendorAdapter.lua
 Integrations\LiveAH.lua
 Integrations\Buyer.lua
+Integrations\LedgerRecorder.lua
 UI\RecipeColumn.lua
 UI\Widgets.lua
 UI\DetailPanel.lua
 UI\ListWindow.lua
 UI\Tooltip.lua
 UI\VendorMarkers.lua
+UI\LedgerWindow.lua
 UI\Settings.lua
 Core\Init.lua

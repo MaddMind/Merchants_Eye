@@ -43,6 +43,13 @@ In game:
   Settings > Vendor flips; raise the minimum as small flips get crowded). Yellow means the market
   already has more than a week of listings. Hovering any merchant item shows the flip, even a
   losing one, and how many to list at a time (about a day's sales) so you are not undercut.
+- `/meye ledger` (or the shopping list's Ledger button) opens the ledger: every purchase and sale,
+  by item (bought, sold after the AH cut, profit) or as a dated history, for all time, 30 days,
+  7 days or today. Vendor buys and sales are recorded as you make them; auction house buys and
+  sales come from their mail invoices, whichever addon made the trade, once you open the mailbox.
+  Profit charges only the average cost of what you sold; "~" marks items you never bought
+  (farmed or crafted), where it is just the sales after the cut. Item tooltips show "Vendor sells
+  for", and "You bought N at X, sold N at Y" with your profit on them.
 - `/meye status` (was plain `/meye`) lists sources, the recipe column state and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.

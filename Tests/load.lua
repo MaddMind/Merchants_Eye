@@ -100,6 +100,10 @@ for line in toc:gmatch("[^\r\n]+") do
     assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns)
   end
 end
+local bought = {}
+function BuyMerchantItem(i, q) bought[#bought + 1] = { i, q } end
+local bagInfo = {}
+C_Container = { UseContainerItem = function() end, GetContainerItemInfo = function(b, s) return bagInfo[b .. ":" .. s] end }
 local function fire(e, ...) events.handler(nil, e, ...) end
 fire("ADDON_LOADED", "MerchantsEye")
 fire("PLAYER_LOGIN")
@@ -366,11 +370,45 @@ AHledgerAPI.IsTooltipOn = function() return false end
 ns.db.settings.vendor.minProfit = 1000
 check(ns.VendorMarkers.Update() == 0 and not axe.shown, "raising the minimum hides the marker")
 ns.db.settings.vendor.minProfit = 100
+-- Ledger: buying at the merchant and selling into it are recorded
+BuyMerchantItem(1, 3)
+local e1 = ns.db.ledger.entries[#ns.db.ledger.entries]
+check(#bought == 1 and e1 and e1.kind == "buy" and e1.id == 5000 and e1.qty == 3 and e1.total == 60, "vendor purchase recorded")
+MerchantFrame.shown = true
+C_Item.GetItemInfo = function(id) if id == 2589 then return "Item2589", nil, nil, nil, nil, nil, nil, 20, nil, nil, 5 end end
+bagInfo["0:1"] = { itemID = 2589, stackCount = 4 }
+C_Container.UseContainerItem(0, 1)
+local e2 = ns.db.ledger.entries[#ns.db.ledger.entries]
+check(e2.kind == "sell" and e2.src == "vendor" and e2.total == 20 and e2.qty == 4, "vendor sale recorded")
+local vt = { lines = {} }; vt.AddLine = tip.AddLine; vt.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](vt, { id = 5000 })
+local vtext = table.concat(vt.lines, " | ")
+check(vtext:find("Vendor sells for 20c", 1, true) and vtext:find("You bought 3 at 20c", 1, true), "tooltip shows vendor price and what you paid: " .. vtext)
 fire("MERCHANT_CLOSED")
 check(not axe.shown and ns.Vendor.Current(5000) == nil, "markers and current prices cleared on close")
 local ctip = { lines = {} }; ctip.AddLine = tip.AddLine; ctip.AddDoubleLine = tip.AddDoubleLine
 postCalls[1](ctip, { id = 5000 })
 check(not table.concat(ctip.lines, "|"):find("Flip"), "no flip away from the merchant")
+-- Ledger: auction house mail invoices, each counted once
+local inbox = {
+  { "seller", "Item5000", "Bob", 1980, 1980, 50, 98, 0, 0, 0, 2 },
+  { "buyer", "Item2589", "Ann", 300, 300, 0, 0, 0, 0, 0, 3 },
+}
+function GetInboxNumItems() return #inbox end
+function GetInboxInvoiceInfo(i) return unpack(inbox[i]) end
+function GetInboxHeaderInfo() return nil, nil, "Auction House", "Sold", 0, 0, 29.5 end
+function GetInboxItemLink(i) return i == 2 and "|Hitem:2589::|h[x]|h" or nil end
+local before = #ns.db.ledger.entries
+fire("MAIL_INBOX_UPDATE")
+fire("MAIL_INBOX_UPDATE")
+check(#ns.db.ledger.entries == before + 2, "two invoices recorded once each: " .. (#ns.db.ledger.entries - before))
+local sale = ns.Ledger.ForItem(ns.db.ledger, 5000, "Item5000")
+check(sale.sold == 2 and sale.fees == 98 and sale.profit == 1980 - 98 - 40, "AH sale matched to the vendor cost: " .. tostring(sale.profit))
+SlashCmdList.MERCHANTSEYE("ledger")
+check(_G.MerchantsEyeLedger and _G.MerchantsEyeLedger.shown, "/meye ledger opens the ledger")
+check(ns.LedgerWindow.Refresh() == 2, "ledger lists two items")
+ns.LedgerWindow.SetView("history")
+check(ns.LedgerWindow.Refresh() == 4, "history lists four trades")
 check(#ns.Diagnostics.Errors() == 0, "no errors at the end: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")

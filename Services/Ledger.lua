@@ -1,0 +1,124 @@
+-- The trade ledger: every purchase and sale Merchant's Eye has seen, and what each item made.
+-- Pure: works on the saved table it is handed (MerchantsEyeDB.ledger).
+--
+-- An entry is { t, kind = "buy"|"sell", src = "vendor"|"ah", id, name, qty, total, fee, deposit }.
+-- total is what changed hands before any cut (copper); fee is the auction house cut on a sale.
+-- Items are grouped by name, because auction house sale mails name the item but carry no ID.
+local _, ns = ...
+local L = {}
+ns.Ledger = L
+
+L.MAX_ENTRIES = 5000
+L.SEEN_DAYS = 31
+L.SAME_MAIL_SECONDS = 2 * 3600
+
+function L.New(t)
+  t = type(t) == "table" and t or {}
+  t.entries = type(t.entries) == "table" and t.entries or {}
+  t.seen = type(t.seen) == "table" and t.seen or {}
+  return t
+end
+
+local function key(name) return name and name:lower() or nil end
+
+function L.Add(ledger, e)
+  if not (e and e.name and e.qty and e.qty > 0 and e.total and e.total >= 0) then return nil end
+  e.fee, e.deposit = e.fee or 0, e.deposit or 0
+  local list = ledger.entries
+  list[#list + 1] = e
+  while #list > L.MAX_ENTRIES do table.remove(list, 1) end
+  return e
+end
+
+-- Mail invoices have no stable ID, so one is remembered by what it says plus roughly when it
+-- arrived (now minus the days it has been waiting). Returns true the first time it is seen.
+function L.FirstSight(ledger, base, receivedAt, now)
+  local seen = ledger.seen
+  for k, times in pairs(seen) do
+    for i = #times, 1, -1 do
+      if now - times[i] > L.SEEN_DAYS * 86400 then table.remove(times, i) end
+    end
+    if #times == 0 then seen[k] = nil end
+  end
+  local times = seen[base]
+  if times then
+    for _, at in ipairs(times) do
+      if math.abs(at - receivedAt) < L.SAME_MAIL_SECONDS then return false end
+    end
+  else
+    times = {}; seen[base] = times
+  end
+  times[#times + 1] = receivedAt
+  return true
+end
+
+function L.InvoiceBase(kind, name, player, amount, count)
+  return table.concat({ kind or "?", key(name) or "?", player or "?", tostring(amount or 0), tostring(count or 1) }, "|")
+end
+
+-- Per-item totals since `since` (unix seconds, optional). Returns an array sorted by last trade,
+-- newest first, of { name, id, bought, spent, sold, revenue, fees, deposits, last, avgCost,
+-- avgSale, profit, costKnown }. profit is net sales minus the average cost of what was sold;
+-- costKnown is false when nothing was bought (farmed or crafted), so profit is the net sales.
+function L.Summary(ledger, since)
+  local by, order = {}, {}
+  for _, e in ipairs(ledger.entries) do
+    if not since or e.t >= since then
+      local k = key(e.name)
+      local s = by[k]
+      if not s then
+        s = { name = e.name, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, last = 0 }
+        by[k] = s; order[#order + 1] = s
+      end
+      s.id = s.id or e.id
+      if e.kind == "buy" then s.bought, s.spent = s.bought + e.qty, s.spent + e.total
+      elseif e.kind == "sell" then
+        s.sold, s.revenue, s.fees, s.deposits = s.sold + e.qty, s.revenue + e.total, s.fees + e.fee, s.deposits + (e.deposit or 0)
+      end
+      if e.t > s.last then s.last = e.t end
+    end
+  end
+  for _, s in ipairs(order) do
+    s.avgCost = s.bought > 0 and math.floor(s.spent / s.bought + 0.5) or nil
+    s.avgSale = s.sold > 0 and math.floor(s.revenue / s.sold + 0.5) or nil
+    s.costKnown = s.bought > 0
+    if s.sold > 0 then
+      s.profit = s.revenue - s.fees - (s.costKnown and math.floor(s.spent / s.bought * s.sold + 0.5) or 0)
+    end
+  end
+  table.sort(order, function(a, b) if a.last ~= b.last then return a.last > b.last end return a.name < b.name end)
+  return order
+end
+
+-- One item's totals (by id or name), or nil when the ledger has nothing on it.
+function L.ForItem(ledger, id, name)
+  local k = key(name)
+  for _, s in ipairs(L.Summary(ledger)) do
+    if (id and s.id == id) or (k and key(s.name) == k) then return s end
+  end
+  return nil
+end
+
+-- Totals over a summary: spent, earned (sales less cuts), profit (summed item profits).
+function L.Totals(summary)
+  local t = { spent = 0, earned = 0, profit = 0 }
+  for _, s in ipairs(summary) do
+    t.spent = t.spent + s.spent
+    t.earned = t.earned + s.revenue - s.fees
+    t.profit = t.profit + (s.profit or 0)
+  end
+  return t
+end
+
+-- Entries newest first since `since`, at most `limit`.
+function L.History(ledger, since, limit)
+  local out = {}
+  for _, e in ipairs(ledger.entries) do
+    if not since or e.t >= since then out[#out + 1] = e end
+  end
+  table.sort(out, function(a, b) return a.t > b.t end)
+  if limit then for i = #out, limit + 1, -1 do out[i] = nil end end
+  return out
+end
+
+return L

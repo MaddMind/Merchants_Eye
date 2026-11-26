@@ -8,6 +8,7 @@ local Tip = {}
 ns.Tooltip = Tip
 
 local function S() return ns.db and ns.db.settings.tooltip end
+local function ledgerOn() local l = ns.db and ns.db.settings.ledger; return l and l.tooltip end
 
 local KEY_LABEL = { shift = "Shift", alt = "Alt", ctrl = "Ctrl" }
 
@@ -94,6 +95,8 @@ function Tip.Add(tooltip, itemID, data)
   local credits = ns.Sources.Credits(ns.db.settings.sources)
   local lines = ns.TooltipLines.Build(q, {
     level = level, lines = s.lines, now = now, owned = owned, vendorSell = sell,
+    vendorBuy = ns.Vendor and ns.Vendor.Price(itemID) or nil,
+    trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID)) or nil,
     sourceLabel = sourceLabel(q),
     hints = s.hints and { detail = KEY_LABEL[s.detailKey], history = KEY_LABEL[s.historyKey] } or nil,
     credit = q and credits[1] or nil,

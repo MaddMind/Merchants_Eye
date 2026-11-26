@@ -73,3 +73,16 @@ day's sales (capped at stack size) because Aj was undercut after listing several
 shows even when AHledger's own tooltip hides the rest of our block, since it is ours alone.
 Not verified in game: merchant button names (MerchantItemNItemButton, GetID = merchant index) and
 the MerchantFrame_UpdateMerchantInfo hook on Forever.
+
+## 2026-11-26 Trade ledger
+Aj asked for a "vendor sells for" tooltip line and a TradeSkillMaster-style itemized ledger
+(spent, received, profit per trade). Our own code; nothing from TSM or AHledger. Sources:
+BuyMerchantItem (post-hook, open merchant's price), C_Container.UseContainerItem while a merchant
+is open (vendor sales at the item's sell price), and auction house mail invoices
+(GetInboxInvoiceInfo "buyer"/"seller") read on MAIL_INBOX_UPDATE, which covers trades made through
+auxForever or the Blizzard UI too. Invoices have no ID, so one is recognised by its contents plus
+its arrival time (from days left) within two hours; marks expire after 31 days. Items are grouped
+by name because sale invoices carry only the name. Profit = sales - cut - average cost x units
+sold. Saved in MerchantsEyeDB.ledger, capped at 5000 entries.
+Not verified in game: invoice fields for commodity mail on Forever, that BuyMerchantItem's
+quantity is in items, and that a failed vendor buy (bags full) never records.

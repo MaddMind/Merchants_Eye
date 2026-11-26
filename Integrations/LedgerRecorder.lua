@@ -1,0 +1,102 @@
+-- Feeds the trade ledger from what the game shows. Nothing here buys, sells or opens mail.
+--  * Vendor purchases: after BuyMerchantItem, at the open merchant's price.
+--  * Vendor sales: after an item is right-clicked into an open merchant (UseContainerItem).
+--  * Auction house purchases and sales: from the invoices on auction house mail, whichever addon
+--    or window made the trade. They are read when the mailbox lists them, once per mail.
+local _, ns = ...
+local R = {}
+ns.LedgerRecorder = R
+
+local function on() local s = ns.db and ns.db.settings.ledger; return s and s.record end
+local function ledger() return ns.db.ledger end
+
+local function itemName(id)
+  return (ns.Items and ns.Items.Name(id)) or (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id))
+end
+
+-- Vendor purchase of `quantity` items (nil: the merchant's default stack) from slot `index`.
+function R.VendorBuy(index, quantity)
+  if not on() then return end
+  local id, unit, stack = ns.Vendor.Slot(index)
+  if not (id and unit) then return end
+  local qty = quantity or stack or 1
+  local total = unit * qty
+  if GetMoney and GetMoney() < total then return end -- the game refuses it
+  local name = itemName(id)
+  if not name then return end
+  return ns.Ledger.Add(ledger(), { t = time(), kind = "buy", src = "vendor", id = id, name = name, qty = qty, total = total })
+end
+
+-- Vendor sale of the item in a bag slot, while a merchant is open.
+function R.VendorSell(bag, slot)
+  if not on() or not (MerchantFrame and MerchantFrame:IsShown()) then return end
+  local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
+  if not (info and info.itemID) or info.hasNoValue then return end
+  local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(info.itemID))
+  if not sell or sell <= 0 then return end
+  local qty = info.stackCount or 1
+  local name = itemName(info.itemID)
+  if not name then return end
+  return ns.Ledger.Add(ledger(), { t = time(), kind = "sell", src = "vendor", id = info.itemID, name = name, qty = qty, total = sell * qty })
+end
+
+local function idFromLink(link) return link and tonumber(link:match("item:(%d+)")) end
+
+local function idFromName(name)
+  if C_Item and C_Item.GetItemInfoInstant then
+    local id = C_Item.GetItemInfoInstant(name)
+    if type(id) == "number" then return id end
+  end
+  return nil
+end
+
+-- Reads every auction house invoice in the mailbox. Returns how many were new.
+function R.ScanMail(now)
+  if not on() or not (GetInboxNumItems and GetInboxInvoiceInfo) then return 0 end
+  now = now or time()
+  local added = 0
+  for i = 1, GetInboxNumItems() do
+    local kind, name, player, bid, _, deposit, consignment, _, _, _, count = GetInboxInvoiceInfo(i)
+    if (kind == "buyer" or kind == "seller") and name and bid and bid > 0 then
+      local daysLeft = GetInboxHeaderInfo and select(7, GetInboxHeaderInfo(i)) or 30
+      local receivedAt = math.floor(now - math.max(0, 30 - (daysLeft or 30)) * 86400)
+      count = (count and count > 0) and count or 1
+      local base = ns.Ledger.InvoiceBase(kind, name, player, bid, count)
+      if ns.Ledger.FirstSight(ledger(), base, receivedAt, now) then
+        local id = kind == "buyer" and GetInboxItemLink and idFromLink(GetInboxItemLink(i, 1)) or idFromName(name)
+        ns.Ledger.Add(ledger(), { t = receivedAt, kind = kind == "buyer" and "buy" or "sell", src = "ah",
+          id = id, name = name, qty = count, total = bid,
+          fee = kind == "seller" and (consignment or 0) or 0, deposit = kind == "seller" and (deposit or 0) or 0 })
+        added = added + 1
+      end
+    end
+  end
+  if added > 0 and ns.LedgerWindow and ns.LedgerWindow.IsShown() then ns.LedgerWindow.Refresh() end
+  return added
+end
+
+local hooked = false
+local function hook()
+  if hooked or not hooksecurefunc then return end
+  hooked = true
+  if BuyMerchantItem then
+    hooksecurefunc("BuyMerchantItem", function(index, quantity)
+      local ok, err = pcall(R.VendorBuy, index, quantity)
+      if not ok then ns.Diagnostics.Record("ledger", err) end
+    end)
+  end
+  if C_Container and C_Container.UseContainerItem then
+    hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
+      local ok, err = pcall(R.VendorSell, bag, slot)
+      if not ok then ns.Diagnostics.Record("ledger", err) end
+    end)
+  end
+end
+
+ns.On("PLAYER_LOGIN", hook)
+ns.On("MAIL_INBOX_UPDATE", function()
+  local ok, err = pcall(R.ScanMail)
+  if not ok then ns.Diagnostics.Record("ledger", err) end
+end)
+
+return R
