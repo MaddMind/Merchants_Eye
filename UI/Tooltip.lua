@@ -70,6 +70,10 @@ local function flipLines(itemID, now)
       out[#out + 1] = { left = l.left, r = c[1], g = c[2], b = c[3] }
     end
   end
+  local due = ns.VendorMarkers.RestockDue(now)[itemID]
+  if due then
+    out[#out + 1] = { left = "Restock: you have " .. due.have .. " of " .. due.target .. ", buy " .. due.need, r = 0.45, g = 0.75, b = 1 }
+  end
   return out
 end
 

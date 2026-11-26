@@ -86,3 +86,9 @@ by name because sale invoices carry only the name. Profit = sales - cut - averag
 sold. Saved in MerchantsEyeDB.ledger, capped at 5000 entries.
 Not verified in game: invoice fields for commodity mail on Forever, that BuyMerchantItem's
 quantity is in items, and that a failed vendor buy (bags full) never records.
+
+## 2026-11-26 Scope: decisions, not auction posting
+Aj: Merchant's Eye shows market data for decisions (vendor flips, profitable or levelling crafts
+supplied from the AH). A posting helper and undercut watch were declined: they belong to an AH
+addon (auxForever now; maybe our own later, "not the time yet"). Approved and built: craft or buy
+in the recipe panel, bag appraisal, and a restock list derived from the ledger's vendor flips.

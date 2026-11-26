@@ -14,6 +14,13 @@ function Vendor.Current(itemID) return itemID and current[itemID] or nil end
 -- itemID, unit price for a merchant slot index on the open merchant.
 function Vendor.Slot(index) local s = slots[index]; if s then return s.id, s.p, s.stack end end
 
+-- The merchant that last sold it (name), or nil.
+function Vendor.Where(itemID)
+  local v = store()
+  local row = v and v[itemID]
+  return row and row.who or nil
+end
+
 function Vendor.Price(itemID)
   local v = store()
   local row = v and v[itemID]
@@ -24,6 +31,7 @@ local function record()
   local v = store()
   if not v or not GetMerchantNumItems then return end
   current, slots = {}, {}
+  local who = UnitName and UnitName("npc") or nil
   for i = 1, GetMerchantNumItems() do
     local id = GetMerchantItemID and GetMerchantItemID(i)
     local price, quantity, numAvailable, extendedCost
@@ -37,7 +45,7 @@ local function record()
     -- Gold-only offers with a stack size: the per-unit price, rounded up to whole copper.
     if id and price and price > 0 and not extendedCost then
       local unit = math.ceil(price / math.max(1, quantity or 1))
-      v[id] = { p = unit, t = time(), limited = numAvailable and numAvailable >= 0 or nil }
+      v[id] = { p = unit, t = time(), limited = numAvailable and numAvailable >= 0 or nil, who = who }
       if not current[id] or unit < current[id] then current[id] = unit end
       slots[i] = { id = id, p = unit, stack = math.max(1, quantity or 1) }
     end

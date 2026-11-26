@@ -167,6 +167,8 @@ local function build()
     LG.Refresh()
   end)
   frame.period:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -W.PAD, -(W.PAD + 34))
+  frame.restock = W.Button(frame, "Restock", 80, function() ns.RestockWindow.Toggle() end)
+  frame.restock:SetPoint("RIGHT", frame.period, "LEFT", -W.GAP, 0)
 
   local head = CreateFrame("Frame", nil, frame)
   head:SetHeight(W.LINE)

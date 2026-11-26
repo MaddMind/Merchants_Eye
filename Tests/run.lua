@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -429,6 +429,51 @@ do
   eq(CR.SkillUp(nil), nil, "no difficulty")
   eq(CR.CanMake({ { id = 1, qty = 2 }, { id = 2, qty = 1 } }, { [1] = 7, [2] = 5 }), 3, "can make limited by the scarcest")
   eq(CR.CanMake({ { id = 1, qty = 2 } }, {}), 0, "can make none"); eq(CR.CanMake({}, {}), nil, "no reagents")
+end
+
+
+-- Bag appraisal
+do
+  local AP = ns.Appraisal
+  local o = { feeBps = 500, minGain = 100 }
+  local ah = AP.Classify({ id = 1, name = "Ore", count = 20, sell = 5, quote = { minBuyout = 100, median = 120, soldPerDay = 50 } }, o)
+  eq(ah.group, "ah", "sells on the AH"); eq(ah.ahUnit, 95, "AH unit after cut"); eq(ah.value, 1900, "AH stack value")
+  local close = AP.Classify({ id = 2, name = "Cloth", count = 1, sell = 90, quote = { minBuyout = 100, soldPerDay = 50 } }, o)
+  eq(close.group, "vendor", "AH barely beats the vendor"); eq(close.value, 90, "vendor value"); eq(close.why, "AH barely beats the vendor", "why close")
+  eq(AP.Classify({ id = 3, name = "Sword", count = 1, sell = 500, bound = true, quote = { minBuyout = 9000, soldPerDay = 5 } }, o).group, "vendor", "soulbound goes to the vendor")
+  eq(AP.Classify({ id = 4, name = "Rock", count = 1 }, o).group, "none", "no value anywhere")
+  eq(AP.Classify({ id = 5, name = "Gem", count = 1, sell = 1, quote = { minBuyout = 9000, soldPerDay = 0 } }, o).why, "no recent sales", "dead market")
+  eq(AP.Classify({ id = 5, name = "Gem", count = 1, sell = 1, quote = { minBuyout = 9000 } }, o).group, "vendor", "unknown pace not sold by default")
+  eq(AP.Classify({ id = 5, name = "Gem", count = 1, sell = 1, quote = { minBuyout = 9000 } }, { allowUnknownPace = true }).group, "ah", "unknown pace allowed")
+  eq(AP.Classify({ id = 6, name = "Herb", count = 3, sell = 2, keep = true, quote = { minBuyout = 50 } }, o).group, "keep", "list items kept")
+  local all = AP.Appraise({ { id = 1, name = "Ore", count = 20, sell = 5, quote = { minBuyout = 100, soldPerDay = 50 } },
+    { id = 2, name = "Cloth", count = 1, sell = 90, quote = { minBuyout = 100, soldPerDay = 50 } },
+    { id = 7, name = "Junk", count = 2, sell = 300 } }, o)
+  eq(#all.groups.ah, 1, "one AH item"); eq(#all.groups.vendor, 2, "two vendor items")
+  eq(all.groups.vendor[1].item.name, "Junk", "sorted by value"); eq(all.totals.vendor, 690, "vendor total")
+end
+
+-- Restock: vendor flips from the ledger
+do
+  local RS, LG = ns.Restock, ns.Ledger
+  local led = LG.New({})
+  LG.Add(led, { t = 1, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
+  LG.Add(led, { t = 2, kind = "sell", src = "ah", name = "Weighted Throwing Axe", qty = 2, total = 1980, fee = 98 })
+  LG.Add(led, { t = 3, kind = "buy", src = "ah", id = 8, name = "Copper Ore", qty = 10, total = 100 })
+  LG.Add(led, { t = 4, kind = "sell", src = "ah", id = 8, name = "Copper Ore", qty = 10, total = 300 })
+  local flips = RS.Flips(led)
+  eq(#flips, 1, "only vendor-bought, AH-sold items are flips"); eq(flips[1].profit, 1682, "flip profit")
+  local deal = { profit = 900, suggest = 3 }
+  local list = RS.List(led, { have = function() return 1 end, deal = function() return deal end })
+  eq(list[1].target, 3, "target from a day's sales"); eq(list[1].need, 2, "need = target - have"); eq(list[1].due, true, "due")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return nil end })
+  eq(list[1].target, 1, "default target 1"); eq(list[1].due, false, "not due without a vendor price")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return { profit = -5 } end })
+  eq(list[1].due, false, "not due when the flip no longer pays")
+  local ov = { ["weighted throwing axe"] = { target = 10 } }
+  eq(RS.List(led, { overrides = ov, have = function() return 4 end, deal = function() return deal end })[1].need, 6, "own target")
+  ov["weighted throwing axe"].off = true
+  eq(#RS.List(led, { overrides = ov }), 0, "hidden flip left off"); eq(#RS.List(led, { overrides = ov, includeOff = true }), 1, "hidden flip listed when asked")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

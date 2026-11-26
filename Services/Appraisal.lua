@@ -1,0 +1,70 @@
+-- Bag appraisal: for each item you carry, whether it is worth more on the auction house, at a
+-- vendor, or kept for your shopping list. Pure: takes item facts and quotes, decides nothing in game.
+--
+-- An item is { id, name, count, sell (vendor pays per unit), bound, quality, quote, keep }.
+-- AH value is the lower of lowest listing and median, less the cut, per unit. It goes to the AH
+-- only when it sells (any recent sales, or unknown pace when allowUnknownPace) and beats the
+-- vendor by at least minGain for the whole stack.
+local _, ns = ...
+local A = {}
+ns.Appraisal = A
+
+A.GROUPS = { "keep", "ah", "vendor", "none" }
+A.GROUP_TEXT = { keep = "Keep (on your shopping list)", ah = "Sell on the auction house", vendor = "Sell to a vendor",
+  none = "No sale value" }
+
+-- Returns { group, ahUnit, vendorUnit, value (total for the stack in its group), why }.
+function A.Classify(item, opts)
+  opts = opts or {}
+  local vendorUnit = (item.sell and item.sell > 0) and item.sell or nil
+  local q = item.quote
+  local ahUnit
+  if q and not item.bound then
+    local sale = q.minBuyout
+    if q.median and (not sale or q.median < sale) then sale = q.median end
+    if sale and sale > 0 then ahUnit = sale - math.floor(sale * (opts.feeBps or 0) / 10000) end
+  end
+  local n = item.count or 1
+  local r = { ahUnit = ahUnit, vendorUnit = vendorUnit }
+  if item.keep then
+    r.group, r.value, r.why = "keep", (ahUnit or vendorUnit or 0) * n, "needed for your list"
+    return r
+  end
+  local sells = q and ((q.soldPerDay and q.soldPerDay > 0) or (q.soldPerDay == nil and opts.allowUnknownPace))
+  local gain = ahUnit and (ahUnit - (vendorUnit or 0)) * n or nil
+  if item.bound then r.why = "soulbound"
+  elseif not ahUnit then r.why = "no AH price"
+  elseif not sells then r.why = q.soldPerDay == nil and "sales unknown" or "no recent sales"
+  elseif gain < (opts.minGain or 100) then r.why = "AH barely beats the vendor"
+  end
+  if not r.why then
+    r.group, r.value = "ah", ahUnit * n
+  elseif vendorUnit then
+    r.group, r.value = "vendor", vendorUnit * n
+  else
+    r.group, r.value = "none", 0
+  end
+  return r
+end
+
+-- Classifies a list of items and groups them. Returns { groups = { key -> array sorted by value },
+-- totals = { key -> copper } }.
+function A.Appraise(items, opts)
+  local groups, totals = {}, {}
+  for _, k in ipairs(A.GROUPS) do groups[k], totals[k] = {}, 0 end
+  for _, item in ipairs(items) do
+    local r = A.Classify(item, opts)
+    r.item = item
+    table.insert(groups[r.group], r)
+    totals[r.group] = totals[r.group] + (r.value or 0)
+  end
+  for _, k in ipairs(A.GROUPS) do
+    table.sort(groups[k], function(a, b)
+      if a.value ~= b.value then return a.value > b.value end
+      return (a.item.name or "") < (b.item.name or "")
+    end)
+  end
+  return { groups = groups, totals = totals }
+end
+
+return A

@@ -88,6 +88,18 @@ local function entries()
   check("Record purchases and sales", LG, "record", "Vendor trades as they happen; auction house trades from their mail")
   check("Show what you paid and sold for in tooltips", LG, "tooltip")
   add({ kind = "button", label = "Ledger window", button = "Open ledger", run = function() ns.LedgerWindow.Show() end })
+  local AP = function() return S().appraisal end
+  local RS = function() return S().restock end
+  add({ kind = "header", label = "Bag appraisal" })
+  add({ kind = "number", label = "AH must beat the vendor by (silver per stack)", min = 0, max = 100000,
+    get = function() return AP().minGain / 100 end, set = function(v) AP().minGain = math.floor(v * 100 + 0.5) end })
+  check("Count items with unknown sales pace as sellable", AP, "allowUnknownPace")
+  check("Keep what your shopping list needs", AP, "keepListItems")
+  check("\"Appraise bags\" button under merchants", AP, "merchantButton")
+  add({ kind = "button", label = "Bag appraisal", button = "Appraise bags", run = function() ns.AppraisalWindow.Show() end })
+  add({ kind = "header", label = "Restock" })
+  check("Mark vendor flips to restock at merchants", RS, "enabled", "Items you bought at a vendor and sold on the AH, when you hold fewer than you want")
+  add({ kind = "button", label = "Restock list", button = "Open restock", run = function() ns.RestockWindow.Show() end })
   add({ kind = "header", label = "Price sources (first available wins)" })
   add({ kind = "sources" })
   add({ kind = "header", label = "Other addons" })

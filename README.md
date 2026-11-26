@@ -46,6 +46,14 @@ In game:
 - The recipe panel also shows "Buying it instead" (the finished item's AH price against the
   materials, and which is cheaper), "Levelling" (the skill-up chance from the recipe's colour, and
   what each craft costs when it loses money) and "You can craft now" (crafts your bags cover).
+- `/meye bags` (or "Appraise bags" under a merchant) sorts what you carry into Keep (your
+  shopping list needs it), Sell on the auction house, Sell to a vendor and No sale value, with
+  each group's worth. An item goes to the AH only when it sells and beats the vendor by at least
+  1s a stack (Settings > Bag appraisal). It never sells anything for you.
+- `/meye restock` lists your regular vendor flips (bought at a vendor and sold on the AH, from the
+  ledger) with what you hold and how many to keep (a day's sales unless you set it). A merchant
+  that sells one you are short of marks it "buy N" and names it under its window, and the tooltip
+  says how many to buy.
 - `/meye ledger` (or the shopping list's Ledger button) opens the ledger: every purchase and sale,
   by item (bought, sold after the AH cut, profit) or as a dated history, for all time, 30 days,
   7 days or today. Vendor buys and sales are recorded as you make them; auction house buys and

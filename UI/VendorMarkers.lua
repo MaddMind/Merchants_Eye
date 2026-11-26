@@ -17,6 +17,31 @@ function VM.Flip(itemID, unit, now)
     minProfit = s.minProfit, minPerDay = s.minPerDay, stack = stack })
 end
 
+-- The restock list as a map by item ID (due rows only), built from the ledger.
+function VM.RestockDue(now)
+  local s = ns.db.settings.restock
+  local due = {}
+  if not (s and s.enabled and ns.Restock) then return due end
+  local list = ns.Restock.List(ns.db.ledger, {
+    overrides = ns.db.restock,
+    have = function(id) return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, true) or 0 end,
+    deal = function(id) return VM.Flip(id, (ns.Vendor.Current(id) or ns.Vendor.Price(id)), now) end,
+  })
+  for _, r in ipairs(list) do if r.due and r.id then due[r.id] = r end end
+  return due
+end
+
+local function restockMark(button)
+  local m = button.MerchantsEyeRestock
+  if not m then
+    m = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    m:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", -2, -2)
+    m:SetTextColor(0.45, 0.75, 1)
+    button.MerchantsEyeRestock = m
+  end
+  return m
+end
+
 local function marker(button)
   local m = button.MerchantsEyeDeal
   if not m then
@@ -34,7 +59,30 @@ local function hideAll()
   for i = 1, perPage() do
     local b = _G["MerchantItem" .. i .. "ItemButton"]
     if b and b.MerchantsEyeDeal then b.MerchantsEyeDeal:Hide() end
+    if b and b.MerchantsEyeRestock then b.MerchantsEyeRestock:Hide() end
   end
+end
+
+-- One line under the merchant window naming what to restock here (every page, not just this one).
+local summary
+function VM.Summary(due)
+  if not MerchantFrame then return nil end
+  if not summary then
+    summary = ns.Widgets.Text(MerchantFrame, "GameFontHighlightSmall")
+    summary:SetPoint("TOPLEFT", MerchantFrame, "BOTTOMLEFT", 4, -8)
+    summary:SetPoint("RIGHT", MerchantFrame, "RIGHT", -120, 0)
+    summary:SetTextColor(0.45, 0.75, 1)
+  end
+  local names, seen = {}, {}
+  for i = 1, (GetMerchantNumItems and GetMerchantNumItems() or 0) do
+    local id = ns.Vendor.Slot(i)
+    local r = id and due[id]
+    if r and not seen[id] then seen[id] = true; names[#names + 1] = r.name .. " (buy " .. r.need .. ")" end
+  end
+  local text = #names > 0 and ("Restock here: " .. table.concat(names, ", ")) or ""
+  summary:SetText(text)
+  if #names > 0 then summary:Show() else summary:Hide() end
+  return text
 end
 
 -- Redraws the markers on the visible merchant page. Returns how many were shown (for tests).
@@ -44,10 +92,17 @@ function VM.Update()
   if not (s and s.markers) then return 0 end
   if MerchantFrame and MerchantFrame.selectedTab and MerchantFrame.selectedTab ~= 1 then return 0 end
   local now, shown = time(), 0
+  local due = VM.RestockDue(now)
+  VM.Summary(due)
   for i = 1, perPage() do
     local b = _G["MerchantItem" .. i .. "ItemButton"]
     if b and b.IsShown and b:IsShown() then
       local id, unit = ns.Vendor.Slot(b:GetID())
+      if id and due[id] then
+        local m = restockMark(b)
+        m:SetText("buy " .. due[id].need)
+        m:Show()
+      end
       local r = id and VM.Flip(id, unit, now)
       if r and r.deal then
         local m = marker(b)
@@ -78,6 +133,6 @@ end
 ns.On("PLAYER_LOGIN", hook)
 ns.On("MERCHANT_SHOW", function() hook(); safeUpdate() end)
 ns.On("MERCHANT_UPDATE", safeUpdate)
-ns.On("MERCHANT_CLOSED", hideAll)
+ns.On("MERCHANT_CLOSED", function() hideAll(); if summary then summary:Hide() end end)
 
 return VM

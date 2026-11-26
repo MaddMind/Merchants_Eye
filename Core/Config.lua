@@ -38,6 +38,8 @@ Config.DEFAULTS = {
     minProfit = 100,       -- copper per unit; 1s. Raise it as the small flips get crowded
     minPerDay = 1,         -- sales a day the market must show; 0 also marks unknown pace
   },
+  appraisal = { minGain = 100, allowUnknownPace = false, keepListItems = true, merchantButton = true },
+  restock = { enabled = true },
   ledger = { record = true, tooltip = true, period = "all" }, -- period: all, 30, 7 (days)
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },
 }
@@ -85,6 +87,7 @@ function Config.Load(db)
   db.lists = type(db.lists) == "table" and db.lists or {}
   db.vendor = type(db.vendor) == "table" and db.vendor or {}
   db.mail = type(db.mail) == "table" and db.mail or {}
+  db.restock = type(db.restock) == "table" and db.restock or {}
   db.ledger = type(db.ledger) == "table" and db.ledger or {}
   db.ledger.entries = type(db.ledger.entries) == "table" and db.ledger.entries or {}
   db.ledger.seen = type(db.ledger.seen) == "table" and db.ledger.seen or {}

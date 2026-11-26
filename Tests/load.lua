@@ -412,6 +412,25 @@ check(_G.MerchantsEyeLedger and _G.MerchantsEyeLedger.shown, "/meye ledger opens
 check(ns.LedgerWindow.Refresh() == 2, "ledger lists two items")
 ns.LedgerWindow.SetView("history")
 check(ns.LedgerWindow.Refresh() == 4, "history lists four trades")
+-- Restock: item 5000 was bought at the vendor and sold on the AH, so the merchant marks it
+UnitName = function() return "Thrag" end
+fire("MERCHANT_SHOW")
+local rmark = _G.MerchantItem1ItemButton.MerchantsEyeRestock
+check(rmark and rmark.shown and rmark.text == "buy 5", "restock marker on the merchant item: " .. tostring(rmark and rmark.text))
+check(ns.VendorMarkers.Summary(ns.VendorMarkers.RestockDue(time())) == "Restock here: Item5000 (buy 5)", "restock line under the merchant")
+local rt = { lines = {} }; rt.AddLine = tip.AddLine; rt.AddDoubleLine = tip.AddDoubleLine
+postCalls[1](rt, { id = 5000 })
+check(table.concat(rt.lines, "|"):find("Restock: you have 0 of 5, buy 5", 1, true), "restock line in the tooltip: " .. table.concat(rt.lines, " | "))
+SlashCmdList.MERCHANTSEYE("restock")
+local rlist = ns.RestockWindow.Refresh()
+check(_G.MerchantsEyeRestock.shown and #rlist == 1 and rlist[1].name == "Item5000", "restock window lists the flip")
+check(ns.Vendor.Where(5000) == "Thrag", "remembers which merchant sells it")
+-- Bag appraisal
+C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end
+bagInfo["0:2"] = { itemID = 5000, stackCount = 2 }
+SlashCmdList.MERCHANTSEYE("bags")
+local ap = ns.AppraisalWindow.Refresh()
+check(_G.MerchantsEyeAppraisal.shown and ap and #ap.groups.ah == 1 and ap.groups.ah[1].item.id == 5000, "appraisal: item 5000 sells on the AH")
 check(#ns.Diagnostics.Errors() == 0, "no errors at the end: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")
