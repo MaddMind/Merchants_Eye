@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -137,6 +137,21 @@ eq(RF.PaceTier({ perDay = 0 }), "none", "pace none"); eq(RF.PaceTier({ perDay = 
 eq(RF.PaceTier({ perDay = 1, quantity = 100 }), "barely", "pace barely"); eq(RF.PaceTier(nil), nil, "pace unknown")
 local big = { status = "ok", roi = 50, netProfit = 1234567, margin = 30 }
 eq(RF.Text(big, "money"), "+123g 45s", "big money compact")
+
+-- Lists
+local L = ns.Lists
+local lists = {}
+local nm, added = L.Add(lists, nil, { { id = 5, buy = 3 }, { id = 6, buy = 0 }, { id = 7, buy = 2 } }, 1)
+eq(nm, "Shopping", "default list"); eq(added, 5, "added units")
+L.Add(lists, "Shopping", { { id = 5, buy = 4 } }, 2)
+local its = L.Items(lists, "Shopping")
+eq(#its, 2, "merged items"); eq(its[1].qty, 7, "merged qty"); eq(its[2].id, 7, "order kept")
+eq(L.ExportLine(lists, "Shopping"), "AHL-LIST:1:Shopping:5x7,7x2", "export line")
+L.Set(lists, "Shopping", 5, 0); eq(#L.Items(lists, "Shopping"), 1, "set 0 removes")
+eq(L.ExportLine(lists, "empty"), nil, "empty list no line")
+eq(L.CleanName("a:b|c,d"), "a b c d", "name cleaned of separators")
+eq(L.CleanName(string.rep("x", 50)):len(), 40, "name max 40")
+L.Add(lists, "Big", { { id = 1, buy = 99999 } }); eq(L.Items(lists, "Big")[1].qty, 10000, "qty capped")
 
 -- Sources: priority order, fallback, disabled, errors contained
 local Src = ns.Sources

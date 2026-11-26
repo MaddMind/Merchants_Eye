@@ -20,6 +20,7 @@ Config.DEFAULTS = {
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
   },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true },
+  appearance = { opacity = 0.92, panelWidth = 300, panelCollapsed = false },
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },
 }
 

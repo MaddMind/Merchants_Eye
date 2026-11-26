@@ -1,0 +1,360 @@
+-- Recipe detail and material shopping, in a panel docked to the profession window's right edge.
+-- It never moves or covers the native reagents or craft buttons: it lives outside the frame,
+-- scrolls when its content is taller than the window, and collapses to a narrow tab.
+local _, ns = ...
+local W = ns.Widgets
+local C = ns.Currency
+local Panel = {}
+ns.DetailPanel = Panel
+
+local MAX_CRAFTS = 10000
+local NAME_MIN = 60
+local COLS = { need = 34, own = 34, buy = 34, cost = 58 } -- material table widths (px)
+
+local state = { recipeID = nil, crafts = {}, lastPlan = nil }
+local frame, content, tab
+local rows = {}        -- value rows (profit section)
+local matRows = {}     -- pooled material table rows
+
+local function S() return ns.db.settings end
+
+local function itemName(id)
+  local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+  if not name and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+  return name or ("item " .. id)
+end
+
+local function owned(id)
+  local includeBank = S().shopping.includeBank
+  if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, includeBank) or 0 end
+  return GetItemCount and GetItemCount(id, includeBank) or 0
+end
+
+local function tone(t) local c = ns.RowFormat.COLORS[t]; return c[1], c[2], c[3] end
+
+-- Material table row (pooled): name | need | own | buy | cost. Hover shows the item tooltip.
+local function matRow(i)
+  if matRows[i] then return matRows[i] end
+  local r = CreateFrame("Button", nil, content)
+  r:SetHeight(W.LINE)
+  r.cost = W.Text(r, nil, "RIGHT"); r.cost:SetWidth(COLS.cost); r.cost:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+  r.buy = W.Text(r, nil, "RIGHT"); r.buy:SetWidth(COLS.buy); r.buy:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP, 0)
+  r.own = W.Text(r, nil, "RIGHT"); r.own:SetWidth(COLS.own); r.own:SetPoint("RIGHT", r.buy, "LEFT", -W.GAP, 0)
+  r.need = W.Text(r, nil, "RIGHT"); r.need:SetWidth(COLS.need); r.need:SetPoint("RIGHT", r.own, "LEFT", -W.GAP, 0)
+  r.name = W.Text(r, nil, "LEFT"); r.name:SetPoint("LEFT", r, "LEFT", 0, 0); r.name:SetPoint("RIGHT", r.need, "LEFT", -W.GAP, 0)
+  r:SetScript("OnEnter", function(self)
+    if not self.itemID then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetItemByID(self.itemID)
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  matRows[i] = r
+  return r
+end
+
+local function build()
+  if frame then return end
+  frame = W.Panel("MerchantsEyePanel", ProfessionsFrame)
+  frame:SetWidth(S().appearance.panelWidth)
+  frame:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 2, 0)
+  frame:SetPoint("BOTTOMLEFT", ProfessionsFrame, "BOTTOMRIGHT", 2, 0)
+  frame:SetFrameStrata(ProfessionsFrame:GetFrameStrata())
+
+  frame.collapse = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  frame.collapse:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.collapse:SetScript("OnClick", function() Panel.SetCollapsed(true) end)
+
+  frame.title = W.Text(frame, "GameFontNormal")
+  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
+  frame.title:SetPoint("RIGHT", frame.collapse, "LEFT", -2, 0)
+  frame.sub = W.Text(frame, "GameFontDisableSmall")
+  frame.sub:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -3)
+  frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+
+  frame.credit = W.Text(frame, "GameFontDisableSmall")
+  frame.credit:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
+  frame.credit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
+
+  local sf
+  sf, content = W.Scroll(frame, W.PAD, W.PAD + 36, W.PAD + 22, W.PAD + 18)
+  frame.scroll = sf
+
+  for _, key in ipairs({ "materials", "ahMats", "vendorMats", "sale", "fee", "profit", "roi", "margin", "pace" }) do
+    rows[key] = W.ValueRow(content)
+  end
+  frame.note = CreateFrame("Frame", nil, content)
+  frame.note.text = W.Text(frame.note, "GameFontDisableSmall")
+  frame.note.text:SetPoint("TOPLEFT", frame.note, "TOPLEFT", 0, 0)
+  if frame.note.text.SetWordWrap then frame.note.text:SetWordWrap(true) end
+  frame.note.text:SetJustifyV("TOP")
+
+  -- Shopping header and controls
+  local shop = CreateFrame("Frame", nil, content)
+  shop:SetHeight(76)
+  frame.shop = shop
+  shop.title = W.Text(shop, "GameFontNormal")
+  shop.title:SetPoint("TOPLEFT", shop, "TOPLEFT", 0, -6)
+  shop.title:SetText("Material shopping")
+  shop.minus = W.Button(shop, "-", 24, function() Panel.SetCrafts(Panel.Crafts() - 1) end)
+  shop.plus = W.Button(shop, "+", 24, function() Panel.SetCrafts(Panel.Crafts() + 1) end)
+  shop.count = CreateFrame("EditBox", nil, shop, "InputBoxTemplate")
+  shop.count:SetSize(44, 20); shop.count:SetAutoFocus(false); shop.count:SetNumeric(true); shop.count:SetJustifyH("CENTER")
+  shop.plus:SetPoint("TOPRIGHT", shop, "TOPRIGHT", 0, -2)
+  shop.count:SetPoint("RIGHT", shop.plus, "LEFT", -4, 0)
+  shop.minus:SetPoint("RIGHT", shop.count, "LEFT", -6, 0)
+  shop.crafts = W.Text(shop, nil, "RIGHT"); shop.crafts:SetText("Crafts")
+  shop.crafts:SetPoint("RIGHT", shop.minus, "LEFT", -4, 0)
+  shop.count:SetScript("OnEnterPressed", function(self) Panel.SetCrafts(tonumber(self:GetText()) or 1); self:ClearFocus() end)
+  shop.count:SetScript("OnEditFocusLost", function(self) Panel.SetCrafts(tonumber(self:GetText()) or 1) end)
+  shop.missing = W.Check(shop, "Missing only", function(self) S().shopping.missingOnly = self:GetChecked() and true or false; Panel.Refresh() end)
+  shop.missing:SetPoint("TOPLEFT", shop, "TOPLEFT", -3, -28)
+  shop.vendor = W.Check(shop, "No vendor goods", function(self) S().shopping.excludeVendor = self:GetChecked() and true or false; Panel.Refresh() end)
+  shop.vendor:SetPoint("LEFT", shop.missing.label, "RIGHT", 12, 0)
+
+  local head = matRow(0)
+  head.name:SetText("Material"); head.need:SetText("Need"); head.own:SetText("Own"); head.buy:SetText("Buy"); head.cost:SetText("Cost")
+  for _, k in ipairs({ "name", "need", "own", "buy", "cost" }) do head[k]:SetTextColor(1, 0.82, 0) end
+  frame.matHead = head
+  frame.matHead.stackHeight = W.LINE
+
+  rows.ahTotal = W.ValueRow(content)
+  rows.vendorTotal = W.ValueRow(content)
+  rows.cash = W.ValueRow(content)
+
+  local btns = CreateFrame("Frame", nil, content)
+  btns:SetHeight(30)
+  frame.buttons = btns
+  btns.add = W.Button(btns, "Add to list", 100, function() Panel.AddToList() end)
+  btns.add:SetPoint("TOPLEFT", btns, "TOPLEFT", 0, -4)
+  btns.export = W.Button(btns, "Export to AHledger", 140, function() Panel.Export() end)
+  btns.export:SetPoint("TOPRIGHT", btns, "TOPRIGHT", 0, -4)
+  btns.status = W.Text(btns, "GameFontDisableSmall")
+  btns.status:SetPoint("TOPLEFT", btns.add, "BOTTOMLEFT", 0, -4)
+  btns.status:SetPoint("RIGHT", btns, "RIGHT", 0, 0)
+  btns.stackHeight = 46
+
+  -- Collapsed tab: a narrow button on the profession window's edge to bring the panel back.
+  tab = CreateFrame("Button", nil, ProfessionsFrame, "UIPanelButtonTemplate")
+  tab:SetSize(22, 64)
+  tab:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 2, -40)
+  tab:SetText("<")
+  tab:SetScript("OnClick", function() Panel.SetCollapsed(false) end)
+  tab:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(ns.title); GameTooltip:Show() end)
+  tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+function Panel.SetCollapsed(collapsed)
+  S().appearance.panelCollapsed = collapsed
+  if not frame then return end
+  frame:SetShown(not collapsed)
+  tab:SetShown(collapsed)
+  if not collapsed then Panel.Refresh() end
+end
+
+function Panel.Crafts() return state.crafts[state.recipeID] or 1 end
+
+function Panel.SetCrafts(n)
+  n = math.max(1, math.min(MAX_CRAFTS, math.floor(tonumber(n) or 1)))
+  if state.recipeID then state.crafts[state.recipeID] = n end
+  Panel.Refresh()
+end
+
+local function freshnessText(q, now)
+  if not q then return "No market data" end
+  local labels = { live = "Live", recent = "Recent", stale = "Stale", historical = "Historical estimate", none = "No market data" }
+  return labels[q.state] .. ", " .. ns.Freshness.Age(q.updated, now)
+end
+
+function Panel.Refresh()
+  if not frame or not frame:IsShown() then return end
+  local recipeID = state.recipeID
+  local now = time()
+  if not recipeID then
+    frame.title:SetText(ns.title); frame.sub:SetText("Select a recipe")
+    content:SetHeight(1)
+    for _, r in pairs(rows) do r:Hide() end
+    frame.shop:Hide(); frame.matHead:Hide(); frame.buttons:Hide(); frame.note:Hide()
+    for _, r in ipairs(matRows) do r:Hide() end
+    return
+  end
+
+  local model = ns.Professions.Model(recipeID)
+  local res = ns.RecipeColumn.Evaluate(recipeID, now)
+  local outQ = model and model.outputItemID and ns.Market.Quote(model.outputItemID, now)
+  frame.title:SetText(model and model.outputItemID and itemName(model.outputItemID) or ("Recipe " .. recipeID))
+  local src = outQ and ns.Sources.Get(outQ.source)
+  frame.sub:SetText(outQ and ((src and src.label or outQ.source) .. (outQ.marketLabel and (", " .. outQ.marketLabel) or "") .. " - " .. freshnessText(outQ, now)) or "No market data for the result")
+  frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
+
+  -- Profit section
+  local order, notes = {}, {}
+  local function show(key, label, value, t)
+    local r = rows[key]
+    if t then r:Set(label, value, tone(t)) else r:Set(label, value) end
+    r:Show(); order[#order + 1] = r
+  end
+  for _, r in pairs(rows) do r:Hide() end
+  if res.status == "unsupported" then
+    notes[#notes + 1] = "Profit unknown: " .. tostring(res.reason) .. "."
+  else
+    show("materials", "Material cost", C.Format(res.materialCost or res.partialMaterialCost))
+    if (res.vendorMaterials or 0) > 0 then
+      show("ahMats", "   Auction materials", C.Format(res.auctionMaterials))
+      show("vendorMats", "   Vendor materials", C.Format(res.vendorMaterials))
+    end
+    if res.revenue then
+      show("sale", "Expected sale" .. (res.outputQty > 1 and (" x" .. res.outputQty) or ""), C.Format(res.revenue))
+      show("fee", "AH fee " .. (S().profit.feeBps / 100) .. "%", "-" .. C.Format(res.fee))
+    end
+    if res.status == "ok" then
+      local t = ns.RowFormat.Tone(res.roi)
+      show("profit", "Net profit", C.Format(res.netProfit), t)
+      show("roi", "Return on materials", C.Percent(res.roi), t)
+      show("margin", "Profit margin", C.Percent(res.margin))
+    elseif res.status == "no_sale_price" then
+      notes[#notes + 1] = "No sale price for the result, so profit is unknown."
+    else
+      notes[#notes + 1] = "Some materials have no price; the cost shown is partial."
+    end
+    if res.pace then
+      show("pace", "Sales pace", "~" .. string.format("%.0f", res.pace.perDay) .. " per day")
+    end
+    if res.estimated then notes[#notes + 1] = "Some materials are priced at their median, not a current listing." end
+    if res.variableYield then notes[#notes + 1] = "Variable yield: costed at the guaranteed amount." end
+    if model and model.choice then notes[#notes + 1] = "A choice slot is priced at its first option." end
+  end
+
+  -- Shopping section
+  local crafts = Panel.Crafts()
+  frame.shop.count:SetText(tostring(crafts))
+  frame.shop.missing:SetChecked(S().shopping.missingOnly)
+  frame.shop.vendor:SetChecked(S().shopping.excludeVendor)
+  local ownedMap, vendorSet = {}, {}
+  local reagents = model and model.reagents or {}
+  for _, r in ipairs(reagents) do
+    ownedMap[r.id] = owned(r.id)
+    if ns.Vendor.Price(r.id) then vendorSet[r.id] = true end
+  end
+  local plan = ns.Shopping.Plan({ { crafts = crafts, reagents = reagents } }, ownedMap, vendorSet,
+    { missingOnly = S().shopping.missingOnly, excludeVendor = S().shopping.excludeVendor })
+  state.lastPlan = plan
+
+  local items = {}
+  for _, r in ipairs(order) do items[#items + 1] = r end
+  if #notes > 0 then
+    local width = content:GetWidth() or 0
+    if width < 50 then width = S().appearance.panelWidth - 2 * W.PAD - 22 end
+    frame.note.text:SetWidth(width)
+    frame.note.text:SetText(table.concat(notes, " "))
+    frame.note:SetHeight(math.max(W.LINE, math.ceil(frame.note.text:GetStringHeight() or W.LINE) + 4))
+    frame.note:Show(); items[#items + 1] = frame.note
+  else
+    frame.note:Hide()
+  end
+  frame.shop:Show(); items[#items + 1] = frame.shop
+  frame.matHead:Show(); items[#items + 1] = frame.matHead
+
+  local ahTotal, vendTotal, cash, unknown = 0, 0, 0, false
+  for i, row in ipairs(plan) do
+    local r = matRow(i)
+    r.itemID = row.id
+    local unit, how = ns.Crafting.ReagentPrice(ns.Market.CraftPrices(now, S().profit.saleBasis, ns.Vendor.Price), row.id)
+    local cost = unit and unit * row.buy or nil
+    if cost then
+      if row.vendor then vendTotal = vendTotal + cost else ahTotal = ahTotal + cost end
+      cash = cash + cost
+    elseif row.buy > 0 then unknown = true end
+    r.name:SetText(itemName(row.id) .. (row.vendor and " (vendor)" or ""))
+    r.need:SetText(row.need); r.own:SetText(row.owned); r.buy:SetText(row.buy)
+    r.cost:SetText((how == "median" and "~" or "") .. C.Format(cost, { compact = 1 }))
+    r.buy:SetTextColor(row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5)
+    r:Show(); items[#items + 1] = r
+  end
+  for i = #plan + 1, #matRows do matRows[i]:Hide() end
+
+  rows.ahTotal:Set("Estimated AH cost", C.Format(ahTotal) .. (unknown and " +?" or "")); rows.ahTotal:Show()
+  rows.vendorTotal:Set("Vendor cost", C.Format(vendTotal)); rows.vendorTotal:SetShown(vendTotal > 0)
+  items[#items + 1] = rows.ahTotal
+  if vendTotal > 0 then items[#items + 1] = rows.vendorTotal end
+  frame.buttons:Show(); items[#items + 1] = frame.buttons
+
+  content:SetHeight(W.Stack(content, items, 0, 1) + 4)
+end
+
+function Panel.AddToList()
+  local plan = state.lastPlan or {}
+  local toBuy = {}
+  for _, row in ipairs(plan) do
+    if row.buy > 0 and not row.vendor then toBuy[#toBuy + 1] = row end
+  end
+  local name, added = ns.Lists.Add(ns.db.lists, ns.Lists.DEFAULT, toBuy, time())
+  frame.buttons.status:SetText(added > 0 and (added .. " added to \"" .. name .. "\"") or "Nothing to buy")
+end
+
+-- Shows the list as an AHledger import line in a copy box (Ctrl+C, then /ahl list import).
+function Panel.Export()
+  local line = ns.Lists.ExportLine(ns.db.lists, ns.Lists.DEFAULT)
+  if not line then
+    frame.buttons.status:SetText("The list is empty: add materials first")
+    return
+  end
+  if not frame.copy then
+    local box = W.Panel(nil, frame)
+    box:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -2)
+    box:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -2)
+    box:SetHeight(70)
+    box.help = W.Text(box, "GameFontDisableSmall")
+    box.help:SetPoint("TOPLEFT", box, "TOPLEFT", W.PAD, -10)
+    box.help:SetText("Ctrl+C, then type /ahl list import and paste")
+    box.edit = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
+    box.edit:SetPoint("TOPLEFT", box.help, "BOTTOMLEFT", 4, -6)
+    box.edit:SetPoint("RIGHT", box, "RIGHT", -W.PAD - 24, 0)
+    box.edit:SetHeight(20); box.edit:SetAutoFocus(true)
+    box.edit:SetScript("OnEscapePressed", function() box:Hide() end)
+    box.close = CreateFrame("Button", nil, box, "UIPanelCloseButton")
+    box.close:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
+    frame.copy = box
+  end
+  frame.copy.edit:SetText(line)
+  frame.copy:Show()
+  frame.copy.edit:SetFocus()
+  frame.copy.edit:HighlightText()
+end
+
+function Panel.Select(recipeID)
+  state.recipeID = recipeID
+  Panel.Refresh()
+end
+
+local hooked = false
+local function hook()
+  if hooked or not (ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.SchematicForm) then return end
+  hooked = true
+  build()
+  local form = ProfessionsFrame.CraftingPage.SchematicForm
+  hooksecurefunc(form, "Init", function(_, recipeInfo)
+    local ok, err = pcall(Panel.Select, recipeInfo and recipeInfo.recipeID)
+    if not ok then ns.Diagnostics.Record("detail panel", err) end
+  end)
+  Panel.SetCollapsed(S().appearance.panelCollapsed)
+  local info = form.GetRecipeInfo and form:GetRecipeInfo()
+  if info then Panel.Select(info.recipeID) end
+end
+Panel.Hook = hook
+
+ns.On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
+ns.On("PLAYER_LOGIN", hook)
+ns.On("TRADE_SKILL_SHOW", function() hook(); Panel.Refresh() end)
+-- Bag changes and item names arriving come in bursts: refresh once, a moment later.
+local pending = false
+local function soon()
+  if pending or not (frame and frame:IsShown()) then return end
+  pending = true
+  C_Timer.After(0.2, function() pending = false; Panel.Refresh() end)
+end
+ns.On("BAG_UPDATE_DELAYED", soon)
+ns.On("GET_ITEM_INFO_RECEIVED", soon)
+ns.On("MERCHANT_CLOSED", function() Panel.Refresh() end)
+
+return Panel

@@ -10,12 +10,44 @@ local function fontString()
   function fs:IsShown() return self.shown end; function fs:GetStringWidth() return 10 end
   return fs
 end
-function CreateFrame()
-  local f = {}
-  function f:RegisterEvent(e) registered[e] = true end
-  function f:SetScript(_, fn) events.handler = fn end
-  return f
+-- A permissive stand-in for any frame type: records what matters, ignores the rest.
+local Stub = {}
+local function newObject(kind)
+  local o = { kind = kind, shown = true, text = "", w = 0, h = 0, children = {} }
+  return setmetatable(o, Stub)
 end
+Stub.__index = function(o, k)
+  local m = rawget(Stub, k)
+  if m then return m end
+  -- WoW widget methods are CamelCase; anything else is an unset field.
+  if type(k) == "string" and k:match("^%u") then return function() end end
+  return nil
+end
+function Stub.RegisterEvent(o, e) registered[e] = true end
+function Stub.SetScript(o, name, fn) local sc = rawget(o, "scripts") or {}; rawset(o, "scripts", sc); sc[name] = fn; if name == "OnEvent" then events.handler = fn end end
+function Stub.CreateFontString(o) local fs = newObject("FontString"); return fs end
+function Stub.SetText(o, t) o.text = t end
+function Stub.GetText(o) return o.text end
+function Stub.SetWidth(o, w) o.w = w end
+function Stub.GetWidth(o) return o.w end
+function Stub.SetHeight(o, h) o.h = h end
+function Stub.GetHeight(o) return o.h end
+function Stub.SetSize(o, w, h) o.w, o.h = w, h end
+function Stub.Show(o) o.shown = true end
+function Stub.Hide(o) o.shown = false end
+function Stub.SetShown(o, v) o.shown = v and true or false end
+function Stub.IsShown(o) return o.shown end
+function Stub.GetStringWidth(o) return #tostring(o.text) * 6 end
+function Stub.GetStringHeight(o) return 12 end
+function Stub.SetChecked(o, v) o.checked = v end
+function Stub.GetChecked(o) return o.checked end
+function Stub.GetFrameStrata() return "MEDIUM" end
+function Stub.GetLeft() return 0 end
+function Stub.IsOwned() return false end
+function CreateFrame(kind, name, parent) local f = newObject(kind); if name then _G[name] = f end; return f end
+C_Timer = { After = function(_, fn) fn() end }
+C_Item = { GetItemNameByID = function(id) return "Item" .. id end, GetItemCount = function(id) return id == 2589 and 3 or 0 end }
+GameTooltip = newObject("GameTooltip")
 function time() return 1000000 end
 function hooksecurefunc(t, name, fn) local orig = t[name]; t[name] = function(...) orig(...); fn(...) end end
 C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function() return false end }
@@ -42,7 +74,10 @@ ScrollBoxListMixin = { Event = { OnInitializedFrame = "init" } }
 local box = { callbacks = {} }
 function box:RegisterCallback(e, fn, owner) self.callbacks[e] = fn end
 function box:ForEachFrame(fn) for _, r in ipairs(rows) do fn(r.frame, r.node) end end
-ProfessionsFrame = { CraftingPage = { RecipeList = { ScrollBox = box } } }
+local form = newObject("Form")
+ProfessionsFrame = newObject("ProfessionsFrame")
+ProfessionsFrame.CraftingPage = { RecipeList = { ScrollBox = box }, SchematicForm = form }
+function form.Init() end
 ProfessionsRecipeListRecipeMixin = { OnEnter = function() end }
 
 local ns = {}
@@ -91,6 +126,26 @@ check(frame.Label.w <= 260 - (4 + 44 + 6 + 70) - 6 - 20, "label clears both colu
 SlashCmdList.MERCHANTSEYE("mode percent")
 check(not frame.MerchantsEyeSlots[2].shown, "extra column hidden when leaving both mode")
 check(#ns.Diagnostics.Errors() == 0, "no errors after slash commands: " .. tostring(ns.Diagnostics.Errors()[1]))
+-- Detail panel: selecting a recipe fills the profit section and shopping table
+form:Init({ recipeID = 77 })
+local panel = _G.MerchantsEyePanel
+check(panel ~= nil and panel.shown, "panel built and shown")
+check(panel.title.text == "Item5000", "panel title is the crafted item: " .. tostring(panel.title.text))
+ns.DetailPanel.SetCrafts(5)
+-- recipe needs 2 x item 2589 per craft, 3 owned: need 10, buy 7 at 1s each
+local mr = ns.DetailPanel and panel and nil
+check(#ns.Diagnostics.Errors() == 0, "no errors after panel refresh: " .. tostring(ns.Diagnostics.Errors()[1]))
+ns.DetailPanel.AddToList()
+local items = ns.Lists.Items(ns.db.lists, "Shopping")
+check(#items == 1 and items[1].id == 2589 and items[1].qty == 7, "add to list puts 7 of item 2589 on the list")
+ns.DetailPanel.Export()
+check(panel.copy and panel.copy.edit.text == "AHL-LIST:1:Shopping:2589x7", "export line: " .. tostring(panel.copy and panel.copy.edit.text))
+ns.DetailPanel.SetCrafts(0)
+check(ns.DetailPanel.Crafts() == 1, "craft count floors at 1")
+ns.DetailPanel.SetCollapsed(true)
+check(not panel.shown, "collapse hides panel")
+ns.DetailPanel.SetCollapsed(false)
+check(#ns.Diagnostics.Errors() == 0, "no errors at the end: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 print(ok and "load test passed" or "load test FAILED")
 os.exit(ok and 0 or 1)

@@ -17,8 +17,10 @@ from one source, so its age and market are consistent.
 
 ## Status
 
-Phase 1b: profit beside every recipe in the profession window, with the numbers behind it in
-the row's tooltip. No settings window or shopping panel yet.
+Phase 1c: profit beside every recipe, and a panel docked to the profession window's right edge
+with the selected recipe's full breakdown and material shopping (craft count, owned materials,
+what to buy, cost), a saved list and an export line for AHledger. The panel collapses to a
+small tab. No live Auction House search or settings window yet.
 
 In game:
 - `/meye status` lists sources, the recipe column state and any errors.
