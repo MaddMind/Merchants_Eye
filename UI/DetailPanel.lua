@@ -242,6 +242,7 @@ function Panel.Refresh()
   end
 
   local model = ns.Professions.Model(recipeID)
+  state.model = model
   local res = ns.RecipeColumn.Evaluate(recipeID, now)
   local outQ = model and model.outputItemID and ns.Market.Quote(model.outputItemID, now)
   frame.title:SetText(model and model.outputItemID and itemName(model.outputItemID) or ("Recipe " .. recipeID))
@@ -364,14 +365,18 @@ function Panel.Refresh()
   end
 end
 
+-- Puts this recipe on the shopping list with the chosen craft count. The list keeps the
+-- materials per craft, so the count can be changed there later.
 function Panel.AddToList()
-  local plan = state.lastPlan or {}
-  local toBuy = {}
-  for _, row in ipairs(plan) do
-    if row.buy > 0 and not row.vendor then toBuy[#toBuy + 1] = row end
+  local model = state.model
+  if not (model and state.recipeID and #model.reagents > 0) then
+    frame.buttons.status:SetText("This recipe has no materials to add")
+    return
   end
-  local name, added = ns.Lists.Add(ns.db.lists, ns.Lists.DEFAULT, toBuy, time())
-  frame.buttons.status:SetText(added > 0 and (added .. " added to \"" .. name .. "\": View list to see it") or "Nothing to buy")
+  local name, crafts = ns.Lists.AddRecipe(ns.db.lists, ns.Lists.DEFAULT, {
+    recipeID = state.recipeID, outputID = model.outputItemID, crafts = Panel.Crafts(), reagents = model.reagents,
+  }, time())
+  frame.buttons.status:SetText(crafts .. (crafts == 1 and " craft" or " crafts") .. " on \"" .. name .. "\": View list to see it")
   if ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
 end
 

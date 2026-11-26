@@ -24,7 +24,9 @@ small tab. No live Auction House search or settings window yet.
 
 In game:
 - `/meye list` opens the shopping list (also the "View list" button in the recipe panel, and it opens
-  by itself beside the auction house when the list has items). `/meye list reset` forgets where you dragged it.
+  by itself beside the auction house when the list has items). The list is grouped by recipe: change a
+  recipe's craft count and its materials follow; Search (per recipe) and Search all step through the
+  materials in the game's auction house with a "Next item" button and fetch live prices. `/meye list reset` forgets where you dragged it.
 - `/meye status` lists sources, the recipe column state and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.

@@ -142,45 +142,64 @@ ns.DetailPanel.SetCrafts(5)
 local mr = ns.DetailPanel and panel and nil
 check(#ns.Diagnostics.Errors() == 0, "no errors after panel refresh: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.DetailPanel.AddToList()
-local items = ns.Lists.Items(ns.db.lists, "Shopping")
-check(#items == 1 and items[1].id == 2589 and items[1].qty == 7, "add to list puts 7 of item 2589 on the list")
--- Shopping list window: opens from the panel, costs the list, exports, live AH walk, clear
+local groups = ns.Lists.Groups(ns.db.lists, "Shopping")
+check(#groups == 1 and groups[1].recipeID == 77 and groups[1].crafts == 5, "add to list stores the recipe with 5 crafts")
+-- Shopping list window: grouped by recipe, crafts editable, searches, live AH walk, clear
 panel.buttons.view.scripts.OnClick()
 local lw = _G.MerchantsEyeList
 check(lw ~= nil and lw.shown, "View list opens the list window")
-check(lw.sub.text == "1 item", "list window counts items: " .. tostring(lw.sub.text))
+check(lw.sub.text == "1 recipe, 1 materials to buy", "list window summary: " .. tostring(lw.sub.text))
 check(lw.total.value.text == "7s 00c", "estimated total 7 x 1s: " .. tostring(lw.total.value.text))
-check(lw.live.enabled == false, "live prices off while the AH is closed")
+check(lw.searchAll.enabled == false, "search off while the AH is closed")
 ns.ListWindow.Export()
 check(lw.copy and lw.copy.edit.text == "AHL-LIST:1:Shopping:2589x7", "export line: " .. tostring(lw.copy and lw.copy.edit.text))
-local sent = {}
+-- the group header's craft box rescales its materials: 10 crafts need 20, own 3, buy 17
+ns.Lists.SetCrafts(ns.db.lists, "Shopping", 77, 10); ns.ListWindow.Refresh()
+check(lw.sub.text == "1 recipe, 1 materials to buy", "rescaled list still one material")
+local sent, searched = {}, {}
 C_AuctionHouse = {
   MakeItemKey = function(id) return { itemID = id } end,
   SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end,
   IsThrottledMessageSystemReady = function() return true end,
   GetNumCommoditySearchResults = function() return 2 end,
   GetCommoditySearchResultInfo = function(_, i)
-    return i == 1 and { unitPrice = 90, quantity = 5, numOwnerItems = 0 } or { unitPrice = 150, quantity = 10, numOwnerItems = 0 }
+    return i == 1 and { unitPrice = 90, quantity = 5, numOwnerItems = 0 } or { unitPrice = 150, quantity = 20, numOwnerItems = 0 }
   end,
   HasFullCommoditySearchResults = function() return true end,
 }
+AuctionHouseFrame = newObject("AuctionHouseFrame")
+AuctionHouseFrame.SearchBar = newObject("SearchBar")
+AuctionHouseFrame.SearchBar.SearchBox = newObject("SearchBox")
+function AuctionHouseFrame.SearchBar.StartSearch() searched[#searched + 1] = AuctionHouseFrame.SearchBar.SearchBox.text end
 Enum.AuctionHouseSortOrder = { Price = 0 }
 C_Timer.After = function() end -- timeouts never fire in this test
 fire("AUCTION_HOUSE_SHOW")
-check(lw.live.enabled == true, "live prices on at the AH")
-ns.ListWindow.CheckLive()
-check(sent[1] == 2589, "searched the list item")
+check(lw.searchAll.enabled == true, "search on at the AH")
+lw.searchAll.scripts.OnClick()
+check(searched[1] == "Item2589", "search all shows the material in the game's AH: " .. tostring(searched[1]))
+check(sent[1] == 2589, "live price query sent")
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
--- 5 at 90c + 2 at 150c = 7s 50c
-check(lw.total.value.text == "7s 50c", "live total for 7: " .. tostring(lw.total.value.text))
-check(lw.sub.text == "1 item, 1 with live prices", "live count shown: " .. tostring(lw.sub.text))
+-- 17 to buy: 5 at 90c + 12 at 150c = 22s 50c
+check(lw.total.value.text == "22s 50c", "live total for 17: " .. tostring(lw.total.value.text))
 fire("AUCTION_HOUSE_CLOSED")
 ns.ListWindow.Clear()
-check(#ns.Lists.Items(ns.db.lists, "Shopping") == 1, "first clear click only arms")
+check(#ns.Lists.Groups(ns.db.lists, "Shopping") == 1, "first clear click only arms")
 ns.ListWindow.Clear()
-check(#ns.Lists.Items(ns.db.lists, "Shopping") == 0, "second click clears")
+check(#ns.Lists.Groups(ns.db.lists, "Shopping") == 0, "second click clears")
+-- Opens with the auction house only when the list has something on it
+ns.ListWindow.Hide()
+fire("AUCTION_HOUSE_SHOW")
+check(not lw.shown, "empty list does not open with the AH")
+fire("AUCTION_HOUSE_CLOSED")
+ns.DetailPanel.AddToList()
+fire("AUCTION_HOUSE_SHOW")
+check(lw.shown, "list with items opens with the AH")
+fire("AUCTION_HOUSE_CLOSED")
+check(not lw.shown, "auto-opened list closes with the AH")
 SlashCmdList.MERCHANTSEYE("list")
-check(not lw.shown, "/meye list toggles the window")
+check(lw.shown, "/meye list opens the window")
+SlashCmdList.MERCHANTSEYE("list")
+check(not lw.shown, "/meye list toggles it closed")
 check(#ns.Diagnostics.Errors() == 0, "no errors in list window: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.DetailPanel.SetCrafts(0)
 check(ns.DetailPanel.Crafts() == 1, "craft count floors at 1")

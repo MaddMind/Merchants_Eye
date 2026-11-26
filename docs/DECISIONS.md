@@ -30,3 +30,10 @@ the AH throttle) and also reads listings the game loads when the player opens an
 the cheapest listings for the list's quantity, leaving out the player's own auctions. Clicking an
 item fills the game's own AH search box; buying stays in the game's window. Panels are solid
 (opacity 1) so names behind them never show through; schema 2 migrates the old 0.92 default.
+
+## 2026-11-26 The list is grouped by recipe
+"Add to list" stores the recipe, its craft count and its materials per craft, so the craft count
+can be changed on the list and the materials follow. Owned stock is handed to the recipes in list
+order so a stack is counted once; vendor goods are left off. The game's auction house shows one
+search at a time, so Search and Search all step through the materials (Next item) while live
+prices for all of them load in the background. Older loose items show under "Other items".
