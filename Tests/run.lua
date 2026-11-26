@@ -209,6 +209,9 @@ eq(U.Status(100, 90).state, "undercut", "cheaper other seller"); eq(U.Status(100
 eq(U.Status(100, 100).state, "tied", "same price"); eq(U.Status(100, 120).state, "lowest", "still lowest")
 eq(U.Status(100, false).state, "alone", "nobody else"); eq(U.Status(100, nil).state, "unknown", "not checked")
 eq(U.Status(nil, 90).state, "unknown", "bid only")
+eq(U.Status(100, 98, 5).state, "slight", "under the amount threshold"); eq(U.Status(100, 98, 5).by, 2, "slight by")
+eq(U.Status(100, 95, 5).state, "undercut", "at the amount threshold")
+eq(U.Status(100, 97, 0, 5).state, "slight", "under the percent threshold"); eq(U.Status(100, 95, 0, 5).state, "undercut", "at the percent threshold")
 local urows = { { name = "A", buyout = 500, status = { state = "undercut", by = 2 } }, { name = "B", buyout = 300, status = { state = "lowest" } },
   { name = "C", sold = true, buyout = 100 } }
 local sum = U.Summary(urows)

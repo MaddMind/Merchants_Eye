@@ -5,11 +5,16 @@ ns.Undercut = U
 
 -- mine: your price each. lowest: the lowest other seller's price each, false when nobody else
 -- sells it, nil when not checked yet. Returns { state, by } with state one of
--- "lowest", "tied", "alone", "undercut" (by = how much cheaper they are), "unknown".
-function U.Status(mine, lowest)
+-- "lowest", "tied", "alone", "undercut" (by = how much cheaper they are), "slight" (undercut, but
+-- by less than the repost threshold: minBy copper or minPct percent of your price), "unknown".
+function U.Status(mine, lowest, minBy, minPct)
   if not mine or lowest == nil then return { state = "unknown" } end
   if lowest == false then return { state = "alone" } end
-  if lowest < mine then return { state = "undercut", by = mine - lowest } end
+  if lowest < mine then
+    local by = mine - lowest
+    if by < (minBy or 0) or by * 100 < mine * (minPct or 0) then return { state = "slight", by = by } end
+    return { state = "undercut", by = by }
+  end
   if lowest == mine then return { state = "tied" } end
   return { state = "lowest", by = lowest - mine }
 end

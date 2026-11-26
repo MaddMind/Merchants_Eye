@@ -29,10 +29,13 @@ function Owned.Lowest(row)
 end
 
 local function restatus()
+  local w = (ns.db and ns.db.settings.watch) or {}
   for _, r in ipairs(Owned.rows) do
-    if not r.sold then r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r)) end
+    if not r.sold then r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct) end
   end
 end
+-- Checks the statuses again against what is already known (after the repost threshold changes).
+function Owned.Restatus() restatus(); notify("rows") end
 
 function Owned.Read()
   local AH = C_AuctionHouse

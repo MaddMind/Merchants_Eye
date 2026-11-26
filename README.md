@@ -58,6 +58,9 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
   your mailbox.
 - When the auction house opens, Hand checks your auctions and says in chat which are undercut.
   `/mhand watch off` stops that, `/mhand watch quiet` only speaks up when something is undercut.
+- **Repost threshold** (Settings): undercuts smaller than an amount or a percent of your price show as
+  small and aren't counted, so Cancel next undercut skips them and the lost deposit isn't wasted.
+- Right-click an auction to search its item in Search & Buy and see the other sellers.
 
 **Settings**: Options > AddOns > Merchant's Hand, the **Settings** button in Hand's window, or
 `/mhand settings`. Opening with the AH, hiding the game's AH window, window position, default

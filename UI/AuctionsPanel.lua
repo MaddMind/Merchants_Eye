@@ -21,6 +21,7 @@ function P.StatusText(r)
   if r.sold then return "|cff888888Sold|r" end
   local s = r.status or { state = "unknown" }
   if s.state == "undercut" then return "|cffff5555Undercut by " .. C.Short(s.by) .. "|r" end
+  if s.state == "slight" then return "|cffffcc66Under by " .. C.Short(s.by) .. "|r |cff888888(small)|r" end
   if s.state == "lowest" then return "|cff55ff55Lowest|r" end
   if s.state == "alone" then return "|cff55ff55Only seller|r" end
   if s.state == "tied" then return "|cffffd100Tied for lowest|r" end
@@ -41,7 +42,7 @@ end
 local SHOWS = { { "all", "All" }, { "undercut", "Undercut" }, { "lowest", "Lowest" }, { "sold", "Sold" } }
 
 -- Status: undercut first, then tied, unchecked, lowest; sold ones last.
-local RANK = { undercut = 0, tied = 1, unknown = 2, lowest = 3, alone = 3 }
+local RANK = { undercut = 0, slight = 1, tied = 1, unknown = 2, lowest = 3, alone = 3 }
 local function rank(r) return r.sold and 9 or RANK[(r.status or {}).state or "unknown"] or 2 end
 local KEYS = {
   name = function(r) return (r.name or ""):lower() end,
@@ -235,6 +236,14 @@ local function cancelled(r, repost)
     .. (repost and ": take it from the mail and it waits in the Sell tab to repost" or ": it comes back by mail")
 end
 
+-- Right-click: searches the auction's item in Search & Buy, to see who else sells it and at what.
+function P.Competition(r)
+  if not (r and ns.SearchPanel and ns.SearchPanel.SearchFor) then return false end
+  local ok, why = ns.SearchPanel.SearchFor(r.id, r.name)
+  if not ok then setStatus("|cffff5555" .. tostring(why) .. "|r"); P.Draw() end
+  return ok, why
+end
+
 -- Cancel to repost the picked auction, in one click: it comes back by mail and waits in the Sell
 -- tab, priced by the repost setting.
 function P.CancelRepost()
@@ -326,11 +335,17 @@ local function build(parent)
     end
     b.name, b.qty, b.each = cell(COLS[1]), cell(COLS[2]), cell(COLS[3])
     b.low, b.state, b.time = cell(COLS[4]), cell(COLS[5]), cell(COLS[6])
-    b:SetScript("OnClick", function(self) if self.row then P.Select(self.row) end end)
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b:SetScript("OnClick", function(self, mouse)
+      if not self.row then return end
+      if mouse == "RightButton" then P.Competition(self.row) else P.Select(self.row) end
+    end)
     b:SetScript("OnEnter", function(self)
       if self.row and GameTooltip then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(self.row.link or ns.Browse.LinkFor(self.row.key)); GameTooltip:Show()
+        GameTooltip:SetHyperlink(self.row.link or ns.Browse.LinkFor(self.row.key))
+        if GameTooltip.AddLine then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
+        GameTooltip:Show()
       end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

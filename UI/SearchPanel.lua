@@ -89,6 +89,22 @@ function P.RunItems(items)
   return true
 end
 
+-- An exact search for one item (My Auctions' right-click, to see the other sellers).
+function P.SearchFor(id, name)
+  name = name or (id and ns.Bags.ItemInfo(id))
+  if not name then return false, "That item isn't loaded yet: try again" end
+  ns.Window.Show("search")
+  local ok, err = ns.Browse.Run({ { text = name, exact = true, qualities = {}, stats = {}, source = name } })
+  if not ok then setStatus("|cffff5555" .. err .. "|r"); return false, err end
+  needs = {}
+  P.ClearChoices()
+  f.box:SetText(name .. "/exact")
+  sel, picked, batch, offset = nil, nil, nil, 0
+  ns.Buy.Cancel()
+  P.ShowView("results")
+  return true
+end
+
 function P.Need(id) return needs[id] end
 
 -- The most you'll pay for one of an item (copper), or nil. Kept between sessions.

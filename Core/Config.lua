@@ -23,7 +23,8 @@ Config.DEFAULTS = {
   },
   window = {},             -- saved position, when the player has moved it
   watch = { onOpen = true, quiet = false, -- check your auctions when the AH opens; quiet = only say when undercut
-    repost = "undercut" },                 -- repost cancelled ones 1 under the lowest ("undercut") or at it ("match")
+    repost = "undercut",                   -- repost cancelled ones 1 under the lowest ("undercut") or at it ("match")
+    minBy = 0, minPct = 0 },               -- repost threshold: smaller undercuts aren't worth a cancel
   hideGameAH = true,       -- hide the game's auction house window while Hand is open (not with auxForever)
 }
 

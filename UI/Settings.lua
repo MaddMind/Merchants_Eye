@@ -60,6 +60,10 @@ function SP.Entries()
   add({ kind = "cycle", label = "Repost cancelled auctions at", values = { "undercut", "match" },
     text = { undercut = "Undercut the lowest", match = "The lowest price" },
     get = function() return watch().repost end, set = function(v) watch().repost = v end })
+  add({ kind = "money", label = "Only count undercuts of at least (amount)", get = function() return watch().minBy end,
+    set = function(v) watch().minBy = v; ns.Owned.Restatus() end })
+  add({ kind = "number", label = "Only count undercuts of at least (% of your price)", min = 0, max = 100,
+    get = function() return watch().minPct end, set = function(v) watch().minPct = v; ns.Owned.Restatus() end })
 
   add({ kind = "header", label = "Search" })
   add({ kind = "button", label = "Recent searches", button = "Clear recent", run = function()

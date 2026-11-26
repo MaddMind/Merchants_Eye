@@ -539,6 +539,25 @@ check(ns.AuctionsPanel.Rows()[1].unit == 52 and ap.heads.each.text.text:find("^E
 ns.AuctionsPanel.SortBy("each")
 check(ns.AuctionsPanel.Rows()[1].unit == 1000, "click again for highest first")
 ns.AuctionsPanel.SortBy("status")
+-- Repost threshold: undercuts smaller than it are shown but not counted
+MerchantsHandDB.settings.watch.minPct = 5
+ns.Owned.Restatus()
+check(byID[501].status.state == "slight" and byID[502].status.state == "undercut", "2c on 52c is under 5%, 1s on 10s isn't")
+check(#ns.Owned.Undercut() == 1 and ns.Owned.Undercut()[1].auctionID == 502, "Cancel next undercut skips the small one")
+check(ns.AuctionsPanel.StatusText(byID[501]):find("small", 1, true), "shown as a small undercut")
+MerchantsHandDB.settings.watch.minPct, MerchantsHandDB.settings.watch.minBy = 0, 200
+ns.Owned.Restatus()
+check(byID[501].status.state == "slight" and byID[502].status.state == "slight", "an amount works too")
+MerchantsHandDB.settings.watch.minBy = 0
+ns.Owned.Restatus()
+check(byID[501].status.state == "undercut", "threshold off: back to undercut")
+-- Right-click an auction: Search & Buy looks up the other sellers
+local rb
+for _, b in ipairs(ap.rows) do if b.row and b.row.auctionID == 502 then rb = b end end
+rb.scripts.OnClick(rb, "RightButton")
+check(ns.Window.Current() == "search" and _G.MerchantsHandSearch.box.text == "Sword/exact", "right-click searches the sword: " .. tostring(_G.MerchantsHandSearch.box and _G.MerchantsHandSearch.box.text))
+ns.Browse.Stop()
+ns.Window.Show("auctions")
 ns.AuctionsPanel.Select(byID[501])
 check(ap.detail.values[1].text == "3" and ap.detail.values[4].text ~= "", "detail shows the picked auction")
 local dep, exact = ns.Owned.DepositFor(byID[501])
