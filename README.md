@@ -1,5 +1,7 @@
 # Merchant's Eye
 
+<img src="docs/icon.png" width="96" alt="Merchant's Eye icon">
+
 Market intelligence and crafting decision support for WoW: Forever. It shows prices where you
 make decisions: recipe lists, the selected recipe, material shopping, tooltips and your bags.
 

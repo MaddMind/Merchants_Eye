@@ -21,6 +21,7 @@ local byKey, original = {}, {}
 for _, t in ipairs(tabs) do byKey[t.key] = t end
 
 local function A() return ns.db.settings.appearance end
+MW.ICON = "Interface\\AddOns\\MerchantsEye\\Media\\Icon"
 
 local function savePoint()
   local point, _, relPoint, x, y = host:GetPoint(1)
@@ -64,8 +65,12 @@ local function build()
   host.close = CreateFrame("Button", nil, host, "UIPanelCloseButton")
   host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
   host.close:SetScript("OnClick", function() MW.Hide() end)
+  host.icon = host:CreateTexture(nil, "ARTWORK")
+  host.icon:SetTexture(MW.ICON)
+  host.icon:SetSize(22, 22)
+  host.icon:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD - 2, -W.PAD + 4)
   host.title = W.Text(host, "GameFontNormalLarge")
-  host.title:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD, -W.PAD)
+  host.title:SetPoint("LEFT", host.icon, "RIGHT", 4, 0)
   host.title:SetText("Merchant's Eye")
   host.title:SetTextColor(1, 0.6, 0.1)
   host.settings = W.Button(host, "Settings", 80, function() ns.SettingsPanel.Open() end)
@@ -236,8 +241,11 @@ function MW.MinimapButton()
   mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   mini:RegisterForDrag("LeftButton")
   local icon = mini:CreateTexture(nil, "BACKGROUND")
-  icon:SetTexture("Interface\\Icons\\INV_Misc_Spyglass_03")
-  icon:SetSize(20, 20); icon:SetPoint("CENTER", mini, "CENTER", 0, 0)
+  icon:SetTexture(MW.ICON)
+  -- The emblem's round coin, cut to the button's circle.
+  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  icon:SetSize(21, 21); icon:SetPoint("TOPLEFT", mini, "TOPLEFT", 6, -5)
+  if icon.SetMask then icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
   local border = mini:CreateTexture(nil, "OVERLAY")
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
   border:SetSize(53, 53); border:SetPoint("TOPLEFT", mini, "TOPLEFT", 0, 0)
