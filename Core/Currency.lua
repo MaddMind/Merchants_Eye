@@ -38,6 +38,15 @@ function Currency.Format(copper, opts)
   return text
 end
 
+-- Like Format, with the g/s/c letters in coin colours, as the game's own money text.
+function Currency.Coins(copper, opts)
+  local text = Currency.Format(copper, opts)
+  if copper == nil then return text end
+  local colour = { g = "ffd100", s = "c7c7cf", c = "eda55f" }
+  text = text:gsub("(%d)([gsc])", function(d, u) return d .. "|cff" .. colour[u] .. u .. "|r" end)
+  return text
+end
+
 -- A short amount for tight columns, one unit only: "45c", "2.7s", "27s", "1.2g", "12g", "1.2kg".
 -- Rounded, so it is for scanning a list, not for exact sums. nil -> "--".
 function Currency.Short(copper)

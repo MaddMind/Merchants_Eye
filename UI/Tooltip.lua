@@ -58,11 +58,12 @@ function Tip.Add(tooltip, itemID, data)
     sourceLabel = sourceLabel(q),
     hints = s.hints and { detail = KEY_LABEL[s.detailKey], history = KEY_LABEL[s.historyKey] } or nil,
     credit = q and credits[1] or nil,
+    money = function(c) return ns.Currency.Coins(c, { compact = 100 }) end,
   })
   tooltip:AddLine(" ")
   for _, l in ipairs(lines) do
     if l.right then
-      tooltip:AddDoubleLine(l.left, l.right, 1, 1, 1, l.r or 1, l.g or 1, l.b or 1)
+      tooltip:AddDoubleLine(l.left, l.right, l.r or 1, l.g or 1, l.b or 1, l.rr or 1, l.rg or 1, l.rb or 1)
     else
       tooltip:AddLine(l.left, l.r or 1, l.g or 1, l.b or 1)
     end

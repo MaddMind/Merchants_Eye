@@ -30,10 +30,11 @@ In game:
   recipe's craft count and its materials follow. Buy (per material), a recipe's "Buy all", or the
   window's Buy all search the cheapest listings; Buy asks the auction house for the exact price and
   Confirm pays it. Purchases waiting in the mailbox count as owned. `/meye list reset` forgets where you dragged it.
-- Item tooltips get a Merchant's Eye block: lowest listing, sales pace and data age; hold Shift for
-  median, listed quantity, vendor price and what you own; hold Alt for 7/30-day history.
+- Item tooltips get a compact Merchant's Eye block: market and data age, lowest / median / listed on
+  one line, the 7-day trend, how fast it sells ("~13k a day, clears in about a day") and the vendor
+  price; hold Shift for the 30-day range and what yours are worth, Alt for the 7/30-day medians.
   `/meye tooltip` shows the settings; `/meye tooltip on|off`, `/meye tooltip <line> on|off`
-  (market, pace, freshness, median, lowest, listed, vendor, owned, history),
+  (market, trend, pace, vendor, freshness, owned, history),
   `/meye tooltip <reagent|equipment|consumable|other|crate> on|off`, `/meye tooltip more|history <shift|alt|ctrl|always|never>`,
   `/meye tooltip hints on|off`. Waylaid crates are left to auxForever unless `crate` is on.
 - `/meye status` (was plain `/meye`) lists sources, the recipe column state and any errors.

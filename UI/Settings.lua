@@ -11,9 +11,9 @@ local KEYS = { "shift", "alt", "ctrl", "always", "never" }
 local KEY_TEXT = { shift = "Shift", alt = "Alt", ctrl = "Ctrl", always = "Always", never = "Never" }
 local MODE_TEXT = { percent = "Return %", money = "Profit (gold)", both = "Return % and profit", margin = "Margin %",
   pace = "Sales pace", dot = "Coloured dot", hidden = "Hidden" }
-local LINE_TEXT = { market = "Price you would pay (lowest listing)", pace = "How fast it sells", freshness = "How old the data is",
-  median = "Market median (Shift)", lowest = "Lowest listing (Shift)", listed = "Listed quantity (Shift)",
-  vendor = "Vendor price (Shift)", owned = "What you own and its worth (Shift)", history = "7/30-day history (Alt)" }
+local LINE_TEXT = { market = "Lowest, median and listed", trend = "7-day trend", pace = "How fast it sells",
+  vendor = "Vendor price", freshness = "How old the data is", owned = "What yours are worth (Shift)",
+  history = "30-day range and medians (Shift / Alt)" }
 local CAT_TEXT = { reagent = "Profession reagents", equipment = "Equipment", consumable = "Consumables", other = "Other items",
   crate = "Waylaid crates (auxForever already prices these)" }
 

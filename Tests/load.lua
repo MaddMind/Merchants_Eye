@@ -316,10 +316,11 @@ check(#ns.Diagnostics.Errors() == 0, "no errors after settings changes: " .. tos
 -- Item tooltips: our block is appended through the tooltip post-call
 check(#postCalls == 1, "tooltip post-call registered")
 local tip = { lines = {} }
-function tip:AddLine(t) self.lines[#self.lines + 1] = t end
-function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = l .. "=" .. r end
+local function plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+function tip:AddLine(t) self.lines[#self.lines + 1] = plain(t) end
+function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = plain(l) .. "=" .. plain(r) end
 postCalls[1](tip, { id = 2589, lines = { { leftText = "Item2589" } } })
-check(tip.lines[2] == "Merchant's Eye" and tip.lines[3] == "Lowest listing=1s 00c", "tooltip block: " .. table.concat(tip.lines, " | "))
+check(tip.lines[2]:find("^Merchant's Eye \194\183 PvP Horde %(US%)=") and tip.lines[3] == "Lowest 1s 00c   median 1s 10c", "tooltip block: " .. table.concat(tip.lines, " | "))
 check(tip.lines[#tip.lines] == "Prices from AHledger (ahledger.com)", "AHledger credit last: " .. tostring(tip.lines[#tip.lines]))
 local crateTip = { lines = {} }; crateTip.AddLine = tip.AddLine; crateTip.AddDoubleLine = tip.AddDoubleLine
 postCalls[1](crateTip, { id = 2589, lines = { { leftText = "Use: Fill the crate with any bundle" } } })

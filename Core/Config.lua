@@ -29,8 +29,7 @@ Config.DEFAULTS = {
     historyKey = "alt",
     hints = true,          -- "Shift: more   Alt: history" line
     hideWhenAHledgerTooltip = true,
-    lines = { market = true, pace = true, freshness = true, median = true, lowest = true, listed = true,
-      vendor = true, owned = true, history = true },
+    lines = { market = true, trend = true, pace = true, vendor = true, freshness = true, owned = true, history = true },
     categories = { reagent = true, equipment = true, consumable = true, other = true, crate = false },
   },
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30 },

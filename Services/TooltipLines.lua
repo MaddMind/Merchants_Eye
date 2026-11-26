@@ -1,73 +1,122 @@
 -- The lines Merchant's Eye adds to an item tooltip. Pure: no WoW globals.
--- Three levels, each adding to the one before:
---   basic   (no key held) the price you would pay now, sales pace, how fresh the data is
---   detail  (Shift by default) median and lowest listing side by side, listed quantity, vendor
---           price, what you own and what it is worth
---   history (Alt by default) 7- and 30-day medians and the 30-day range
--- Every line can be switched off (settings.tooltip.lines).
+-- A compact block, in the style of AHledger's own tooltip:
+--   Merchant's Eye · Normal Alliance (US)              13 min ago
+--   Lowest 1s 30c   median 1s 59c   15901 listed
+--   7 days: up 1% from 1s 57c
+--   Sells steadily: ~13k a day, clears in about a day
+--   Vendor pays 33c
+-- Shift (by default) adds the 30-day range and what you own is worth; Alt adds the 7- and
+-- 30-day medians. Every line can be switched off (settings.tooltip.lines).
 local _, ns = ...
 local T = {}
 ns.TooltipLines = T
 
 T.LEVELS = { basic = 1, detail = 2, history = 3 }
-T.LINES = { "market", "pace", "freshness", "median", "lowest", "listed", "vendor", "owned", "history" }
+T.LINES = { "market", "trend", "pace", "vendor", "freshness", "owned", "history" }
 
-local function money(c) return ns.Currency.Format(c, { compact = 100 }) end
+local GRAY = "|cff9d9d9d"
+local function gray(s) return GRAY .. s .. "|r" end
+
+-- 950 -> "950", 1234 -> "1.2k", 13456 -> "13k", 1234567 -> "1.2m".
+function T.Count(n)
+  if n < 1000 then return string.format("%d", n) end
+  if n < 10000 then return (string.format("%.1f", n / 1000):gsub("%.0$", "")) .. "k" end
+  if n < 1000000 then return string.format("%.0f", n / 1000) .. "k" end
+  return (string.format("%.1f", n / 1000000):gsub("%.0$", "")) .. "m"
+end
+
+local PACE_WORDS = { fast = "Sells fast", steady = "Sells steadily", slow = "Sells slowly", barely = "Barely sells", none = "No recent sales" }
+
+-- "Sells steadily: ~13k a day, clears in about a day", or nil without a sales estimate.
+function T.PaceText(perDay, quantity)
+  if not perDay then return nil end
+  local tier = ns.RowFormat.PaceTier({ perDay = perDay, quantity = quantity })
+  if tier == "none" then return PACE_WORDS.none end
+  local text = PACE_WORDS[tier] .. ": ~" .. (perDay < 1 and "<1" or T.Count(math.floor(perDay + 0.5))) .. " a day"
+  if quantity and quantity > 0 then
+    local days = quantity / perDay
+    local clear
+    if days < 0.75 then clear = "under a day"
+    elseif days < 1.5 then clear = "about a day"
+    elseif days < 60 then clear = string.format("about %d days", math.floor(days + 0.5))
+    else clear = "months" end
+    text = text .. ", clears in " .. clear
+  end
+  return text, ns.RowFormat.PaceTone({ perDay = perDay, quantity = quantity })
+end
+
+-- "7 days: up 4% from 1s 57c" and a tone, or nil without both medians.
+function T.TrendText(median, median7d, money)
+  if not (median and median7d and median7d > 0) then return nil end
+  local pct = (median - median7d) / median7d * 100
+  local r = math.floor(math.abs(pct) + 0.5)
+  if r < 1 then return "7 days: steady at " .. money(median7d), "neutral" end
+  return "7 days: " .. (pct > 0 and "up " or "down ") .. r .. "% from " .. money(median7d), pct > 0 and "good" or "bad"
+end
 
 -- q: a market quote (Market.Quote) or nil. ctx: { level, lines = { name = bool }, now, owned,
--- vendorSell, sourceLabel, hints = { detail = "Shift", history = "Alt" } or nil, credit }.
--- Returns { {left, right, r, g, b} }; a line with only left is a full-width line.
+-- vendorSell, sourceLabel, money (formats copper; plain Currency.Format by default),
+-- hints = { detail = "Shift", history = "Alt" } or nil, credit }.
+-- Returns { {left, right, r, g, b, rr, rg, rb} }; a line with only left is a full-width line.
 function T.Build(q, ctx)
   local on = ctx.lines or {}
   local level = T.LEVELS[ctx.level] or 1
+  local money = ctx.money or function(c) return ns.Currency.Format(c, { compact = 100 }) end
   local out = {}
-  local function add(left, right, r, g, b) out[#out + 1] = { left = left, right = right, r = r, g = g, b = b } end
-  local gray = 0.6
+  local function add(left, right, color, rcolor)
+    local c, rc = color or {}, rcolor or {}
+    out[#out + 1] = { left = left, right = right, r = c[1], g = c[2], b = c[3], rr = rc[1], rg = rc[2], rb = rc[3] }
+  end
+  local ORANGE, GRAYC = { 1, 0.6, 0.1 }, { 0.62, 0.62, 0.62 }
+  local function tone(t) return ns.RowFormat.COLORS[t] end
 
-  add("Merchant's Eye", nil, 0.83, 0.63, 0.09)
-  if not q then
-    add("No market price for this item", nil, gray, gray, gray)
-  else
-    local lowest, median = q.minBuyout, q.median
-    if on.market ~= false and level == 1 then
-      if lowest then add("Lowest listing", money(lowest))
-      elseif median then add("Market median", money(median)) end
-    end
-    if level >= 2 then
-      if on.median ~= false and median then add("Market median", money(median)) end
-      if on.lowest ~= false and lowest then add("Lowest listing", money(lowest)) end
-      if on.listed ~= false and q.quantity then add("Listed", tostring(q.quantity)) end
-    end
-    if on.pace ~= false and q.soldPerDay then
-      local tone = ns.RowFormat.COLORS[ns.RowFormat.PaceTone({ perDay = q.soldPerDay, quantity = q.quantity })]
-      local text = ns.RowFormat.PerDay(q.soldPerDay):gsub("/d$", " a day")
-      add("Sells", "~" .. text, tone and tone[1], tone and tone[2], tone and tone[3])
-    end
-    if level >= 3 and on.history ~= false then
-      if q.median7d then add("7-day median", money(q.median7d)) end
-      if q.median30d then add("30-day median", money(q.median30d)) end
-      if q.low30d and q.high30d then add("30-day range", money(q.low30d) .. " - " .. money(q.high30d)) end
-    end
-  end
-  if level >= 2 then
-    if on.vendor ~= false and ctx.vendorSell and ctx.vendorSell > 0 then add("Vendor pays", money(ctx.vendorSell)) end
-    if on.owned ~= false and ctx.owned and ctx.owned > 0 then
-      local unit = q and (q.minBuyout or q.median)
-      add("You own " .. ctx.owned, unit and ("worth " .. money(unit * ctx.owned)) or nil)
-    end
-  end
+  local head = "Merchant's Eye" .. (q and q.marketLabel and (" \194\183 " .. q.marketLabel) or "")
+  local when
   if q and on.freshness ~= false then
-    local when = q.snapshot and "Prices from the shipped snapshot" or ("Updated " .. ns.Freshness.Age(q.updated, ctx.now))
-    if ctx.sourceLabel then when = when .. " (" .. ctx.sourceLabel .. ")" end
-    add(when, nil, gray, gray, gray)
+    when = q.snapshot and "shipped snapshot" or ns.Freshness.Age(q.updated, ctx.now)
+    if ctx.sourceLabel then when = ctx.sourceLabel .. ", " .. when end
+  end
+  add(head, when, ORANGE, GRAYC)
+  if not q then
+    add(gray("No market price for this item"))
+  else
+    if on.market ~= false then
+      local parts = {}
+      if q.minBuyout then parts[#parts + 1] = gray("Lowest ") .. money(q.minBuyout) end
+      if q.median then parts[#parts + 1] = gray("median ") .. money(q.median) end
+      if q.quantity then parts[#parts + 1] = q.quantity .. gray(" listed") end
+      if #parts > 0 then add(table.concat(parts, "   ")) end
+    end
+    if on.trend ~= false then
+      local text, t = T.TrendText(q.median, q.median7d, money)
+      if text then add(text, nil, tone(t)) end
+    end
+    if on.pace ~= false then
+      local text, t = T.PaceText(q.soldPerDay, q.quantity)
+      if text then add(text, nil, tone(t)) end
+    end
+  end
+  if on.vendor ~= false and ctx.vendorSell and ctx.vendorSell > 0 then add(gray("Vendor pays ") .. money(ctx.vendorSell)) end
+  if level >= 2 and q then
+    if on.history ~= false and q.low30d and q.high30d then add(gray("30 days: ") .. money(q.low30d) .. gray(" to ") .. money(q.high30d)) end
+    if on.owned ~= false and ctx.owned and ctx.owned > 0 then
+      local unit = q.minBuyout or q.median
+      if unit then add(gray("Your " .. ctx.owned .. " are worth ") .. money(unit * ctx.owned)) end
+    end
+  end
+  if level >= 3 and q and on.history ~= false then
+    local parts = {}
+    if q.median7d then parts[#parts + 1] = gray("7-day median ") .. money(q.median7d) end
+    if q.median30d then parts[#parts + 1] = gray("30-day ") .. money(q.median30d) end
+    if #parts > 0 then add(table.concat(parts, "   ")) end
   end
   if ctx.hints and level < 3 then
     local h = {}
     if level < 2 and ctx.hints.detail then h[#h + 1] = ctx.hints.detail .. ": more" end
     if ctx.hints.history then h[#h + 1] = ctx.hints.history .. ": history" end
-    if #h > 0 then add(table.concat(h, "   "), nil, 0.45, 0.45, 0.45) end
+    if #h > 0 then add(gray(table.concat(h, "  \194\183  "))) end
   end
-  if q and ctx.credit then add(ctx.credit, nil, 0.45, 0.45, 0.45) end
+  if q and ctx.credit then add(gray(ctx.credit)) end
   return out
 end
 

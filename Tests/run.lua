@@ -192,20 +192,29 @@ eq(Cc.Short(45), "45c", "short copper"); eq(Cc.Short(275), "2.8s", "short silver
 eq(Cc.Short(2750), "28s", "short silver whole"); eq(Cc.Short(12345), "1.2g", "short gold one decimal"); eq(Cc.Short(1234567), "123g", "short gold whole")
 eq(Cc.Short(-275), "-2.8s", "short negative"); eq(Cc.Short(nil), "--", "short nil"); eq(Cc.Short(123456789), "12.3kg", "short thousands of gold")
 eq(ns.RowFormat.Text({ status = "ok", netProfit = 275, roi = 138, margin = 50 }, "money", true), "+2.8s", "compact money column")
--- Tooltip lines: levels, switches, hints, credit
+-- Tooltip lines: the compact block
 local TL = ns.TooltipLines
-local tq = { minBuyout = 205, median = 220, quantity = 384, soldPerDay = 600, median7d = 210, median30d = 200,
-  low30d = 150, high30d = 300, updated = 1000 - 12 * 60 }
-local function texts(lines) local o = {} for _, l in ipairs(lines) do o[#o + 1] = l.left .. (l.right and ("=" .. l.right) or "") end return table.concat(o, "|") end
-local basic = texts(TL.Build(tq, { level = "basic", lines = {}, now = 1000, hints = { detail = "Shift", history = "Alt" }, credit = "Prices from X" }))
-eq(basic, "Merchant's Eye|Lowest listing=2s 05c|Sells=~600 a day|Updated 12 min ago|Shift: more   Alt: history|Prices from X", "basic tooltip")
-local detail = texts(TL.Build(tq, { level = "detail", lines = {}, now = 1000, owned = 20, vendorSell = 150 }))
-eq(detail, "Merchant's Eye|Market median=2s 20c|Lowest listing=2s 05c|Listed=384|Sells=~600 a day|Vendor pays=1s 50c|You own 20=worth 41s 00c|Updated 12 min ago", "detail tooltip")
-local hist = texts(TL.Build(tq, { level = "history", lines = { pace = false }, now = 1000, hints = { detail = "Shift", history = "Alt" } }))
-eq(hist, "Merchant's Eye|Market median=2s 20c|Lowest listing=2s 05c|Listed=384|7-day median=2s 10c|30-day median=2s 00c|30-day range=1s 50c - 3s 00c|Updated 12 min ago", "history tooltip, pace off, no hints at the top level")
+local function plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+local tq = { minBuyout = 130, median = 159, quantity = 15901, soldPerDay = 13000, median7d = 157, median30d = 150,
+  low30d = 110, high30d = 205, updated = 1000 - 13 * 60, marketLabel = "Normal Alliance (US)" }
+local function texts(lines) local o = {} for _, l in ipairs(lines) do o[#o + 1] = plain(l.left) .. (l.right and ("=" .. plain(l.right)) or "") end return table.concat(o, "|") end
+local basic = texts(TL.Build(tq, { level = "basic", lines = {}, now = 1000, vendorSell = 33, hints = { detail = "Shift", history = "Alt" }, credit = "Prices from X" }))
+eq(basic, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|Vendor pays 33c|Shift: more  \194\183  Alt: history|Prices from X", "basic tooltip")
+local detail = texts(TL.Build(tq, { level = "detail", lines = { vendor = false }, now = 1000, owned = 20 }))
+eq(detail, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|30 days: 1s 10c to 2s 05c|Your 20 are worth 26s 00c", "detail tooltip")
+local hist = texts(TL.Build(tq, { level = "history", lines = { pace = false, trend = false }, now = 1000 }))
+eq(hist, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|30 days: 1s 10c to 2s 05c|7-day median 1s 57c   30-day 1s 50c", "history tooltip")
 eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 0, credit = "C" })), "Merchant's Eye|No market price for this item", "no price, no credit")
 eq(texts(TL.Build({ median = 99, snapshot = true }, { level = "basic", lines = {}, now = 0, sourceLabel = "Auctionator" })),
-  "Merchant's Eye|Market median=99c|Prices from the shipped snapshot (Auctionator)", "median fallback, snapshot, source named")
+  "Merchant's Eye=Auctionator, shipped snapshot|median 99c", "median only, snapshot, source named")
+eq(TL.Count(950), "950", "count"); eq(TL.Count(1234), "1.2k", "count k"); eq(TL.Count(13456), "13k", "count 13k"); eq(TL.Count(2000), "2k", "count trims")
+eq(TL.PaceText(10, 5), "Sells fast: ~10 a day, clears in under a day", "fast pace text")
+eq(TL.PaceText(2, 20), "Sells slowly: ~2 a day, clears in about 10 days", "slow pace text")
+eq(TL.PaceText(0, 4), "No recent sales", "no sales")
+eq((TL.TrendText(100, 120, tostring)), "7 days: down 17% from 120", "trend down")
+eq((TL.TrendText(100, 100, tostring)), "7 days: steady at 100", "trend steady")
+eq(plain(ns.Currency.Coins(13063)), "1g 30s 63c", "coin colours strip back to the plain amount")
+eq(ns.Currency.Coins(130), "1|cffc7c7cfs|r 30|cffeda55fc|r", "coin letters coloured")
 eq(TL.Level({ shift = true }, "shift", "alt"), "detail", "shift = detail"); eq(TL.Level({ shift = true, alt = true }, "shift", "alt"), "history", "alt wins")
 eq(TL.Level({}, "always", "alt"), "detail", "always detail"); eq(TL.Level({ alt = true }, "shift", "never"), "basic", "never")
 eq(TL.Category(7), "reagent", "trade goods"); eq(TL.Category(4), "equipment", "armor"); eq(TL.Category(nil), "other", "unknown class")
