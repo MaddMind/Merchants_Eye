@@ -973,5 +973,17 @@ do
   MerchantsEyeAPI.GetQuote = oldQ
 end
 
+-- A button label too wide for its button drops to the small font
+do
+  local b = ns.Widgets.Button(UIParent, "Go", 100, function() end)
+  local fs = { w = 0, GetStringWidth = function(self) return self.w end, SetWidth = function() end }
+  b.GetFontString = function() return fs end
+  b.SetNormalFontObject = function(self, font) self.font = font end
+  fs.w = 140; b:SetText("Cancel to repost next (2)")
+  check(b.smallFont and b.font == "GameFontNormalSmall", "long label: small font")
+  fs.w = 40; b:SetText("Go")
+  check(not b.smallFont and b.font == "GameFontNormal", "short label: normal font again")
+end
+
 print(ok and "load test passed" or "load test FAILED")
 os.exit(ok and 0 or 1)

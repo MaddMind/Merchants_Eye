@@ -11,9 +11,31 @@ function W.Text(parent, template, justify)
   return fs
 end
 
+-- A button whose label always fits: a label too wide for it (a count added, a client with a
+-- bigger font) drops to the small font instead of spilling over the next button.
+local function setFont(b, small)
+  b.smallFont = small
+  b:SetNormalFontObject(small and "GameFontNormalSmall" or "GameFontNormal")
+  if b.SetHighlightFontObject then b:SetHighlightFontObject(small and "GameFontHighlightSmall" or "GameFontHighlight") end
+  if b.SetDisabledFontObject then b:SetDisabledFontObject(small and "GameFontDisableSmall" or "GameFontDisable") end
+end
+local function fit(b, w)
+  local fs = b.GetFontString and b:GetFontString()
+  if not (fs and fs.GetStringWidth and b.SetNormalFontObject) then return end
+  if b.smallFont then setFont(b, false) end -- measure at the normal size
+  if fs.SetWidth then fs:SetWidth(0) end
+  if fs:GetStringWidth() > w - 14 then
+    setFont(b, true)
+    if fs.SetWidth then fs:SetWidth(w - 8) end -- still too wide: the game trims it with "..."
+  end
+end
+
 function W.Button(parent, label, w, onClick)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, 22); b:SetText(label)
+  b:SetSize(w, 22)
+  local setText = b.SetText
+  function b:SetText(t) setText(self, t); fit(self, w) end
+  b:SetText(label)
   b:SetScript("OnClick", onClick)
   return b
 end
