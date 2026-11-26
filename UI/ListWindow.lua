@@ -12,9 +12,10 @@ local C = ns.Currency
 local LW = {}
 ns.ListWindow = LW
 
-local WIDTH, HEIGHT = 420, 460
+local WIDTH, HEIGHT = 460, 520
 local HEAD, ROW = 26, 20
 local INDENT = 12
+local ICON = 18
 local COLS = { qty = 44, cost = 74, buy = 44, x = 20 }
 local FRESH = 60 -- seconds a live search counts for buying
 
@@ -29,6 +30,10 @@ local function S() return ns.db.settings end
 local function listName() return ns.Lists.DEFAULT end
 
 local function itemName(id) return ns.Items.Label(id) end
+local function itemIcon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local function itemQuality(id)
+  return id and C_Item and C_Item.GetItemInfo and select(3, C_Item.GetItemInfo(id)) or nil
+end
 
 local function count(id, bank)
   if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, bank) or 0 end
@@ -275,8 +280,11 @@ local function headRow(i)
   end)
   h.label = W.Text(h, "GameFontHighlightSmall", "RIGHT"); h.label:SetText("Crafts")
   h.label:SetPoint("RIGHT", h.crafts, "LEFT", -6, 0)
+  -- A recipe is a band across the list, with the item it makes, like Hand's grouped lists.
+  h.band = h:CreateTexture(nil, "BACKGROUND"); h.band:SetAllPoints(); h.band:SetColorTexture(1, 0.82, 0, 0.07)
+  h.icon = h:CreateTexture(nil, "ARTWORK"); h.icon:SetSize(ICON + 2, ICON + 2); h.icon:SetPoint("LEFT", h, "LEFT", 2, 0)
   h.name = W.Text(h, "GameFontNormal", "LEFT")
-  h.name:SetPoint("LEFT", h, "LEFT", 0, 0)
+  h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
   h.name:SetPoint("RIGHT", h.label, "LEFT", -W.GAP, 0)
   h:SetScript("OnEnter", tooltipItem)
   h:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -309,8 +317,11 @@ local function matRow(i)
     if n and n ~= r.qtyValue then ns.Lists.Set(ns.db.lists, listName(), r.itemID, math.floor(n)) end
     LW.Refresh()
   end)
+  r.stripe = r:CreateTexture(nil, "BACKGROUND"); r.stripe:SetAllPoints(); r.stripe:SetColorTexture(1, 1, 1, 0.03)
+  r.hover = r:CreateTexture(nil, "HIGHLIGHT"); r.hover:SetAllPoints(); r.hover:SetColorTexture(1, 1, 1, 0.08)
+  r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(ICON, ICON); r.icon:SetPoint("LEFT", r, "LEFT", INDENT, 0)
   r.name = W.Text(r, nil, "LEFT")
-  r.name:SetPoint("LEFT", r, "LEFT", INDENT, 0)
+  r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
   r.name:SetPoint("RIGHT", r.qtyText, "LEFT", -W.GAP - 6, 0)
   r:SetScript("OnEnter", tooltipItem)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -350,38 +361,50 @@ local function build()
   frame.sub:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -3)
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
 
-  local head = CreateFrame("Frame", nil, frame)
+  -- The list in its own box, as Hand's lists are; the money and the buttons in a box below it.
+  local SUMMARY_H = 110
+  local box = W.Box(frame)
+  box:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+  box:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 34 + SUMMARY_H)
+  frame.box = box
+  local head = CreateFrame("Frame", nil, box)
   head:SetHeight(W.LINE)
-  head:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 38))
-  head:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(W.PAD + 22), -(W.PAD + 38))
-  head.cost = W.Text(head, nil, "RIGHT"); head.cost:SetWidth(COLS.cost)
+  head:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -8)
+  head:SetPoint("TOPRIGHT", box, "TOPRIGHT", -30, -8)
+  head.cost = W.Text(head, "GameFontNormalSmall", "RIGHT"); head.cost:SetWidth(COLS.cost)
   head.cost:SetPoint("RIGHT", head, "RIGHT", -(COLS.x + COLS.buy + 2 * W.GAP), 0); head.cost:SetText("Cost")
-  head.qty = W.Text(head, nil, "RIGHT"); head.qty:SetWidth(COLS.qty)
+  head.qty = W.Text(head, "GameFontNormalSmall", "RIGHT"); head.qty:SetWidth(COLS.qty)
   head.qty:SetPoint("RIGHT", head.cost, "LEFT", -W.GAP, 0); head.qty:SetText("To buy")
-  head.name = W.Text(head, nil, "LEFT"); head.name:SetPoint("LEFT", head, "LEFT", 0, 0); head.name:SetText("For / material")
-  for _, k in ipairs({ "name", "qty", "cost" }) do head[k]:SetTextColor(1, 0.82, 0) end
+  head.name = W.Text(head, "GameFontNormalSmall", "LEFT"); head.name:SetPoint("LEFT", head, "LEFT", 0, 0); head.name:SetText("For / material")
   frame.head = head
 
   local sf
-  sf, content = W.Scroll(frame, W.PAD, W.PAD + 38 + W.LINE + 2, W.PAD + 22, W.PAD + 136)
+  sf, content = W.Scroll(box, 8, 28, 30, 6)
   frame.scroll = sf
 
+  local sum = W.Box(frame)
+  sum:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
+  sum:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 30)
+  frame.summary = sum
   -- Money: what you have, what the list costs, and what is left after buying it.
-  frame.gold = W.ValueRow(frame)
-  frame.gold:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 114)
-  frame.gold:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 114)
-  frame.total = W.ValueRow(frame)
-  frame.total:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 97)
-  frame.total:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 97)
-  frame.left = W.ValueRow(frame)
-  frame.left:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 80)
-  frame.left:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 80)
-  frame.status = W.Text(frame, "GameFontHighlightSmall")
+  frame.gold = W.ValueRow(sum)
+  frame.gold:SetPoint("TOPLEFT", sum, "TOPLEFT", 12, -10)
+  frame.gold:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
+  frame.total = W.ValueRow(sum)
+  frame.total:SetPoint("TOPLEFT", frame.gold, "BOTTOMLEFT", 0, -1)
+  frame.total:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
+  frame.left = W.ValueRow(sum)
+  frame.left:SetPoint("TOPLEFT", frame.total, "BOTTOMLEFT", 0, -1)
+  frame.left:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
+  frame.status = W.Text(sum, "GameFontHighlightSmall")
   if frame.status.SetWordWrap then frame.status:SetWordWrap(true) end
-  frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 50)
-  frame.status:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+  frame.status:SetPoint("TOPLEFT", frame.left, "BOTTOMLEFT", 0, -4)
+  frame.status:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
   frame.status:SetHeight(28)
   frame.status:SetJustifyV("MIDDLE")
+  frame.credit = W.Text(sum, "GameFontDisableSmall")
+  frame.credit:SetPoint("BOTTOMLEFT", sum, "BOTTOMLEFT", 12, 6)
+  frame.credit:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
 
   frame.buyAll = W.Button(frame, "Buy all", 90, function()
     if queue then LW.Stop() else LW.BuyItems((function()
@@ -390,18 +413,14 @@ local function build()
       return ids
     end)()) end
   end)
-  frame.buyAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 20)
+  frame.buyAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
   -- With Merchant's Hand installed: send every material to its Search tab instead of buying here.
   frame.toHand = W.Button(frame, "Search in Hand", 110, function() LW.SearchInHand() end)
   frame.toHand:SetPoint("LEFT", frame.buyAll, "RIGHT", W.GAP, 0)
   frame.clear = W.Button(frame, "Clear", 64, function() LW.Clear() end)
-  frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 20)
+  frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
   frame.ledger = W.Button(frame, "Ledger", 70, function() ns.LedgerWindow.Toggle() end)
   frame.ledger:SetPoint("RIGHT", frame.clear, "LEFT", -W.GAP, 0)
-
-  frame.credit = W.Text(frame, "GameFontDisableSmall")
-  frame.credit:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
-  frame.credit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
 
   ns.LiveAH.onUpdate = function() if frame:IsShown() then LW.Refresh() end end
 end
@@ -472,6 +491,7 @@ local function refresh()
     h.recipeID, h.itemID, h.craftsValue = g.recipeID, g.outputID, g.crafts
     h.ids = {}
     for _, r in ipairs(g.rows) do if r.buy > 0 then h.ids[#h.ids + 1] = r.id end end
+    h.icon:SetTexture(g.recipeID and itemIcon(g.outputID) or nil)
     if g.recipeID then
       h.name:SetText(itemName(g.outputID))
       if not h.crafts:HasFocus() then h.crafts:SetText(g.crafts) end
@@ -497,7 +517,9 @@ local function refresh()
       local r = matRow(mi)
       r.itemID, r.qtyValue = row.id, row.buy
       local isCur = current() == row.id
-      r.name:SetText((isCur and "> " or "") .. itemName(row.id))
+      r.name:SetText((isCur and "> " or "") .. W.Quality(itemName(row.id), itemQuality(row.id)))
+      r.icon:SetTexture(itemIcon(row.id))
+      r.stripe:SetShown(k % 2 == 0)
       if row.loose then
         if not r.qty:HasFocus() then r.qty:SetText(row.buy) end
         r.qty:Show(); r.qtyText:Hide(); r.remove:Show()
