@@ -70,7 +70,7 @@ C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = fu
 local chat = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
 SlashCmdList = {}
-Enum = { CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 }, TooltipDataLineType = { SellPrice = 11 } }
+Enum = { CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 }, TooltipDataLineType = { None = 0, SellPrice = 11 } }
 C_TradeSkillUI = { GetRecipeInfo = function() return { relativeDifficulty = 1 } end, GetRecipeSchematic = function(id)
   return { outputItemID = 5000, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {
     { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 2589 } } } } }
@@ -343,7 +343,11 @@ check(#ns.Diagnostics.Errors() == 0, "no errors after settings changes: " .. tos
 -- Item tooltips: our block is appended through the tooltip post-call
 check(#postCalls == 1, "tooltip post-call registered")
 local tip = { lines = {} }
-local function plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+-- colour codes dropped and coin icons read back as g/s/c, so checks can compare plain text
+local function plain(t)
+  t = t:gsub("|T[^|]*UI%-(%a)%a+Icon[^|]*|t", function(u) return u:lower() end)
+  return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
 function tip:AddLine(t) self.lines[#self.lines + 1] = plain(t) end
 function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = plain(l) .. "=" .. plain(r) end
 postCalls[1](tip, { id = 2589, lines = { { leftText = "Item2589" } } })
@@ -351,13 +355,24 @@ check(#tip.lines == 1 and tip.lines[1] == "AH Price: 1s 00c", "plain view: one A
 -- with a Sell Price line, the AH Price goes right under it, and not again at the end
 check(#preCalls == 1 and linePostCalls[11], "sell price line hook registered")
 local st = { lines = {} }; st.AddLine = tip.AddLine; st.AddDoubleLine = tip.AddDoubleLine
-local sd = { id = 2589, lines = { { leftText = "Item2589" } } }
+local sell = { type = 11 }
+local sd = { id = 2589, lines = { { type = 0, leftText = "Item2589" }, sell, { type = 0 } } }
 preCalls[1](st, sd)
-st:AddLine("Sell Price: 5c")
-linePostCalls[11](st, {})
+st:AddLine("Item2589"); linePostCalls[0](st, sd.lines[1])
+st:AddLine("Sell Price: 5c"); linePostCalls[11](st, sell)
+st:AddLine("Last game line"); linePostCalls[0](st, sd.lines[3])
 st:AddLine("Other addon line")
 postCalls[1](st, sd)
-check(table.concat(st.lines, " | ") == "Sell Price: 5c | AH Price: 1s 00c | Other addon line", "AH Price under Sell Price: " .. table.concat(st.lines, " | "))
+check(table.concat(st.lines, " | ") == "Item2589 | Sell Price: 5c | AH Price: 1s 00c | Last game line | Other addon line", "AH Price under Sell Price, with coin icons: " .. table.concat(st.lines, " | "))
+-- no Sell Price: it goes where Sell Price would be, after the game's last line
+local nt = { lines = {} }; nt.AddLine = tip.AddLine; nt.AddDoubleLine = tip.AddDoubleLine
+local nd = { id = 2589, lines = { { type = 0, leftText = "Item2589" }, { type = 0 } } }
+preCalls[1](nt, nd)
+nt:AddLine("Item2589"); linePostCalls[0](nt, nd.lines[1])
+nt:AddLine("Crafting Reagent"); linePostCalls[0](nt, nd.lines[2])
+nt:AddLine("Other addon line")
+postCalls[1](nt, nd)
+check(table.concat(nt.lines, " | ") == "Item2589 | Crafting Reagent | AH Price: 1s 00c | Other addon line", "no Sell Price: AH Price after the game's lines: " .. table.concat(nt.lines, " | "))
 local dt = { lines = {} }; dt.AddLine = tip.AddLine; dt.AddDoubleLine = tip.AddDoubleLine
 IsShiftKeyDown = function() return true end
 postCalls[1](dt, { id = 2589, lines = { { leftText = "Item2589" } } })

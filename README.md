@@ -41,7 +41,8 @@ In game:
   on the right ("Lowest ... 9s 00c"), so the numbers line up in one column. Settings > Tooltips >
   Layout switches back to the compact block below.
 - Item tooltips show one line by default, "AH Price:", placed right under the game's Sell Price
-  line so it reads as part of the tooltip: the recommended price (the lowest listing or the median,
+  line (or where it would be, for items vendors won't buy) with coin icons, so it reads as part of
+  the tooltip: the recommended price (the lowest listing or the median,
   whichever is lower, held to the usual price when the listings spike, with a short note when the
   price spikes or few are listed). Hold Shift for the full Merchant's Eye block: lowest / median /
   listed, the 7-day trend, how fast it sells, the vendor price, the 30-day range, your ledger and

@@ -47,6 +47,19 @@ function Currency.Coins(copper, opts)
   return text
 end
 
+-- Like Format, with the game's coin icons in place of the letters ("1[s] 50[c]"), as its own
+-- Sell Price line shows money. Only the texture paths are WoW's; the function stays pure.
+local ICON = {
+  g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
+  s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
+  c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t",
+}
+function Currency.Icons(copper, opts)
+  local text = Currency.Format(copper, opts)
+  if copper == nil then return text end
+  return (text:gsub("(%d)([gsc])", function(d, u) return d .. ICON[u] end))
+end
+
 -- A short amount for tight columns, one unit only: "45c", "2.7s", "27s", "1.2g", "12g", "1.2kg".
 -- Rounded, so it is for scanning a list, not for exact sums. nil -> "--".
 function Currency.Short(copper)

@@ -12,6 +12,9 @@ local function ledgerOn() local l = ns.db and ns.db.settings.ledger; return l an
 
 local KEY_LABEL = { shift = "Shift", alt = "Alt", ctrl = "Ctrl" }
 
+-- Money with the game's coin icons, like its own Sell Price line.
+local function coins(c) return ns.Currency.Icons(c, { compact = 100 }) end
+
 local function keys()
   return { shift = IsShiftKeyDown and IsShiftKeyDown(), alt = IsAltKeyDown and IsAltKeyDown(), ctrl = IsControlKeyDown and IsControlKeyDown() }
 end
@@ -60,7 +63,7 @@ local function flipLines(itemID, now)
   if not (v and v.tooltip and itemID and ns.Vendor and ns.VendorMarkers) then return {} end
   if not (MerchantFrame and MerchantFrame:IsShown()) then return {} end
   local r = ns.VendorMarkers.Flip(itemID, ns.Vendor.Current(itemID), now)
-  local money = function(c) return ns.Currency.Coins(c, { compact = 100 }) end
+  local money = coins
   local out = {}
   for _, l in ipairs(ns.VendorDeals.Lines(r, money, ns.db.settings.profit.feeBps / 100)) do
     local c = ns.RowFormat.COLORS[l.tone] or ns.RowFormat.COLORS.neutral
@@ -99,7 +102,7 @@ local function crateLines(itemID, data, now)
   local bundles = Tip.CrateBundles(itemID, data)
   if not bundles then return {} end
   local res = Tip.PriceCrate(bundles, 1, now)
-  local money = function(c) return ns.Currency.Coins(c, { compact = 100 }) end
+  local money = coins
   local out = { { left = "Cost to fill (one bundle)", right = "you pay", r = 1, g = 0.82, b = 0, rr = 0.6, rg = 0.6, rb = 0.6 } }
   for i, o in ipairs(res.options) do
     local left = o.qty .. " " .. o.name .. ((o.owned > 0 and o.buy > 0) and (" (have " .. o.owned .. ")") or "")
@@ -115,11 +118,6 @@ local function crateLines(itemID, data, now)
   return out
 end
 
--- The AH price as coins, like the game's own Sell Price line.
-local function coins(c)
-  if GetCoinTextureString then return GetCoinTextureString(c) end
-  return ns.Currency.Coins(c, { compact = 100 })
-end
 
 local function level()
   local s = S()
@@ -175,7 +173,7 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
     sourceLabel = sourceLabel(q),
     hints = s.hints and { detail = KEY_LABEL[s.detailKey], history = KEY_LABEL[s.historyKey] } or nil,
     credit = q and credits[1] or nil,
-    money = function(c) return ns.Currency.Coins(c, { compact = 100 }) end,
+    money = coins,
   })
   -- The flip goes right under the header, where it is seen first at a merchant.
   if #flip > 0 then
@@ -204,16 +202,25 @@ end
 
 local function onItemStart(tooltip, data)
   if not usable(tooltip) then return end
-  building[tooltip] = { data = data, placed = false }
+  local lines = data and data.lines or {}
+  building[tooltip] = { data = data, placed = false, last = lines[#lines], total = #lines, seen = 0 }
 end
 
--- Right after the game's "Sell Price" line: our AH Price goes directly under it.
-local function onSellLine(tooltip)
+-- After each of the game's own lines: our AH Price goes right under its Sell Price line, or, when
+-- the item has none, right after the game's last line (where Sell Price would be), before the
+-- lines other addons append.
+local SELL
+local function onLine(tooltip, lineData)
   local b = usable(tooltip) and building[tooltip]
   if not b or b.placed then return end
+  b.seen = b.seen + 1
+  local isSell = lineData and SELL and lineData.type == SELL
+  local isLast = (lineData ~= nil and lineData == b.last) or b.seen == b.total
+  if not (isSell or isLast) then return end
   local ok, l = pcall(Tip.InlineLine, itemOf(tooltip, b.data), b.data)
-  if not ok then ns.Diagnostics.Record("tooltip", l); return end
-  if l then addLines(tooltip, { l }); b.placed = true end
+  if not ok then ns.Diagnostics.Record("tooltip", l); b.placed = true; return end
+  if l then addLines(tooltip, { l }) end
+  b.placed = true
 end
 
 local function onItem(tooltip, data)
@@ -230,12 +237,15 @@ function Tip.Hook()
   if hooked or not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType) then return end
   hooked = true
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, onItem)
-  -- Placing the AH Price under Sell Price needs the pre-call and line hooks; without them it
-  -- simply goes at the end.
-  if TooltipDataProcessor.AddTooltipPreCall and TooltipDataProcessor.AddLinePostCall
-    and Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
+  -- Placing the AH Price with the game's own lines needs the pre-call and line hooks; without
+  -- them it simply goes at the end.
+  if TooltipDataProcessor.AddTooltipPreCall and TooltipDataProcessor.AddLinePostCall and Enum.TooltipDataLineType then
+    SELL = Enum.TooltipDataLineType.SellPrice
     TooltipDataProcessor.AddTooltipPreCall(Enum.TooltipDataType.Item, onItemStart)
-    TooltipDataProcessor.AddLinePostCall(Enum.TooltipDataLineType.SellPrice, onSellLine)
+    local seen = {}
+    for _, v in pairs(Enum.TooltipDataLineType) do
+      if type(v) == "number" and not seen[v] then seen[v] = true; TooltipDataProcessor.AddLinePostCall(v, onLine) end
+    end
   end
 end
 
