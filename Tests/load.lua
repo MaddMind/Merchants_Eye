@@ -519,13 +519,13 @@ fire("AUCTION_CANCELED", 502)
 fire("OWNED_AUCTIONS_UPDATED")
 check(#ns.Owned.rows == 2 and ns.AuctionsPanel.Selected() == nil, "cancelled auction gone")
 
--- Cancel next undercut: one click each, the most undercut first; Cancel & repost queues it for the Sell tab
+-- Cancel next undercut: one click each, the most undercut first; Cancel to repost queues it for the Sell tab
 local savedUndercut = MerchantsHandDB.settings.post.undercut
 MerchantsHandDB.settings.post.undercut = 1
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 ns.AuctionsPanel.Draw()
 check(ns.Owned.Undercut()[1] and ns.Owned.Undercut()[1].auctionID == 501, "linen still undercut")
-check(ap.cancelAll.text == "Cancel next undercut (1)" and ap.repostAll.text == "Cancel & repost next (1)", "buttons count what's left: " .. ap.cancelAll.text)
+check(ap.cancelAll.text == "Cancel next undercut (1)" and ap.repostAll.text == "Cancel to repost next (1)", "buttons count what's left: " .. ap.cancelAll.text)
 cancelled = nil
 check(ns.AuctionsPanel.CancelNext(true) and cancelled == 501, "one click cancels it, no Confirm step")
 check(#ns.Owned.Undercut() == 0 and ap.cancelAll.text == "Cancel next undercut", "and it's not offered again while cancelling")

@@ -180,7 +180,7 @@ function P.Draw()
       .. (dep and ("  |cffff7755-" .. C.Short(dep) .. "|r") or ""))
   else f.nextUC:SetText("|cff888888No undercut auctions|r") end
   f.cancelAll:SetText("Cancel next undercut" .. (#uc > 0 and (" (" .. #uc .. ")") or ""))
-  f.repostAll:SetText("Cancel & repost next" .. (#uc > 0 and (" (" .. #uc .. ")") or ""))
+  f.repostAll:SetText("Cancel to repost next" .. (#uc > 0 and (" (" .. #uc .. ")") or ""))
   if f.cancelAll.SetEnabled then f.cancelAll:SetEnabled(#uc > 0); f.repostAll:SetEnabled(#uc > 0) end
   drawDetail()
   f.status:SetText(status)
@@ -236,7 +236,7 @@ local function cancelled(r, repost)
       ": Hand can't post gear yet, so repost it in the game's AH") or ": it comes back by mail")
 end
 
--- Cancel & repost the picked auction, in one click: it comes back by mail and waits in the Sell
+-- Cancel to repost the picked auction, in one click: it comes back by mail and waits in the Sell
 -- tab, priced by the repost setting.
 function P.CancelRepost()
   if not sel then return false end
@@ -355,7 +355,7 @@ local function build(parent)
   local half = math.floor((848 - DX - 28) / 2)
   f.cancel = W.Button(db, "Cancel auction", half, function() P.Cancel() end)
   f.cancel:SetPoint("TOPLEFT", 12, -196)
-  f.repost = W.Button(db, "Cancel & repost", half, function() P.CancelRepost() end)
+  f.repost = W.Button(db, "Cancel to repost", half, function() P.CancelRepost() end)
   f.repost:SetPoint("LEFT", f.cancel, "RIGHT", 4, 0)
   d.sell = W.Button(db, "Sell more", 848 - DX - 24, function() P.SellMore() end)
   d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -4)
@@ -365,7 +365,7 @@ local function build(parent)
   f.nextUC = W.Text(db); f.nextUC:SetPoint("TOPLEFT", 12, -262); f.nextUC:SetWidth(848 - DX - 24)
   f.cancelAll = W.Button(db, "Cancel next undercut", half, function() P.CancelNext(false) end)
   f.cancelAll:SetPoint("TOPLEFT", 12, -280)
-  f.repostAll = W.Button(db, "Cancel & repost next", half, function() P.CancelNext(true) end)
+  f.repostAll = W.Button(db, "Cancel to repost next", half, function() P.CancelNext(true) end)
   f.repostAll:SetPoint("LEFT", f.cancelAll, "RIGHT", 4, 0)
   local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
   div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
