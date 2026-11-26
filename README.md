@@ -40,9 +40,11 @@ In game:
 - Tooltips use a table layout by default: one fact a line, a dim label on the left and the value
   on the right ("Lowest ... 9s 00c"), so the numbers line up in one column. Settings > Tooltips >
   Layout switches back to the compact block below.
-- Item tooltips get a compact Merchant's Eye block: market and data age, lowest / median / listed on
-  one line, the 7-day trend, how fast it sells ("~13k a day, clears in about a day") and the vendor
-  price; hold Shift for the 30-day range and what yours are worth, Alt for the 7/30-day medians.
+- Item tooltips show one line by default: the recommended AH price (the lowest listing or the
+  median, whichever is lower, held to the usual price when the listings spike, with a short warning
+  when the price looks off or few are listed). Hold Shift for every detail: lowest / median / listed,
+  the 7-day trend, how fast it sells, the vendor price, the 30-day range, your ledger and what yours
+  are worth; Alt adds the 7/30-day medians.
   `/meye tooltip` shows the settings; `/meye tooltip on|off`, `/meye tooltip <line> on|off`
   (market, trend, pace, vendor, freshness, owned, history),
   `/meye tooltip <reagent|equipment|consumable|other|crate> on|off`, `/meye tooltip more|history <shift|alt|ctrl|always|never>`,

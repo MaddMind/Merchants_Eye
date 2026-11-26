@@ -78,41 +78,54 @@ function T.Build(q, ctx)
     if ctx.sourceLabel then when = ctx.sourceLabel .. ", " .. when end
   end
   add(head, when, ORANGE, GRAYC)
-  if not q then
-    add(gray("No market price for this item"))
+  if level < 2 then
+    if not q then
+      add(gray("No market price for this item"))
+    else
+      local sale, warn = ns.VendorDeals.SalePrice(q)
+      if sale then
+        add(gray("AH price ") .. money(sale) .. (warn == "spike" and gray("  (spike: usual price)") or warn == "thin" and gray("  (few listed)") or ""))
+      else
+        add(gray("No current price"))
+      end
+    end
   else
-    if on.market ~= false then
+    if not q then
+      add(gray("No market price for this item"))
+    else
+      if on.market ~= false then
+        local parts = {}
+        if q.minBuyout then parts[#parts + 1] = gray("Lowest ") .. money(q.minBuyout) end
+        if q.median then parts[#parts + 1] = gray("median ") .. money(q.median) end
+        if q.quantity then parts[#parts + 1] = q.quantity .. gray(" listed") end
+        if #parts > 0 then add(table.concat(parts, "   ")) end
+      end
+      if on.trend ~= false then
+        local text, t = T.TrendText(q.median, q.median7d, money)
+        if text then add(text, nil, tone(t)) end
+      end
+      if on.pace ~= false then
+        local text, t = T.PaceText(q.soldPerDay, q.quantity)
+        if text then add(text, nil, tone(t)) end
+      end
+    end
+    if on.vendor ~= false then
       local parts = {}
-      if q.minBuyout then parts[#parts + 1] = gray("Lowest ") .. money(q.minBuyout) end
-      if q.median then parts[#parts + 1] = gray("median ") .. money(q.median) end
-      if q.quantity then parts[#parts + 1] = q.quantity .. gray(" listed") end
+      if ctx.vendorBuy and ctx.vendorBuy > 0 then parts[#parts + 1] = gray("Vendor sells for ") .. money(ctx.vendorBuy) end
+      if ctx.vendorSell and ctx.vendorSell > 0 then parts[#parts + 1] = gray(#parts > 0 and "pays " or "Vendor pays ") .. money(ctx.vendorSell) end
       if #parts > 0 then add(table.concat(parts, "   ")) end
     end
-    if on.trend ~= false then
-      local text, t = T.TrendText(q.median, q.median7d, money)
-      if text then add(text, nil, tone(t)) end
-    end
-    if on.pace ~= false then
-      local text, t = T.PaceText(q.soldPerDay, q.quantity)
-      if text then add(text, nil, tone(t)) end
-    end
-  end
-  if on.vendor ~= false then
-    local parts = {}
-    if ctx.vendorBuy and ctx.vendorBuy > 0 then parts[#parts + 1] = gray("Vendor sells for ") .. money(ctx.vendorBuy) end
-    if ctx.vendorSell and ctx.vendorSell > 0 then parts[#parts + 1] = gray(#parts > 0 and "pays " or "Vendor pays ") .. money(ctx.vendorSell) end
-    if #parts > 0 then add(table.concat(parts, "   ")) end
-  end
-  local tr = ctx.trades
-  if on.ledger ~= false and tr and (tr.bought > 0 or tr.sold > 0) then
-    local parts = {}
-    if tr.bought > 0 then parts[#parts + 1] = gray("You bought " .. T.Count(tr.bought) .. " at ") .. money(tr.avgCost) end
-    if tr.sold > 0 then parts[#parts + 1] = gray((#parts > 0 and "sold " or "You sold ") .. T.Count(tr.sold) .. " at ") .. money(tr.avgSale) end
-    add(table.concat(parts, gray(", ")))
-    if tr.profit then
-      local label = tr.costKnown and "Your profit on them: " or "Your sales after the cut: "
-      local sign = tr.profit >= 0 and "+" or "-"
-      add(gray(label) .. sign .. money(math.abs(tr.profit)), nil, tone(tr.profit >= 0 and "good" or "bad"))
+    local tr = ctx.trades
+    if on.ledger ~= false and tr and (tr.bought > 0 or tr.sold > 0) then
+      local parts = {}
+      if tr.bought > 0 then parts[#parts + 1] = gray("You bought " .. T.Count(tr.bought) .. " at ") .. money(tr.avgCost) end
+      if tr.sold > 0 then parts[#parts + 1] = gray((#parts > 0 and "sold " or "You sold ") .. T.Count(tr.sold) .. " at ") .. money(tr.avgSale) end
+      add(table.concat(parts, gray(", ")))
+      if tr.profit then
+        local label = tr.costKnown and "Your profit on them: " or "Your sales after the cut: "
+        local sign = tr.profit >= 0 and "+" or "-"
+        add(gray(label) .. sign .. money(math.abs(tr.profit)), nil, tone(tr.profit >= 0 and "good" or "bad"))
+      end
     end
   end
   if level >= 2 and q then
@@ -164,38 +177,55 @@ function T.BuildTable(q, ctx)
     if ctx.sourceLabel then when = ctx.sourceLabel .. ", " .. when end
   end
   out[#out + 1] = { left = head, right = when, r = 1, g = 0.6, b = 0.1, rr = LABEL[1], rg = LABEL[2], rb = LABEL[3] }
-  if not q then
-    line("No market price for this item")
-  else
-    if on.market ~= false then
-      if q.minBuyout then row("Lowest", money(q.minBuyout)) end
-      if q.median then row("Median", money(q.median)) end
-      if q.quantity then row("Listed", T.Count(q.quantity)) end
-    end
-    if on.trend ~= false then
-      local text, t = T.TrendText(q.median, q.median7d, money)
-      if text then row("7-day trend", (text:gsub("^7 days: ", "")), tone(t)) end
-    end
-    if on.pace ~= false then
-      local text, t = T.PaceText(q.soldPerDay, q.quantity)
-      if text then
-        local label, rest = text:match("^(.-):%s*(.+)$")
-        if label then row(label, (rest:gsub("clears in ", "clears ")), tone(t))
-        else row("Sales", text, tone(t)) end
+  if level < 2 then
+    -- Plain view: one recommended sale price (Shift shows the details).
+    if not q then
+      line("No market price for this item")
+    else
+      local sale, warn = ns.VendorDeals.SalePrice(q)
+      if sale then
+        row("AH price", money(sale), warn and tone("warn") or nil)
+        if ctx.noWarn then -- the flip block above already warns
+        elseif warn == "spike" then line("Price spike: shown at the usual price", tone("warn"))
+        elseif warn == "thin" then line("Only " .. (q.quantity or 0) .. " listed: the price may move", tone("warn")) end
+      else
+        line("No current price")
       end
     end
-  end
-  if on.vendor ~= false then
-    if ctx.vendorBuy and ctx.vendorBuy > 0 then row("Vendor sells for", money(ctx.vendorBuy)) end
-    if ctx.vendorSell and ctx.vendorSell > 0 then row("Vendor pays", money(ctx.vendorSell)) end
-  end
-  local tr = ctx.trades
-  if on.ledger ~= false and tr and (tr.bought > 0 or tr.sold > 0) then
-    if tr.bought > 0 then row("You bought", T.Count(tr.bought) .. " at " .. money(tr.avgCost)) end
-    if tr.sold > 0 then row("You sold", T.Count(tr.sold) .. " at " .. money(tr.avgSale)) end
-    if tr.profit then
-      row(tr.costKnown and "Your profit" or "Your sales after cut", (tr.profit >= 0 and "+" or "-") .. money(math.abs(tr.profit)),
-        tone(tr.profit >= 0 and "good" or "bad"))
+  else
+    if not q then
+      line("No market price for this item")
+    else
+      if on.market ~= false then
+        if q.minBuyout then row("Lowest", money(q.minBuyout)) end
+        if q.median then row("Median", money(q.median)) end
+        if q.quantity then row("Listed", T.Count(q.quantity)) end
+      end
+      if on.trend ~= false then
+        local text, t = T.TrendText(q.median, q.median7d, money)
+        if text then row("7-day trend", (text:gsub("^7 days: ", "")), tone(t)) end
+      end
+      if on.pace ~= false then
+        local text, t = T.PaceText(q.soldPerDay, q.quantity)
+        if text then
+          local label, rest = text:match("^(.-):%s*(.+)$")
+          if label then row(label, (rest:gsub("clears in ", "clears ")), tone(t))
+          else row("Sales", text, tone(t)) end
+        end
+      end
+    end
+    if on.vendor ~= false then
+      if ctx.vendorBuy and ctx.vendorBuy > 0 then row("Vendor sells for", money(ctx.vendorBuy)) end
+      if ctx.vendorSell and ctx.vendorSell > 0 then row("Vendor pays", money(ctx.vendorSell)) end
+    end
+    local tr = ctx.trades
+    if on.ledger ~= false and tr and (tr.bought > 0 or tr.sold > 0) then
+      if tr.bought > 0 then row("You bought", T.Count(tr.bought) .. " at " .. money(tr.avgCost)) end
+      if tr.sold > 0 then row("You sold", T.Count(tr.sold) .. " at " .. money(tr.avgSale)) end
+      if tr.profit then
+        row(tr.costKnown and "Your profit" or "Your sales after cut", (tr.profit >= 0 and "+" or "-") .. money(math.abs(tr.profit)),
+          tone(tr.profit >= 0 and "good" or "bad"))
+      end
     end
   end
   if level >= 2 and q then
