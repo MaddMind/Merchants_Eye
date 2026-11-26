@@ -30,6 +30,19 @@ The column reads `--` when a price is missing, `?` when a recipe needs something
 Vendor materials use the price you last saw at a merchant, once you have opened one that sells
 them.
 
+## Install and update (Windows)
+
+One-time setup:
+1. Install Git for Windows from https://git-scm.com/download/win (the defaults are fine).
+2. Delete any existing `MerchantsEye` folder in `Interface\AddOns`.
+3. In Command Prompt run:
+   `git clone https://github.com/MaddMind/Merchants_Eye.git "D:\World of Warcraft\_forever_\Interface\AddOns\MerchantsEye"`
+   A browser window asks you to sign in to GitHub once.
+4. Right-click `Update-MerchantsEye.bat` in that folder, choose Show more options > Send to > Desktop (create shortcut).
+
+After that, double-click the desktop shortcut to update. It says whether `/reload` is enough or WoW needs a restart.
+`Tests\`, `docs\` and this script are not listed in the `.toc`, so the game never loads them.
+
 ## Development
 
 Pure modules (`Core/`, `Services/`) use no WoW globals and run under plain Lua 5.1:
