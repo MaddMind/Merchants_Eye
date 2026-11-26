@@ -19,8 +19,22 @@ function RowFormat.PaceTier(pace)
   return "barely"
 end
 
-local PACE_TEXT = { fast = "G", steady = "N", slow = "Y", barely = "R", none = "0" }
+-- "420/d", "1.2k/d", "<1/d", "0/d": units the market sells a day.
+function RowFormat.PerDay(perDay)
+  if not perDay then return "--" end
+  if perDay <= 0 then return "0/d" end
+  if perDay < 1 then return "<1/d" end
+  if perDay >= 10000 then return string.format("%.0fk/d", perDay / 1000) end
+  if perDay >= 1000 then return string.format("%.1fk/d", perDay / 1000) end
+  return string.format("%.0f/d", perDay)
+end
+
 local PACE_TONE = { fast = "good", steady = "neutral", slow = "warn", barely = "bad", none = "bad" }
+
+function RowFormat.PaceTone(pace)
+  local tier = RowFormat.PaceTier(pace)
+  return tier and PACE_TONE[tier] or "missing"
+end
 
 function RowFormat.Tone(roi)
   if roi == nil then return "missing" end
@@ -39,7 +53,7 @@ function RowFormat.Text(res, mode)
   if mode == "pace" then
     local tier = RowFormat.PaceTier(res.pace)
     if not tier then return "--", "missing" end
-    return PACE_TEXT[tier], PACE_TONE[tier]
+    return RowFormat.PerDay(res.pace.perDay), PACE_TONE[tier]
   end
   if res.status ~= "ok" then return "--", "missing" end
   local C = ns.Currency

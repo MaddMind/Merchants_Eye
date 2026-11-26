@@ -249,7 +249,10 @@ function Panel.Refresh()
   frame.sub:SetText(outQ and ((src and src.label or outQ.source) .. (outQ.marketLabel and (", " .. outQ.marketLabel) or "") .. " - " .. freshnessText(outQ, now)) or "No market data for the result")
   frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
 
-  -- Profit section
+  -- Profit section: totals for the chosen number of crafts (ratios do not change with it).
+  local crafts = Panel.Crafts()
+  res = ns.Crafting.Scale(res, crafts)
+  local per = crafts > 1 and (" x" .. crafts) or ""
   local order, notes = {}, {}
   local function show(key, label, value, t)
     local r = rows[key]
@@ -260,18 +263,18 @@ function Panel.Refresh()
   if res.status == "unsupported" then
     notes[#notes + 1] = "Profit unknown: " .. tostring(res.reason) .. "."
   else
-    show("materials", "Material cost", C.Format(res.materialCost or res.partialMaterialCost))
+    show("materials", "Material cost" .. per, C.Format(res.materialCost or res.partialMaterialCost))
     if (res.vendorMaterials or 0) > 0 then
       show("ahMats", "   Auction materials", C.Format(res.auctionMaterials))
       show("vendorMats", "   Vendor materials", C.Format(res.vendorMaterials))
     end
     if res.revenue then
-      show("sale", "Expected sale" .. (res.outputQty > 1 and (" x" .. res.outputQty) or ""), C.Format(res.revenue))
+      show("sale", "Expected sale" .. (res.items > 1 and (" (" .. res.items .. " items)") or ""), C.Format(res.revenue))
       show("fee", "AH fee " .. (S().profit.feeBps / 100) .. "%", "-" .. C.Format(res.fee))
     end
     if res.status == "ok" then
       local t = ns.RowFormat.Tone(res.roi)
-      show("profit", "Net profit", C.Format(res.netProfit), t)
+      show("profit", "Net profit" .. per, C.Format(res.netProfit), t)
       show("roi", "Return on materials", C.Percent(res.roi), t)
       show("margin", "Profit margin", C.Percent(res.margin))
     elseif res.status == "no_sale_price" then
@@ -280,7 +283,16 @@ function Panel.Refresh()
       notes[#notes + 1] = "Some materials have no price; the cost shown is partial."
     end
     if res.pace then
-      show("pace", "Sales pace", "~" .. string.format("%.0f", res.pace.perDay) .. " per day")
+      local paceText = ns.RowFormat.PerDay(res.pace.perDay)
+      show("pace", "Sales pace", (paceText:gsub("/d$", " per day")), ns.RowFormat.PaceTone(res.pace))
+      if res.sellDays and res.items > 1 then
+        local d = res.sellDays
+        local when = d < 1 and "under a day" or (d < 2 and "about 1 day" or string.format("about %.0f days", d))
+        notes[#notes + 1] = string.format("The market sells %d of these in %s at its current pace.", res.items, when)
+      end
+      if res.pace.perDay <= 0 then notes[#notes + 1] = "No recent sales of the result: profit may never be realised." end
+    elseif res.status == "ok" then
+      notes[#notes + 1] = "No sales-pace data for the result."
     end
     if res.estimated then notes[#notes + 1] = "Some materials are priced at their median, not a current listing." end
     if res.variableYield then notes[#notes + 1] = "Variable yield: costed at the guaranteed amount." end
@@ -288,7 +300,6 @@ function Panel.Refresh()
   end
 
   -- Shopping section
-  local crafts = Panel.Crafts()
   frame.shop.count:SetText(tostring(crafts))
   frame.shop.missing:SetChecked(S().shopping.missingOnly)
   frame.shop.vendor:SetChecked(S().shopping.excludeVendor)

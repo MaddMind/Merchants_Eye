@@ -18,7 +18,7 @@ local function settings() return ns.db.settings end
 
 -- Why the column is not shown, or nil when it is.
 function Column.Blocked()
-  if settings().profit.listMode == "hidden" then return "hidden in settings" end
+  if settings().profit.listMode == "hidden" and not settings().profit.showPace then return "hidden in settings" end
   local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
   if loaded and loaded("AHledger_UIPlus") then return "AHledger UI-Plus decorates the same rows" end
   return nil
@@ -64,7 +64,7 @@ local SLOTS = {
   margin = { { 44, "margin" } },
   money = { { 70, "money" } },
   both = { { 44, "percent" }, { 70, "money" } },
-  pace = { { 20, "pace" } },
+  pace = { { 46, "pace" } },
   dot = { { 14, "dot" } },
 }
 local SLOT_GAP = 6
@@ -91,6 +91,14 @@ function Column.Decorate(frame, node)
   local recipeID = ns.Professions.RowRecipeID(node)
   local mode = settings().profit.listMode
   local slots = SLOTS[mode]
+  -- Sales pace as its own extra column (/meye pace on), left of whatever the mode shows.
+  if slots and settings().profit.showPace and mode ~= "pace" then
+    local withPace = {}
+    for i, d in ipairs(slots) do withPace[i] = d end
+    withPace[#withPace + 1] = { 46, "pace" }
+    slots = withPace
+  end
+  if mode == "hidden" and settings().profit.showPace then slots = { { 46, "pace" } } end
   if not recipeID or not slots or Column.Blocked() then
     hideSlots(frame, 1)
     return

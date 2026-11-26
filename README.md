@@ -26,6 +26,8 @@ In game:
 - `/meye status` lists sources, the recipe column state and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.
+- `/meye pace on|off` adds a sales-pace column (units sold a day) beside any mode.
+- `/meye offset <px>` moves the detail panel further right if something still overlaps it.
 
 The column reads `--` when a price is missing, `?` when a recipe needs something we cannot price
 (a currency), and a leading `~` when a material was priced at its median instead of a listing.

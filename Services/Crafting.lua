@@ -49,4 +49,22 @@ function Crafting.Evaluate(model, prices, opts)
   return res
 end
 
+-- The same result for n crafts: money totals multiply, ratios (ROI, margin) stay the same.
+-- sellDays estimates how long the market takes to absorb that many items at its current pace.
+function Crafting.Scale(res, n)
+  n = math.max(1, math.floor(n or 1))
+  local out = {}
+  for k, v in pairs(res) do out[k] = v end
+  for _, k in ipairs({ "materialCost", "partialMaterialCost", "auctionMaterials", "vendorMaterials",
+    "revenue", "fee", "netRevenue", "netProfit" }) do
+    if res[k] then out[k] = res[k] * n end
+  end
+  out.crafts = n
+  out.items = (res.outputQty or 1) * n
+  if res.pace and res.pace.perDay and res.pace.perDay > 0 then
+    out.sellDays = out.items / res.pace.perDay
+  end
+  return out
+end
+
 return Crafting

@@ -126,7 +126,7 @@ local t, tone = RF.Text(r, "percent"); eq(t, "-27%", "row percent"); eq(tone, "b
 t = RF.Text(r, "money"); eq(t, "-6s 46c", "row money")
 t = RF.Text(r, "margin"); eq(t, "-35%", "row margin")
 t = RF.Text(r, "both"); eq(t, "-6s 46c -27%", "row both")
-t, tone = RF.Text(r, "pace"); eq(t, "N", "row pace steady"); eq(tone, "neutral", "pace tone")
+t, tone = RF.Text(r, "pace"); eq(t, "508/d", "row pace steady"); eq(tone, "neutral", "pace tone")
 eq(RF.Text(r, "hidden"), "", "row hidden")
 t, tone = RF.Text(est, "percent"); eq(t:sub(1, 1), "~", "estimate marked")
 eq(RF.Text({ status = "no_sale_price" }, "percent"), "--", "missing is --")
@@ -135,6 +135,14 @@ eq(RF.Text({ status = "ok", roi = 0, netProfit = 0, margin = 0 }, "percent"), "0
 eq(RF.Tone(10), "good", "tone good"); eq(RF.Tone(0), "neutral", "tone neutral"); eq(RF.Tone(-10), "warn", "tone warn"); eq(RF.Tone(nil), "missing", "tone missing")
 eq(RF.PaceTier({ perDay = 0 }), "none", "pace none"); eq(RF.PaceTier({ perDay = 10, quantity = 5 }), "fast", "pace fast")
 eq(RF.PaceTier({ perDay = 1, quantity = 100 }), "barely", "pace barely"); eq(RF.PaceTier(nil), nil, "pace unknown")
+eq(RF.PerDay(0.5), "<1/d", "perday small"); eq(RF.PerDay(1234), "1.2k/d", "perday k"); eq(RF.PerDay(19161), "19k/d", "perday big")
+eq(RF.PerDay(0), "0/d", "perday zero"); eq(RF.PerDay(nil), "--", "perday nil"); eq(RF.PaceTone(nil), "missing", "pacetone nil")
+-- Scale: totals multiply, ratios stay, sell time from pace
+local sc = Cr.Scale(r, 5)
+eq(sc.materialCost, 2385 * 5, "scaled cost"); eq(sc.netProfit, r.netProfit * 5, "scaled profit"); eq(sc.fee, r.fee * 5, "scaled fee")
+eq(sc.roi, r.roi, "roi unchanged"); eq(sc.items, 5, "items"); eq(sc.sellDays, 5 / 508, "sell days")
+eq(r.materialCost, 2385, "scale does not mutate"); eq(Cr.Scale(r, 0).crafts, 1, "scale floors at 1")
+eq(Cr.Scale({ status = "no_sale_price", partialMaterialCost = 10 }, 3).partialMaterialCost, 30, "partial scaled")
 local big = { status = "ok", roi = 50, netProfit = 1234567, margin = 30 }
 eq(RF.Text(big, "money"), "+123g 45s", "big money compact")
 

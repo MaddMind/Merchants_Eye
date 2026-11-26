@@ -18,6 +18,7 @@ Config.DEFAULTS = {
     neutralFeeBps = 1500,  -- neutral auction house
     saleBasis = "minBuyout", -- or "median"
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
+    showPace = false,      -- extra sales-pace column beside any mode
   },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true },
   appearance = { opacity = 0.92, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },

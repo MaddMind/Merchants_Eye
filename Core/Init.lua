@@ -32,6 +32,11 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg:match("^price ") then
     local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
     ns.Diagnostics.Price(id)
+  elseif msg:match("^pace") then
+    local v = msg:match("^pace%s+(%a+)")
+    if v == "on" or v == "off" then ns.db.settings.profit.showPace = (v == "on") end
+    ns.RecipeColumn.Refresh(true)
+    ns.Print("sales pace column: " .. (ns.db.settings.profit.showPace and "on" or "off") .. " (/meye pace on|off)")
   elseif msg:match("^offset") then
     local px = tonumber(msg:match("^offset%s+(-?%d+)"))
     if px then
@@ -51,6 +56,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye status  |  /meye price <item id or link>  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end
