@@ -351,7 +351,7 @@ end
 function tip:AddLine(t) self.lines[#self.lines + 1] = plain(t) end
 function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = plain(l) .. "=" .. plain(r) end
 postCalls[1](tip, { id = 2589, lines = { { leftText = "Item2589" } } })
-check(#tip.lines == 1 and tip.lines[1] == "AH Price: 1s 00c", "plain view: one AH Price line, no block: " .. table.concat(tip.lines, " | "))
+check(#tip.lines == 1 and tip.lines[1] == "AH Price: 1s", "plain view: one AH Price line, no block: " .. table.concat(tip.lines, " | "))
 -- with a Sell Price line, the AH Price goes right under it, and not again at the end
 check(#preCalls == 1 and linePostCalls[11], "sell price line hook registered")
 local st = { lines = {} }; st.AddLine = tip.AddLine; st.AddDoubleLine = tip.AddDoubleLine
@@ -363,7 +363,7 @@ st:AddLine("Sell Price: 5c"); linePostCalls[11](st, sell)
 st:AddLine("Last game line"); linePostCalls[0](st, sd.lines[3])
 st:AddLine("Other addon line")
 postCalls[1](st, sd)
-check(table.concat(st.lines, " | ") == "Item2589 | Sell Price: 5c | AH Price: 1s 00c | Last game line | Other addon line", "AH Price under Sell Price, with coin icons: " .. table.concat(st.lines, " | "))
+check(table.concat(st.lines, " | ") == "Item2589 | Sell Price: 5c | AH Price: 1s | Last game line | Other addon line", "AH Price under Sell Price, with coin icons: " .. table.concat(st.lines, " | "))
 -- no Sell Price: it goes where Sell Price would be, after the game's last line
 local nt = { lines = {} }; nt.AddLine = tip.AddLine; nt.AddDoubleLine = tip.AddDoubleLine
 local nd = { id = 2589, lines = { { type = 0, leftText = "Item2589" }, { type = 0 } } }
@@ -372,7 +372,7 @@ nt:AddLine("Item2589"); linePostCalls[0](nt, nd.lines[1])
 nt:AddLine("Crafting Reagent"); linePostCalls[0](nt, nd.lines[2])
 nt:AddLine("Other addon line")
 postCalls[1](nt, nd)
-check(table.concat(nt.lines, " | ") == "Item2589 | Crafting Reagent | AH Price: 1s 00c | Other addon line", "no Sell Price: AH Price after the game's lines: " .. table.concat(nt.lines, " | "))
+check(table.concat(nt.lines, " | ") == "Item2589 | Crafting Reagent | AH Price: 1s | Other addon line", "no Sell Price: AH Price after the game's lines: " .. table.concat(nt.lines, " | "))
 local dt = { lines = {} }; dt.AddLine = tip.AddLine; dt.AddDoubleLine = tip.AddDoubleLine
 IsShiftKeyDown = function() return true end
 postCalls[1](dt, { id = 2589, lines = { { leftText = "Item2589" } } })
@@ -383,8 +383,8 @@ ns.Items.Name(5000)
 postCalls[1](crateTip, { id = 7777, lines = { { leftText = "Waylaid Crate: Test" },
   { leftText = "Use: Fill the crate with any bundle from the following list:\n- 20 Item2589\n- 5 Item5000\n- 3 Mystery Ore" } } })
 local ct = table.concat(crateTip.lines, " | ")
-check(ct:find("Cost to fill (one bundle)=you pay", 1, true) and ct:find("20 Item2589 (have 3)  (cheapest)=17s 00c", 1, true)
-  and ct:find("5 Item5000=25s 00c", 1, true) and ct:find("3 Mystery Ore=item not seen yet", 1, true), "crate fill costs: " .. ct)
+check(ct:find("Cost to fill (one bundle)=you pay", 1, true) and ct:find("20 Item2589 (have 3)  (cheapest)=17s", 1, true)
+  and ct:find("5 Item5000=25s", 1, true) and ct:find("3 Mystery Ore=item not seen yet", 1, true), "crate fill costs: " .. ct)
 check(ns.db.crates[7777] and #ns.db.crates[7777].bundles == 3, "crate bundles remembered")
 AHledgerAPI.IsTooltipOn = function() return true end
 local dupTip = { lines = {} }; dupTip.AddLine = tip.AddLine; dupTip.AddDoubleLine = tip.AddDoubleLine

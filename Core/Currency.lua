@@ -47,17 +47,23 @@ function Currency.Coins(copper, opts)
   return text
 end
 
--- Like Format, with the game's coin icons in place of the letters ("1[s] 50[c]"), as its own
--- Sell Price line shows money. Only the texture paths are WoW's; the function stays pure.
-local ICON = {
-  g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
-  s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
-  c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t",
-}
+-- Money as the game's own Sell Price line shows it: amount and coin icon per unit, zero units
+-- left out ("4[s]", "1[s] 50[c]"). opts.size sets the icon size in pixels (0 = the font's
+-- height); opts.compact drops copper from opts.compact gold up. Only the texture paths are WoW's.
+local ICON = { g = "Interface\\MoneyFrame\\UI-GoldIcon", s = "Interface\\MoneyFrame\\UI-SilverIcon", c = "Interface\\MoneyFrame\\UI-CopperIcon" }
 function Currency.Icons(copper, opts)
-  local text = Currency.Format(copper, opts)
-  if copper == nil then return text end
-  return (text:gsub("(%d)([gsc])", function(d, u) return d .. ICON[u] end))
+  if copper == nil then return "--" end
+  opts = opts or {}
+  local size = opts.size or 0
+  local function icon(u) return string.format("|T%s:%d:%d:2:0|t", ICON[u], size, size) end
+  local g, s, c, sign = Currency.Split(copper)
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = g .. icon("g") end
+  if s > 0 then parts[#parts + 1] = s .. icon("s") end
+  if c > 0 and not (opts.compact and g >= opts.compact) or (g == 0 and s == 0) then parts[#parts + 1] = c .. icon("c") end
+  local text = table.concat(parts, " ")
+  if sign < 0 and copper ~= 0 then text = "-" .. text end
+  return text
 end
 
 -- A short amount for tight columns, one unit only: "45c", "2.7s", "27s", "1.2g", "12g", "1.2kg".

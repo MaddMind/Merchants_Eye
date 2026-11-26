@@ -14,6 +14,8 @@ local KEY_LABEL = { shift = "Shift", alt = "Alt", ctrl = "Ctrl" }
 
 -- Money with the game's coin icons, like its own Sell Price line.
 local function coins(c) return ns.Currency.Icons(c, { compact = 100 }) end
+-- The AH Price line sits beside the game's Sell Price, so its coins match that line's size.
+local function bigCoins(c) return ns.Currency.Icons(c, { compact = 100, size = 14 }) end
 
 local function keys()
   return { shift = IsShiftKeyDown and IsShiftKeyDown(), alt = IsAltKeyDown and IsAltKeyDown(), ctrl = IsControlKeyDown and IsControlKeyDown() }
@@ -128,7 +130,7 @@ end
 function Tip.InlineLine(itemID, data, now)
   if not Tip.Wanted(itemID, data) then return nil end
   if ns.TooltipLines.LEVELS[level()] >= 2 then return nil end
-  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), coins)
+  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), bigCoins)
 end
 
 -- inlineDone: the AH Price line was already placed under the game's Sell Price line.
@@ -157,7 +159,7 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
     -- Plain view: blends into the game's tooltip. One AH Price line (under Sell Price when the
     -- item has one, else here), then a merchant flip or crate fill when there is one.
     if not inlineDone then
-      local l = ns.TooltipLines.Inline(q, coins)
+      local l = ns.TooltipLines.Inline(q, bigCoins)
       if l then addLines(tooltip, { l }) end
     end
     if #flip > 0 then tooltip:AddLine(" "); addLines(tooltip, flip) end
