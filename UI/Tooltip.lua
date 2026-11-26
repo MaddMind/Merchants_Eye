@@ -1,6 +1,6 @@
--- Item tooltips: appends Merchant's Eye's market lines to item tooltips through the game's
--- TooltipDataProcessor (Forever builds item tooltips with it), after other addons' lines.
--- Hold Shift for more and Alt for price history (both configurable). It stays out of the way of
+-- Item tooltips, through the game's TooltipDataProcessor (Forever builds item tooltips with it).
+-- Plain view: one "AH Price:" line right under the game's Sell Price, so it reads as part of the
+-- tooltip. Hold Shift for the full Merchant's Eye block and Alt for price history (configurable). It stays out of the way of
 -- other displays: nothing on Waylaid crates (auxForever prices their bundles) unless switched on,
 -- and nothing while AHledger's own tooltip block is on, so the same prices never show twice.
 local _, ns = ...
@@ -115,7 +115,26 @@ local function crateLines(itemID, data, now)
   return out
 end
 
-function Tip.Add(tooltip, itemID, data)
+-- The AH price as coins, like the game's own Sell Price line.
+local function coins(c)
+  if GetCoinTextureString then return GetCoinTextureString(c) end
+  return ns.Currency.Coins(c, { compact = 100 })
+end
+
+local function level()
+  local s = S()
+  return ns.TooltipLines.Level(keys(), s.detailKey, s.historyKey)
+end
+
+-- The plain "AH Price:" line, or nil when this item gets none (unwanted, Shift held, no price).
+function Tip.InlineLine(itemID, data, now)
+  if not Tip.Wanted(itemID, data) then return nil end
+  if ns.TooltipLines.LEVELS[level()] >= 2 then return nil end
+  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), coins)
+end
+
+-- inlineDone: the AH Price line was already placed under the game's Sell Price line.
+function Tip.Add(tooltip, itemID, data, inlineDone)
   local now = time()
   local flip = flipLines(itemID, now)
   local crate = {}
@@ -135,12 +154,22 @@ function Tip.Add(tooltip, itemID, data)
   end
   local s = S()
   local q = ns.Market.Quote(itemID, now)
-  local level = ns.TooltipLines.Level(keys(), s.detailKey, s.historyKey)
+  local lvl = level()
+  if ns.TooltipLines.LEVELS[lvl] < 2 then
+    -- Plain view: blends into the game's tooltip. One AH Price line (under Sell Price when the
+    -- item has one, else here), then a merchant flip or crate fill when there is one.
+    if not inlineDone then
+      local l = ns.TooltipLines.Inline(q, coins)
+      if l then addLines(tooltip, { l }) end
+    end
+    if #flip > 0 then tooltip:AddLine(" "); addLines(tooltip, flip) end
+    return inlineDone and "inline" or "plain"
+  end
   local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
   local owned = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemID, true) or nil
   local credits = ns.Sources.Credits(ns.db.settings.sources)
   local lines = ns.TooltipLines.Build(q, {
-    level = level, lines = s.lines, now = now, owned = owned, vendorSell = sell, layout = s.layout, noWarn = #flip > 0,
+    level = lvl, lines = s.lines, now = now, owned = owned, vendorSell = sell, layout = s.layout, noWarn = #flip > 0,
     vendorBuy = ns.Vendor and ns.Vendor.Price(itemID) or nil,
     trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID)) or nil,
     sourceLabel = sourceLabel(q),
@@ -157,16 +186,42 @@ function Tip.Add(tooltip, itemID, data)
   return "shown"
 end
 
-local function onItem(tooltip, data)
-  -- Only the game's own item tooltips (GameTooltip, ItemRefTooltip, shopping tooltips).
-  if not (tooltip and tooltip.AddDoubleLine) then return end
-  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+-- The tooltip being built and whether its AH Price line is placed, per tooltip.
+local building = setmetatable({}, { __mode = "k" })
+
+local function usable(tooltip)
+  return tooltip and tooltip.AddDoubleLine and not (tooltip.IsForbidden and tooltip:IsForbidden())
+end
+
+local function itemOf(tooltip, data)
   local itemID = data and data.id
   if not itemID and tooltip.GetItem then
     local _, link = tooltip:GetItem()
     itemID = link and tonumber(link:match("item:(%d+)"))
   end
-  local ok, err = pcall(Tip.Add, tooltip, itemID, data)
+  return itemID
+end
+
+local function onItemStart(tooltip, data)
+  if not usable(tooltip) then return end
+  building[tooltip] = { data = data, placed = false }
+end
+
+-- Right after the game's "Sell Price" line: our AH Price goes directly under it.
+local function onSellLine(tooltip)
+  local b = usable(tooltip) and building[tooltip]
+  if not b or b.placed then return end
+  local ok, l = pcall(Tip.InlineLine, itemOf(tooltip, b.data), b.data)
+  if not ok then ns.Diagnostics.Record("tooltip", l); return end
+  if l then addLines(tooltip, { l }); b.placed = true end
+end
+
+local function onItem(tooltip, data)
+  -- Only the game's own item tooltips (GameTooltip, ItemRefTooltip, shopping tooltips).
+  if not usable(tooltip) then return end
+  local b = building[tooltip]
+  building[tooltip] = nil
+  local ok, err = pcall(Tip.Add, tooltip, itemOf(tooltip, data), data, b and b.placed)
   if not ok then ns.Diagnostics.Record("tooltip", err) end
 end
 
@@ -175,6 +230,13 @@ function Tip.Hook()
   if hooked or not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType) then return end
   hooked = true
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, onItem)
+  -- Placing the AH Price under Sell Price needs the pre-call and line hooks; without them it
+  -- simply goes at the end.
+  if TooltipDataProcessor.AddTooltipPreCall and TooltipDataProcessor.AddLinePostCall
+    and Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
+    TooltipDataProcessor.AddTooltipPreCall(Enum.TooltipDataType.Item, onItemStart)
+    TooltipDataProcessor.AddLinePostCall(Enum.TooltipDataLineType.SellPrice, onSellLine)
+  end
 end
 
 ns.On("PLAYER_LOGIN", Tip.Hook)

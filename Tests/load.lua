@@ -61,13 +61,16 @@ local settingsOpened, settingsPanel
 Settings = { RegisterCanvasLayoutCategory = function(f) settingsPanel = f; return { GetID = function() return 7 end } end,
   RegisterAddOnCategory = function() end, OpenToCategory = function(id) settingsOpened = id end }
 local postCalls = {}
-TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) postCalls[#postCalls + 1] = fn end }
+local preCalls, linePostCalls = {}, {}
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) postCalls[#postCalls + 1] = fn end,
+  AddTooltipPreCall = function(kind, fn) preCalls[#preCalls + 1] = fn end,
+  AddLinePostCall = function(kind, fn) linePostCalls[kind] = fn end }
 function IsShiftKeyDown() return false end; function IsAltKeyDown() return false end; function IsControlKeyDown() return false end
 C_AddOns = { GetAddOnMetadata = function() return "test" end, IsAddOnLoaded = function() return false end }
 local chat = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
 SlashCmdList = {}
-Enum = { CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 } }
+Enum = { CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 }, TooltipDataLineType = { SellPrice = 11 } }
 C_TradeSkillUI = { GetRecipeInfo = function() return { relativeDifficulty = 1 } end, GetRecipeSchematic = function(id)
   return { outputItemID = 5000, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {
     { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 2589 } } } } }
@@ -344,8 +347,22 @@ local function plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 function tip:AddLine(t) self.lines[#self.lines + 1] = plain(t) end
 function tip:AddDoubleLine(l, r) self.lines[#self.lines + 1] = plain(l) .. "=" .. plain(r) end
 postCalls[1](tip, { id = 2589, lines = { { leftText = "Item2589" } } })
-check(tip.lines[2]:find("^Merchant's Eye \194\183 PvP Horde %(US%)=") and tip.lines[3] == "AH price=1s 00c", "tooltip block (plain view: one price): " .. table.concat(tip.lines, " | "))
-check(tip.lines[#tip.lines] == "Prices from AHledger (ahledger.com)", "AHledger credit last: " .. tostring(tip.lines[#tip.lines]))
+check(#tip.lines == 1 and tip.lines[1] == "AH Price: 1s 00c", "plain view: one AH Price line, no block: " .. table.concat(tip.lines, " | "))
+-- with a Sell Price line, the AH Price goes right under it, and not again at the end
+check(#preCalls == 1 and linePostCalls[11], "sell price line hook registered")
+local st = { lines = {} }; st.AddLine = tip.AddLine; st.AddDoubleLine = tip.AddDoubleLine
+local sd = { id = 2589, lines = { { leftText = "Item2589" } } }
+preCalls[1](st, sd)
+st:AddLine("Sell Price: 5c")
+linePostCalls[11](st, {})
+st:AddLine("Other addon line")
+postCalls[1](st, sd)
+check(table.concat(st.lines, " | ") == "Sell Price: 5c | AH Price: 1s 00c | Other addon line", "AH Price under Sell Price: " .. table.concat(st.lines, " | "))
+local dt = { lines = {} }; dt.AddLine = tip.AddLine; dt.AddDoubleLine = tip.AddDoubleLine
+IsShiftKeyDown = function() return true end
+postCalls[1](dt, { id = 2589, lines = { { leftText = "Item2589" } } })
+IsShiftKeyDown = function() return false end
+check(dt.lines[2]:find("^Merchant's Eye \194\183 PvP Horde %(US%)=") and dt.lines[#dt.lines] == "Prices from AHledger (ahledger.com)", "Shift: the full block with credit: " .. table.concat(dt.lines, " | "))
 local crateTip = { lines = {} }; crateTip.AddLine = tip.AddLine; crateTip.AddDoubleLine = tip.AddDoubleLine
 ns.Items.Name(5000)
 postCalls[1](crateTip, { id = 7777, lines = { { leftText = "Waylaid Crate: Test" },

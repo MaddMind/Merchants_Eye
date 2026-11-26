@@ -207,6 +207,11 @@ eq(hist, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c 
 eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 0, credit = "C" })), "Merchant's Eye|No market price for this item", "no price, no credit")
 eq(texts(TL.Build({ median = 99, snapshot = true }, { level = "basic", lines = {}, now = 0, sourceLabel = "Auctionator" })),
   "Merchant's Eye=Auctionator, shipped snapshot|AH price 99c", "median only, snapshot, source named")
+local cm = function(c) return C.Format(c) end
+eq(plain(TL.Inline(tq, cm).left), "AH Price: 1s 30c", "inline: one AH Price line")
+eq(plain(TL.Inline({ minBuyout = 1000, quantity = 2, median7d = 1000 }, cm).left), "AH Price: 10s 00c  (only 2 listed)", "inline: thin market noted")
+eq(plain(TL.Inline({ minBuyout = 5000, quantity = 50, median7d = 1000 }, cm).left), "AH Price: 10s 00c  (spike, usual price)", "inline: spike held to usual")
+eq(TL.Inline(nil, cm), nil, "inline: nothing without a price")
 eq(TL.Count(950), "950", "count"); eq(TL.Count(1234), "1.2k", "count k"); eq(TL.Count(13456), "13k", "count 13k"); eq(TL.Count(2000), "2k", "count trims")
 eq(TL.PaceText(10, 5), "Sells fast: ~10 a day, clears in under a day", "fast pace text")
 eq(TL.PaceText(2, 20), "Sells slowly: ~2 a day, clears in about 10 days", "slow pace text")
