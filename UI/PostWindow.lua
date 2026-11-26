@@ -70,18 +70,33 @@ local function setModeValue(mode, text)
   Win.DrawList(); Win.DrawDetail()
 end
 
--- The suggestion for a bag row, from the latest live search (nil before one arrived).
+-- Modes that need the live listings; before a search comes in these price at the market instead.
+local NEEDS_LISTINGS = { undercut = true, match = true }
+
+-- The suggestion for a bag row, from the latest live search. Before one has arrived it is our
+-- current price (Merchant's Eye's market price, or your mode when that needs no listings), with
+-- early = true; nil when there is nothing to go on yet.
 function Win.SuggestFor(row)
   local res = ns.Search.results[row.id]
-  if not res then return nil end
   local q = ns.Eye.Quote(row.id)
-  return ns.Pricing.Suggest({
-    tiers = res.tiers, ownQty = res.ownQty, have = row.count,
+  local market = q and (q.median or q.minBuyout)
+  local mode = Win.ModeFor(row.id)
+  if not res then
+    if NEEDS_LISTINGS[mode] then mode = "market" end
+    if mode ~= "margin" and not market then return nil end
+  end
+  local s = ns.Pricing.Suggest({
+    tiers = res and res.tiers, ownQty = res and res.ownQty, have = row.count,
     cost = ns.Eye.CostBasis(row.id, row.name), vendorSell = row.vendorSell,
-    market = q and (q.median or q.minBuyout), perDay = ns.Eye.SoldPerDay(row.id),
-    mode = Win.ModeFor(row.id), undercut = S().post.undercut, pct = S().post.pct, margin = S().post.margin,
+    market = market, perDay = ns.Eye.SoldPerDay(row.id),
+    mode = mode, undercut = S().post.undercut, pct = S().post.pct, margin = S().post.margin,
     cutBps = cutBps(),
-  }), res
+  })
+  if not res then
+    if s.basis == "none" then return nil end
+    s.early, s.notes = true, {}
+  end
+  return s, res
 end
 
 -- Layout: bag items on the left; on the right the picked item (quantity, duration), its pricing,
@@ -134,7 +149,7 @@ local function build(parent)
   -- Left: your bag items, grouped by kind
   local left = box(f, PAD, 0, LEFT_W, ITEM_ROWS * ITEM_H + 34)
   f.header = text(left, "GameFontNormal"); f.header:SetPoint("TOPLEFT", 10, -10)
-  f.priceAll = button(left, "Price all", 72, function() Win.PriceAll() end)
+  f.priceAll = button(left, "Check all", 72, function() Win.PriceAll() end)
   f.priceAll:SetPoint("TOPRIGHT", -6, -5)
   f.list = CreateFrame("Frame", nil, left)
   f.list:SetPoint("TOPLEFT", 5, -30); f.list:SetSize(LEFT_W - 10, ITEM_ROWS * ITEM_H)
@@ -247,6 +262,7 @@ end
 local function priceText(row)
   local s = Win.SuggestFor(row)
   if not s then return "|cff888888--|r" end
+  if s.early then return "|cffaaaaaa" .. C.Short(s.price) .. "|r" end -- our price, not checked yet
   if s.basis == "floor" then return "|cffff9933" .. C.Short(s.price) .. "|r" end
   return C.Short(s.price)
 end
@@ -372,8 +388,18 @@ function Win.DrawDetail()
   f.have:SetText(sel.count .. " in your bags")
   local s, res = Win.SuggestFor(sel)
   drawListings(res)
+  local waiting = ns.Search.IsOpen() and "Searching the auction house..." or "Open the auction house to price it"
   if not s then
-    f.why:SetText(ns.Search.IsOpen() and "Searching the auction house..." or "Open the auction house to price it")
+    f.why:SetText(waiting)
+    f.post:Disable()
+    Win.UpdateTotals()
+    return
+  end
+  if s.early then
+    -- Our price for now; the search replaces it (unless you typed one) when it comes in.
+    f.why:SetText(waiting .. "\n|cffaaaaaaUntil then: " .. (MODE_LABEL[s.basis] or "our price") .. "|r")
+    f.price:SetText(edited.price or C.Format(s.price))
+    f.qty:SetText(edited.qty or tostring(s.qty))
     f.post:Disable()
     Win.UpdateTotals()
     return
