@@ -4,23 +4,37 @@ Auction house helper for WoW: Forever, and the companion to
 [Merchant's Eye](https://github.com/MaddMind/Merchants_Eye). Eye tells you what is worth doing;
 Hand does it at the auction house.
 
-## What it does now (0.1)
+## What it does (0.2)
 
-- **Post window**, opens beside the auction house (or beside auxForever's window).
-  Lists the commodities in your bags. Pick one and Hand searches its live listings, then suggests:
-  - **Price**: 1c under the lowest *other* seller (your own auctions are never undercut), but never
-    below your **floor**: what you paid (from Eye's ledger) or the vendor price, after the AH cut.
-  - **Quantity**: about a day's sales (from Eye), minus what you already have listed. Without a
-    known sales pace, everything you have.
-  - Type your own price (`1g 2s 3c`, `25s`, `1.5g`) or quantity; the totals show the cut and deposit.
-  - **Post** puts it up. If the game warns that a price is unusual, the button turns into **Confirm**.
-- **Price all** searches every item in the list, one at a time, honouring the AH throttle.
+One window beside the auction house (or beside auxForever's window), with two tabs.
 
-Works without Merchant's Eye (live listings only, no costs or sales pace).
+**Search**
+- Type one or several searches separated by `;`, with filters after `/`:
+  `linen cloth/exact; wool cloth/exact`, `/rare/weapon/20-30`, `silk/<1g/<80%`, `/armor/+agility`.
+  Filters: `exact`, `usable`, a quality, an item type, a level or range, `<price`, `<NN%` of market,
+  and stats with `+` (read from the tooltip: `+agility`, `+shadow spell damage`).
+- Or use the dropdowns: quality, item type, stats (several at once), level, Exact, Usable.
+- Saved and recent searches on the right (Save keeps one; right-click removes).
+- Results: name, quantity, lowest price, and % of Merchant's Eye's market price (green at or
+  under 80%). Click a header to sort.
+- Buy: commodities by quantity (the cost walks the listings), then **Confirm** on the game's
+  quote; other items: pick an auction, **Buy**, then **Confirm**.
+- Merchant's Eye's shopping list can send its materials here (**Search in Hand**), with how many
+  you need filled in.
+
+**Post**
+- The commodities in your bags. Pick one and Hand searches its live listings and suggests a price
+  and quantity. Pricing dropdown: undercut the lowest (by an amount), match the lowest, market
+  price, a percent of market, or your cost plus a margin. Your choice is remembered per item.
+- Never below your **floor**: what you paid (from Eye's ledger) or the vendor price, after the cut.
+- Quantity: about a day's sales (from Eye), minus what you already have listed.
+- **Post** puts it up; if the game warns that a price is unusual, the button turns into **Confirm**.
+
+Works without Merchant's Eye (live listings only, no costs, market or sales pace).
 
 ## Commands
 
-`/mhand` post window · `/mhand status` · `/mhand undercut 1c` · `/mhand duration 12|24|48` ·
+`/mhand` window · `/mhand search` · `/mhand post` · `/mhand status` · `/mhand undercut 1c` · `/mhand duration 12|24|48` ·
 `/mhand auto on|off` (open with the auction house)
 
 ## Install and update
@@ -34,4 +48,4 @@ Clone this repository into `Interface\AddOns\MerchantsHand`, then double-click
 
 ## Next
 
-Undercut watch on your auctions, a shopping tab that buys Eye's list, browse and search.
+Undercut watch on your auctions.

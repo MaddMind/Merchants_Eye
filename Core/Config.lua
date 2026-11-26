@@ -8,7 +8,11 @@ Config.SCHEMA = 1
 
 Config.DEFAULTS = {
   post = {
+    mode = "undercut",     -- undercut, match, market, pct (of market), margin (over your cost)
+    itemModes = {},        -- [itemID] = mode last picked for that item
     undercut = 1,          -- copper under the lowest other seller
+    pct = 100,             -- percent of market for "pct"
+    margin = 20,           -- percent over your cost for "margin"
     duration = 2,          -- 1 = 12h, 2 = 24h, 3 = 48h
     cutBps = 500,          -- AH cut when Merchant's Eye is not there to say (unverified on Forever)
     autoOpen = true,       -- open the post window with the auction house

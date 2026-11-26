@@ -101,8 +101,11 @@ check(MerchantsHandAPI and MerchantsHandAPI.VERSION == 1, "MerchantsHandAPI publ
 
 -- Opening the AH opens the window, listing the cloth only (bound item and sword left out)
 fire("AUCTION_HOUSE_SHOW")
+local main = _G.MerchantsHandFrame
+check(main and main.shown and ns.Window.Current() == "search", "window opens with the auction house, on Search")
+ns.Window.Show("post")
 local f = _G.MerchantsHandPost
-check(f and f.shown, "post window opens with the auction house")
+check(f and f.shown and not _G.MerchantsHandSearch.shown, "Post tab shown, Search hidden")
 local rows = ns.PostWindow.Refresh()
 check(#rows == 1 and rows[1].id == 2589 and rows[1].count == 20, "one postable commodity, both stacks counted: " .. #rows)
 check(rows[1].vendorSell == 13, "vendor price kept")
@@ -120,6 +123,15 @@ check(s.floor == 42, "floor from your 40c cost after the 5% cut: " .. tostring(s
 check(f.price.text == "49c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
 check(f.post.enabled, "post enabled")
 check(f.totals.text:find("deposit", 1, true), "totals show the deposit: " .. f.totals.text)
+
+-- Pricing modes from the dropdown, remembered per item
+ns.PostWindow.SetMode("match")
+check(f.price.text == "50c" and MerchantsHandDB.settings.post.itemModes[2589] == "match", "match the lowest: " .. f.price.text)
+ns.PostWindow.SetMode("pct")
+f.modeValue.text = "90"; f.modeValue.scripts.OnEnterPressed(f.modeValue)
+check(f.price.text == "54c", "90% of the 60c market: " .. f.price.text)
+ns.PostWindow.SetMode("undercut")
+check(f.price.text == "49c", "back to undercut")
 
 -- A typed price is kept across refreshes
 f.price.scripts.OnTextChanged(f.price, true)
@@ -178,9 +190,100 @@ SlashCmdList.MERCHANTSHAND("duration 48")
 check(MerchantsHandDB.settings.post.duration == 3, "duration setting")
 SlashCmdList.MERCHANTSHAND("status")
 
+-- Search tab: two exact searches merged into one table, a stat filter read from tooltips
+local browseSent = {}
+local browseFor = {
+  ["linen cloth"] = { { itemKey = { itemID = 2589 }, totalQuantity = 104, minPrice = 50 } },
+  ["sword"] = { { itemKey = { itemID = 1200 }, totalQuantity = 1, minPrice = 900 },
+                { itemKey = { itemID = 1200, itemSuffix = 7 }, totalQuantity = 1, minPrice = 1500 } },
+}
+local current
+Enum.AuctionHouseFilter = { PoorQuality = 1, CommonQuality = 2, UncommonQuality = 3, RareQuality = 4, EpicQuality = 5, LegendaryQuality = 6, ArtifactQuality = 7, ExactMatch = 9, UsableOnly = 10 }
+C_AuctionHouse.SendBrowseQuery = function(q) browseSent[#browseSent + 1] = q; current = browseFor[q.searchString:lower()] or {} end
+C_AuctionHouse.GetBrowseResults = function() return current end
+C_AuctionHouse.HasFullBrowseResults = function() return true end
+C_AuctionHouse.GetItemKeyInfo = function(k) return { itemName = k.itemID == 2589 and "Linen Cloth" or "Sword", quality = k.itemID == 2589 and 1 or 2, isCommodity = k.itemID == 2589 } end
+C_TooltipInfo = { GetHyperlink = function(link)
+  if link == "item:1200::::::7" then return { lines = { { leftText = "Sword of the Monkey" }, { leftText = "+5 Agility" } } } end
+  return { lines = { { leftText = "Sword" }, { leftText = "+3 Stamina" } } }
+end }
+fire("AUCTION_HOUSE_SHOW")
+ns.Window.Show("search")
+local sp = _G.MerchantsHandSearch
+check(sp and sp.shown, "Search tab shown")
+check(ns.SearchPanel.Run("linen cloth/exact; sword"), "search runs")
+fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(#browseSent == 2 and browseSent[1].searchString == "linen cloth", "two searches sent one after the other")
+local hasExact = false
+for _, x in ipairs(browseSent[1].filters) do if x == 9 then hasExact = true end end
+check(hasExact and #browseSent[1].filters == 8, "exact plus every quality: " .. #browseSent[1].filters)
+check(#ns.Browse.rows == 3 and not ns.Browse.running, "results merged: " .. #ns.Browse.rows)
+check(ns.Browse.rows[1].name == "Linen Cloth" and ns.Browse.rows[1].pct == 83, "cheapest first, 50c is 83% of 60c")
+check(ns.SearchPanel.Status() == "" and #MerchantsHandDB.searches.recent == 1, "search kept in recent")
+browseSent = {}
+ns.SearchPanel.Choice().stats = { "Agility" }
+ns.SearchPanel.Run("sword")
+fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(#ns.Browse.rows == 1 and ns.Browse.rows[1].price == 1500, "only the Agility sword: " .. #ns.Browse.rows)
+check(browseSent[1].filters and browseSent[1].itemClassFilters, "query built")
+ns.SearchPanel.Reset()
+check(#ns.SearchPanel.Choice().stats == 0, "reset clears the dropdowns")
+local bad = ns.SearchPanel.Run("sword/shiny")
+check(not bad and ns.SearchPanel.Status():find("shiny", 1, true), "bad filter reported")
+
+-- Buying a non-commodity: pick an auction, Buy arms it, Confirm buys it out
+ns.SearchPanel.Run("sword")
+fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+local itemResults = { { auctionID = 77, quantity = 1, buyoutAmount = 900 }, { auctionID = 78, quantity = 1, buyoutAmount = 950, containsOwnerItem = true } }
+C_AuctionHouse.GetNumItemSearchResults = function() return #itemResults end
+C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return itemResults[i] end
+local bid
+C_AuctionHouse.PlaceBid = function(id, amount) bid = { id, amount } end
+local swordRow
+for _, r in ipairs(ns.Browse.rows) do if not r.key.itemSuffix then swordRow = r end end
+ns.SearchPanel.Select(swordRow)
+fire("ITEM_SEARCH_RESULTS_UPDATED", swordRow.key)
+local lst = ns.Browse.listings[ns.Results.KeyString(swordRow.key)]
+check(lst and #lst == 1 and lst[1].auctionID == 77, "own auctions left out of the buy list")
+ns.SearchPanel.Pick(lst[1])
+check(ns.SearchPanel.Buy() and ns.Buy.Phase() == "quoted" and not bid, "first click only arms")
+check(ns.SearchPanel.Buy() and bid and bid[1] == 77 and bid[2] == 900, "Confirm buys out at the shown price")
+fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 77)
+check(not ns.Buy.Busy() and ns.SearchPanel.Status():find("Bought", 1, true), "bought: " .. ns.SearchPanel.Status())
+
+-- Buying a commodity: quantity walk, quote, confirm
+local started, confirmed2
+C_AuctionHouse.StartCommoditiesPurchase = function(id, q) started = { id, q } end
+C_AuctionHouse.ConfirmCommoditiesPurchase = function(id, q) confirmed2 = { id, q } end
+C_AuctionHouse.GetQuoteDurationRemaining = function() return nil end
+ns.SearchPanel.Run("linen cloth")
+fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+ns.SearchPanel.Select(ns.Browse.rows[1])
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+sp.qty.text = "6"
+local w = ns.SearchPanel.Estimate()
+check(w and w.total == 4 * 50 + 2 * 55, "walks the listings for 6: " .. tostring(w and w.total))
+check(ns.SearchPanel.Buy() and started and started[2] == 6, "Buy asks for a quote")
+fire("COMMODITY_PRICE_UPDATED", 52, 312)
+check(ns.Buy.Phase() == "quoted" and sp.buy.text == "Confirm", "quote shown, Confirm offered")
+check(ns.SearchPanel.Buy() and confirmed2 and confirmed2[2] == 6, "Confirm pays")
+fire("COMMODITY_PURCHASE_SUCCEEDED")
+check(not ns.Buy.Busy(), "purchase done")
+
+-- Merchant's Eye's shopping list sends its materials
+browseSent = {}
+local okItems = MerchantsHandAPI.SearchItems({ { id = 2589, qty = 12 }, { id = 1200, qty = 1 }, { id = 999999, qty = 3 } })
+check(okItems and #browseSent == 1 and browseSent[1].searchString == "Linen Cloth", "list search sends exact names")
+fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check(ns.SearchPanel.Need(2589) == 12 and ns.SearchPanel.Status():find("not loaded", 1, true), "needs kept, unknown item reported")
+for _, r in ipairs(ns.Browse.rows) do if r.id == 2589 then ns.SearchPanel.Select(r) end end
+check(sp.qty.text == "12", "quantity filled in from the list: " .. sp.qty.text)
+
 -- Closing the AH closes the window and stops searches
 fire("AUCTION_HOUSE_CLOSED")
-check(not f.shown and not ns.Search.IsOpen(), "closes with the auction house")
+check(not main.shown and not ns.Search.IsOpen(), "closes with the auction house")
 check(ns.Search.Queue({ 2589 }) == 0, "no searches while closed")
 
 check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))

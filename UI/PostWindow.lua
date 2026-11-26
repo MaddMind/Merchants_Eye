@@ -1,11 +1,10 @@
--- The post window: commodities in your bags, a suggested price and quantity for the one you pick,
--- and a Post button. Opens beside the auction house (beside auxForever's window when that is
--- open; aux is never moved or changed). Drag the title to move it; the position is kept.
+-- The Post tab: commodities in your bags, a suggested price and quantity for the one you pick,
+-- and a Post button.
 local _, ns = ...
 local Win = {}
 ns.PostWindow = Win
 
-local WIDTH, ROWS, ROW_H, PAD = 360, 8, 20, 12
+local ROWS, ROW_H, PAD = 8, 20, 12
 local C = ns.Currency
 local f, rows, sel, offset = nil, {}, nil, 0
 local edited = {} -- price/qty the player typed for the selected item, kept until it changes
@@ -37,6 +36,40 @@ end
 
 local function cutBps() return ns.Eye.CutBps() or S().post.cutBps end
 
+-- The pricing mode for an item: the one last picked for it, else the last one picked at all.
+function Win.ModeFor(id)
+  local p = S().post
+  return (id and p.itemModes[id]) or p.mode
+end
+
+local MODE_LABEL = {}
+for _, m in ipairs(ns.Pricing.MODES) do MODE_LABEL[m[1]] = m[2] end
+
+function Win.SetMode(mode)
+  local p = S().post
+  p.mode = mode
+  if sel then p.itemModes[sel.id] = mode end
+  edited.price = nil
+  Win.DrawList(); Win.DrawDetail()
+end
+
+-- The amount the mode takes, as typed text: undercut in money, pct and margin in percent.
+local function modeValueText(mode)
+  local p = S().post
+  if mode == "undercut" then return C.Format(p.undercut) end
+  if mode == "pct" then return tostring(p.pct) end
+  if mode == "margin" then return tostring(p.margin) end
+end
+
+local function setModeValue(mode, text)
+  local p = S().post
+  if mode == "undercut" then local v = C.Parse(text); if v then p.undercut = v end
+  elseif mode == "pct" then local v = tonumber(text); if v and v > 0 then p.pct = v end
+  elseif mode == "margin" then local v = tonumber(text); if v then p.margin = v end end
+  edited.price = nil
+  Win.DrawList(); Win.DrawDetail()
+end
+
 -- The suggestion for a bag row, from the latest live search (nil before one arrived).
 function Win.SuggestFor(row)
   local res = ns.Search.results[row.id]
@@ -46,54 +79,33 @@ function Win.SuggestFor(row)
     tiers = res.tiers, ownQty = res.ownQty, have = row.count,
     cost = ns.Eye.CostBasis(row.id, row.name), vendorSell = row.vendorSell,
     market = q and (q.median or q.minBuyout), perDay = ns.Eye.SoldPerDay(row.id),
-    undercut = S().post.undercut, cutBps = cutBps(),
+    mode = Win.ModeFor(row.id), undercut = S().post.undercut, pct = S().post.pct, margin = S().post.margin,
+    cutBps = cutBps(),
   }), res
 end
 
-local function position()
-  f:ClearAllPoints()
-  local p = S().window
-  if p.point then f:SetPoint(p.point, UIParent, p.rel or p.point, p.x or 0, p.y or 0); return end
-  local aux = _G.aux_frame
-  if ns.Search.AuxShown and ns.Search.AuxShown() and aux then
-    f:SetPoint("TOPLEFT", aux, "TOPRIGHT", 8, 0)
-  elseif AuctionHouseFrame and AuctionHouseFrame:IsShown() then
-    f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 8, 0)
-  else
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  end
-end
-
-local function build()
-  f = CreateFrame("Frame", "MerchantsHandPost", UIParent, "BackdropTemplate")
-  f:SetSize(WIDTH, 470)
-  f:SetFrameStrata("HIGH")
-  f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-  f:SetBackdropColor(0.06, 0.06, 0.08, 1)
-  f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-  f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local point, _, rel, x, y = self:GetPoint()
-    S().window = { point = point, rel = rel, x = x, y = y }
-  end)
-  f:Hide()
-  table.insert(UISpecialFrames, "MerchantsHandPost")
-
-  f.title = text(f, "GameFontNormal"); f.title:SetPoint("TOPLEFT", PAD, -PAD)
-  f.title:SetText("Merchant's Hand: Post")
-  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -2, -2)
-
-  f.header = text(f); f.header:SetPoint("TOPLEFT", PAD, -36)
+local function build(parent)
+  f = CreateFrame("Frame", "MerchantsHandPost", parent)
+  f.header = text(f); f.header:SetPoint("TOPLEFT", PAD, -4)
   f.priceAll = button(f, "Price all", 80, function() Win.PriceAll() end)
-  f.priceAll:SetPoint("TOPRIGHT", -PAD, -32)
+  f.priceAll:SetPoint("TOPRIGHT", -PAD, 0)
+  f.mode = ns.Widgets.Dropdown(f, { width = 170,
+    label = function() return MODE_LABEL[Win.ModeFor(sel and sel.id)] or "Undercut the lowest" end,
+    items = function()
+      local cur, out = Win.ModeFor(sel and sel.id), {}
+      for _, m in ipairs(ns.Pricing.MODES) do out[#out + 1] = { text = m[2], value = m[1], checked = m[1] == cur } end
+      return out
+    end,
+    onPick = function(v) Win.SetMode(v) end })
+  f.mode:SetPoint("RIGHT", f.priceAll, "LEFT", -110, 0)
+  f.modeValue = editBox(f, 50)
+  f.modeValue:SetPoint("LEFT", f.mode, "RIGHT", 6, 0)
+  f.modeValue:SetScript("OnEnterPressed", function(self) self:ClearFocus(); setModeValue(Win.ModeFor(sel and sel.id), self:GetText()) end)
+  f.modeValue:SetScript("OnEditFocusLost", function(self) setModeValue(Win.ModeFor(sel and sel.id), self:GetText()) end)
+  f.modeUnit = text(f); f.modeUnit:SetPoint("LEFT", f.modeValue, "RIGHT", 2, 0)
 
   f.list = CreateFrame("Frame", nil, f)
-  f.list:SetPoint("TOPLEFT", PAD, -58); f.list:SetPoint("TOPRIGHT", -PAD, -58)
+  f.list:SetPoint("TOPLEFT", PAD, -26); f.list:SetPoint("TOPRIGHT", -PAD, -26)
   f.list:SetHeight(ROWS * ROW_H)
   f.list:EnableMouseWheel(true)
   f.list:SetScript("OnMouseWheel", function(_, delta) Win.Scroll(-delta) end)
@@ -116,7 +128,7 @@ local function build()
     f.list[i] = b
   end
 
-  local y = -58 - ROWS * ROW_H - 10
+  local y = -26 - ROWS * ROW_H - 10
   f.item = text(f, "GameFontNormal"); f.item:SetPoint("TOPLEFT", PAD, y); f.item:SetPoint("RIGHT", -PAD, 0)
   f.lines = {}
   for i = 1, 5 do
@@ -173,7 +185,19 @@ local function setLines(t)
   for i = 1, #f.lines do f.lines[i]:SetText(t[i] or "") end
 end
 
+local function drawMode()
+  local mode = Win.ModeFor(sel and sel.id)
+  f.mode:Refresh()
+  local v = modeValueText(mode)
+  if v then
+    f.modeValue:Show(); f.modeUnit:Show()
+    if not (f.modeValue.HasFocus and f.modeValue:HasFocus()) then f.modeValue:SetText(v) end
+    f.modeUnit:SetText(mode == "undercut" and "under" or "%")
+  else f.modeValue:Hide(); f.modeUnit:Hide() end
+end
+
 function Win.DrawDetail()
+  drawMode()
   if not sel then
     f.item:SetText("Pick an item to post")
     setLines({}); f.price:SetText(""); f.qty:SetText(""); f.totals:SetText("")
@@ -268,15 +292,9 @@ function Win.Refresh()
   return rows
 end
 
-function Win.Show()
-  if not f then build() end
-  position()
-  f:Show()
-  Win.Refresh()
-end
-
-function Win.Hide() if f then f:Hide() end end
-function Win.Toggle() if f and f:IsShown() then Win.Hide() else Win.Show() end end
+function Win.Show() ns.Window.Show("post") end
+function Win.Hide() ns.Window.Hide() end
+function Win.Toggle() ns.Window.Toggle("post") end
 function Win.Frame() return f end
 function Win.Selected() return sel end
 function Win.Status() return status end
@@ -307,5 +325,7 @@ ns.Poster.onUpdate = function(kind, id, info)
 end
 
 ns.On("BAG_UPDATE_DELAYED", function() Win.Refresh() end)
+
+ns.Window.Add("post", "Post", function(parent) build(parent); return f end, function() Win.Refresh() end)
 
 return Win

@@ -15,14 +15,20 @@ ns.On("ADDON_LOADED", function(_, loaded)
 end)
 
 ns.On("AUCTION_HOUSE_SHOW", function()
-  if ns.db.settings.post.autoOpen then ns.PostWindow.Show() end
+  if ns.db.settings.post.autoOpen then ns.Window.Show() end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function() ns.PostWindow.Hide() end)
+ns.On("AUCTION_HOUSE_CLOSED", function() ns.Window.Hide() end)
 
 -- MerchantsHandAPI: what other addons (Merchant's Eye) may ask Hand. Version 1.
 MerchantsHandAPI = {
   VERSION = 1,
   GetVersion = function() return ns.version end,
+  -- Opens the Search tab and runs an exact search for each item, { {id, qty, name?} }, with qty
+  -- filled in to buy. The auction house must be open. Returns true, or false and why.
+  SearchItems = function(items)
+    if not ns.db then return false, "Merchant's Hand is still loading" end
+    return ns.SearchPanel.RunItems(items)
+  end,
   -- Your listed quantity and lowest price for an item, from the last search this session.
   GetListed = function(itemID)
     local r = ns.Search.results[itemID]
@@ -45,8 +51,12 @@ SLASH_MERCHANTSHAND2 = "/merchantshand"
 SlashCmdList.MERCHANTSHAND = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   local s = ns.db.settings.post
-  if msg == "" or msg == "post" then
-    ns.PostWindow.Toggle()
+  if msg == "" then
+    ns.Window.Toggle()
+  elseif msg == "post" then
+    ns.Window.Toggle("post")
+  elseif msg == "search" then
+    ns.Window.Toggle("search")
   elseif msg == "status" then
     status()
   elseif msg:match("^undercut") then
@@ -60,6 +70,6 @@ SlashCmdList.MERCHANTSHAND = function(msg)
     s.autoOpen = msg == "auto on"
     ns.Print("opens with the auction house: " .. (s.autoOpen and "yes" or "no"))
   else
-    ns.Print("/mhand  post window   |  /mhand status  |  /mhand undercut 1c  |  /mhand duration 12|24|48  |  /mhand auto on|off")
+    ns.Print("/mhand  window  |  /mhand search  |  /mhand post  |  /mhand status  |  /mhand undercut 1c  |  /mhand duration 12|24|48  |  /mhand auto on|off")
   end
 end

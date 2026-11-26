@@ -32,30 +32,61 @@ function P.Floor(cost, vendorSell, cutBps)
   return f
 end
 
+P.MODES = {
+  { "undercut", "Undercut the lowest" }, { "match", "Match the lowest" }, { "market", "Market price" },
+  { "pct", "Percent of market" }, { "margin", "Your cost plus margin" },
+}
+
 -- o = {
 --   tiers      other sellers' listings, cheapest first: { {unitPrice, quantity} }
 --   ownQty     units you already have listed;  have  units in your bags
 --   cost       your average cost (Merchant's Eye ledger), vendorSell  vendor price per unit
---   market     market price when nobody is listing (Eye's median); perDay  sales a day (Eye)
---   undercut   copper under the lowest seller (default 1); cutBps
+--   market     market price (Eye's median); perDay  sales a day (Eye)
+--   mode       "undercut" (default), "match", "market", "pct" (pct of market), "margin" (cost + margin%)
+--   undercut   copper under the lowest seller (default 1); pct (default 100); margin (default 20)
+--   cutBps
 -- }
 -- Returns { price, qty, floor, lowest, lowestQty, basis, cheaper, notes = {} }
---   basis: "undercut" (just under the lowest seller), "floor" (the lowest is below your floor,
---   so you would not be first), "market" (nobody listing), "none" (no price known: type one).
+--   basis: the mode used ("undercut", "match", "market", "pct", "margin"), "floor" when the price
+--   was raised to your floor (your cost or the vendor price), or "none" (no price known: type one).
 --   cheaper: units listed below the suggested price.
 function P.Suggest(o)
   local cutBps = o.cutBps or 500
   local r = { notes = {}, floor = P.Floor(o.cost, o.vendorSell, cutBps), cheaper = 0 }
   local first = o.tiers and o.tiers[1]
   r.lowest, r.lowestQty = first and first.unitPrice, first and first.quantity
-  if r.lowest then
-    r.price, r.basis = max(1, r.lowest - (o.undercut or 1)), "undercut"
-  elseif o.market then
+  local function note(t) r.notes[#r.notes + 1] = t end
+  local undercut = r.lowest and max(1, r.lowest - (o.undercut or 1))
+  local mode = o.mode or "undercut"
+  if mode == "match" then
+    r.price, r.basis = r.lowest, "match"
+  elseif mode == "market" then
     r.price, r.basis = o.market, "market"
-    r.notes[#r.notes + 1] = "Nobody else is listing it: priced at the market"
+    if not o.market then note("No market price") end
+  elseif mode == "pct" then
+    local pct = o.pct or 100
+    r.price, r.basis = o.market and max(1, floor(o.market * pct / 100 + 0.5)), "pct"
+    if not o.market then note("No market price") end
+  elseif mode == "margin" then
+    local m = o.margin or 20
+    if o.cost and o.cost > 0 then
+      r.price, r.basis = returning(ceil(o.cost * (100 + m) / 100), cutBps), "margin"
+    else
+      note("No cost known for a margin")
+    end
   else
-    r.basis = "none"
-    r.notes[#r.notes + 1] = "No price known: type one"
+    r.price, r.basis = undercut, "undercut"
+  end
+  if not r.price then
+    -- Fall back: just under the lowest seller, else the market.
+    if undercut then r.price, r.basis = undercut, "undercut"; note("Using 1 under the lowest instead")
+    elseif o.market then
+      r.price, r.basis = o.market, "market"
+      note("Nobody else is listing it: priced at the market")
+    else
+      r.basis = "none"
+      note("No price known: type one")
+    end
   end
   if r.price and r.price < r.floor then
     r.price, r.basis = r.floor, "floor"

@@ -1,0 +1,111 @@
+-- Small widgets shared by the panels: text, buttons, edit boxes and our own dropdown menu (a
+-- button that opens a list below it; one menu open at a time).
+local _, ns = ...
+local W = {}
+ns.Widgets = W
+
+function W.Text(parent, template, justify)
+  local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
+  fs:SetJustifyH(justify or "LEFT")
+  if fs.SetWordWrap then fs:SetWordWrap(false) end
+  return fs
+end
+
+function W.Button(parent, label, w, onClick)
+  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  b:SetSize(w, 22); b:SetText(label)
+  b:SetScript("OnClick", onClick)
+  return b
+end
+
+function W.Edit(parent, w, numeric)
+  local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+  e:SetSize(w, 20); e:SetAutoFocus(false)
+  if numeric then e:SetNumeric(true) end
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  return e
+end
+
+local menu, menuOwner
+local MENU_ROW = 16
+
+local function closeMenu()
+  if menu then menu:Hide() end
+  menuOwner = nil
+end
+W.CloseMenu = closeMenu
+
+local function menuFrame()
+  if menu then return menu end
+  menu = CreateFrame("Frame", "MerchantsHandMenu", UIParent, "BackdropTemplate")
+  menu:SetFrameStrata("DIALOG")
+  menu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  menu:SetBackdropColor(0.1, 0.1, 0.12, 1)
+  menu:SetBackdropBorderColor(0.5, 0.5, 0.55, 1)
+  menu:EnableMouse(true)
+  menu.rows = {}
+  menu:Hide()
+  table.insert(UISpecialFrames, "MerchantsHandMenu")
+  return menu
+end
+
+-- A dropdown. opts = {
+--   width, items = function() -> { {text, value, checked} }, onPick(value, item),
+--   multi = true keeps the menu open so several can be ticked, label = function() -> button text }
+function W.Dropdown(parent, opts)
+  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  b:SetSize(opts.width or 110, 22)
+  function b:Refresh() self:SetText((opts.label and opts.label()) or "") end
+  b:SetScript("OnClick", function(self)
+    if menuOwner == self then closeMenu(); return end
+    local m = menuFrame()
+    menuOwner = self
+    local items = opts.items()
+    local w = math.max(opts.width or 110, opts.menuWidth or 0)
+    for i, it in ipairs(items) do
+      local r = m.rows[i]
+      if not r then
+        r = CreateFrame("Button", nil, m)
+        r:SetHeight(MENU_ROW)
+        r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 1, 1, 0.15)
+        r.text = W.Text(r); r.text:SetPoint("LEFT", 6, 0); r.text:SetPoint("RIGHT", -6, 0)
+        m.rows[i] = r
+      end
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", m, "TOPLEFT", 4, -4 - (i - 1) * MENU_ROW)
+      r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, -4 - (i - 1) * MENU_ROW)
+      r.text:SetText((it.checked and "|cff55ff55+|r " or "   ") .. it.text)
+      r:SetScript("OnClick", function()
+        opts.onPick(it.value, it)
+        self:Refresh()
+        if opts.multi then
+          menuOwner = nil
+          self:GetScript("OnClick")(self) -- reopen with the new ticks
+        else
+          closeMenu()
+        end
+      end)
+      r:Show()
+    end
+    for i = #items + 1, #m.rows do m.rows[i]:Hide() end
+    m:SetSize(w, 8 + #items * MENU_ROW)
+    m:ClearAllPoints()
+    m:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
+    m:Show()
+  end)
+  b:Refresh()
+  return b
+end
+
+-- A toggle button: lit when on.
+function W.Toggle(parent, label, w, get, set)
+  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+  b:SetSize(w, 22)
+  function b:Refresh() self:SetText(get() and ("|cff55ff55" .. label .. "|r") or label) end
+  b:SetScript("OnClick", function(self) set(not get()); self:Refresh() end)
+  b:Refresh()
+  return b
+end
+
+return W

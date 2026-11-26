@@ -1,6 +1,6 @@
 -- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Services/Pricing.lua" }) do assert(loadfile(f))("MerchantsHand", ns) end
+for _, f in ipairs({ "Core/Currency.lua", "Services/Pricing.lua", "Services/Query.lua", "Services/Results.lua" }) do assert(loadfile(f))("MerchantsHand", ns) end
 
 local passed, failed = 0, 0
 local function eq(a, b, msg)
@@ -57,6 +57,78 @@ s = P.Suggest({ tiers = {}, have = 5, market = 50, vendorSell = 80 }); eq(s.pric
 
 -- Never below 1c
 eq(P.Suggest({ tiers = { { unitPrice = 1, quantity = 1 } }, have = 1 }).price, 1, "1c minimum")
+
+-- Pricing modes
+local m = { tiers = tiers, have = 5, market = 600, cost = 400, cutBps = 500 }
+local function with(t) local x = {}; for k, v in pairs(m) do x[k] = v end; for k, v in pairs(t) do x[k] = v end; return P.Suggest(x) end
+eq(with({ mode = "match" }).price, 500, "match the lowest")
+eq(with({ mode = "market" }).price, 600, "market")
+eq(with({ mode = "pct", pct = 90 }).price, 540, "90% of market")
+local mg = with({ mode = "margin", margin = 25 }); eq(mg.basis, "margin", "margin basis")
+eq(P.Net(mg.price, 1, 500) >= 500 and P.Net(mg.price - 1, 1, 500) < 500, true, "cost + 25% after the cut: " .. mg.price)
+eq(with({ mode = "margin", cost = false }).basis, "undercut", "no cost: margin falls back to undercut")
+eq(with({ mode = "market", market = false }).price, 499, "no market: falls back to undercut")
+eq(with({ mode = "pct", pct = 50 }).basis, "floor", "half of market is under the cost floor")
+eq(with({ mode = "match", tiers = {} }).price, 600, "nobody listing: match falls back to market")
+
+-- Query
+local Q, R = ns.Query, ns.Results
+local qs = Q.Parse("linen cloth/exact; wool cloth/EXACT")
+eq(#qs, 2, "two searches"); eq(qs[1].text, "linen cloth", "name kept"); eq(qs[1].exact, true, "exact")
+eq(qs[2].exact, true, "filters ignore case")
+qs = Q.Parse("/rare/epic/weapon/30-20/usable")
+eq(qs[1].text, "", "no name"); eq(#qs[1].qualities, 2, "two qualities"); eq(qs[1].qualities[1], 3, "rare")
+eq(qs[1].class, 2, "weapon"); eq(qs[1].minLevel, 20, "level range ordered"); eq(qs[1].maxLevel, 30, "max level")
+eq(qs[1].usable, true, "usable")
+qs = Q.Parse("silk/<1g 50s/<80%")
+eq(qs[1].maxPrice, 15000, "price cap"); eq(qs[1].maxPct, 80, "market cap")
+eq(Q.Parse("bolt/25")[1].minLevel, 25, "single level")
+eq(Q.Parse("x/trade")[1].class, 7, "trade goods")
+local bad, why = Q.Parse("linen/shiny"); eq(bad, nil, "unknown filter refused"); eq(why:find("/shiny", 1, true) ~= nil, true, "says which")
+eq(Q.Parse(""), nil, "empty refused"); eq(Q.Parse(" ; ; "), nil, "only separators refused")
+eq(Q.Parse("/<5g"), nil, "a price cap alone is not a search")
+eq(Q.Parse("/exact"), nil, "exact needs a name")
+eq(#Q.Parse("a;b;;c"), 3, "empty parts skipped")
+-- Stat filters: every word on one tooltip line
+qs = Q.Parse("/armor/+shadow spell damage/+agility")
+eq(#qs[1].stats, 2, "two stat filters"); eq(qs[1].stats[1][1], "shadow", "stat words")
+eq(Q.Parse("/+agility") ~= nil, true, "a stat alone is a search")
+eq(Q.StatsMatch(qs[1].stats, { "Leather", "+5 Agility", "Equip: Increases damage done by Shadow spells and effects by up to 7." }), true, "both stats found")
+eq(Q.StatsMatch(qs[1].stats, { "+5 Agility", "+7 Shadow Resistance" }), false, "resistance is not spell damage")
+eq(Q.StatsMatch(Q.Parse("/+shadow spell damage")[1].stats, { "+7 Shadow Spell Damage" }), true, "suffix wording")
+eq(Q.StatsMatch(Q.Parse("/+agi")[1].stats, { "+5 Agility" }), true, "word starts match")
+eq(Q.StatsMatch(Q.Parse("/+int")[1].stats, { "Requires Level 20, Paint" }), false, "no match inside a word")
+eq(Q.StatsMatch({}, {}), true, "no stat filters keep everything")
+local recent = { "Wool", "Silk" }
+Q.Remember(recent, "silk"); eq(recent[1], "silk", "recent moves to front"); eq(#recent, 2, "no repeat")
+for i = 1, 12 do Q.Remember(recent, "q" .. i, 10) end; eq(#recent, 10, "recent capped")
+
+-- Dropdown choices
+local pw = Q.ParseWith("", { qualities = { 3 }, class = 2 })
+eq(#pw, 1, "dropdowns alone search"); eq(pw[1].class, 2, "type from dropdown"); eq(pw[1].qualities[1], 3, "quality from dropdown")
+pw = Q.ParseWith("sword/epic", { qualities = { 3 }, class = 2, stats = { { "agility" } }, minLevel = 10, maxLevel = 20, exact = true })
+eq(pw[1].qualities[1], 4, "typed quality wins"); eq(#pw[1].qualities, 1, "not mixed"); eq(pw[1].minLevel, 10, "level from dropdown")
+eq(#pw[1].stats, 1, "stat from dropdown"); eq(pw[1].exact, true, "exact from toggle")
+eq(Q.ParseWith("", {}), nil, "nothing at all refused")
+eq(Q.ParseWith("/+agility", { stats = { { "stamina" } } })[1].stats[2][1], "stamina", "stats add up")
+
+-- Results
+eq(R.KeyString({ itemID = 5, itemLevel = 10 }), "5:10:0:0", "key string")
+eq(R.Pct(80, 100), 80, "pct"); eq(R.Pct(80, nil), nil, "pct without market")
+local rows, seen = {}, {}
+R.Collect(rows, seen, { { key = { itemID = 1 }, name = "B", price = 90, market = 100 },
+  { key = { itemID = 2 }, name = "A", price = 50, market = 100 }, { key = { itemID = 3 }, name = "C" } })
+R.Collect(rows, seen, { { key = { itemID = 1 }, name = "B again", price = 1 } })
+eq(#rows, 3, "repeats dropped"); eq(rows[1].pct, 90, "pct added")
+R.Sort(rows, "price"); eq(rows[1].name, "A", "sort by price"); eq(rows[3].name, "C", "no price last")
+R.Sort(rows, "price", true); eq(rows[1].name, "B", "sort descending"); eq(rows[3].name, "C", "no price still last")
+R.Sort(rows, "name"); eq(rows[1].name, "A", "sort by name")
+local capped = R.Collect({}, {}, { { key = 1, price = 90, market = 100 }, { key = 2, price = 70, market = 100 }, { key = 3, price = 10 } }, { maxPct = 80 })
+eq(#capped, 1, "market cap drops dear and unknown"); eq(capped[1].price, 70, "cheap kept")
+eq(#R.Collect({}, {}, { { key = 1, price = 90 }, { key = 2, price = 200 } }, { maxPrice = 100 }), 1, "price cap")
+local w = R.Walk({ { unitPrice = 10, quantity = 3 }, { unitPrice = 12, quantity = 5 } }, 5)
+eq(w.total, 54, "walk total"); eq(w.top, 12, "walk top price"); eq(w.enough, true, "enough")
+eq(R.Walk({ { unitPrice = 10, quantity = 3 } }, 5).got, 3, "walk short")
 
 print(passed .. " passed, " .. failed .. " failed")
 os.exit(failed == 0 and 0 or 1)

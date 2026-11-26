@@ -1,0 +1,165 @@
+-- Search text: several searches separated by ";", each a name followed by "/" filters.
+--   linen cloth/exact; wool cloth/exact     two exact searches, results in one table
+--   /rare/weapon/20-30                      rare weapons for levels 20-30, any name
+--   silk/<1g/<80%                           under 1g each and at most 80% of the market price
+-- Filters: exact, usable, a quality (poor common uncommon rare epic legendary), an item type
+-- (consumable container weapon gem armor reagent trade enhancement recipe quest misc glyph pet),
+-- a level or level range (20, 20-30), a price cap (<1g 50s), a market cap (<80%) and stats read
+-- from the tooltip (+agility, +shadow spell damage; every word on one tooltip line).
+-- Pure: returns plain tables, no WoW calls.
+local _, ns = ...
+local Query = {}
+ns.Query = Query
+
+Query.QUALITIES = { poor = 0, common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5 }
+Query.CLASSES = {
+  consumable = 0, container = 1, bag = 1, weapon = 2, gem = 3, armor = 4, reagent = 5,
+  trade = 7, tradegoods = 7, ["trade goods"] = 7, enhancement = 8, recipe = 9, quest = 12,
+  misc = 15, miscellaneous = 15, glyph = 16, pet = 17,
+}
+Query.MAX = 10 -- searches in one go
+
+local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+local function filter(q, tok)
+  if tok == "exact" then q.exact = true; return true end
+  if tok == "usable" then q.usable = true; return true end
+  if Query.QUALITIES[tok] then q.qualities[#q.qualities + 1] = Query.QUALITIES[tok]; return true end
+  if Query.CLASSES[tok] then q.class = Query.CLASSES[tok]; return true end
+  local a, b = tok:match("^(%d+)%s*%-%s*(%d+)$")
+  if a then
+    a, b = tonumber(a), tonumber(b)
+    q.minLevel, q.maxLevel = math.min(a, b), math.max(a, b)
+    return true
+  end
+  local n = tok:match("^(%d+)$")
+  if n then q.minLevel, q.maxLevel = tonumber(n), tonumber(n); return true end
+  local stat = tok:match("^%+%s*(.+)$")
+  if stat then
+    local words = {}
+    for w in stat:gmatch("%a+") do words[#words + 1] = w end
+    if #words > 0 then q.stats[#q.stats + 1] = words; return true end
+  end
+  local pct = tok:match("^<%s*(%d+)%s*%%$")
+  if pct then q.maxPct = tonumber(pct); return true end
+  local money = tok:match("^<%s*(.+)$")
+  if money then
+    local c = ns.Currency.Parse(money)
+    if c then q.maxPrice = c; return true end
+  end
+  return false
+end
+
+-- Returns { {text, exact, usable, qualities = {}, class, minLevel, maxLevel, maxPrice, maxPct, source} }
+-- or nil and a message saying what was not understood.
+function Query.Parse(text)
+  local out = {}
+  for part in (tostring(text or "") .. ";"):gmatch("([^;]*);") do
+    part = trim(part)
+    if part ~= "" then
+      local pieces = {}
+      for p in (part .. "/"):gmatch("([^/]*)/") do pieces[#pieces + 1] = trim(p) end
+      local q = { text = pieces[1], qualities = {}, stats = {}, source = part }
+      for i = 2, #pieces do
+        local tok = pieces[i]:lower()
+        if tok ~= "" and not filter(q, tok) then
+          return nil, "Not a filter: /" .. pieces[i] .. "  (try exact, usable, rare, weapon, 20-30, <1g, <80%)"
+        end
+      end
+      if q.text == "" and #q.qualities == 0 and not q.class and not q.minLevel and not q.usable and #q.stats == 0 then
+        return nil, "Type a name or a filter to search for"
+      end
+      if q.exact and q.text == "" then return nil, "/exact needs a name" end
+      out[#out + 1] = q
+      if #out > Query.MAX then return nil, "At most " .. Query.MAX .. " searches at once" end
+    end
+  end
+  if #out == 0 then return nil, "Type something to search for" end
+  return out
+end
+
+-- Whether an item's tooltip lines satisfy every stat filter: each filter's words must all start
+-- words on one line ("+shadow spell damage" matches "damage done by Shadow spells").
+local function lineHas(line, words)
+  line = " " .. line:lower():gsub("[^%a]", " ") .. " "
+  for _, w in ipairs(words) do
+    if not line:find(" " .. w, 1, true) then return false end
+  end
+  return true
+end
+
+function Query.StatsMatch(stats, lines)
+  for _, words in ipairs(stats or {}) do
+    local found = false
+    for _, l in ipairs(lines or {}) do
+      if lineHas(l, words) then found = true; break end
+    end
+    if not found then return false end
+  end
+  return true
+end
+
+-- Stats offered in the search panel's dropdown, as the words a tooltip line must hold.
+Query.STATS = {
+  { "Agility", { "agility" } }, { "Strength", { "strength" } }, { "Stamina", { "stamina" } },
+  { "Intellect", { "intellect" } }, { "Spirit", { "spirit" } }, { "Armor", { "armor" } },
+  { "Attack Power", { "attack", "power" } }, { "Spell Damage", { "damage", "spells" } },
+  { "Healing", { "healing" } }, { "Shadow Spell Damage", { "shadow", "spell", "damage" } },
+  { "Fire Spell Damage", { "fire", "spell", "damage" } }, { "Frost Spell Damage", { "frost", "spell", "damage" } },
+  { "Arcane Spell Damage", { "arcane", "spell", "damage" } }, { "Nature Spell Damage", { "nature", "spell", "damage" } },
+  { "Holy Spell Damage", { "holy", "spell", "damage" } }, { "Critical Strike", { "critical" } },
+  { "Hit", { "chance", "hit" } }, { "Defense", { "defense" } }, { "Dodge", { "dodge" } },
+  { "Block", { "block" } }, { "Mana Regen", { "mana", "per" } },
+  { "Fire Resistance", { "fire", "resistance" } }, { "Frost Resistance", { "frost", "resistance" } },
+  { "Shadow Resistance", { "shadow", "resistance" } }, { "Nature Resistance", { "nature", "resistance" } },
+  { "Arcane Resistance", { "arcane", "resistance" } },
+}
+
+-- Item types offered in the dropdown, in menu order.
+Query.CLASS_MENU = {
+  { "Weapon", 2 }, { "Armor", 4 }, { "Container", 1 }, { "Consumable", 0 }, { "Trade Goods", 7 },
+  { "Reagent", 5 }, { "Recipe", 9 }, { "Gem", 3 }, { "Enhancement", 8 }, { "Quest", 12 }, { "Miscellaneous", 15 },
+}
+Query.QUALITY_MENU = { { "Poor", 0 }, { "Common", 1 }, { "Uncommon", 2 }, { "Rare", 3 }, { "Epic", 4 }, { "Legendary", 5 } }
+
+local function hasFilters(x)
+  return x and ((x.qualities and #x.qualities > 0) or x.class or x.minLevel or x.maxLevel or x.usable
+    or (x.stats and #x.stats > 0) or x.maxPrice or x.maxPct)
+end
+
+-- Parse plus the panel's dropdown choices (extra = the same fields a query has). A choice fills
+-- in what a typed search did not set; stats add up. With no text, the choices alone are searched.
+function Query.ParseWith(text, extra)
+  local blank = tostring(text or ""):gsub("[%s;]", "") == ""
+  local qs, why
+  if blank and hasFilters(extra) then
+    qs = { { text = "", qualities = {}, stats = {}, source = "filters" } }
+  else
+    qs, why = Query.Parse(text)
+    if not qs then return nil, why end
+  end
+  extra = extra or {}
+  for _, q in ipairs(qs) do
+    if #q.qualities == 0 and extra.qualities then for _, n in ipairs(extra.qualities) do q.qualities[#q.qualities + 1] = n end end
+    if q.class == nil then q.class = extra.class end
+    if q.minLevel == nil and q.maxLevel == nil then q.minLevel, q.maxLevel = extra.minLevel, extra.maxLevel end
+    q.exact = q.exact or (extra.exact and q.text ~= "") or nil
+    q.usable = q.usable or extra.usable or nil
+    q.maxPrice = q.maxPrice or extra.maxPrice
+    q.maxPct = q.maxPct or extra.maxPct
+    for _, st in ipairs(extra.stats or {}) do q.stats[#q.stats + 1] = st end
+  end
+  return qs
+end
+
+-- Keeps a search in a most-recent-first list without repeats (case ignored), at most `max`.
+function Query.Remember(list, text, max)
+  text = trim(tostring(text or ""))
+  if text == "" then return list end
+  for i = #list, 1, -1 do if list[i]:lower() == text:lower() then table.remove(list, i) end end
+  table.insert(list, 1, text)
+  while #list > (max or 10) do table.remove(list) end
+  return list
+end
+
+return Query

@@ -1,0 +1,208 @@
+-- Browsing the auction house for searches parsed by Query: each search is sent in turn (with the
+-- throttle), its results merged into one list, and stat filters checked against each item's
+-- tooltip. Also loads the auctions of one non-commodity item for buying.
+--   Browse.rows      merged result rows (see Results.Collect)
+--   Browse.listings  [keyString] = { {auctionID, quantity, buyout, unit, link} } cheapest first
+local _, ns = ...
+local Browse = { rows = {}, listings = {}, running = false }
+ns.Browse = Browse
+
+Browse.MAX_PER_SEARCH = 300
+local TIMEOUT = 8
+local run, gen = nil, 0
+local itemWait = nil -- { key, ks, gen }
+
+local function notify(kind, a) if Browse.onUpdate then Browse.onUpdate(kind, a) end end
+
+local QUALITY_FILTER = { [0] = "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality", "LegendaryQuality" }
+
+-- The query table SendBrowseQuery takes.
+function Browse.BuildQuery(q)
+  local F = Enum.AuctionHouseFilter or {}
+  local filters = {}
+  local quals = q.qualities and #q.qualities > 0 and q.qualities or { 0, 1, 2, 3, 4, 5 }
+  for _, n in ipairs(quals) do
+    local f = F[QUALITY_FILTER[n]]
+    if f then filters[#filters + 1] = f end
+  end
+  if #(q.qualities or {}) == 0 and F.ArtifactQuality then filters[#filters + 1] = F.ArtifactQuality end
+  if q.exact and F.ExactMatch then filters[#filters + 1] = F.ExactMatch end
+  if q.usable and F.UsableOnly then filters[#filters + 1] = F.UsableOnly end
+  return {
+    searchString = q.text or "",
+    sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } },
+    filters = filters,
+    itemClassFilters = q.class and { { classID = q.class } } or {},
+    minLevel = q.minLevel, maxLevel = q.maxLevel,
+  }
+end
+
+-- An item link good enough for a tooltip: the item, and its random suffix when it has one.
+function Browse.LinkFor(key)
+  if key.itemSuffix and key.itemSuffix ~= 0 then return string.format("item:%d::::::%d", key.itemID, key.itemSuffix) end
+  return "item:" .. key.itemID
+end
+
+-- Tooltip lines for a key, or nil while the item's data is still loading.
+function Browse.TooltipLines(key)
+  if not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
+  local ok, data = pcall(C_TooltipInfo.GetHyperlink, Browse.LinkFor(key))
+  if not (ok and data and data.lines and #data.lines > 0) then return nil end
+  local out = {}
+  for _, l in ipairs(data.lines) do
+    if l.leftText then out[#out + 1] = l.leftText end
+    if l.rightText then out[#out + 1] = l.rightText end
+  end
+  if out[1] == nil or out[1] == "" or out[1] == RETRIEVING_ITEM_INFO then return nil end
+  return out
+end
+
+local function toRow(r)
+  local key = r.itemKey
+  local info = C_AuctionHouse.GetItemKeyInfo and C_AuctionHouse.GetItemKeyInfo(key)
+  local name, _, stack, icon = ns.Bags.ItemInfo(key.itemID)
+  local commodity
+  if info and info.isCommodity ~= nil then commodity = info.isCommodity else commodity = (stack or 1) > 1 end
+  local q = ns.Eye.Quote(key.itemID)
+  return {
+    key = key, id = key.itemID, name = (info and info.itemName) or name or ("item " .. key.itemID),
+    quality = info and info.quality, icon = (info and info.iconFileID) or icon,
+    commodity = commodity, qty = r.totalQuantity, price = r.minPrice, mine = r.containsOwnerItem,
+    market = q and (q.median or q.minBuyout),
+  }
+end
+
+local function consider(row, q)
+  if q.stats and #q.stats > 0 then
+    local lines = Browse.TooltipLines(row.key)
+    if not lines then
+      run.pending[ns.Results.KeyString(row.key)] = { row = row, q = q }
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, row.id) end
+      return
+    end
+    if not ns.Query.StatsMatch(q.stats, lines) then return end
+  end
+  ns.Results.Collect(Browse.rows, run.seen, { row }, q)
+end
+
+local nextSearch
+local function readResults()
+  if not run then return end
+  local q = run.queries[run.i]
+  local list = C_AuctionHouse.GetBrowseResults() or {}
+  for i = run.read + 1, #list do consider(toRow(list[i]), q) end
+  run.read = #list
+  notify("rows")
+  local full = (not C_AuctionHouse.HasFullBrowseResults) or C_AuctionHouse.HasFullBrowseResults()
+  if not full and #list < Browse.MAX_PER_SEARCH and C_AuctionHouse.RequestMoreBrowseResults then
+    C_AuctionHouse.RequestMoreBrowseResults()
+    run.more = true
+  else
+    nextSearch()
+  end
+end
+
+nextSearch = function()
+  if not run then return end
+  if not ns.Search.IsOpen() then Browse.Stop("closed"); return end
+  local AH = C_AuctionHouse
+  if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then run.waiting = true; return end
+  run.waiting = false
+  run.i, run.read, run.more = run.i + 1, 0, false
+  local q = run.queries[run.i]
+  if not q then
+    run.done = true
+    Browse.running = false
+    notify("done", #Browse.rows)
+    return
+  end
+  notify("searching", q.source)
+  local myGen, myI = gen, run.i
+  local ok, err = pcall(AH.SendBrowseQuery, Browse.BuildQuery(q))
+  if not ok then ns.RecordError("SendBrowseQuery", err); nextSearch(); return end
+  C_Timer.After(TIMEOUT, function()
+    if gen == myGen and run and run.i == myI and not run.done then nextSearch() end
+  end)
+end
+
+-- Starts the searches (Query.Parse output). Returns true, or false and why.
+function Browse.Run(queries)
+  if not ns.Search.IsOpen() then return false, "Open the auction house first" end
+  gen = gen + 1
+  Browse.rows = {}
+  run = { queries = queries, i = 0, seen = {}, pending = {} }
+  Browse.running = true
+  nextSearch()
+  return true
+end
+
+function Browse.Stop(why)
+  gen = gen + 1
+  run, Browse.running, itemWait = nil, false, nil
+  notify("stopped", why)
+end
+
+function Browse.Status()
+  if not run then return nil end
+  return run.i, #run.queries, run.done
+end
+
+-- Loads the auctions of a non-commodity item (for buying one). Returns true, or false and why.
+function Browse.LoadItem(key)
+  local AH = C_AuctionHouse
+  if not ns.Search.IsOpen() then return false, "Open the auction house first" end
+  if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
+    return false, "The auction house is busy: click again in a moment"
+  end
+  if run and not run.done then return false, "Wait for the search to finish" end
+  local ks = ns.Results.KeyString(key)
+  itemWait = { key = key, ks = ks }
+  local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
+  local ok, err = pcall(AH.SendSearchQuery, key, sorts, true)
+  if not ok then itemWait = nil; return false, tostring(err) end
+  return true
+end
+
+local function readItems(key)
+  local AH = C_AuctionHouse
+  local ks = ns.Results.KeyString(key)
+  local out = {}
+  for i = 1, (AH.GetNumItemSearchResults(key) or 0) do
+    local r = AH.GetItemSearchResultInfo(key, i)
+    if r and r.buyoutAmount and r.buyoutAmount > 0 and not r.containsOwnerItem then
+      local qty = r.quantity or 1
+      out[#out + 1] = { auctionID = r.auctionID, quantity = qty, buyout = r.buyoutAmount,
+        unit = math.floor(r.buyoutAmount / qty + 0.5), link = r.itemLink }
+    end
+  end
+  table.sort(out, function(a, b) return a.unit < b.unit end)
+  Browse.listings[ks] = out
+  return ks
+end
+
+ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() if run and not run.done then readResults() end end)
+ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() if run and not run.done then readResults() end end)
+ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() if run and run.waiting then nextSearch() end end)
+ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
+  if not key then return end
+  local ks = readItems(key)
+  if itemWait and itemWait.ks == ks then itemWait = nil end
+  notify("listings", ks)
+end)
+ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
+  if not (run and next(run.pending)) then return end
+  local changed = false
+  for ks, p in pairs(run.pending) do
+    if p.row.id == id then
+      local lines = Browse.TooltipLines(p.row.key)
+      if lines then
+        run.pending[ks] = nil
+        if ns.Query.StatsMatch(p.q.stats, lines) then ns.Results.Collect(Browse.rows, run.seen, { p.row }, p.q); changed = true end
+      end
+    end
+  end
+  if changed then notify("rows") end
+end)
+ns.On("AUCTION_HOUSE_CLOSED", function() if run then Browse.Stop("closed") end end)
+
+return Browse
