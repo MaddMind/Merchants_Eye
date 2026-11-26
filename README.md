@@ -54,7 +54,11 @@ In game:
   ledger) with what you hold and how many to keep (a day's sales unless you set it). A merchant
   that sells one you are short of marks it "buy N" and names it under its window, and the tooltip
   says how many to buy.
-- `/meye ledger` (or the shopping list's Ledger button) opens the ledger: every purchase and sale,
+- `/meye ledger` opens on a Report: profit, sales after the cut, total spent, return on cost,
+  cost of what sold, unsold stock at cost, AH cut paid and the best day; a daily chart (profit
+  bars with the running total, or your gold over time across characters; hover a day for its
+  numbers); where the profit came from (vendor flips, AH resales, farmed or crafted, vendor
+  sales); and the best and worst items. The By item and History tabs list every purchase and sale,
   by item (bought, sold after the AH cut, profit) or as a dated history, for all time, 30 days,
   7 days or today. Vendor buys and sales are recorded as you make them; auction house buys and
   sales come from their mail invoices, whichever addon made the trade, once you open the mailbox.

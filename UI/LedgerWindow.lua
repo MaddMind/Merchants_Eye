@@ -6,14 +6,14 @@ local C = ns.Currency
 local LG = {}
 ns.LedgerWindow = LG
 
-local WIDTH, HEIGHT = 500, 440
+local WIDTH, HEIGHT = 620, 520
 local ROW = 18
 local frame, content
 local rows = {}
-local view = "items"
+local view = "report"
 
-local PERIODS = { "all", "30", "7", "1" }
-local PERIOD_TEXT = { all = "All time", ["30"] = "Last 30 days", ["7"] = "Last 7 days", ["1"] = "Today" }
+local PERIODS = { "all", "90", "30", "7", "1" }
+local PERIOD_TEXT = { all = "All time", ["90"] = "Last 90 days", ["30"] = "Last 30 days", ["7"] = "Last 7 days", ["1"] = "Today" }
 
 local function S() return ns.db.settings.ledger end
 local function money(c) return C.Coins(c, { compact = 100 }) end
@@ -105,11 +105,20 @@ end
 function LG.Refresh()
   if not frame then return end
   local from = since()
+  frame.reportTab:SetEnabled(view ~= "report")
+  frame.items:SetEnabled(view ~= "items"); frame.history:SetEnabled(view ~= "history")
+  frame.period:SetText(PERIOD_TEXT[S().period] or "All time")
+  local isReport = view == "report"
+  frame.report:SetShown(isReport)
+  for _, f in ipairs({ frame.head, frame.scroll, frame.spent, frame.earned, frame.profit }) do f:SetShown(not isReport) end
+  if isReport then
+    frame.empty:Hide()
+    local rep = ns.LedgerReport.Refresh(from)
+    return rep
+  end
   local layout = LAYOUT[view]
   for k = 1, 4 do frame.head.c[k]:SetText(layout.head[k]) end
   place(frame.head, layout)
-  frame.items:SetEnabled(view ~= "items"); frame.history:SetEnabled(view ~= "history")
-  frame.period:SetText(PERIOD_TEXT[S().period] or "All time")
   local data = view == "items" and itemsView(from) or historyView(from)
   for i, d in ipairs(data) do
     local r = row(i)
@@ -128,7 +137,7 @@ function LG.Refresh()
   content:SetHeight(math.max(1, #data * ROW))
   frame.empty:SetShown(#data == 0)
   local t = ns.Ledger.Totals(ns.Ledger.Summary(ns.db.ledger, from))
-  frame.spent:Set("Spent", money(t.spent))
+  frame.spent:Set("Total spent", money(t.spent))
   frame.earned:Set("Earned (after the AH cut)", money(t.earned))
   local c = ns.RowFormat.COLORS[t.profit >= 0 and "good" or "bad"]
   frame.profit:Set("Profit on what you sold", (t.profit >= 0 and "+" or "-") .. money(math.abs(t.profit)), c[1], c[2], c[3])
@@ -156,8 +165,10 @@ local function build()
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
   frame.sub:SetText("Auction house trades are read from their mail when you open the mailbox")
 
+  frame.reportTab = W.Button(frame, "Report", 80, function() view = "report"; LG.Refresh() end)
+  frame.reportTab:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 34))
   frame.items = W.Button(frame, "By item", 80, function() view = "items"; LG.Refresh() end)
-  frame.items:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 34))
+  frame.items:SetPoint("LEFT", frame.reportTab, "RIGHT", W.GAP, 0)
   frame.history = W.Button(frame, "History", 80, function() view = "history"; LG.Refresh() end)
   frame.history:SetPoint("LEFT", frame.items, "RIGHT", W.GAP, 0)
   frame.period = W.Button(frame, "All time", 110, function()
@@ -180,6 +191,10 @@ local function build()
 
   local sf
   sf, content = W.Scroll(frame, W.PAD, W.PAD + 62 + W.LINE + 2, W.PAD + 22, W.PAD + 62)
+  frame.scroll = sf
+  frame.report = ns.LedgerReport.Build(frame)
+  frame.report:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 64))
+  frame.report:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
   frame.empty = W.Text(frame, "GameFontDisable", "CENTER")
   frame.empty:SetPoint("CENTER", sf, "CENTER", 0, 0)
   frame.empty:SetText("Nothing recorded yet")

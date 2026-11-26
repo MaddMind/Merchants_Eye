@@ -88,6 +88,7 @@ function Config.Load(db)
   db.vendor = type(db.vendor) == "table" and db.vendor or {}
   db.mail = type(db.mail) == "table" and db.mail or {}
   db.restock = type(db.restock) == "table" and db.restock or {}
+  db.gold = type(db.gold) == "table" and db.gold or {}
   db.ledger = type(db.ledger) == "table" and db.ledger or {}
   db.ledger.entries = type(db.ledger.entries) == "table" and db.ledger.entries or {}
   db.ledger.seen = type(db.ledger.seen) == "table" and db.ledger.seen or {}

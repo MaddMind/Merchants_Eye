@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -474,6 +474,50 @@ do
   eq(RS.List(led, { overrides = ov, have = function() return 4 end, deal = function() return deal end })[1].need, 6, "own target")
   ov["weighted throwing axe"].off = true
   eq(#RS.List(led, { overrides = ov }), 0, "hidden flip left off"); eq(#RS.List(led, { overrides = ov, includeOff = true }), 1, "hidden flip listed when asked")
+end
+
+
+-- Financial report
+do
+  local RP, LG = ns.Report, ns.Ledger
+  local D = 86400
+  local led = LG.New({})
+  LG.Add(led, { t = 10 * D + 100, kind = "buy", src = "vendor", id = 7, name = "Axe", qty = 4, total = 400 })
+  LG.Add(led, { t = 11 * D + 100, kind = "sell", src = "ah", name = "Axe", qty = 2, total = 1980, fee = 98 })
+  LG.Add(led, { t = 11 * D + 200, kind = "buy", src = "ah", id = 8, name = "Ore", qty = 10, total = 1000 })
+  LG.Add(led, { t = 12 * D + 100, kind = "sell", src = "ah", id = 8, name = "Ore", qty = 10, total = 800, fee = 40 })
+  LG.Add(led, { t = 12 * D + 200, kind = "sell", src = "ah", id = 9, name = "Linen", qty = 20, total = 400, fee = 20 })
+  LG.Add(led, { t = 12 * D + 300, kind = "sell", src = "vendor", id = 10, name = "Junk", qty = 1, total = 50 })
+  local r = RP.Build(led, { to = 12 * D + 1000 })
+  eq(#r.days, 3, "three days from the first trade")
+  eq(r.days[1].spent, 400, "day 1 spent"); eq(r.days[1].profit, 0, "nothing sold day 1")
+  eq(r.days[2].income, 1882, "day 2 sales after cut"); eq(r.days[2].profit, 1882 - 200, "day 2 profit charges cost of 2 axes")
+  eq(r.days[2].spent, 1000, "day 2 spent")
+  eq(r.days[3].profit, (760 - 1000) + 380 + 50, "day 3 profit: ore loss, linen and junk")
+  eq(r.days[3].running, 1682 - 240 + 430, "running total")
+  local t = r.totals
+  eq(t.spent, 1400, "total spent includes what sold"); eq(t.income, 1882 + 760 + 380 + 50, "total sales after cut")
+  eq(t.costOfSold, 1200, "cost of what sold"); eq(t.profit, 1682 - 240 + 380 + 50, "total profit"); eq(t.fees, 158, "fees")
+  near(t.margin, (1682 - 240 + 380 + 50) / 1200 * 100, "return on cost")
+  eq(r.stock, 200, "two unsold axes at cost")
+  eq(r.kinds.flips.profit, 1682, "flip profit"); eq(r.kinds.resale.profit, -240, "resale loss")
+  eq(r.kinds.farmed.profit, 380, "farmed"); eq(r.kinds.vendor.profit, 50, "vendor sales")
+  eq(r.top[1].name, "Axe", "best item"); eq(r.worst[1].name, "Ore", "worst item")
+  eq(t.bestDay.day, 11, "best day")
+  eq(#RP.Build(led, { from = 12 * D, to = 12 * D + 1000 }).days, 1, "period: one day")
+  eq(RP.Build(led, { from = 12 * D, to = 12 * D + 1000 }).totals.spent, 0, "period excludes earlier buys from spent")
+  eq(RP.Build(led, { from = 12 * D, to = 12 * D + 1000 }).totals.costOfSold, 1000, "but still charges their cost when sold")
+  eq(RP.Day(3600, -7200), -1, "local day with a time zone")
+  -- gold log
+  local log = {}
+  eq(RP.RecordGold(log, "A", 10000, 1000), true, "first reading")
+  eq(RP.RecordGold(log, "A", 10500, 1500), false, "small change inside the hour updates the last reading")
+  eq(log.A[1].m, 10500, "updated in place")
+  eq(RP.RecordGold(log, "A", 50000, 1600), true, "big change is a new reading")
+  RP.RecordGold(log, "A", 60000, D + 100); RP.RecordGold(log, "B", 5000, D + 200)
+  local g = RP.GoldSeries(log, nil, 0, 2 * D + 10)
+  eq(g[1].money, 50000, "end of day 0"); eq(g[2].money, 65000, "day 1 sums characters"); eq(g[3].money, 65000, "carried forward")
+  eq(RP.GoldSeries(log, "B", 0, 2 * D)[1].money, nil, "no reading yet")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

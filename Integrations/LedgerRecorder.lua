@@ -93,7 +93,20 @@ local function hook()
   end
 end
 
+-- Gold over time, per character, for the report's gold chart.
+function R.Who()
+  local name = UnitName and UnitName("player")
+  local realm = GetRealmName and GetRealmName()
+  return name and (realm and (name .. "-" .. realm) or name) or nil
+end
+local function gold()
+  if not (GetMoney and ns.db and ns.db.gold) then return end
+  ns.Report.RecordGold(ns.db.gold, R.Who(), GetMoney(), time())
+end
+
 ns.On("PLAYER_LOGIN", hook)
+ns.On("PLAYER_LOGIN", gold)
+ns.On("PLAYER_MONEY", gold)
 ns.On("MAIL_INBOX_UPDATE", function()
   local ok, err = pcall(R.ScanMail)
   if not ok then ns.Diagnostics.Record("ledger", err) end

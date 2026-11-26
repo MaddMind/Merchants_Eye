@@ -25,6 +25,7 @@ Services\VendorDeals.lua
 Services\Ledger.lua
 Services\Appraisal.lua
 Services\Restock.lua
+Services\Report.lua
 UI\RowFormat.lua
 Integrations\AHledgerSource.lua
 Integrations\AuctionatorSource.lua
@@ -41,6 +42,7 @@ UI\DetailPanel.lua
 UI\ListWindow.lua
 UI\Tooltip.lua
 UI\VendorMarkers.lua
+UI\LedgerReport.lua
 UI\LedgerWindow.lua
 UI\AppraisalWindow.lua
 UI\RestockWindow.lua
