@@ -647,6 +647,16 @@ check(api and api.VERSION == 1, "MerchantsEyeAPI v1 published")
 local aq = api.GetQuote(5000)
 check(aq and aq.minBuyout == 500 and aq.soldPerDay == 5 and aq.source == "ahledger" and aq.credit, "API quote")
 aq.minBuyout = 1; check(api.GetQuote(5000).minBuyout == 500, "API quote is a copy")
+do
+  local oldGet = AHledgerAPI.GetPrice
+  AHledgerAPI.GetPrice = function(id)
+    if id == 5001 then return { minBuyout = 90, median = 100, median7d = 95, median30d = 98, low30d = 80, high30d = 120, updated = 999000 } end
+    return oldGet(id)
+  end
+  local hq = api.GetQuote(5001)
+  check(hq and hq.median7d == 95 and hq.median30d == 98 and hq.low30d == 80 and hq.high30d == 120, "API quote carries the price history")
+  AHledgerAPI.GetPrice = oldGet
+end
 check(api.GetSalePrice(5000) == 500 and api.GetSoldPerDay(5000) == 5 and api.GetAuctionCutBps() == 500, "API sale price, pace, cut")
 check(api.GetCostBasis(5000, "Item5000") == 20, "API cost basis from the ledger: " .. tostring(api.GetCostBasis(5000, "Item5000")))
 check(api.GetQuote("x") == nil and api.GetTrades(424242) == nil, "API bad input is nil")

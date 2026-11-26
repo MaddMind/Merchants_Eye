@@ -8,10 +8,12 @@ local API = { VERSION = 1 }
 local function now() return time and time() or 0 end
 local function db() return ns.db end
 
-local QUOTE_FIELDS = { "minBuyout", "median", "quantity", "soldPerDay", "updated", "state", "live" }
+local QUOTE_FIELDS = { "minBuyout", "median", "quantity", "soldPerDay", "updated", "state", "live",
+  "median7d", "median30d", "low30d", "high30d" }
 
 -- An item's market quote from the user's ordered sources, or nil.
--- { minBuyout, median, quantity, soldPerDay, updated, state, live, source, credit } (copper)
+-- { minBuyout, median, quantity, soldPerDay, updated, state, live, source, credit } (copper), plus
+-- the price history when the source has it: median7d, median30d, low30d, high30d.
 function API.GetQuote(itemID)
   if not db() or type(itemID) ~= "number" then return nil end
   local q = ns.Market.Quote(itemID, now())
