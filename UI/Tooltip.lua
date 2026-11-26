@@ -90,7 +90,8 @@ local function describe(tooltip, name, n)
     else
       local prefix = prefixOf(mf)
       local copper = part(mf, "Copper")
-      local _, rel, _, x = copper and copper.GetPoint and copper:GetPoint(1)
+      local rel, x
+      if copper and copper.GetPoint then _, rel, _, x = copper:GetPoint(1) end
       out[#out + 1] = string.format("#%d %s label=%q anchor=%s x=%s gap=%s drawn=%s", i, mf.IsShown and mf:IsShown() and "shown" or "hidden",
         tostring(prefix and prefix.GetText and prefix:GetText()), rel == prefix and "label" or tostring(rel and rel.GetName and rel:GetName() or rel),
         tostring(r1(x)), tostring(r1(labelGap(mf))), tostring(r1(drawnGap(mf))))
@@ -113,6 +114,36 @@ end
 -- last one seen): the same fonts (another addon may restyle only the first money frame), then the
 -- same gap between the label and the first coin (the game places coins by its own width sums,
 -- which can leave a wider gap after "AH Price:"). Returns the pixels the coins moved, or nil.
+-- How this tooltip draws its Sell Price line, for /meye status: the line's own text (escapes
+-- shown) and any child frame that looks like a money display, with where it sits.
+local function esc(t) return (tostring(t):gsub("|", "||")) end
+function Tip.DescribeSellPrice(tooltip)
+  local name = tooltip.GetName and tooltip:GetName()
+  if not name then return "no tooltip name" end
+  local out = {}
+  for i = 1, (tooltip.NumLines and tooltip:NumLines() or 0) do
+    local l, r = _G[name .. "TextLeft" .. i], _G[name .. "TextRight" .. i]
+    local t = l and l.GetText and l:GetText()
+    if t and (t:find("Sell", 1, true) or (SELL_PRICE and t:find(SELL_PRICE, 1, true))) then
+      out[#out + 1] = string.format("line %d %q w=%s right=%q", i, esc(t), tostring(r1(l.GetStringWidth and l:GetStringWidth())),
+        esc(r and r.IsShown and r:IsShown() and r.GetText and r:GetText() or ""))
+    end
+  end
+  if tooltip.GetChildren then
+    for _, c in ipairs({ tooltip:GetChildren() }) do
+      local cn = c.GetName and c:GetName()
+      local money = c.PrefixText or c.GoldButton or c.SilverButton or c.CopperButton or (cn and (_G[cn .. "SilverButton"] or _G[cn .. "PrefixText"]))
+        or (cn and cn:find("Money", 1, true))
+      if money and c.IsShown and c:IsShown() then
+        local p, rel, rp, x = c:GetPoint(1)
+        local relName = rel and rel.GetName and rel:GetName() or tostring(rel)
+        out[#out + 1] = string.format("frame %s at %s %s %s %s", tostring(cn or (c.GetDebugName and c:GetDebugName()) or "?"), tostring(p), tostring(relName), tostring(rp), tostring(r1(x)))
+      end
+    end
+  end
+  return #out > 0 and table.concat(out, "; ") or "no Sell Price line found"
+end
+
 local ref -- { mf = Sell Price money frame, gap = label-to-coin gap }
 function Tip.MatchSellPrice(tooltip, money)
   local name = tooltip.GetName and tooltip:GetName()
@@ -147,6 +178,7 @@ function Tip.MatchSellPrice(tooltip, money)
     end
   end
   Tip.moneyFrames = describe(tooltip, name, n)
+  Tip.sellLine = Tip.DescribeSellPrice(tooltip)
   -- a frame later, when the tooltip has screen positions: check the gap as actually drawn and
   -- close whatever difference is left (fonts can draw narrower than the game measured them)
   local refMf = ref and ref.mf ~= ours and ref.mf
