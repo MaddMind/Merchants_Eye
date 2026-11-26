@@ -6,17 +6,20 @@ local C = ns.Currency
 local LG = {}
 ns.LedgerWindow = LG
 
-local WIDTH, HEIGHT = 620, 520
-local ROW = 18
-local frame, content
-local rows = {}
-local view = "report"
+local WIDTH, HEIGHT = 860, 520
+local frame
+local view, filter, sel = "report", "", nil
+local VIEWS = { { "report", "Report" }, { "items", "By item" }, { "history", "History" } }
 
 local PERIODS = { "all", "90", "30", "7", "1" }
 local PERIOD_TEXT = { all = "All time", ["90"] = "Last 90 days", ["30"] = "Last 30 days", ["7"] = "Last 7 days", ["1"] = "Today" }
 
 local function S() return ns.db.settings.ledger end
 local function money(c) return C.Coins(c, { compact = 100 }) end
+local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local function hex(t) local c = ns.RowFormat.COLORS[t] or ns.RowFormat.COLORS.neutral
+  return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
+local function signed(v) return v and ((v >= 0 and hex("good") .. "+" or hex("bad") .. "-") .. money(math.abs(v)) .. "|r") or "|cff888888--|r" end
 
 local function since()
   local p = S().period
@@ -24,126 +27,95 @@ local function since()
   return time() - tonumber(p) * 86400
 end
 
-local function itemTip(self)
-  if not self.itemID then return end
-  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-  GameTooltip:SetItemByID(self.itemID)
-  GameTooltip:Show()
-end
+local function when(t) return date and date("%b %d %H:%M", t) or tostring(t) end
 
-local function row(i)
-  local r = rows[i]
-  if r then return r end
-  r = CreateFrame("Button", nil, content)
-  r:SetHeight(ROW)
-  r.c = {}
-  for k = 1, 4 do r.c[k] = W.Text(r, "GameFontHighlightSmall", k == 1 and "LEFT" or "RIGHT") end
-  r:SetScript("OnEnter", itemTip)
-  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  rows[i] = r
-  return r
-end
-
--- Column layout per view: widths from the right; column 1 takes the rest.
-local LAYOUT = {
-  items = { head = { "Item", "Bought", "Sold", "Profit" }, w = { 0, 110, 110, 80 } },
-  history = { head = { "Item", "When", "Trade", "Amount" }, w = { 0, 86, 100, 90 } },
+local ITEM_COLS = {
+  { key = "name", label = "Item", width = 190, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
+  { key = "bought", label = "Bought", width = 110, justify = "RIGHT",
+    text = function(s) return s.bought > 0 and (s.bought .. " for " .. money(s.spent)) or "|cff888888--|r" end, sort = function(s) return s.spent or 0 end },
+  { key = "sold", label = "Sold (after cut)", width = 120, justify = "RIGHT",
+    text = function(s) return s.sold > 0 and (s.sold .. " for " .. money(s.revenue - s.fees)) or "|cff888888--|r" end,
+    sort = function(s) return (s.revenue or 0) - (s.fees or 0) end },
+  { key = "profit", label = "Profit", width = 90, justify = "RIGHT",
+    text = function(s) return s.profit and ((s.costKnown and "" or "~") .. signed(s.profit)) or "|cff888888--|r" end,
+    sort = function(s) return s.profit or -math.huge end },
+}
+local HIST_COLS = {
+  { key = "t", label = "When", width = 90, text = function(e) return "|cffaaaaaa" .. when(e.t) .. "|r" end, sort = function(e) return e.t end },
+  { key = "name", label = "Item", width = 190, text = function(e) return e.qty .. " x " .. e.name end, sort = function(e) return (e.name or ""):lower() end },
+  { key = "kind", label = "Trade", width = 100,
+    text = function(e) return (e.kind == "buy" and "Bought" or "Sold") .. " (" .. (e.src == "ah" and "AH" or "vendor") .. ")" end,
+    sort = function(e) return e.kind .. e.src end },
+  { key = "amount", label = "Amount", width = 90, justify = "RIGHT",
+    text = function(e) return e.kind == "buy" and signed(-e.total) or signed(e.total - (e.fee or 0)) end,
+    sort = function(e) return e.kind == "buy" and -e.total or e.total - (e.fee or 0) end },
 }
 
-local function place(r, layout)
-  local x = 0
-  for k = 4, 2, -1 do
-    local fs = r.c[k]
-    fs:ClearAllPoints(); fs:SetWidth(layout.w[k])
-    fs:SetPoint("RIGHT", r, "RIGHT", -x, 0)
-    x = x + layout.w[k] + W.GAP
+-- A row's identity across redraws (the ledger builds fresh tables each time).
+local function keyOf(r) return r and ((r.kind and (r.t .. ":" .. r.kind .. ":" .. (r.name or ""))) or ("item:" .. (r.name or ""))) end
+local function matches(name) return filter == "" or (name or ""):lower():find(filter:lower(), 1, true) end
+
+local function drawDetail(totals)
+  local d = frame.detail
+  local labels, vals = {}, {}
+  if sel and view == "items" then
+    d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
+    d.state:SetText(sel.last and ("Last trade " .. when(sel.last)) or "")
+    labels = { "Bought", "Average cost", "Sold", "Average sale", "AH cut paid", "Profit" }
+    vals = { sel.bought > 0 and (sel.bought .. " for " .. money(sel.spent)) or "--", sel.avgCost and money(sel.avgCost) or "--",
+      sel.sold > 0 and (sel.sold .. " for " .. money(sel.revenue)) or "--", sel.avgSale and money(sel.avgSale) or "--",
+      money(sel.fees or 0), sel.profit and signed(sel.profit) or "--" }
+  elseif sel and view == "history" then
+    d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
+    d.state:SetText(when(sel.t))
+    labels = { "Trade", "Where", "Quantity", "Total", "AH cut", "Each" }
+    vals = { sel.kind == "buy" and "Bought" or "Sold", sel.src == "ah" and "Auction house" or "Vendor", tostring(sel.qty), money(sel.total),
+      sel.fee and sel.fee > 0 and money(sel.fee) or "--", sel.qty > 0 and money(math.floor(sel.total / sel.qty + 0.5)) or "--" }
+  else
+    d.icon:SetTexture(nil); d.name:SetText(view == "items" and "|cff888888Pick an item|r" or "|cff888888Pick a trade|r"); d.state:SetText("")
   end
-  r.c[1]:ClearAllPoints()
-  r.c[1]:SetPoint("LEFT", r, "LEFT", 0, 0)
-  r.c[1]:SetPoint("RIGHT", r, "RIGHT", -x, 0)
+  for i = 1, #d.labels do d.labels[i]:SetText(labels[i] or ""); d.values[i]:SetText(vals[i] or "") end
+  frame.totals[1]:Set("Total spent", money(totals.spent))
+  frame.totals[2]:Set("Earned (after the AH cut)", money(totals.earned))
+  local c = ns.RowFormat.COLORS[totals.profit >= 0 and "good" or "bad"]
+  frame.totals[3]:Set("Profit on what you sold", (totals.profit >= 0 and "+" or "-") .. money(math.abs(totals.profit)), c[1], c[2], c[3])
 end
 
-local function setTone(fs, t)
-  local c = ns.RowFormat.COLORS[t] or ns.RowFormat.COLORS.neutral
-  fs:SetTextColor(c[1], c[2], c[3])
-end
-
-local function itemsView(from)
-  local out = {}
-  for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do
-    local profit, tone = "--", "missing"
-    if s.profit then
-      profit = (s.profit >= 0 and "+" or "-") .. money(math.abs(s.profit))
-      tone = s.profit >= 0 and "good" or "bad"
-      if not s.costKnown then profit = "~" .. profit end
-    end
-    out[#out + 1] = { id = s.id, cells = {
-      s.name,
-      s.bought > 0 and (s.bought .. " for " .. money(s.spent)) or "--",
-      s.sold > 0 and (s.sold .. " for " .. money(s.revenue - s.fees)) or "--",
-      profit }, tones = { nil, nil, nil, tone } }
-  end
-  return out
-end
-
-local function historyView(from)
-  local out = {}
-  for _, e in ipairs(ns.Ledger.History(ns.db.ledger, from, 500)) do
-    local where = e.src == "ah" and "AH" or "vendor"
-    local amount, tone
-    if e.kind == "buy" then amount, tone = "-" .. money(e.total), "bad"
-    else amount, tone = "+" .. money(e.total - (e.fee or 0)), "good" end
-    out[#out + 1] = { id = e.id, cells = {
-      e.qty .. " x " .. e.name,
-      date and date("%b %d %H:%M", e.t) or tostring(e.t),
-      (e.kind == "buy" and "Bought" or "Sold") .. " (" .. where .. ")",
-      amount }, tones = { nil, "missing", nil, tone } }
-  end
-  return out
-end
-
+-- Redraws. Returns the report on the Report tab, else how many rows the list holds (for tests).
 function LG.Refresh()
   if not frame then return end
   local from = since()
-  frame.reportTab:SetEnabled(view ~= "report")
-  frame.items:SetEnabled(view ~= "items"); frame.history:SetEnabled(view ~= "history")
+  frame.views:Select(view)
   frame.period:SetText(PERIOD_TEXT[S().period] or "All time")
   local isReport = view == "report"
   frame.report:SetShown(isReport)
-  for _, f in ipairs({ frame.head, frame.scroll, frame.spent, frame.earned, frame.profit }) do f:SetShown(not isReport) end
-  if isReport then
-    frame.empty:Hide()
-    local rep = ns.LedgerReport.Refresh(from)
-    return rep
+  frame.reportBox:SetShown(isReport)
+  frame.search:SetShown(not isReport)
+  for _, f in ipairs({ frame.itemList, frame.histList, frame.side }) do f:SetShown(false) end
+  if isReport then return ns.LedgerReport.Refresh(from) end
+  local list = view == "items" and frame.itemList or frame.histList
+  list:Show(); frame.side:Show()
+  local data = {}
+  if view == "items" then
+    for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do if matches(s.name) then data[#data + 1] = s end end
+  else
+    for _, e in ipairs(ns.Ledger.History(ns.db.ledger, from, 500)) do if matches(e.name) then data[#data + 1] = e end end
   end
-  local layout = LAYOUT[view]
-  for k = 1, 4 do frame.head.c[k]:SetText(layout.head[k]) end
-  place(frame.head, layout)
-  local data = view == "items" and itemsView(from) or historyView(from)
-  for i, d in ipairs(data) do
-    local r = row(i)
-    place(r, layout)
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * ROW)
-    r:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(i - 1) * ROW)
-    r.itemID = d.id
-    for k = 1, 4 do
-      r.c[k]:SetText(d.cells[k] or "")
-      if d.tones[k] then setTone(r.c[k], d.tones[k]) else r.c[k]:SetTextColor(1, 1, 1) end
-    end
-    r:Show()
-  end
-  for i = #data + 1, #rows do rows[i]:Hide() end
-  content:SetHeight(math.max(1, #data * ROW))
-  frame.empty:SetShown(#data == 0)
-  local t = ns.Ledger.Totals(ns.Ledger.Summary(ns.db.ledger, from))
-  frame.spent:Set("Total spent", money(t.spent))
-  frame.earned:Set("Earned (after the AH cut)", money(t.earned))
-  local c = ns.RowFormat.COLORS[t.profit >= 0 and "good" or "bad"]
-  frame.profit:Set("Profit on what you sold", (t.profit >= 0 and "+" or "-") .. money(math.abs(t.profit)), c[1], c[2], c[3])
+  -- Keep the pick on its fresh row; drop it when it is gone (or belongs to the other tab).
+  local found
+  for _, r in ipairs(data) do if sel and keyOf(r) == keyOf(sel) then found = r end end
+  sel = found
+  list:SetEmpty(filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "Nothing recorded yet")
+  list:SetRows(data)
+  drawDetail(ns.Ledger.Totals(ns.Ledger.Summary(ns.db.ledger, from)))
   return #data
 end
 
+function LG.SetView(v) view = v; sel = nil; if frame and frame.itemList then frame.itemList.offset = 0; frame.histList.offset = 0 end end
+function LG.Select(r) sel = r; if frame then LG.Refresh() end end
+function LG.SetFilter(t) filter = t or ""; if frame then LG.Refresh() end end
+
+local LIST_W = 560
 local function build()
   frame = W.Panel("MerchantsEyeLedger", UIParent)
   frame:SetSize(WIDTH, HEIGHT)
@@ -160,24 +132,68 @@ local function build()
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Ledger")
-  frame.sub = W.Text(frame, "GameFontDisableSmall")
-  frame.sub:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -3)
-  frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
-  frame.sub:SetText("Auction house trades are read from their mail when you open the mailbox")
 
-  frame.reportTab = W.Button(frame, "Report", 80, function() view = "report"; LG.Refresh() end)
-  frame.reportTab:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 34))
-  frame.items = W.Button(frame, "By item", 80, function() view = "items"; LG.Refresh() end)
-  frame.items:SetPoint("LEFT", frame.reportTab, "RIGHT", W.GAP, 0)
-  frame.history = W.Button(frame, "History", 80, function() view = "history"; LG.Refresh() end)
-  frame.history:SetPoint("LEFT", frame.items, "RIGHT", W.GAP, 0)
+  -- Report: one box the full width, with the tabs on its top edge
+  frame.reportBox = W.Box(frame)
+  frame.reportBox:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+  frame.reportBox:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  frame.report = ns.LedgerReport.Build(frame.reportBox)
+  frame.report:SetPoint("TOPLEFT", frame.reportBox, "TOPLEFT", 10, -10)
+  frame.report:SetPoint("BOTTOMRIGHT", frame.reportBox, "BOTTOMRIGHT", -10, 10)
+
+  -- By item and History: the list on the left, the picked row and the totals on the right
+  local function listBox(cols, sortKey)
+    local t = W.Table(frame, { columns = cols, sort = sortKey, desc = true,
+      icon = function(r) return icon(r.id) end, item = function(r) return r.id end,
+      onClick = function(r) LG.Select(r) end, selected = function(r) return sel ~= nil and keyOf(sel) == keyOf(r) end })
+    t:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+    t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
+    t:SetWidth(LIST_W)
+    return t
+  end
+  frame.itemList = listBox(ITEM_COLS, "profit")
+  frame.histList = listBox(HIST_COLS, "t")
+
+  -- The view tabs sit on whichever box is showing; they are drawn on the report box's edge and
+  -- the list box has the same top-left corner.
+  frame.views = W.BoxTabs(frame.reportBox, VIEWS, 100, function(k) LG.SetView(k); LG.Refresh() end)
+  for _, b in pairs(frame.views.byKey) do b:SetParent(frame); b:SetFrameLevel((frame.reportBox:GetFrameLevel() or 1) + 5) end
+
+  frame.search = W.Search(frame, 150, "Search the ledger", function(t) LG.SetFilter(t) end)
+  frame.search:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", W.PAD + LIST_W - 4, -40)
+
+  local side = W.Box(frame)
+  side:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD + LIST_W + 8, -44)
+  side:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  frame.side = side
+  local d = { labels = {}, values = {} }
+  frame.detail = d
+  d.icon = side:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
+  d.name = W.Text(side, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+  d.state = W.Text(side, "GameFontDisableSmall"); d.state:SetPoint("TOPLEFT", 52, -32)
+  for i = 1, 6 do
+    d.labels[i] = W.Text(side); d.labels[i]:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20)
+    d.values[i] = W.Text(side, nil, "RIGHT"); d.values[i]:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); d.values[i]:SetWidth(150)
+  end
+  local div = side:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  div:SetPoint("BOTTOMLEFT", 10, 70); div:SetPoint("BOTTOMRIGHT", -10, 70); div:SetHeight(1)
+  frame.totals = {}
+  for i = 1, 3 do
+    local r = W.ValueRow(side)
+    r:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 12, 48 - (i - 1) * 18)
+    r:SetPoint("RIGHT", side, "RIGHT", -12, 0)
+    frame.totals[i] = r
+  end
+  frame.spent, frame.earned, frame.profit = frame.totals[1], frame.totals[2], frame.totals[3]
+
+  -- Bottom row: the period, Restock and Reset, and where AH trades come from
   frame.period = W.Button(frame, "All time", 110, function()
     local p, idx = S().period, 1
     for i, v in ipairs(PERIODS) do if v == p then idx = i end end
     S().period = PERIODS[idx % #PERIODS + 1]
     LG.Refresh()
   end)
-  frame.period:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -W.PAD, -(W.PAD + 34))
+  frame.period:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 5)
   frame.restock = W.Button(frame, "Restock", 80, function() ns.RestockWindow.Toggle() end)
   frame.restock:SetPoint("RIGHT", frame.period, "LEFT", -W.GAP, 0)
   frame.reset = W.Button(frame, "Reset", 70, function() LG.Reset() end)
@@ -190,34 +206,10 @@ local function build()
     GameTooltip:Show()
   end)
   frame.reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-  local head = CreateFrame("Frame", nil, frame)
-  head:SetHeight(W.LINE)
-  head:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 62))
-  head:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(W.PAD + 22), -(W.PAD + 62))
-  head.c = {}
-  for k = 1, 4 do head.c[k] = W.Text(head, nil, k == 1 and "LEFT" or "RIGHT"); head.c[k]:SetTextColor(1, 0.82, 0) end
-  frame.head = head
-
-  local sf
-  sf, content = W.Scroll(frame, W.PAD, W.PAD + 62 + W.LINE + 2, W.PAD + 22, W.PAD + 62)
-  frame.scroll = sf
-  frame.report = ns.LedgerReport.Build(frame)
-  frame.report:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 64))
-  frame.report:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
-  frame.empty = W.Text(frame, "GameFontDisable", "CENTER")
-  frame.empty:SetPoint("CENTER", sf, "CENTER", 0, 0)
-  frame.empty:SetText("Nothing recorded yet")
-
-  frame.spent = W.ValueRow(frame)
-  frame.spent:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 36)
-  frame.spent:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 36)
-  frame.earned = W.ValueRow(frame)
-  frame.earned:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 18)
-  frame.earned:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD + 18)
-  frame.profit = W.ValueRow(frame)
-  frame.profit:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
-  frame.profit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
+  frame.sub = W.Text(frame, "GameFontDisableSmall")
+  frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
+  frame.sub:SetPoint("RIGHT", frame.reset, "LEFT", -W.GAP, 0)
+  frame.sub:SetText("Auction house trades are read from their mail when you open the mailbox.")
   frame:SetScript("OnShow", function() LG.Refresh() end)
 end
 
@@ -254,6 +246,5 @@ end
 function LG.Hide() if frame then frame:Hide() end end
 function LG.IsShown() return frame ~= nil and frame:IsShown() end
 function LG.Toggle() if LG.IsShown() then LG.Hide() else LG.Show() end end
-function LG.SetView(v) view = v end
 
 return LG

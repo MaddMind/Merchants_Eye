@@ -7,10 +7,8 @@ local C = ns.Currency
 local AW = {}
 ns.AppraisalWindow = AW
 
-local WIDTH, HEIGHT = 420, 460
-local ROW = 18
-local frame, content
-local rows = {}
+local WIDTH, HEIGHT = 860, 520
+local frame
 local BAGS = { 0, 1, 2, 3, 4, 5 }
 
 local function S() return ns.db.settings.appraisal end
@@ -98,32 +96,64 @@ function AW.AddCrateFills()
   return #fills
 end
 
-local function itemTip(self)
-  if not self.itemID then return end
-  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-  GameTooltip:SetItemByID(self.itemID)
-  GameTooltip:Show()
-end
-
-local function row(i)
-  local r = rows[i]
-  if r then return r end
-  r = CreateFrame("Button", nil, content)
-  r:SetHeight(ROW)
-  r.value = W.Text(r, "GameFontHighlightSmall", "RIGHT"); r.value:SetWidth(90)
-  r.value:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-  r.why = W.Text(r, "GameFontDisableSmall", "RIGHT"); r.why:SetWidth(120)
-  r.why:SetPoint("RIGHT", r.value, "LEFT", -W.GAP, 0)
-  r.name = W.Text(r, "GameFontHighlightSmall", "LEFT")
-  r.name:SetPoint("LEFT", r, "LEFT", 0, 0)
-  r.name:SetPoint("RIGHT", r.why, "LEFT", -W.GAP, 0)
-  r:SetScript("OnEnter", itemTip)
-  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  rows[i] = r
-  return r
-end
-
 local GROUP_TONE = { keep = { 0.6, 0.8, 1 }, ah = { 0.25, 0.85, 0.35 }, vendor = { 1, 0.82, 0.2 }, none = { 0.6, 0.6, 0.6 } }
+local GROUP_SHORT = { keep = "Keep", ah = "Sell on AH", vendor = "Vendor", none = "No value" }
+local SHOWS = { { "all", "All" }, { "ah", "Sell on AH" }, { "vendor", "Vendor" }, { "keep", "Keep" }, { "none", "No value" } }
+local show, filter, sel = "all", "", nil
+local last -- the last appraisal
+
+local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
+local function groupText(k) return hex(GROUP_TONE[k]) .. GROUP_SHORT[k] .. "|r" end
+local function icon(id) return C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local function each(r) return r.item.count > 0 and math.floor((r.value or 0) / r.item.count) or 0 end
+
+-- The rows shown: the "show" tab and the name search applied.
+function AW.Rows(result)
+  local out, needle = {}, filter:lower()
+  for _, k in ipairs(ns.Appraisal.GROUPS) do
+    if show == "all" or show == k then
+      for _, r in ipairs(result.groups[k]) do
+        r.groupKey = k
+        if needle == "" or (r.item.name or ""):lower():find(needle, 1, true) then out[#out + 1] = r end
+      end
+    end
+  end
+  return out
+end
+
+local COLUMNS = {
+  { key = "name", label = "Item", width = 220, text = function(r) return W.Quality(r.item.name, r.item.quality) end,
+    sort = function(r) return (r.item.name or ""):lower() end },
+  { key = "qty", label = "Qty", width = 36, justify = "RIGHT", text = function(r) return r.item.count end, sort = function(r) return r.item.count end },
+  { key = "each", label = "Each", width = 70, justify = "RIGHT", text = function(r) return r.value > 0 and money(each(r)) or "|cff888888--|r" end, sort = each },
+  { key = "value", label = "Worth", width = 74, justify = "RIGHT", text = function(r) return r.value > 0 and money(r.value) or "|cff888888--|r" end,
+    sort = function(r) return r.value or 0 end },
+  { key = "group", label = "Best place", width = 84, text = function(r) return groupText(r.groupKey) end, sort = function(r) return r.groupKey end },
+}
+
+local function drawDetail()
+  local d = frame.detail
+  if not sel then
+    d.icon:SetTexture(nil); d.name:SetText("|cff888888Pick an item|r"); d.group:SetText("")
+    for _, v in ipairs(d.values) do v:SetText("") end
+    d.why:SetText("")
+    return
+  end
+  local it, q = sel.item, sel.item.quote
+  d.icon:SetTexture(icon(it.id))
+  d.name:SetText(W.Quality(it.name, it.quality))
+  d.group:SetText(groupText(sel.groupKey))
+  local sale = q and ns.VendorDeals.SalePrice(q)
+  local vals = {
+    tostring(it.count),
+    sale and money(sale) or "|cff888888no price|r",
+    it.sell and it.sell > 0 and money(it.sell) or "|cff888888won't buy|r",
+    q and q.soldPerDay and (math.floor(q.soldPerDay + 0.5) .. " a day") or "|cff888888unknown|r",
+    sel.value > 0 and money(sel.value) or "|cff888888--|r",
+  }
+  for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
+  d.why:SetText(sel.why and ("Why: " .. sel.why) or "")
+end
 
 -- Redraws; returns the appraisal (for tests).
 function AW.Refresh()
@@ -131,43 +161,40 @@ function AW.Refresh()
   local now = time()
   local result = ns.Appraisal.Appraise(AW.Collect(now), {
     feeBps = ns.db.settings.profit.feeBps, minGain = S().minGain, allowUnknownPace = S().allowUnknownPace })
-  local i = 0
-  local function place(r)
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -i * ROW)
-    r:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -i * ROW)
-    r:Show()
-    i = i + 1
-  end
-  for _, k in ipairs(ns.Appraisal.GROUPS) do
-    local list = result.groups[k]
-    if #list > 0 then
-      local h = row(i + 1); place(h)
-      h.itemID = nil
-      local c = GROUP_TONE[k]
-      h.name:SetText(ns.Appraisal.GROUP_TEXT[k]); h.name:SetTextColor(c[1], c[2], c[3])
-      h.why:SetText(#list .. (#list == 1 and " item" or " items"))
-      h.value:SetText(k == "none" and "" or money(result.totals[k])); h.value:SetTextColor(c[1], c[2], c[3])
-      for _, r in ipairs(list) do
-        local x = row(i + 1); place(x)
-        x.itemID = r.item.id
-        x.name:SetText("   " .. r.item.name .. (r.item.count > 1 and (" x" .. r.item.count) or "")); x.name:SetTextColor(1, 1, 1)
-        x.why:SetText(r.why or "")
-        x.value:SetText(r.value > 0 and money(r.value) or "--"); x.value:SetTextColor(1, 1, 1)
-      end
+  last = result
+  local rows = AW.Rows(result)
+  if sel then
+    local still
+    for _, k in ipairs(ns.Appraisal.GROUPS) do
+      for _, r in ipairs(result.groups[k]) do if r.item.id == sel.item.id then still = r end end
     end
+    sel = still
   end
-  for j = i + 1, #rows do rows[j]:Hide() end
-  content:SetHeight(math.max(1, i * ROW))
-  frame.empty:SetShown(i == 0)
+  local total = 0
+  for _, k in ipairs(ns.Appraisal.GROUPS) do total = total + #result.groups[k] end
+  for _, t in ipairs(SHOWS) do
+    local n = t[1] == "all" and total or #result.groups[t[1]]
+    frame.shows:Label(t[1], t[2] .. (n > 0 and (" (" .. n .. ")") or ""))
+  end
+  frame.shows:Select(show)
+  frame.list:SetEmpty(total == 0 and "Your bags are empty" or (filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "None here"))
+  frame.list:SetRows(rows)
   local t = result.totals
-  frame.sum:Set("Best value (AH + vendor)", money(t.ah + t.vendor))
+  frame.totals[1]:Set("Sell on the AH", money(t.ah), 0.25, 0.85, 0.35)
+  frame.totals[2]:Set("Sell to a vendor", money(t.vendor), 1, 0.82, 0.2)
+  frame.totals[3]:Set("Best value, all of it", money(t.ah + t.vendor))
   local fills = AW.CrateFills(now)
   frame.crates:SetText("Crate fills to list" .. (#fills > 0 and (" (" .. #fills .. ")") or ""))
   frame.crates:SetEnabled(#fills > 0)
+  drawDetail()
   return result
 end
 
+function AW.Select(r) sel = r; if frame then frame.list:Draw(); drawDetail() end end
+function AW.ShowGroup(k) show = k or "all"; if frame then frame.list.offset = 0; AW.Refresh() end end
+function AW.SetFilter(text) filter = text or ""; if frame then frame.list.offset = 0; AW.Refresh() end end
+
+local LIST_W = 560
 local function build()
   frame = W.Panel("MerchantsEyeAppraisal", UIParent)
   frame:SetSize(WIDTH, HEIGHT)
@@ -183,17 +210,46 @@ local function build()
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Bag appraisal")
-  frame.sub = W.Text(frame, "GameFontDisableSmall")
-  frame.sub:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -3)
-  frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
-  frame.sub:SetText("Where each item is worth most. Nothing is sold for you.")
-  local sf
-  sf, content = W.Scroll(frame, W.PAD, W.PAD + 36, W.PAD + 22, W.PAD + 22)
-  frame.empty = W.Text(frame, "GameFontDisable", "CENTER")
-  frame.empty:SetPoint("CENTER", sf, "CENTER", 0, 0)
-  frame.empty:SetText("Your bags are empty")
-  frame.crates = W.Button(frame, "Crate fills to list", 150, function() AW.AddCrateFills() end)
-  frame.crates:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD - 4)
+
+  -- Left: what you carry, in a box with All / Sell on AH / Vendor / Keep / No value on its top edge
+  frame.list = W.Table(frame, { columns = COLUMNS, sort = "value", desc = true,
+    icon = function(r) return icon(r.item.id) end, item = function(r) return r.item.id end,
+    onClick = function(r) AW.Select(r) end, selected = function(r) return sel and sel.item.id == r.item.id end })
+  frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+  frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
+  frame.list:SetWidth(LIST_W)
+  frame.shows = W.BoxTabs(frame.list, SHOWS, 104, function(k) AW.ShowGroup(k) end)
+  frame.search = W.Search(frame, 150, "Search your bags", function(t) AW.SetFilter(t) end)
+  frame.search:SetPoint("BOTTOMRIGHT", frame.list, "TOPRIGHT", -4, 4)
+
+  -- Right: the picked item, then what everything is worth and the crate button
+  local db = W.Box(frame)
+  db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
+  db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  local d = { values = {} }
+  frame.detail = d
+  d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
+  d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  d.group = W.Text(db); d.group:SetPoint("TOPLEFT", 52, -32)
+  for i, l in ipairs({ "In your bags", "AH price each", "Vendor pays each", "Sells on the AH", "Worth (best place)" }) do
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20); a:SetText(l)
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); v:SetWidth(130)
+    d.values[i] = v
+  end
+  d.why = W.Text(db, "GameFontDisableSmall"); d.why:SetPoint("TOPLEFT", 12, -166); d.why:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  if d.why.SetWordWrap then d.why:SetWordWrap(true) end
+  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  div:SetPoint("BOTTOMLEFT", 10, 118); div:SetPoint("BOTTOMRIGHT", -10, 118); div:SetHeight(1)
+  frame.totals = {}
+  for i = 1, 3 do
+    local r = W.ValueRow(db)
+    r:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 96 - (i - 1) * 18)
+    r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+    frame.totals[i] = r
+  end
+  frame.crates = W.Button(db, "Crate fills to list", 150, function() AW.AddCrateFills() end)
+  frame.crates:SetHeight(26)
+  frame.crates:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 12); frame.crates:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   frame.crates:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Waylaid crates in your bags", 1, 0.82, 0)
@@ -201,9 +257,11 @@ local function build()
     GameTooltip:Show()
   end)
   frame.crates:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  frame.sum = W.ValueRow(frame)
-  frame.sum:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
-  frame.sum:SetPoint("RIGHT", frame.crates, "LEFT", -W.GAP, 0)
+
+  frame.sub = W.Text(frame, "GameFontDisableSmall")
+  frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
+  frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+  frame.sub:SetText("Where each item is worth most. Nothing is sold for you.")
   frame:SetScript("OnShow", function() AW.Refresh() end)
 end
 

@@ -8,12 +8,13 @@ local C = ns.Currency
 local RW = {}
 ns.RestockWindow = RW
 
-local WIDTH, HEIGHT = 480, 380
-local ROW = 22
-local frame, content
-local rows = {}
+local WIDTH, HEIGHT = 860, 520
+local frame
+local show, filter, sel = "all", "", nil
+local SHOWS = { { "all", "All" }, { "due", "To buy" }, { "stocked", "Stocked" }, { "off", "Not tracked" } }
 
 local function money(c) return C.Coins(c, { compact = 100 }) end
+local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
 
 local function override(key)
   local o = ns.db.restock[key]
@@ -21,46 +22,47 @@ local function override(key)
   return o
 end
 
-local function itemTip(self)
-  if not self.itemID then return end
-  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-  GameTooltip:SetItemByID(self.itemID)
-  GameTooltip:Show()
+local function groupOf(d) if d.off then return "off" elseif d.due then return "due" end return "stocked" end
+local function need(d) return math.max(0, (d.target or 0) - (d.have or 0)) end
+local function statusText(d)
+  if d.off then return "|cff888888Not tracked|r" end
+  if d.due then return "|cff73bfffBuy " .. need(d) .. "|r" end
+  return "|cff55ff55Stocked|r"
 end
 
-local function row(i)
-  local r = rows[i]
-  if r then return r end
-  r = CreateFrame("Button", nil, content)
-  r:SetHeight(ROW)
-  r.toggle = W.Button(r, "x", 22, function() local o = override(r.key); o.off = not o.off or nil; RW.Refresh() end)
-  r.toggle:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-  r.target = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
-  r.target:SetSize(34, 18); r.target:SetAutoFocus(false); r.target:SetNumeric(true); r.target:SetJustifyH("CENTER")
-  r.target:SetPoint("RIGHT", r.toggle, "LEFT", -6, 0)
-  local function commit(self)
-    local v = tonumber(self:GetText())
-    if r.key then override(r.key).target = (v and v > 0) and v or nil end
-    RW.Refresh()
+local COLUMNS = {
+  { key = "name", label = "Item", width = 200, text = function(d) return d.off and ("|cff888888" .. d.name .. "|r") or d.name end,
+    sort = function(d) return (d.name or ""):lower() end },
+  { key = "have", label = "Have", width = 40, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
+  { key = "target", label = "Keep", width = 40, justify = "RIGHT", text = function(d) return d.target end, sort = function(d) return d.target or 0 end },
+  { key = "status", label = "Status", width = 80, text = statusText,
+    sort = function(d) return d.off and 2 or (d.due and 0 or 1) end },
+  { key = "profit", label = "Flip profit", width = 74, justify = "RIGHT",
+    text = function(d) return (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)) end, sort = function(d) return d.profit or 0 end },
+  { key = "where", label = "Bought from", width = 76, text = function(d) return "|cffaaaaaa" .. (d.id and ns.Vendor.Where(d.id) or "") .. "|r" end,
+    sort = function(d) return d.id and ns.Vendor.Where(d.id) or "" end },
+}
+
+local function drawDetail()
+  local dd = frame.detail
+  local d = sel
+  dd.target:SetShown(d ~= nil); dd.toggle:SetShown(d ~= nil)
+  if not d then
+    dd.icon:SetTexture(nil); dd.name:SetText("|cff888888Pick an item|r"); dd.state:SetText("")
+    for _, v in ipairs(dd.values) do v:SetText("") end
+    return
   end
-  r.target:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  r.target:SetScript("OnEditFocusLost", commit)
-  r.have = W.Text(r, "GameFontHighlightSmall", "RIGHT"); r.have:SetWidth(40)
-  r.have:SetPoint("RIGHT", r.target, "LEFT", -6, 0)
-  r.profit = W.Text(r, "GameFontHighlightSmall", "RIGHT"); r.profit:SetWidth(80)
-  r.profit:SetPoint("RIGHT", r.have, "LEFT", -W.GAP, 0)
-  r.where = W.Text(r, "GameFontDisableSmall", "RIGHT"); r.where:SetWidth(100)
-  r.where:SetPoint("RIGHT", r.profit, "LEFT", -W.GAP, 0)
-  r.name = W.Text(r, "GameFontHighlightSmall", "LEFT")
-  r.name:SetPoint("LEFT", r, "LEFT", 0, 0)
-  r.name:SetPoint("RIGHT", r.where, "LEFT", -W.GAP, 0)
-  r:SetScript("OnEnter", itemTip)
-  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  rows[i] = r
-  return r
+  dd.icon:SetTexture(icon(d.id))
+  dd.name:SetText(d.name)
+  dd.state:SetText(statusText(d))
+  local vals = { tostring(d.have), "", tostring(need(d)), (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)),
+    d.id and ns.Vendor.Where(d.id) or "|cff888888not seen yet|r" }
+  for i, v in ipairs(dd.values) do v:SetText(vals[i] or "") end
+  if not dd.target:HasFocus() then dd.target:SetText(tostring(d.target)) end
+  dd.toggle:SetText(d.off and "Track it again" or "Stop tracking")
 end
 
--- Redraws; returns the rows shown (for tests).
+-- Redraws; returns every restock item (for tests).
 function RW.Refresh()
   if not frame then return end
   local now = time()
@@ -69,30 +71,37 @@ function RW.Refresh()
     have = function(id) return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, true) or 0 end,
     deal = function(id) return ns.VendorMarkers.Flip(id, ns.Vendor.Current(id) or ns.Vendor.Price(id), now) end,
   })
-  table.sort(list, function(a, b) if (a.off or false) ~= (b.off or false) then return not a.off end return false end)
-  for i, d in ipairs(list) do
-    local r = row(i)
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * ROW)
-    r:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(i - 1) * ROW)
-    r.itemID, r.key = d.id, d.key
-    r.name:SetText(d.name)
-    local grey = d.off and 0.5 or 1
-    r.name:SetTextColor(grey, grey, grey)
-    r.where:SetText(d.id and ns.Vendor.Where(d.id) or "")
-    r.profit:SetText((d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)))
-    r.have:SetText(d.have .. " /")
-    if d.due then r.have:SetTextColor(0.45, 0.75, 1) else r.have:SetTextColor(1, 1, 1) end
-    if not r.target:HasFocus() then r.target:SetText(tostring(d.target)) end
-    r.toggle:SetText(d.off and "+" or "x")
-    r:Show()
+  local n, shown, needle = { all = #list, due = 0, stocked = 0, off = 0 }, {}, filter:lower()
+  for _, d in ipairs(list) do
+    local g = groupOf(d)
+    n[g] = n[g] + 1
+    if (show == "all" or show == g) and (needle == "" or (d.name or ""):lower():find(needle, 1, true)) then shown[#shown + 1] = d end
+    if sel and sel.key == d.key then sel = d end
   end
-  for i = #list + 1, #rows do rows[i]:Hide() end
-  content:SetHeight(math.max(1, #list * ROW))
-  frame.empty:SetShown(#list == 0)
+  for _, t in ipairs(SHOWS) do frame.shows:Label(t[1], t[2] .. (n[t[1]] > 0 and (" (" .. n[t[1]] .. ")") or "")) end
+  frame.shows:Select(show)
+  frame.list:SetEmpty(#list == 0 and "No vendor flips in the ledger yet" or (filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "None here"))
+  frame.list:SetRows(shown)
+  drawDetail()
   return list
 end
 
+function RW.Select(d) sel = d; if frame then frame.list:Draw(); drawDetail() end end
+function RW.ShowGroup(k) show = k or "all"; if frame then frame.list.offset = 0; RW.Refresh() end end
+function RW.SetFilter(t) filter = t or ""; if frame then frame.list.offset = 0; RW.Refresh() end end
+-- How many of the picked item to keep on hand (nil or 0 goes back to the suggestion).
+function RW.SetTarget(v)
+  if not sel then return end
+  override(sel.key).target = (v and v > 0) and v or nil
+  RW.Refresh()
+end
+function RW.ToggleTracked()
+  if not sel then return end
+  local o = override(sel.key); o.off = not o.off or nil
+  RW.Refresh()
+end
+
+local LIST_W = 560
 local function build()
   frame = W.Panel("MerchantsEyeRestock", UIParent)
   frame:SetSize(WIDTH, HEIGHT)
@@ -108,24 +117,45 @@ local function build()
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Restock")
+
+  frame.list = W.Table(frame, { columns = COLUMNS, sort = "status",
+    icon = function(d) return icon(d.id) end, item = function(d) return d.id end,
+    onClick = function(d) RW.Select(d) end, selected = function(d) return sel and sel.key == d.key end })
+  frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+  frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
+  frame.list:SetWidth(LIST_W)
+  frame.shows = W.BoxTabs(frame.list, SHOWS, 110, function(k) RW.ShowGroup(k) end)
+  frame.search = W.Search(frame, 150, "Search restock", function(t) RW.SetFilter(t) end)
+  frame.search:SetPoint("BOTTOMRIGHT", frame.list, "TOPRIGHT", -4, 4)
+
+  local db = W.Box(frame)
+  db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
+  db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  local dd = { values = {} }
+  frame.detail = dd
+  dd.icon = db:CreateTexture(nil, "ARTWORK"); dd.icon:SetSize(36, 36); dd.icon:SetPoint("TOPLEFT", 10, -10)
+  dd.name = W.Text(db, "GameFontNormalLarge"); dd.name:SetPoint("TOPLEFT", 52, -12); dd.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  dd.state = W.Text(db); dd.state:SetPoint("TOPLEFT", 52, -32)
+  for i, l in ipairs({ "You have", "Keep on hand", "To buy", "Flip profit each", "Bought from" }) do
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 22); a:SetText(l)
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 22); v:SetWidth(130)
+    dd.values[i] = v
+  end
+  dd.target = CreateFrame("EditBox", nil, db, "InputBoxTemplate")
+  dd.target:SetSize(46, 20); dd.target:SetAutoFocus(false); dd.target:SetNumeric(true); dd.target:SetJustifyH("CENTER")
+  dd.target:SetPoint("TOPRIGHT", db, "TOPRIGHT", -12, -78)
+  dd.target:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  dd.target:SetScript("OnEditFocusLost", function(self) RW.SetTarget(tonumber(self:GetText())) end)
+  dd.toggle = W.Button(db, "Stop tracking", 150, function() RW.ToggleTracked() end)
+  dd.toggle:SetPoint("TOPLEFT", 12, -186); dd.toggle:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  dd.help = W.Text(db, "GameFontDisableSmall"); dd.help:SetPoint("BOTTOMLEFT", 12, 12); dd.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  if dd.help.SetWordWrap then dd.help:SetWordWrap(true) end
+  dd.help:SetText("A merchant that sells an item you are short of marks it \"buy N\" and names it under its window.")
+
   frame.sub = W.Text(frame, "GameFontDisableSmall")
-  frame.sub:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -3)
+  frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
   frame.sub:SetText("Items you bought at a vendor and sold on the AH. Set how many to keep on hand.")
-  local head = CreateFrame("Frame", nil, frame)
-  head:SetHeight(W.LINE)
-  head:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(W.PAD + 34))
-  head:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -(W.PAD + 22), -(W.PAD + 34))
-  local labels = { { "Item", "LEFT", 0 }, { "Keep", "RIGHT", 28 }, { "Have", "RIGHT", 74 }, { "Flip profit", "RIGHT", 120 }, { "Bought from", "RIGHT", 204 } }
-  for _, l in ipairs(labels) do
-    local t = W.Text(head, nil, l[2]); t:SetText(l[1]); t:SetTextColor(1, 0.82, 0)
-    t:SetPoint(l[2], head, l[2], l[2] == "RIGHT" and -l[3] or 0, 0)
-  end
-  local sf
-  sf, content = W.Scroll(frame, W.PAD, W.PAD + 34 + W.LINE + 2, W.PAD + 22, W.PAD)
-  frame.empty = W.Text(frame, "GameFontDisable", "CENTER")
-  frame.empty:SetPoint("CENTER", sf, "CENTER", 0, 0)
-  frame.empty:SetText("No vendor flips in the ledger yet")
   frame:SetScript("OnShow", function() RW.Refresh() end)
 end
 

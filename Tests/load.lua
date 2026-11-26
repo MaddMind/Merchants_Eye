@@ -503,6 +503,14 @@ ns.LedgerWindow.SetView("items")
 check(ns.LedgerWindow.Refresh() == 2, "ledger lists two items")
 ns.LedgerWindow.SetView("history")
 check(ns.LedgerWindow.Refresh() == 4, "history lists four trades")
+local lgf = _G.MerchantsEyeLedger
+check(lgf.views.byKey.history.selected and lgf.histList:IsShown() and not lgf.reportBox:IsShown(), "ledger: History tab shows the list")
+ns.LedgerWindow.Select(lgf.histList.rowsData[1])
+check(lgf.detail.labels[1]:GetText() == "Trade" and lgf.detail.values[3]:GetText() ~= "", "ledger: detail box shows the picked trade")
+ns.LedgerWindow.SetFilter("item5000")
+local nf = ns.LedgerWindow.Refresh()
+check(nf >= 1 and nf < 4, "ledger: search narrows the history: " .. tostring(nf))
+ns.LedgerWindow.SetFilter("")
 -- Restock: item 5000 was bought at the vendor and sold on the AH, so the merchant marks it
 UnitName = function() return "Thrag" end
 fire("MERCHANT_SHOW")
@@ -515,6 +523,16 @@ check(table.concat(rt.lines, "|"):find("Restock: you have 0 of 5, buy 5", 1, tru
 SlashCmdList.MERCHANTSEYE("restock")
 local rlist = ns.RestockWindow.Refresh()
 check(_G.MerchantsEyeRestock.shown and #rlist == 1 and rlist[1].name == "Item5000", "restock window lists the flip")
+local rwf = _G.MerchantsEyeRestock
+check(rwf.shows.byKey.due:GetText() == "To buy (1)" and #rwf.list.rowsData == 1, "restock: To buy tab counts the due item")
+ns.RestockWindow.Select(rwf.list.rowsData[1])
+ns.RestockWindow.SetTarget(8)
+check(ns.RestockWindow.Refresh()[1].target == 8 and rwf.detail.values[3]:GetText() == "8", "restock: keep-on-hand set from the detail box")
+ns.RestockWindow.SetTarget(nil)
+ns.RestockWindow.ToggleTracked()
+check(ns.RestockWindow.Refresh()[1].off and rwf.shows.byKey.off:GetText() == "Not tracked (1)", "restock: stop tracking")
+ns.RestockWindow.ToggleTracked()
+check(not ns.RestockWindow.Refresh()[1].off, "restock: track again")
 check(ns.Vendor.Where(5000) == "Thrag", "remembers which merchant sells it")
 -- Bag appraisal
 C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end
@@ -522,6 +540,15 @@ bagInfo["0:2"] = { itemID = 5000, stackCount = 2 }
 SlashCmdList.MERCHANTSEYE("bags")
 local ap = ns.AppraisalWindow.Refresh()
 check(_G.MerchantsEyeAppraisal.shown and ap and #ap.groups.ah == 1 and ap.groups.ah[1].item.id == 5000, "appraisal: item 5000 sells on the AH")
+local apf = _G.MerchantsEyeAppraisal
+check(apf.shows.byKey.ah:GetText() == "Sell on AH (1)" and apf.shows.byKey.ah.selected == false and apf.shows.byKey.all.selected, "bags: group tabs with counts")
+ns.AppraisalWindow.ShowGroup("vendor")
+check(#apf.list.rowsData == #ap.groups.vendor and apf.shows.byKey.vendor.selected, "bags: Vendor tab shows only vendor items")
+ns.AppraisalWindow.ShowGroup("all"); ns.AppraisalWindow.SetFilter("item5000")
+check(#apf.list.rowsData == 1 and apf.list.rowsData[1].item.id == 5000, "bags: search by name")
+ns.AppraisalWindow.Select(apf.list.rowsData[1])
+check(apf.detail.values[1]:GetText() == "2" and apf.detail.group:GetText():find("Sell on AH", 1, true), "bags: detail box shows the picked item")
+ns.AppraisalWindow.SetFilter("")
 -- Public API for Merchant's Hand
 local api = _G.MerchantsEyeAPI
 check(api and api.VERSION == 1, "MerchantsEyeAPI v1 published")

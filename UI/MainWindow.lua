@@ -8,8 +8,8 @@ local W = ns.Widgets
 local MW = {}
 ns.MainWindow = MW
 
-local WIDTH, HEIGHT = 640, 560
-local TOP = 58 -- title and tab row
+local WIDTH, HEIGHT = 860, 560 -- Merchant's Hand's size, so the two sit alike
+local TOP = 40 -- the title row (the tabs sit on the window's top edge)
 local host, active
 local tabs = {
   { key = "shopping", label = "Shopping", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList" },
@@ -63,34 +63,29 @@ local function build()
   host:Hide()
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeMain") end
 
+  host:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
   host.close = CreateFrame("Button", nil, host, "UIPanelCloseButton")
-  host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
+  host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", -2, -2)
   host.close:SetScript("OnClick", function() MW.Hide() end)
   host.icon = host:CreateTexture(nil, "ARTWORK")
   host.icon:SetTexture(MW.ICON)
-  host.icon:SetSize(22, 22)
-  host.icon:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD - 2, -W.PAD + 4)
-  host.title = W.Text(host, "GameFontNormalLarge")
-  host.title:SetPoint("LEFT", host.icon, "RIGHT", 4, 0)
+  host.icon:SetSize(26, 26)
+  host.icon:SetPoint("TOPLEFT", host, "TOPLEFT", 8, -6)
+  host.title = W.Text(host, "GameFontNormal")
+  host.title:SetPoint("TOPLEFT", host, "TOPLEFT", 40, -12)
   host.title:SetText("Merchant's Eye")
-  host.title:SetTextColor(1, 0.6, 0.1)
-  host.settings = W.Button(host, "Settings", 80, function() ns.SettingsPanel.Open() end)
-  host.settings:SetPoint("RIGHT", host.close, "LEFT", -2, 0)
+  host.settings = W.Button(host, "Settings", 74, function() ns.SettingsPanel.Open() end)
+  host.settings:SetPoint("RIGHT", host.close, "LEFT", -4, 0)
 
+  -- Tabs along the top edge of the window, as the game's own windows (and Merchant's Hand) have.
   host.tabs = {}
-  local prev
+  local x = 14
   for _, t in ipairs(tabs) do
-    local b = W.Button(host, t.label, 96, function() MW.Open(t.key) end)
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0)
-    else b:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD, -(W.PAD + 22)) end
+    local b = W.Tab(host, t.label, 120, function() MW.Open(t.key) end)
+    b:SetPoint("BOTTOMLEFT", host, "TOPLEFT", x, -3)
     host.tabs[t.key] = b
-    prev = b
+    x = x + 122
   end
-  host.rule = host:CreateTexture(nil, "ARTWORK")
-  host.rule:SetColorTexture(1, 0.82, 0, 0.25)
-  host.rule:SetHeight(1)
-  host.rule:SetPoint("TOPLEFT", host, "TOPLEFT", W.PAD, -(TOP + 2))
-  host.rule:SetPoint("TOPRIGHT", host, "TOPRIGHT", -W.PAD, -(TOP + 2))
 
   host.body = CreateFrame("Frame", nil, host)
   host.body:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -(TOP + 2))
@@ -170,7 +165,7 @@ function MW.Open(key)
   local f = _G[t.frame]
   if key == "shopping" then listAlone = false end
   if f then embed(f); fit(f); f:Show() end
-  for k, b in pairs(host.tabs) do b:SetEnabled(k ~= key) end
+  for k, b in pairs(host.tabs) do b:SetSelected(k == key) end
   return f
 end
 
