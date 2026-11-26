@@ -19,6 +19,7 @@ Integrations\Eye.lua
 Integrations\Bags.lua
 Integrations\Search.lua
 Integrations\Poster.lua
+Integrations\Collect.lua
 Integrations\Browse.lua
 Integrations\Buy.lua
 Integrations\Reposts.lua

@@ -34,6 +34,8 @@ local function restatus()
     if not r.sold then r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct) end
   end
 end
+function Owned.Renamed() notify("rows") end
+
 -- Checks the statuses again against what is already known (after the repost threshold changes).
 function Owned.Restatus() restatus(); notify("rows") end
 
@@ -51,7 +53,8 @@ function Owned.Read()
       local qty = a.quantity or 1
       out[#out + 1] = {
         auctionID = a.auctionID, key = key, id = key.itemID, link = a.itemLink,
-        name = (info and info.itemName) or name or ("item " .. key.itemID),
+        name = (info and info.itemName) or name or ns.Bags.NameFromLink(a.itemLink) or ("item " .. key.itemID),
+        unnamed = not ((info and info.itemName) or name or ns.Bags.NameFromLink(a.itemLink)) or nil,
         quality = info and info.quality, icon = (info and info.iconFileID) or icon, commodity = commodity,
         -- buyoutAmount is the price of one (the game shows "Sacred Candle x4  45s" for 45s each).
         qty = qty, unit = a.buyoutAmount, buyout = a.buyoutAmount and a.buyoutAmount * qty,
@@ -61,6 +64,7 @@ function Owned.Read()
   end
   Owned.rows, Owned.loaded = out, true
   restatus()
+  if ns.Browse.RetryNames then ns.Browse.RetryNames() end
   return out
 end
 

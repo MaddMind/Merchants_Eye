@@ -79,6 +79,8 @@ local function filter(q, tok)
   if tok == "exact" then q.exact = true; return true end
   if tok == "usable" then q.usable = true; return true end
   if tok == "vendor" then q.vendor = true; return true end
+  if tok == "new" or tok == "uncollected" then q.new = true; return true end
+  if tok == "unlearned" then q.unlearned = true; q.class = q.class or 9; return true end
   local path = tok:match("^in%s+(.+)$")
   if path then
     local node = Query.FindPath(path)
@@ -147,7 +149,7 @@ function Query.Parse(text)
         end
       end
       if q.text == "" and #q.qualities == 0 and not q.class and not q.path and not q.minLevel and not q.usable and #q.stats == 0
-        and not q.vendor and not q.tip and not q.below and not q.maxPrice and not q.maxPct then
+        and not q.vendor and not q.tip and not q.new and not q.unlearned and not q.below and not q.maxPrice and not q.maxPct then
         return nil, "Type a name or a filter to search for"
       end
       if q.exact and q.text == "" then return nil, "/exact needs a name" end
@@ -341,7 +343,7 @@ Query.QUALITY_MENU = { { "Poor", 0 }, { "Common", 1 }, { "Uncommon", 2 }, { "Rar
 
 local function hasFilters(x)
   return x and ((x.qualities and #x.qualities > 0) or x.class or x.path or x.minLevel or x.maxLevel or x.usable
-    or (x.stats and #x.stats > 0) or x.maxPrice or x.maxPct or x.below or x.vendor or (x.tip and x.tip ~= ""))
+    or (x.stats and #x.stats > 0) or x.maxPrice or x.maxPct or x.below or x.vendor or x.new or (x.tip and x.tip ~= ""))
 end
 
 -- Parse plus the panel's dropdown choices (extra = the same fields a query has). A choice fills
@@ -368,6 +370,7 @@ function Query.ParseWith(text, extra)
     q.maxPct = q.maxPct or extra.maxPct
     q.below = q.below or extra.below
     q.vendor = q.vendor or extra.vendor or nil
+    q.new = q.new or extra.new or nil
     if not q.tip and extra.tip and extra.tip ~= "" then q.tip = extra.tip end
     q.any = q.any or extra.any or nil
     for _, st in ipairs(extra.stats or {}) do q.stats[#q.stats + 1] = st end
@@ -395,6 +398,7 @@ function Query.ToText(text, choice)
   end
   if choice.exact then f[#f + 1] = "exact" end
   if choice.usable then f[#f + 1] = "usable" end
+  if choice.new then f[#f + 1] = "new" end
   for _, l in ipairs(choice.stats or {}) do f[#f + 1] = "+" .. l:lower() end
   if choice.maxPrice then f[#f + 1] = "<" .. ns.Currency.Format(choice.maxPrice):gsub(" ", "") end
   if choice.maxPct then f[#f + 1] = "<" .. choice.maxPct .. "%" end
@@ -474,6 +478,8 @@ function Query.Words(q)
     extra[#extra + 1] = (q.maxLevel and q.maxLevel ~= q.minLevel) and ("level " .. q.minLevel .. "-" .. q.maxLevel) or ("level " .. q.minLevel)
   end
   if q.usable then extra[#extra + 1] = "that you can use" end
+  if q.unlearned then extra[#extra + 1] = "that you haven't learned"
+  elseif q.new then extra[#extra + 1] = "that you haven't collected or learned" end
   if q.stats and #q.stats > 0 then
     local names = {}
     for _, w in ipairs(q.stats) do names[#names + 1] = statName(w) end

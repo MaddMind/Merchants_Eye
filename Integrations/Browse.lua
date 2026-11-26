@@ -84,12 +84,29 @@ local function toRow(r)
 end
 
 -- Stat filters and a "tooltip says" condition need the item's tooltip.
-local function needsLines(q) return (q.stats and #q.stats > 0) or q.tip end
+-- Asks the client again for the data of rows still without a name.
+local function requestNames(rows)
+  local AH = C_AuctionHouse
+  for _, r in ipairs(rows) do
+    if r.unnamed then
+      if AH.GetItemKeyInfo and r.key then pcall(AH.GetItemKeyInfo, r.key) end
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, r.id) end
+    end
+  end
+end
 
--- Fills in names (and quality, icon) of rows whose item data had not loaded yet. Returns how many.
-function Browse.Rename(id)
+local function needsLines(q) return (q.stats and #q.stats > 0) or q.tip or q.new or q.unlearned end
+
+-- The checks that need the tooltip: stats, and "not collected yet" (or unlearned recipes).
+local function linesPass(row, q, lines)
+  if q.stats and #q.stats > 0 and not ns.Query.StatsMatch(q.stats, lines) then return false end
+  if (q.new or q.unlearned) and not ns.Collect.IsNew(row.id, row.key, lines, q.unlearned) then return false end
+  return true
+end
+
+local function renameIn(rows, id)
   local n = 0
-  for _, r in ipairs(Browse.rows) do
+  for _, r in ipairs(rows) do
     if r.unnamed and (id == nil or r.id == id) then
       local info = C_AuctionHouse.GetItemKeyInfo and C_AuctionHouse.GetItemKeyInfo(r.key)
       local name, _, _, icon = ns.Bags.ItemInfo(r.id)
@@ -105,6 +122,9 @@ function Browse.Rename(id)
   return n
 end
 
+-- Fills in names (and quality, icon) of rows whose item data had not loaded yet. Returns how many.
+function Browse.Rename(id) return renameIn(Browse.rows, id) end
+
 local function consider(row, q)
   local lines
   if needsLines(q) then
@@ -114,7 +134,7 @@ local function consider(row, q)
       if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, row.id) end
       return
     end
-    if not ns.Query.StatsMatch(q.stats, lines) then return end
+    if not linesPass(row, q, lines) then return end
   end
   ns.Results.Collect(Browse.rows, run.seen, { row }, q, lines)
 end
@@ -147,6 +167,7 @@ local function readResults()
   for i = run.read + 1, #list do consider(toRow(list[i]), q) end
   run.read = #list
   notify("rows")
+  Browse.RetryNames()
   local full = (not C_AuctionHouse.HasFullBrowseResults) or C_AuctionHouse.HasFullBrowseResults()
   if not full and #list < Browse.MAX_PER_SEARCH and C_AuctionHouse.RequestMoreBrowseResults then
     run.more = true
@@ -251,7 +272,30 @@ ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
   if not key then return end
   notify("listings", readItems(key))
 end)
-local function renamed(id) if Browse.Rename(id) > 0 then notify("rows") end end
+local function renamed(id)
+  if Browse.Rename(id) > 0 then notify("rows") end
+  if ns.Owned and renameIn(ns.Owned.rows or {}, id) > 0 and ns.Owned.Renamed then ns.Owned.Renamed() end
+end
+
+-- Names that don't arrive by event (the client doesn't always say) are asked for again every
+-- second, up to RETRIES times, until every row has one.
+local RETRIES, retryGen = 10, 0
+local function anyUnnamed(rows) for _, r in ipairs(rows) do if r.unnamed then return true end end return false end
+local function retryTick(myGen, left)
+  local owned = (ns.Owned and ns.Owned.rows) or {}
+  if myGen ~= retryGen or left <= 0 or not (anyUnnamed(Browse.rows) or anyUnnamed(owned)) then return end
+  requestNames(Browse.rows); requestNames(owned)
+  C_Timer.After(1, function()
+    if myGen ~= retryGen then return end
+    renamed(nil); retryTick(myGen, left - 1)
+  end)
+end
+-- New rows came in: (re)start the retries with the full count.
+function Browse.RetryNames()
+  retryGen = retryGen + 1
+  retryTick(retryGen, RETRIES)
+end
+ns.On("ITEM_DATA_LOAD_RESULT", function(_, id) renamed(id) end)
 ns.On("ITEM_KEY_ITEM_INFO_RECEIVED", function(_, id) renamed(id) end)
 ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
   renamed(id)
@@ -262,7 +306,7 @@ ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
       local lines = Browse.TooltipLines(p.row.key)
       if lines then
         run.pending[ks] = nil
-        if ns.Query.StatsMatch(p.q.stats, lines) then
+        if linesPass(p.row, p.q, lines) then
           local before = #Browse.rows
           ns.Results.Collect(Browse.rows, run.seen, { p.row }, p.q, lines)
           changed = changed or #Browse.rows > before

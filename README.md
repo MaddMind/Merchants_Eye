@@ -28,6 +28,10 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
 - **Results**: name, quantity, lowest price, and % of Merchant's Eye's market price (green at or
   under 80%). Click a header to sort. Buy: commodities by quantity (the cost walks the listings),
   then **Confirm** on the game's quote; other items: pick an auction, **Buy**, then **Confirm**.
+- Picking a result shows its recent prices from Merchant's Eye (7 and 30 day medians and the 30 day
+  range) when Eye's price source keeps history.
+- **Not collected** (Filter panel, or `/new`): only pets, toys, mounts and appearances you don't have
+  and recipes you haven't learned. `/unlearned` is recipes only.
 - **Favorites**: **Save to favorites** keeps the whole search (category and filters included);
   recent searches are listed too. Click to run, right-click to remove. Closing the window clears the
   search.

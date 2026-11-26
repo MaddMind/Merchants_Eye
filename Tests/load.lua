@@ -684,6 +684,22 @@ C_AuctionHouse.GetItemKeyInfo = function() return nil end
 fire("GET_ITEM_INFO_RECEIVED", 4242)
 C_AuctionHouse.GetItemKeyInfo = oldKeyInfo
 check(ns.Browse.rows[1].name == "Late Wand" and not ns.Browse.rows[1].unnamed and ns.Browse.rows[1].icon == 7, "late names filled in")
+-- and when no event says so, Hand asks again each second until they come
+ns.Browse.rows = { { id = 4243, key = { itemID = 4243 }, name = "item 4243", unnamed = true } }
+timers = {}
+local asked = 0
+C_AuctionHouse.GetItemKeyInfo = function() return nil end
+C_Item.RequestLoadItemDataByID = function(id) if id == 4243 then asked = asked + 1 end end
+ns.Browse.RetryNames()
+runTimers()
+check(asked >= 1 and ns.Browse.rows[1].unnamed, "still loading: asked again")
+C_Item.GetItemInfo = function(id) if id == 4243 then return "Quiet Ring", "[Quiet Ring]", 3, 1, 1, "Armor", "Ring", 1, "", 8, 50 end return oldInfo(id) end
+runTimers()
+check(ns.Browse.rows[1].name == "Quiet Ring" and #timers == 0, "named on a retry, then it stops")
+C_Item.RequestLoadItemDataByID = nil
+C_AuctionHouse.GetItemKeyInfo = oldKeyInfo
+C_Item.GetItemInfo = oldInfo
+check(ns.Bags.NameFromLink("|cff1eff00|Hitem:1200::|h[Sword of Things]|h|r") == "Sword of Things", "name read from a link")
 C_Item.GetItemInfo = oldInfo
 ns.Browse.rows = {}
 check(ns.Browse.MAX_PER_SEARCH >= 3000, "wide categories read far enough")
@@ -923,6 +939,38 @@ do
   check(ns.PostWindow.GuardReason(linen, 1) == nil, "the guard can be turned off")
   MerchantsHandDB.settings.post.guardPct, MerchantsHandDB.settings.post.guardFloor = 50, true
   fire("AUCTION_HOUSE_CLOSED")
+end
+
+-- Not collected: pets, toys, mounts and appearances you don't have, recipes you haven't learned
+do
+  local K = ns.Collect
+  local classes = { [301] = 9, [302] = 9, [303] = 4, [304] = 15 }
+  C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 1, classes[id] end
+  check(K.IsNew(301, { itemID = 301 }, { "Recipe: Tasty Stew", "Requires Cooking (50)" }), "a recipe you haven't learned")
+  check(not K.IsNew(302, { itemID = 302 }, { "Recipe: Old Stew", "Already known" }), "a learned recipe isn't new")
+  check(K.IsNew(303, { itemID = 303 }, { "Shiny Hat", "You haven't collected this appearance" }), "an appearance you don't have")
+  check(not K.IsNew(303, { itemID = 303 }, { "Shiny Hat", "You haven't collected this appearance" }, true), "recipes only leaves it out")
+  check(not K.IsNew(304, { itemID = 304 }, { "Rock" }), "a plain item isn't a collectible")
+  C_PetJournal = { GetNumCollectedInfo = function(sp) return sp == 77 and 0 or 2 end }
+  check(K.IsNew(82800, { itemID = 82800, battlePetSpeciesID = 77 }, nil), "a caged pet you don't have")
+  check(not K.IsNew(82800, { itemID = 82800, battlePetSpeciesID = 78 }, nil), "a pet you have")
+  C_ToyBox = { GetToyInfo = function(id) return id == 305 and id or nil end }
+  PlayerHasToy = function() return false end
+  check(K.IsNew(305, { itemID = 305 }, nil), "a toy you don't have")
+  C_PetJournal, C_ToyBox, PlayerHasToy, C_Item.GetItemInfoInstant = nil, nil, nil, nil
+end
+
+-- Price history beside a picked result, from Merchant's Eye
+do
+  local oldQ = MerchantsEyeAPI.GetQuote
+  MerchantsEyeAPI.GetQuote = function(id)
+    if id == 2589 then return { median = 60, minBuyout = 50, median7d = 58, median30d = 62, low30d = 40, high30d = 90 } end
+    return oldQ(id)
+  end
+  local h = ns.SearchPanel.HistoryText(2589)
+  check(h:find("7 days", 1, true) and h:find("30 days", 1, true) and h:find("range", 1, true), "history line: " .. h)
+  check(ns.SearchPanel.HistoryText(4242) == "", "nothing when Eye has no history")
+  MerchantsEyeAPI.GetQuote = oldQ
 end
 
 print(ok and "load test passed" or "load test FAILED")

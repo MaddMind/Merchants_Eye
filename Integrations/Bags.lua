@@ -83,6 +83,12 @@ end
 
 function Bags.Commodities() return Bags.Postable(false) end
 
+-- The name inside an item link ("|cff...|Hitem:...|h[Linen Cloth]|h|r"), or nil.
+function Bags.NameFromLink(link)
+  local n = type(link) == "string" and link:match("%[(.-)%]")
+  return (n and n ~= "") and n or nil
+end
+
 -- An item location for the row, checked to still hold that item.
 function Bags.Location(row)
   if not (row and ItemLocation) then return nil end

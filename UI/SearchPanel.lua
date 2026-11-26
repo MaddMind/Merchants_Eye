@@ -18,7 +18,7 @@ local batch  -- buying several of an item, one auction at a time: { id, want, le
 local needs = {} -- [itemID] = quantity a caller (Eye's shopping list) asked to buy
 local function allQualities() local q = {}; for n = 0, 5 do q[n] = true end; return q end
 local function freshChoice()
-  return { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false, vendor = false, any = false }
+  return { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false, new = false, vendor = false, any = false }
 end
 local choice = freshChoice()
 local open = {}         -- tree nodes opened
@@ -50,7 +50,7 @@ local function setStatus(t) status = t or ""; if f then f.status:SetText(status)
 local function extra()
   local quals = P.QualityList()
   local x = { qualities = quals, class = choice.class, sub = choice.sub, slot = choice.slot,
-    path = choice.node and Q.NodePath(choice.node), filters = choice.node and Q.NodeFilters(choice.node), exact = choice.exact, usable = choice.usable, stats = {},
+    path = choice.node and Q.NodePath(choice.node), filters = choice.node and Q.NodeFilters(choice.node), exact = choice.exact, usable = choice.usable, new = choice.new or nil, stats = {},
     maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
     below = C.Parse(f.below:GetText()), vendor = choice.vendor or nil, tip = f.tip:GetText(), any = choice.any or nil }
   for _, label in ipairs(choice.stats) do
@@ -250,6 +250,7 @@ function P.FilterCount()
   local n = 0
   if #P.QualityList() > 0 then n = n + 1 end
   if choice.usable then n = n + 1 end
+  if choice.new then n = n + 1 end
   if #choice.stats > 0 then n = n + 1 end
   if f.minLevel:GetText() ~= "" or f.maxLevel:GetText() ~= "" then n = n + 1 end
   if f.maxPrice:GetText() ~= "" then n = n + 1 end
@@ -324,6 +325,19 @@ function P.ShowView(v)
   P.Draw()
 end
 
+-- The item's recent prices from Merchant's Eye (when its price source keeps history), so a
+-- price can be judged against what it usually goes for: "7 days 1g 2s  30 days 98s  (80s - 1g 20s)".
+function P.HistoryText(id)
+  local q = id and ns.Eye.Quote(id)
+  if not q then return "" end
+  local parts = {}
+  local g = function(t) return "|cffaaaaaa" .. t .. "|r " end
+  if q.median7d then parts[#parts + 1] = g("7 days") .. C.Coins(q.median7d) end
+  if q.median30d then parts[#parts + 1] = g("30 days") .. C.Coins(q.median30d) end
+  if q.low30d and q.high30d then parts[#parts + 1] = g("range") .. C.Coins(q.low30d) .. g(" -") .. C.Coins(q.high30d) end
+  return table.concat(parts, "   ")
+end
+
 local function drawDetail()
   local d = f.detail
   for _, l in ipairs(d.listings) do l:Hide() end
@@ -331,9 +345,10 @@ local function drawDetail()
   if sel then d.qty:Show(); d.qtyLabel:Show(); f.maxEach:Show(); d.maxLabel:Show() end
   if not sel then
     d.name:SetText("Pick a result to buy it")
-    d.info:SetText(""); d.cost:SetText(""); f.buy:Disable(); f.buy:SetText("Buy")
+    d.info:SetText(""); d.cost:SetText(""); d.history:SetText(""); f.buy:Disable(); f.buy:SetText("Buy")
     return
   end
+  d.history:SetText(P.HistoryText(sel.id))
   d.name:SetText(coloured(sel.name, sel.quality) .. (sel.mine and "  |cffaaaaaa(you have some listed)|r" or ""))
   local cost = ns.Eye.CostBasis(sel.id, sel.name)
   d.info:SetText("Lowest " .. C.Coins(sel.price) .. "   market " .. C.Coins(sel.market) .. "   " .. pctText(sel.pct)
@@ -550,7 +565,9 @@ local function build(parent)
   local dy = -40 - ROWS * ROW_H
   local d = {}
   f.detail = d
-  d.name = W.Text(rv, "GameFontNormal"); d.name:SetPoint("TOPLEFT", 0, dy); d.name:SetWidth(LIST_W)
+  d.name = W.Text(rv, "GameFontNormal"); d.name:SetPoint("TOPLEFT", 0, dy); d.name:SetWidth(LIST_W - 350)
+  d.history = W.Text(rv); d.history:SetPoint("TOPLEFT", LIST_W - 340, dy); d.history:SetWidth(340)
+  if d.history.SetJustifyH then d.history:SetJustifyH("RIGHT") end
   d.info = W.Text(rv); d.info:SetPoint("TOPLEFT", 0, dy - 18); d.info:SetWidth(LIST_W)
   d.qtyLabel = W.Text(rv); d.qtyLabel:SetPoint("TOPLEFT", 0, dy - 40); d.qtyLabel:SetText("Buy how many")
   f.qty = W.Edit(rv, 60, true); f.qty:SetPoint("TOPLEFT", 90, dy - 36)
@@ -594,6 +611,10 @@ local function build(parent)
   local usable = W.Check(fv, "Usable only", function() return choice.usable end, function(v) choice.usable = v; P.Draw() end)
   usable:SetPoint("TOPLEFT", x0, -54)
   f.checks[#f.checks + 1] = usable
+  -- Pets, toys, mounts and appearances you don't have, and recipes you haven't learned
+  local new = W.Check(fv, "Not collected", function() return choice.new end, function(v) choice.new = v; P.Draw() end)
+  new:SetPoint("TOPLEFT", x0 + 115, -54)
+  f.newCheck = new
   label(fv, "Rarity", x0, -84)
   local QCOL = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
   for i, m in ipairs(Q.QUALITY_MENU) do
@@ -603,6 +624,7 @@ local function build(parent)
     c:SetPoint("TOPLEFT", x0 + ((i - 1) % 2) * 115, -98 - math.floor((i - 1) / 2) * 20)
     f.checks[#f.checks + 1] = c
   end
+  f.checks[#f.checks + 1] = new -- after the rarities, which come in order
   label(fv, "Stats, all of them", x0, -164)
   local stat = W.Dropdown(fv, { width = 226, menuWidth = 200, multi = true,
     label = function() return #choice.stats == 0 and "Any stats" or table.concat(choice.stats, ", ") end,
@@ -739,7 +761,7 @@ function P.FullText()
   local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
   return Q.ToText(f.box:GetText(), { qualities = P.QualityList(), class = choice.class, sub = choice.sub, slot = choice.slot,
     path = choice.node and Q.NodePath(choice.node),
-    stats = choice.stats, minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable,
+    stats = choice.stats, minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable, new = choice.new,
     maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
     below = C.Parse(f.below:GetText()), vendor = choice.vendor, tip = f.tip:GetText(), any = choice.any })
 end
@@ -764,7 +786,7 @@ end
 
 -- Clears the side panel's filters (not the category or the search text).
 function P.ClearFilters()
-  choice.stats, choice.quals, choice.usable, choice.vendor, choice.any = {}, allQualities(), false, false, false
+  choice.stats, choice.quals, choice.usable, choice.vendor, choice.any, choice.new = {}, allQualities(), false, false, false, false
   f.minLevel:SetText(""); f.maxLevel:SetText(""); f.maxPrice:SetText(""); f.maxPct:SetText("")
   f.below:SetText(""); f.tip:SetText("")
   P.Draw()
