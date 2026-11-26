@@ -1,0 +1,48 @@
+-- Diagnostics: errors are recorded, not thrown at the player; /meye status reports state.
+local _, ns = ...
+local Diagnostics = {}
+ns.Diagnostics = Diagnostics
+
+local errors, seen = {}, {}
+
+function Diagnostics.Record(where, err)
+  local key = tostring(where) .. ":" .. tostring(err)
+  if seen[key] then return end
+  seen[key] = true
+  errors[#errors + 1] = key
+  if #errors > 20 then table.remove(errors, 1) end
+end
+
+function Diagnostics.Errors() return errors end
+
+function Diagnostics.Status()
+  local p = ns.Print
+  p("version " .. tostring(ns.version) .. ", settings schema " .. tostring(ns.db and ns.db.schema))
+  local s = ns.db.settings.sources
+  for i, id in ipairs(ns.Sources.Ordered(s.order)) do
+    local src = ns.Sources.Get(id)
+    local state = s.disabled[id] and "off" or (ns.Sources.IsAvailable(id) and "ready" or "not loaded")
+    p(string.format("source %d: %s (%s)", i, src.label, state))
+  end
+  local ahl = ns.Sources.Get("ahledger")
+  if ahl and ns.Sources.IsAvailable("ahledger") then
+    local info = ahl.Extra.TableInfo() or {}
+    p(string.format("AHledger %s, market %s, %s items, updated %s%s, scanner only %s",
+      tostring(ahl.Extra.Version()), tostring(info.market), tostring(info.count),
+      ns.Freshness.Age(info.updated, time()), info.snapshot and " (shipped snapshot)" or "",
+      ahl.Extra.IsScannerOnly() and "on" or "off"))
+  end
+  p(#errors == 0 and "no errors" or (#errors .. " errors: " .. errors[#errors]))
+end
+
+function Diagnostics.Price(itemID)
+  if not itemID then return ns.Print("usage: /meye price <item id or link>") end
+  local q = ns.Market.Quote(itemID, time())
+  if not q then return ns.Print("item " .. itemID .. ": no price from any enabled source") end
+  local C = ns.Currency
+  ns.Print(string.format("item %d from %s (%s, %s): median %s, lowest %s, listed %s, ~%s/day",
+    itemID, q.source, q.state, ns.Freshness.Age(q.updated, time()), C.Format(q.median), C.Format(q.minBuyout),
+    tostring(q.quantity or "--"), q.soldPerDay and string.format("%.0f", q.soldPerDay) or "--"))
+end
+
+return Diagnostics

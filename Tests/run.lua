@@ -1,0 +1,179 @@
+-- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
+local ns = {}
+for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
+  "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua" }) do
+  assert(loadfile(f))("MerchantsEye", ns)
+end
+
+local passed, failed = 0, 0
+local function eq(a, b, msg)
+  if a == b then passed = passed + 1
+  else failed = failed + 1; print("FAIL " .. msg .. ": expected " .. tostring(b) .. ", got " .. tostring(a)) end
+end
+local function near(a, b, msg) eq(a and math.floor(a * 100 + 0.5) / 100, b, msg) end
+
+local C, P, S, D, F = ns.Currency, ns.Profit, ns.Shopping, ns.Depth, ns.Freshness
+
+-- Currency
+eq(C.Format(0), "0c", "zero")
+eq(C.Format(92), "92c", "copper only")
+eq(C.Format(2385), "23s 85c", "silver")
+eq(C.Format(10305), "1g 03s 05c", "gold pads")
+eq(C.Format(-647), "-6s 47c", "negative")
+eq(C.Format(nil), "--", "nil is not zero")
+eq(C.Format(123456789), "12345g 67s 89c", "large")
+eq(C.Format(123456789, { compact = 10 }), "12345g 67s", "compact drops copper")
+eq(C.Percent(-27.4), "-27%", "pct neg"); eq(C.Percent(15.5), "+16%", "pct round"); eq(C.Percent(0), "0%", "pct zero")
+eq(C.Percent(nil), "--", "pct nil")
+
+-- Profit: spec example (Red Woolen Bag): cost 23s85c (22s50c AH + 1s35c vendor), sale 18s30c
+local bag = P.Compute({ reagents = {
+  { id = 1, qty = 1, unitCost = 2250 }, { id = 2, qty = 1, unitCost = 135, vendor = true } },
+  unitSale = 1830, feeBps = 500 })
+eq(bag.status, "ok", "bag status")
+eq(bag.materialCost, 2385, "bag cost"); eq(bag.auctionMaterials, 2250, "bag ah"); eq(bag.vendorMaterials, 135, "bag vendor")
+eq(bag.fee, 91, "bag fee floor(1830*5%)")
+eq(bag.netProfit, 1830 - 91 - 2385, "bag profit")
+near(bag.roi, -27.09, "bag roi"); near(bag.margin, -35.3, "bag margin")
+
+-- output quantity multiplies revenue
+local multi = P.Compute({ reagents = { { id = 1, qty = 2, unitCost = 100 } }, outputQty = 5, unitSale = 100, feeBps = 0 })
+eq(multi.revenue, 500, "multi revenue"); eq(multi.netProfit, 300, "multi profit"); near(multi.roi, 150, "multi roi")
+
+-- ROI and margin differ
+near(multi.margin, 60, "margin differs from roi")
+
+-- zero denominators
+local free = P.Compute({ reagents = {}, unitSale = 100, feeBps = 0 })
+eq(free.roi, nil, "roi nil at zero cost"); eq(free.netProfit, 100, "free profit")
+local zeroSale = P.Compute({ reagents = { { id = 1, qty = 1, unitCost = 10 } }, unitSale = 0 })
+eq(zeroSale.margin, nil, "margin nil at zero revenue"); eq(zeroSale.netProfit, -10, "zero sale profit")
+
+-- missing prices never read as zero
+local miss = P.Compute({ reagents = { { id = 1, qty = 1, unitCost = 10 }, { id = 2, qty = 1 } }, unitSale = 100 })
+eq(miss.status, "missing_materials", "missing status"); eq(miss.netProfit, nil, "missing profit nil")
+eq(miss.partialMaterialCost, 10, "partial cost"); eq(miss.missing[1], 2, "missing id")
+local nosale = P.Compute({ reagents = { { id = 1, qty = 1, unitCost = 10 } } })
+eq(nosale.status, "no_sale_price", "no sale status"); eq(nosale.materialCost, 10, "no sale keeps cost")
+
+-- economic cost vs out of pocket: own 20s worth, buy 5s more
+local oop = { { id = 1, qty = 5, unitCost = 500, owned = 4 }, { id = 2, qty = 1, unitCost = 500, owned = 0 } }
+eq(P.MaterialCost(oop).cost, 3000, "economic cost counts owned")
+eq(P.OutOfPocket(oop), 1000, "out of pocket only buys")
+eq(P.OutOfPocket({ { id = 1, qty = 2, owned = 2 } }), 0, "owned unpriced is fine")
+eq(P.OutOfPocket({ { id = 1, qty = 2, owned = 1 } }), nil, "unpriced to buy is nil")
+
+-- Shopping
+eq(S.CraftsFor(5, 1), 5, "crafts 1:1"); eq(S.CraftsFor(5, 2), 3, "crafts ceil"); eq(S.CraftsFor(0, 2), 0, "crafts none")
+-- Red Woolen Bag x5: 5 bolts each (25), 1 dye, 1 thread; own 2 bolts; dye+thread vendor
+local rows = S.Plan({ { crafts = 5, reagents = { { id = 10, qty = 5 }, { id = 20, qty = 1 }, { id = 30, qty = 1 } } } },
+  { [10] = 2 }, { [30] = true }, { missingOnly = true })
+eq(#rows, 3, "rows"); eq(rows[1].need, 25, "bolt need"); eq(rows[1].buy, 23, "bolt buy"); eq(rows[3].vendor, true, "thread vendor")
+local noV = S.Plan({ { crafts = 5, reagents = { { id = 10, qty = 5 }, { id = 30, qty = 1 } } } }, {}, { [30] = true }, { excludeVendor = true })
+eq(#noV, 1, "exclude vendor")
+local full = S.Plan({ { crafts = 1, reagents = { { id = 10, qty = 5 } } } }, { [10] = 9 }, {}, { missingOnly = false })
+eq(full[1].buy, 5, "missingOnly off buys full need")
+-- multi-recipe: shared reagent merged and owned subtracted once
+local set = S.Plan({
+  { crafts = 1, reagents = { { id = 10, qty = 4 }, { id = 40, qty = 1 } } },
+  { crafts = 2, reagents = { { id = 10, qty = 3 } } } }, { [10] = 5 }, {}, {})
+eq(set[1].id, 10, "merged id"); eq(set[1].need, 10, "merged need"); eq(set[1].buy, 5, "owned once")
+local ah, vend = S.Split(rows)
+eq(#ah, 2, "split ah"); eq(#vend, 1, "split vendor")
+
+-- Depth: spec example, 20 Silk Cloth
+local w = D.Walk({ { unitPrice = 600, quantity = 20 }, { unitPrice = 200, quantity = 1 }, { unitPrice = 500, quantity = 10 } }, 20)
+eq(w.total, 10600, "depth total 1g 06s"); eq(w.effectiveUnit, 530, "depth unit 5s 30c"); eq(w.sufficient, true, "depth ok")
+eq(#w.steps, 3, "depth steps"); eq(w.steps[3].take, 9, "depth last take")
+local short = D.Walk({ { unitPrice = 100, quantity = 1 } }, 2)
+eq(short.sufficient, false, "insufficient"); eq(short.bought, 1, "insufficient bought")
+eq(D.Walk({}, 3).effectiveUnit, nil, "no listings")
+
+-- Freshness
+local now = 1000000
+eq(F.State({ hasPrice = false }, now), "none", "none")
+eq(F.State({ hasPrice = true, live = true }, now), "live", "live")
+eq(F.State({ hasPrice = true, updated = now - 300 }, now), "recent", "recent")
+eq(F.State({ hasPrice = true, updated = now - 5 * 3600 }, now), "stale", "stale")
+eq(F.State({ hasPrice = true, updated = now - 3 * 86400 }, now), "historical", "old")
+eq(F.State({ hasPrice = true, updated = now, snapshot = true }, now), "historical", "snapshot")
+eq(F.Age(now - 300, now), "5 min ago", "age")
+
+-- Sources: priority order, fallback, disabled, errors contained
+local Src = ns.Sources
+local function fake(id, avail, prices, opts)
+  opts = opts or {}
+  return { id = id, label = id, credit = opts.credit,
+    IsAvailable = function() if opts.raiseAvail then error("boom") end return avail end,
+    GetQuote = function(itemID) if opts.raise then error("boom") end return prices[itemID] and { minBuyout = prices[itemID] } or nil end }
+end
+Src.Register(fake("a", true, { [1] = 100 }, { credit = "Prices from A" }))
+Src.Register(fake("b", true, { [1] = 200, [2] = 50 }))
+Src.Register(fake("c", false, { [3] = 9 }))
+Src.Register(fake("d", true, {}, { raise = true }))
+local q, id = Src.Lookup(1, { order = { "a", "b" } }, 0)
+eq(id, "a", "first source wins"); eq(q.minBuyout, 100, "first price"); eq(q.source, "a", "quote names source")
+q, id = Src.Lookup(2, { order = { "a", "b" } }, 0)
+eq(id, "b", "falls back to next source")
+q, id = Src.Lookup(1, { order = { "b", "a" } }, 0)
+eq(id, "b", "user order respected")
+q, id = Src.Lookup(1, { order = { "a", "b" }, disabled = { a = true } }, 0)
+eq(id, "b", "disabled skipped")
+eq(Src.Lookup(3, {}, 0), nil, "unavailable source skipped")
+eq(Src.Lookup(9, { order = { "d" } }, 0), nil, "raising source contained")
+local ord = Src.Ordered({ "zz", "c", "a" })
+eq(table.concat(ord, ","), "c,a,b,d", "unknown dropped, new appended")
+eq(table.concat(Src.Credits({ order = { "a" } }), "|"), "Prices from A", "credits of used sources")
+eq(#Src.Credits({ disabled = { a = true } }), 0, "no credit when disabled")
+
+-- Market: sale and buy basis, cache
+ns.db = { settings = { sources = { order = { "a", "b" }, disabled = {} } } }
+local M = ns.Market
+local mq = M.Quote(2, 1000)
+eq(mq.source, "b", "market quote source"); eq(mq.state, "historical", "no update time is historical")
+eq(M.SalePrice({ minBuyout = 5, median = 7 }, "median"), 7, "sale median"); eq(M.SalePrice({ median = 7 }, "minBuyout"), 7, "sale fallback")
+local bp, how = M.BuyPrice({ median = 7 }); eq(bp, 7, "buy median"); eq(how, "median", "buy labelled estimate")
+eq(M.BuyPrice(nil), nil, "buy nil")
+eq(M.Quote("x", 0), nil, "non-number id")
+
+-- Config: defaults, keeps player choices, reset per module, corrupt db
+local Cfg = ns.Config
+local db = Cfg.Load(nil)
+eq(db.schema, Cfg.SCHEMA, "schema set"); eq(db.settings.profit.feeBps, 500, "default fee")
+db.settings.profit.feeBps = 1500; db.settings.sources.order = { "auctionator" }
+db = Cfg.Load(db)
+eq(db.settings.profit.feeBps, 1500, "player value kept"); eq(#db.settings.sources.order, 1, "order not merged")
+eq(db.settings.profit.listMode, "percent", "missing key filled")
+eq(Cfg.Reset(db, "profit"), true, "reset ok"); eq(db.settings.profit.feeBps, 500, "reset restores"); eq(#db.settings.sources.order, 1, "reset leaves other modules")
+eq(Cfg.Reset(db, "nope"), false, "reset unknown")
+eq(type(Cfg.Load("garbage").settings), "table", "corrupt db replaced")
+Cfg.DEFAULTS.profit.feeBps = 500; eq(Cfg.DEFAULTS.sources.order[1], "ahledger", "defaults not mutated")
+
+-- Adapters against stubbed addon APIs
+Src._Reset()
+_G.AHledgerAPI = { VERSION = 1, CREDIT = "Prices from AHledger (ahledger.com)",
+  GetMarket = function() return "forever/pvp/horde/us" end, GetMarketLabel = function() return "PvP Horde (US)" end,
+  GetPrice = function(id) if id == 2589 then return { median = 220, minBuyout = 205, quantity = 384, soldPerDay = 600, updated = 900, snapshot = false, market = "forever/pvp/horde/us" } end end }
+_G.Auctionator = { API = { v1 = {
+  GetAuctionPriceByItemID = function(caller, id) if type(id) ~= "number" then error("usage") end return id == 4306 and 333 or nil end,
+  GetAuctionAgeByItemID = function(caller, id) return 2 end } } }
+_G.AuxForeverAPI = { version = 1, IsReady = function() return true end,
+  GetLatestPrice = function(id) if id == 2592 then return 150, 0 end end, GetUsualPrice = function(id) if id == 2592 then return 140, 1 end end }
+for _, f in ipairs({ "Integrations/AHledgerSource.lua", "Integrations/AuctionatorSource.lua", "Integrations/AuxForeverSource.lua" }) do
+  assert(loadfile(f))("MerchantsEye", ns)
+end
+local s = { order = { "ahledger", "auctionator", "auxforever" } }
+q, id = Src.Lookup(2589, s, 1000)
+eq(id, "ahledger", "ahl adapter"); eq(q.quantity, 384, "ahl qty"); eq(q.marketLabel, "PvP Horde (US)", "ahl label")
+q, id = Src.Lookup(4306, s, 1000000)
+eq(id, "auctionator", "atr fallback"); eq(q.minBuyout, 333, "atr price"); eq(q.updated, 1000000 - 2 * 86400, "atr age")
+q, id = Src.Lookup(2592, s, 1000000)
+eq(id, "auxforever", "aux fallback"); eq(q.median, 150, "aux latest"); eq(q.median7d, 140, "aux usual")
+_G.AHledgerAPI.VERSION = 2
+eq(Src.IsAvailable("ahledger"), false, "unknown AHledger API version refused")
+_G.AHledgerAPI = nil
+eq(Src.IsAvailable("ahledger"), false, "missing AHledger")
+eq(Src.Lookup(2589, s, 0), nil, "no ahl, no price")
+
+print(string.format("%d passed, %d failed", passed, failed))
+os.exit(failed == 0 and 0 or 1)

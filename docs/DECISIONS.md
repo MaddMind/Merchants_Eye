@@ -1,0 +1,25 @@
+# Architecture decisions
+
+Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
+
+## 2026-11-26 Pluggable market sources
+Aj asked to be able to choose market data sources other than AHledger. Each source is an adapter
+in `Integrations/` registering `{ id, label, credit, caps, IsAvailable, GetQuote }` with
+`Core/Sources.lua`. Lookup walks the user's order and returns the first source with a price;
+quotes are never mixed field by field across sources, so age and market stay consistent.
+Adapters use only each addon's documented public API: AHledgerAPI v1, Auctionator.API.v1,
+AuxForeverAPI v1. An unknown API version is treated as unavailable rather than guessed at.
+
+## 2026-11-26 Shopping lists are ours; buying is not
+AHledger has no list API. Aj chose: our own saved lists with live AH prices per material,
+purchases made in the native AH or auxForever, and an optional export as an AHledger
+`AHL-LIST:1:` line for `/ahl list import`. No protected purchase calls in this addon.
+
+## 2026-11-26 No code reuse from installed addons
+AHledger and AHledger UI-Plus are "All Rights Reserved"; auxForever ships no license. Nothing is
+copied from them, and no internal saved data (AHledgerDB etc.) is read.
+
+## 2026-11-26 Integer copper, pure services
+All money is integer copper. Fees are basis points (500 = 5%) and round down; the rounding is
+unverified against a real Forever invoice. Services take and return plain tables so they are
+tested outside the game.
