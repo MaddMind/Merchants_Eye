@@ -67,6 +67,15 @@ local SLOTS = {
   pace = { { 46, "pace" } },
   dot = { { 14, "dot" } },
 }
+-- Compact layout (profit.compactList): short money and narrower slots, so names keep their room.
+local COMPACT = {
+  percent = { { 36, "percent" } },
+  margin = { { 36, "margin" } },
+  money = { { 40, "money" } },
+  both = { { 36, "percent" }, { 40, "money" } },
+  pace = { { 34, "pace" } },
+  dot = { { 12, "dot" } },
+}
 local SLOT_GAP = 6
 
 local function slot(frame, i)
@@ -90,15 +99,18 @@ end
 function Column.Decorate(frame, node)
   local recipeID = ns.Professions.RowRecipeID(node)
   local mode = settings().profit.listMode
-  local slots = SLOTS[mode]
+  local compact = settings().profit.compactList
+  local slots = (compact and COMPACT or SLOTS)[mode]
+  local paceWidth = compact and 34 or 46
+  local gap = compact and 4 or SLOT_GAP
   -- Sales pace as its own extra column (/meye pace on), left of whatever the mode shows.
   if slots and settings().profit.showPace and mode ~= "pace" then
     local withPace = {}
     for i, d in ipairs(slots) do withPace[i] = d end
-    withPace[#withPace + 1] = { 46, "pace" }
+    withPace[#withPace + 1] = { paceWidth, "pace" }
     slots = withPace
   end
-  if mode == "hidden" and settings().profit.showPace then slots = { { 46, "pace" } } end
+  if mode == "hidden" and settings().profit.showPace then slots = { { paceWidth, "pace" } } end
   if not recipeID or not slots or Column.Blocked() then
     hideSlots(frame, 1)
     return
@@ -107,7 +119,7 @@ function Column.Decorate(frame, node)
   local right = EDGE + ahledgerGap()
   for i, def in ipairs(slots) do
     local fs = slot(frame, i)
-    local text, tone = ns.RowFormat.Text(res, def[2])
+    local text, tone = ns.RowFormat.Text(res, def[2], compact)
     local c = ns.RowFormat.COLORS[tone]
     fs:SetText(text)
     fs:SetTextColor(c[1], c[2], c[3])
@@ -117,10 +129,10 @@ function Column.Decorate(frame, node)
     fs:ClearAllPoints()
     fs:SetPoint("RIGHT", frame, "RIGHT", -right, 0)
     fs:Show()
-    right = right + width + SLOT_GAP
+    right = right + width + gap
   end
   hideSlots(frame, #slots + 1)
-  fitLabel(frame, right - SLOT_GAP)
+  fitLabel(frame, right - gap)
 end
 
 -- Extra lines in the row's own tooltip: the numbers behind the column.

@@ -186,6 +186,12 @@ L.Clear(gl, nil); eq(#L.Groups(gl, nil), 0, "clear removes groups")
 -- A live walk for the whole list's quantity is shared out across rows
 local sh = L.Cost({ { id = 1, qty = 3 }, { id = 1, qty = 1 } }, { [1] = { total = 400, bought = 4, need = 4, sufficient = true, at = 0 } }, function() end, 0, { [1] = 4 })
 eq(sh[1].cost, 300, "shared live cost"); eq(sh[2].cost, 100, "shared live cost 2")
+-- Short amounts for the compact recipe column
+local Cc = ns.Currency
+eq(Cc.Short(45), "45c", "short copper"); eq(Cc.Short(275), "2.8s", "short silver one decimal"); eq(Cc.Short(200), "2s", "short trims .0")
+eq(Cc.Short(2750), "28s", "short silver whole"); eq(Cc.Short(12345), "1.2g", "short gold one decimal"); eq(Cc.Short(1234567), "123g", "short gold whole")
+eq(Cc.Short(-275), "-2.8s", "short negative"); eq(Cc.Short(nil), "--", "short nil"); eq(Cc.Short(123456789), "12.3kg", "short thousands of gold")
+eq(ns.RowFormat.Text({ status = "ok", netProfit = 275, roi = 138, margin = 50 }, "money", true), "+2.8s", "compact money column")
 -- Tooltip lines: levels, switches, hints, credit
 local TL = ns.TooltipLines
 local tq = { minBuyout = 205, median = 220, quantity = 384, soldPerDay = 600, median7d = 210, median30d = 200,

@@ -46,7 +46,8 @@ end
 
 -- Returns text, tone. tone is one of good, neutral, warn, bad, missing; text "" when hidden.
 -- Missing data is "--", an unsupported recipe "?": never shown as 0%.
-function RowFormat.Text(res, mode)
+-- compact: shorter money ("+2.7s") for the narrow columns of the compact layout.
+function RowFormat.Text(res, mode, compact)
   if mode == "hidden" then return "", "missing" end
   if not res or res.status == "no_output" then return "", "missing" end
   if res.status == "unsupported" then return "?", "missing" end
@@ -62,6 +63,7 @@ function RowFormat.Text(res, mode)
   if mode == "dot" then return "\226\128\162", tone end -- bullet
   if mode == "money" then
     local sign = res.netProfit > 0 and "+" or ""
+    if compact then return mark .. sign .. C.Short(res.netProfit), tone end
     return mark .. sign .. C.Format(res.netProfit, { compact = 1 }), tone
   end
   if mode == "margin" then return mark .. C.Percent(res.margin), tone end

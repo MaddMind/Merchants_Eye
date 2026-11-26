@@ -38,6 +38,23 @@ function Currency.Format(copper, opts)
   return text
 end
 
+-- A short amount for tight columns, one unit only: "45c", "2.7s", "27s", "1.2g", "12g", "1.2kg".
+-- Rounded, so it is for scanning a list, not for exact sums. nil -> "--".
+function Currency.Short(copper)
+  if copper == nil then return "--" end
+  local sign = copper < 0 and "-" or ""
+  local a = math.abs(copper)
+  local function trim(x) return (x:gsub("%.0$", "")) end
+  local text
+  if a < 100 then text = a .. "c"
+  elseif a < 1000 then text = trim(string.format("%.1f", a / 100)) .. "s"
+  elseif a < 10000 then text = string.format("%.0f", a / 100) .. "s"
+  elseif a < 100000 then text = trim(string.format("%.1f", a / 10000)) .. "g"
+  elseif a < 10000000 then text = string.format("%.0f", a / 10000) .. "g"
+  else text = trim(string.format("%.1f", a / 10000000)) .. "kg" end
+  return sign .. text
+end
+
 -- Percent with sign, rounded to whole numbers; nil -> "--".
 function Currency.Percent(p)
   if p == nil then return "--" end

@@ -99,6 +99,7 @@ end
 local function fire(e, ...) events.handler(nil, e, ...) end
 fire("ADDON_LOADED", "MerchantsEye")
 fire("PLAYER_LOGIN")
+ns.db.settings.profit.compactList = false -- the full layout first; compact is checked below
 
 local function row(recipeID)
   local label = { w = 300 }
@@ -134,6 +135,15 @@ check(frame.MerchantsEyeSlots[1].text == "+138%" and frame.MerchantsEyeSlots[2].
 check(frame.Label.w <= 260 - (4 + 44 + 6 + 70) - 6 - 20, "label clears both columns: " .. frame.Label.w)
 SlashCmdList.MERCHANTSEYE("pace on")
 check(frame.MerchantsEyeSlots[3] and frame.MerchantsEyeSlots[3].shown and frame.MerchantsEyeSlots[3].text == "5/d", "pace column beside both: " .. tostring(frame.MerchantsEyeSlots[3] and frame.MerchantsEyeSlots[3].text))
+-- Compact layout gives the name more room: money "+2.8s" in a 40 px slot
+local fullLabel = frame.Label.w
+frame.Label.w = 300
+ns.db.settings.profit.compactList = true
+ns.RecipeColumn.Refresh(true)
+check(frame.MerchantsEyeSlots[2].text == "+2.8s", "compact money text: " .. tostring(frame.MerchantsEyeSlots[2].text))
+check(frame.Label.w > fullLabel, "compact layout leaves the name wider: " .. frame.Label.w .. " vs " .. fullLabel)
+ns.db.settings.profit.compactList = false
+ns.RecipeColumn.Refresh(true)
 SlashCmdList.MERCHANTSEYE("pace off")
 check(not frame.MerchantsEyeSlots[3].shown, "pace column off")
 SlashCmdList.MERCHANTSEYE("mode percent")

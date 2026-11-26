@@ -19,6 +19,7 @@ Config.DEFAULTS = {
     saleBasis = "minBuyout", -- or "median"
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
     showPace = false,      -- extra sales-pace column beside any mode
+    compactList = true,    -- short numbers and narrow columns, so recipe names keep their room
   },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true, openWithAH = true },
   appearance = { opacity = 1, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },

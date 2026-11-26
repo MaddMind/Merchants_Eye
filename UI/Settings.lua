@@ -50,6 +50,7 @@ local function entries()
   add({ kind = "header", label = "Recipe list" })
   cycle("Column shows", ns.RowFormat.MODES, MODE_TEXT, P, "listMode")
   check("Also show sales pace", P, "showPace", "Units the market sells a day, beside the column")
+  check("Compact numbers (more room for recipe names)", P, "compactList", "Profit as +2.7s instead of +2s 70c, in narrower columns")
   add({ kind = "header", label = "Profit" })
   cycle("Sell at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis")
   add({ kind = "number", label = "Auction house cut (%)", min = 0, max = 50,
