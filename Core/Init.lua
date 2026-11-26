@@ -27,7 +27,9 @@ SLASH_MERCHANTSEYE1 = "/meye"
 SLASH_MERCHANTSEYE2 = "/merchantseye"
 SlashCmdList.MERCHANTSEYE = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-  if msg == "" or msg == "status" then
+  if msg == "" or msg == "settings" or msg == "options" or msg == "config" then
+    ns.SettingsPanel.Open()
+  elseif msg == "status" then
     ns.Diagnostics.Status()
   elseif msg:match("^price ") then
     local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
@@ -86,6 +88,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye list  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye list  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

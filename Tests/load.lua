@@ -53,6 +53,9 @@ GameTooltip = newObject("GameTooltip")
 UIParent = newObject("UIParent"); UISpecialFrames = {}
 function time() return 1000000 end
 function hooksecurefunc(t, name, fn) local orig = t[name]; t[name] = function(...) orig(...); fn(...) end end
+local settingsOpened, settingsPanel
+Settings = { RegisterCanvasLayoutCategory = function(f) settingsPanel = f; return { GetID = function() return 7 end } end,
+  RegisterAddOnCategory = function() end, OpenToCategory = function(id) settingsOpened = id end }
 local postCalls = {}
 TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) postCalls[#postCalls + 1] = fn end }
 function IsShiftKeyDown() return false end; function IsAltKeyDown() return false end; function IsControlKeyDown() return false end
@@ -282,6 +285,22 @@ check(ns.Items.Label(424242) == "Loading item 424242...", "unloaded item says it
 ns.Items.Name(424242); ns.Items.Name(424242)
 check(asked == 1, "a missing item is requested once: " .. asked)
 C_Item.GetItemNameByID, C_Item.GetItemInfo = realName, oldInfo
+-- Settings page: registered with the game's settings, opened by /meye, controls change settings
+check(settingsPanel ~= nil, "settings page registered")
+SlashCmdList.MERCHANTSEYE("")
+check(settingsOpened == 7, "/meye opens the settings page")
+settingsPanel.scripts.OnShow()
+check(#ns.Diagnostics.Errors() == 0, "settings page draws: " .. tostring(ns.Diagnostics.Errors()[1]))
+ns.SettingsPanel.Update()
+-- find the "Also show sales pace" check and the tooltip master switch, and click them
+ns.db.settings.profit.showPace = false
+for _, f in ipairs(ns.SettingsPanel._rows()) do
+  if f.check and f.item.label == "Also show sales pace" then f.check:SetChecked(true); f.check.scripts.OnClick(f.check) end
+  if f.button and f.item.label == "Column shows" then f.button.scripts.OnClick(f.button, "LeftButton") end
+end
+check(ns.db.settings.profit.showPace == true, "settings check turns pace on")
+check(ns.db.settings.profit.listMode == "money", "settings choice button cycles the column mode: " .. ns.db.settings.profit.listMode)
+check(#ns.Diagnostics.Errors() == 0, "no errors after settings changes: " .. tostring(ns.Diagnostics.Errors()[1]))
 -- Item tooltips: our block is appended through the tooltip post-call
 check(#postCalls == 1, "tooltip post-call registered")
 local tip = { lines = {} }

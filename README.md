@@ -23,6 +23,8 @@ what to buy, cost) and a saved shopping list grouped by recipe that buys from th
 The panel collapses to a small tab. No settings window yet.
 
 In game:
+- `/meye` (or Options > AddOns > Merchant's Eye) opens the settings page: every option below has a
+  control there, and changes apply right away.
 - `/meye list` opens the shopping list (also the "View list" button in the recipe panel, and it opens
   by itself beside the auction house when the list has items). The list is grouped by recipe: change a
   recipe's craft count and its materials follow. Buy (per material), a recipe's "Buy all", or the
@@ -34,7 +36,7 @@ In game:
   (market, pace, freshness, median, lowest, listed, vendor, owned, history),
   `/meye tooltip <reagent|equipment|consumable|other|crate> on|off`, `/meye tooltip more|history <shift|alt|ctrl|always|never>`,
   `/meye tooltip hints on|off`. Waylaid crates are left to auxForever unless `crate` is on.
-- `/meye status` lists sources, the recipe column state and any errors.
+- `/meye status` (was plain `/meye`) lists sources, the recipe column state and any errors.
 - `/meye price <item id or link>` shows which source priced an item and how fresh it is.
 - `/meye mode <percent|money|both|margin|pace|dot|hidden>` picks what the recipe column shows.
 - `/meye pace on|off` adds a sales-pace column (units sold a day) beside any mode.

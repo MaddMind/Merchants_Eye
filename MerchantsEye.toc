@@ -34,4 +34,5 @@ UI\Widgets.lua
 UI\DetailPanel.lua
 UI\ListWindow.lua
 UI\Tooltip.lua
+UI\Settings.lua
 Core\Init.lua
