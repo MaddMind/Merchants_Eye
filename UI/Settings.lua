@@ -41,9 +41,9 @@ function SP.Entries()
     set = function(v) post().margin = v end })
   add({ kind = "cycle", label = "Duration", values = { 1, 2, 3 }, text = ns.Config.DURATIONS,
     get = function() return post().duration end, set = function(v) post().duration = v end })
-  add({ kind = "number", label = "Auction house cut (%) when Merchant's Eye isn't loaded", min = 0, max = 50,
+  add({ kind = "number", label = "Auction house cut (%) without Merchant's Eye", min = 0, max = 50,
     get = function() return post().cutBps / 100 end, set = function(v) post().cutBps = math.floor(v * 100 + 0.5) end })
-  add({ kind = "number", label = "Ask before posting under this % of market (0 = never)", min = 0, max = 100,
+  add({ kind = "number", label = "Ask before posting under % of market (0 = off)", min = 0, max = 100,
     get = function() return post().guardPct end, set = function(v) post().guardPct = math.floor(v) end })
   add({ kind = "check", label = "Ask before posting under your floor", get = function() return post().guardFloor end,
     set = function(v) post().guardFloor = v end })
@@ -134,14 +134,22 @@ local function build()
   title:SetText(ns.title .. "  |cff888888" .. tostring(ns.version) .. "|r")
   local sub = W.Text(panel, "GameFontHighlightSmall"); sub:SetPoint("TOPLEFT", 16, -38)
   sub:SetText("Changes apply right away.")
+  -- The rows scroll: there are more than fit the game's settings window.
+  local scroll = CreateFrame("ScrollFrame", "MerchantsHandSettingsScroll", panel, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 0, -52); scroll:SetPoint("BOTTOMRIGHT", -28, 8)
+  local content = CreateFrame("Frame", "MerchantsHandSettingsContent", scroll)
+  content:SetWidth(560)
   rows = {}
-  local y = -52
+  local y = 0
   for _, item in ipairs(SP.Entries()) do
-    local r = newRow(panel, item)
+    local r = newRow(content, item)
     r:SetPoint("TOPLEFT", 16, y)
     y = y - (item.kind == "header" and 34 or ROW)
     rows[#rows + 1] = r
   end
+  content:SetHeight(-y + 8)
+  scroll:SetScrollChild(content)
+  SP.content = content
   panel:SetScript("OnShow", function() SP.Update() end)
 end
 

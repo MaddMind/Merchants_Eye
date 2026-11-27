@@ -91,13 +91,13 @@ end
 local function drawDetail()
   local d = f.detail
   if not sel then
-    d.icon:SetTexture(nil); d.name:SetText("|cff888888Pick an auction|r")
+    d.icon:SetTexture(nil); W.FitText(d.name, "|cff888888Pick an auction|r", 848 - DX - 62)
     for _, v in ipairs(d.values) do v:SetText("") end
     d.state:SetText(""); d.sell:Hide(); d.lose:SetText("")
     return
   end
   d.icon:SetTexture(sel.icon)
-  d.name:SetText(coloured(sel.name or "?", sel.quality))
+  W.FitText(d.name, coloured(sel.name or "?", sel.quality), 848 - DX - 62)
   local low = not sel.sold and ns.Owned.Lowest(sel)
   local vals = {
     tostring(sel.qty or 1),
@@ -160,10 +160,10 @@ function P.Draw()
       sum.sold > 0 and (", " .. sum.sold .. " sold") or "", sum.undercut > 0 and "|cffff5555" or "|cff55ff55",
       sum.undercut, ns.Owned.Checking() and "  |cff888888(checking prices...)|r" or ""))
   end
-  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value)) or ""
+  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value, { compact = 100 })) or ""
   if sum.undercut > 0 then
     local dep, known = ns.Owned.UndercutDeposits()
-    worth = worth .. "\nReposting the undercut ones loses " .. (known and "" or "at least ") .. C.Coins(dep) .. " in deposits"
+    worth = worth .. "\nReposting the undercut ones loses " .. (known and "" or "at least ") .. C.Coins(dep, { compact = 1 }) .. " in deposits"
   end
   f.worth:SetText(worth)
 
@@ -177,11 +177,9 @@ function P.Draw()
   local nx = uc[1]
   if nx then
     local dep = ns.Owned.DepositFor(nx)
-    f.nextUC:SetText(#uc .. " undercut.  Next: " .. coloured(nx.name or "?", nx.quality) .. " x" .. (nx.qty or 1)
+    f.nextUC:SetText("Next (of " .. #uc .. "): " .. coloured(nx.name or "?", nx.quality) .. " x" .. (nx.qty or 1)
       .. (dep and ("  |cffff7755-" .. C.Short(dep) .. "|r") or ""))
   else f.nextUC:SetText("|cff888888No undercut auctions|r") end
-  f.cancelAll:SetText("Cancel next undercut" .. (#uc > 0 and (" (" .. #uc .. ")") or ""))
-  f.repostAll:SetText("Cancel to repost next" .. (#uc > 0 and (" (" .. #uc .. ")") or ""))
   if f.cancelAll.SetEnabled then f.cancelAll:SetEnabled(#uc > 0); f.repostAll:SetEnabled(#uc > 0) end
   drawDetail()
   f.status:SetText(status)
@@ -358,7 +356,7 @@ local function build(parent)
   f.detail = d
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetWidth(848 - DX - 62)
-  d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
+  d.state = W.Text(db); d.state:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -4)
   for i, l in ipairs({ "Quantity", "Price each", "Buyout", "Lowest other", "Time left" }) do
     local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20); a:SetText(l)
     local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); v:SetWidth(140)
@@ -390,7 +388,7 @@ local function build(parent)
   f.refresh = W.Button(db, "Refresh and check", 848 - DX - 24, function() P.Refresh() end)
   f.refresh:SetPoint("BOTTOMLEFT", 12, 12)
 
-  f.status = W.Text(f); f.status:SetPoint("TOPLEFT", lb, "BOTTOMLEFT", 4, -8); f.status:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+  f.status = W.Text(f); f.status:SetPoint("TOPLEFT", lb, "BOTTOMLEFT", 4, -8); f.status:SetWidth(848 - PAD - 4)
   return f
 end
 

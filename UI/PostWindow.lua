@@ -187,7 +187,7 @@ local function build(parent)
   f.top = top
   f.icon = top:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(36, 36); f.icon:SetPoint("TOPLEFT", 10, -10)
   f.item = text(top, "GameFontNormalLarge"); f.item:SetPoint("TOPLEFT", 52, -12); f.item:SetWidth(170)
-  f.have = text(top); f.have:SetPoint("TOPLEFT", 52, -32)
+  f.have = text(top); f.have:SetPoint("TOPLEFT", f.item, "BOTTOMLEFT", 0, -4)
   local ql = text(top); ql:SetPoint("TOPLEFT", 12, -66); ql:SetText("Quantity")
   f.minus = button(top, "-", 22, function() Win.Nudge(-1) end); f.minus:SetPoint("TOPLEFT", 70, -61)
   f.qty = editBox(top, 44); f.qty:SetPoint("LEFT", f.minus, "RIGHT", 6, 0)
@@ -235,8 +235,8 @@ local function build(parent)
     local v = text(top, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -10, -10 - (i - 1) * 18); v:SetWidth(84)
     f.sum[i] = v
   end
-  f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -84); f.totals:SetWidth(78)
-  f.totals:SetPoint("RIGHT", top, "RIGHT", -10, 0)
+  f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -84)
+  f.totals:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, -84)
   if f.totals.SetWordWrap then f.totals:SetWordWrap(true) end
   f.post = button(top, "Post", 126, function() Win.Post() end)
   f.post:SetHeight(30); f.post:SetPoint("BOTTOMRIGHT", -10, 10)
@@ -262,7 +262,7 @@ local function build(parent)
   end
   f.lines = {} -- kept for callers that read the old info lines
 
-  f.status = text(f); f.status:SetPoint("BOTTOMLEFT", RX + 4, PAD); f.status:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
+  f.status = text(f); f.status:SetPoint("BOTTOMLEFT", RX + 4, PAD); f.status:SetPoint("BOTTOMRIGHT", -PAD, PAD)
 end
 
 local function priceText(row)
@@ -351,7 +351,8 @@ function Win.DrawList()
       local q = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(row.id)
       b.name:SetText((e.dim and "|cff888888" or ("|cff" .. (QCOL[q or 1] or "ffffff"))) .. row.name .. "|r"
         .. (row.ilvl and ("  |cffaaaaaa" .. row.ilvl .. "|r") or ""))
-      b.count:SetText(row.count > 1 and row.count or "")
+      local n = row.count
+      b.count:SetText(n > 9999 and (math.floor(n / 1000) .. "k") or n > 999 and (string.format("%.1f", n / 1000):gsub("%.0$", "") .. "k") or n > 1 and n or "")
       b.price:SetText(priceText(row))
       if same(sel, row) then b.hl:Show() else b.hl:Hide() end
       b:Show()
@@ -420,15 +421,15 @@ end
 function Win.DrawDetail()
   drawMode()
   if not sel then
-    f.icon:SetTexture(nil); f.item:SetText("Pick an item to sell"); f.have:SetText("")
+    f.icon:SetTexture(nil); W.FitText(f.item, "Pick an item to sell", 170); f.have:SetText("")
     f.why:SetText(""); f.price:SetText(""); f.qty:SetText(""); f.totals:SetText(""); f.pricePct:SetText("")
     drawListings(nil)
     f.post:Disable(); Win.UpdateTotals()
     return
   end
   f.icon:SetTexture(sel.icon)
-  f.item:SetText(sel.name .. (sel.ilvl and ("  |cffaaaaaailvl " .. sel.ilvl .. "|r") or ""))
-  f.have:SetText(sel.count .. " in your bags")
+  W.FitText(f.item, sel.name, 170)
+  f.have:SetText((sel.ilvl and ("Item level " .. sel.ilvl .. ",  ") or "") .. sel.count .. " in your bags")
   local s, res = Win.SuggestFor(sel)
   drawListings(res)
   local waiting = ns.Search.IsOpen() and "Searching the auction house..." or "Open the auction house to price it"
@@ -504,7 +505,7 @@ function Win.UpdateTotals()
     f.sum[3]:SetText("|cff55ff55" .. C.Coins(net) .. "|r")
     f.sum[4]:SetText(dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?")
     local warn = (s and unit < s.floor) and "|cffff5555Below your floor|r" or ""
-    f.totals:SetText((dep and ("deposit " .. C.Short(dep)) or "") .. (warn ~= "" and ("\n" .. warn) or ""))
+    f.totals:SetText(warn) -- the deposit has its own line above
     if Win.Guarded() then f.post:SetText("|cffffcc66Confirm low price|r")
     elseif not ns.Poster.Warned() then f.post:SetText("Post " .. qty .. (qty == 1 and " item" or " items")) end
   else

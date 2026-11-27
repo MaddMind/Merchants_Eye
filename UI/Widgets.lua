@@ -49,6 +49,24 @@ function W.Edit(parent, w, numeric)
   return e
 end
 
+-- Sets a heading that has to fit a fixed width: the large font when it fits on one line, else
+-- the normal one, else the small font on up to two lines (cut off with "..." after that).
+local FIT_FONTS = { "GameFontNormalLarge", "GameFontNormal" }
+function W.FitText(fs, text, width)
+  fs:SetText(text)
+  if fs.SetMaxLines then fs:SetMaxLines(1) end
+  if fs.SetWordWrap then fs:SetWordWrap(false) end
+  for _, font in ipairs(FIT_FONTS) do
+    fs:SetFontObject(font)
+    local sw = fs.GetStringWidth and fs:GetStringWidth()
+    if type(sw) ~= "number" or sw <= width then return font end
+  end
+  fs:SetFontObject("GameFontNormalSmall")
+  if fs.SetWordWrap then fs:SetWordWrap(true) end
+  if fs.SetMaxLines then fs:SetMaxLines(2) end
+  return "GameFontNormalSmall"
+end
+
 -- The panels' bordered box (dark, grey edge). With x, y it is placed at TOPLEFT of parent.
 W.BOX_COLOR = { 0.09, 0.09, 0.11 }
 function W.Box(parent, x, y, w, h)

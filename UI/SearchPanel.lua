@@ -332,9 +332,9 @@ function P.HistoryText(id)
   if not q then return "" end
   local parts = {}
   local g = function(t) return "|cffaaaaaa" .. t .. "|r " end
-  if q.median7d then parts[#parts + 1] = g("7 days") .. C.Coins(q.median7d) end
-  if q.median30d then parts[#parts + 1] = g("30 days") .. C.Coins(q.median30d) end
-  if q.low30d and q.high30d then parts[#parts + 1] = g("range") .. C.Coins(q.low30d) .. g(" -") .. C.Coins(q.high30d) end
+  if q.median7d then parts[#parts + 1] = g("7 days") .. C.Short(q.median7d) end
+  if q.median30d then parts[#parts + 1] = g("30 days") .. C.Short(q.median30d) end
+  if q.low30d and q.high30d then parts[#parts + 1] = g("30-day range") .. C.Short(q.low30d) .. g(" to") .. C.Short(q.high30d) end
   return table.concat(parts, "   ")
 end
 
@@ -507,7 +507,7 @@ local function build(parent)
   label(f, "In words", PAD, wordsTop - 6)
   f.words = W.Text(f, "GameFontHighlightSmall")
   f.words:SetPoint("TOPLEFT", PAD, wordsTop - 22); f.words:SetWidth(TREE_W)
-  f.words:SetPoint("BOTTOM", f, "BOTTOM", 0, PAD)
+  f.words:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, PAD)
   f.words:SetJustifyV("TOP")
   if f.words.SetWordWrap then f.words:SetWordWrap(true) end
 
@@ -704,7 +704,7 @@ local function build(parent)
 
   f.buy = W.Button(f, "Buy", 90, function() P.Buy() end)
   f.buy:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-  f.status = W.Text(f); f.status:SetPoint("BOTTOMLEFT", RIGHT_X, PAD + 5); f.status:SetPoint("RIGHT", f.buy, "LEFT", -8, 0)
+  f.status = W.Text(f); f.status:SetPoint("BOTTOMLEFT", RIGHT_X, PAD + 5); f.status:SetPoint("BOTTOMRIGHT", f.buy, "BOTTOMLEFT", -8, 5)
   return f
 end
 

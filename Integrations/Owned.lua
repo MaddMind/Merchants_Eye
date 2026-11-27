@@ -254,13 +254,24 @@ ns.On("AUCTION_CANCELED", function(_, auctionID)
   notify("canceled", auctionID)
   Owned.Refresh()
 end)
+-- True when one of your active auctions is for this item (commodity id or item key string).
+local function holds(id, ks)
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold and ((id and r.commodity and r.id == id) or (ks and not r.commodity and KS(r.key) == ks)) then return true end
+  end
+end
+-- Results that arrive late (after the report gave up waiting) or from your own searches still
+-- update the statuses, so a row never stays at "--" while its Lowest price is known.
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
-  if id and pending[id] then pending[id] = nil; restatus(); notify("rows"); finishReport() end
+  if not id then return end
+  if pending[id] then pending[id] = nil; restatus(); notify("rows"); finishReport()
+  elseif holds(id) then restatus(); notify("rows") end
 end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
   if not key then return end
   local ks = KS(key)
-  if pending[ks] then restatus(); notify("rows"); itemDone(ks) end
+  if pending[ks] then restatus(); notify("rows"); itemDone(ks)
+  elseif holds(nil, ks) then restatus(); notify("rows") end
 end)
 ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pumpItems() end)
 ns.On("AUCTION_HOUSE_SHOW", function()

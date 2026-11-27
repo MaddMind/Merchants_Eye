@@ -153,7 +153,7 @@ check(s.qty == 3, "a day's sales (6) minus the 3 listed: " .. tostring(s.qty))
 check(s.floor == 42, "floor from your 40c cost after the 5% cut: " .. tostring(s.floor))
 check(f.price.text == "49c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
 check(f.post.enabled, "post enabled")
-check(f.totals.text:find("deposit", 1, true), "totals show the deposit: " .. f.totals.text)
+check(f.sum[4].text ~= "" and f.totals.text == "", "the deposit has its own line, not repeated under it")
 
 -- Pricing modes from the dropdown, remembered per item
 ns.PostWindow.SetMode("match")
@@ -517,6 +517,17 @@ check(byID[503].sold and not byID[503].status, "sold one left out")
 local said = false
 for _, m in ipairs(chat) do if m:find("2 of your 2 auctions are undercut", 1, true) then said = true end end
 check(said, "chat says what is undercut: " .. tostring(chat[#chat]))
+-- Results that come back after the report stopped waiting still update the statuses
+ns.Owned.Refresh(true, true)
+fire("OWNED_AUCTIONS_UPDATED")
+runTimers(); runTimers()
+local late = {}
+for _, r in ipairs(ns.Owned.rows) do late[r.auctionID] = r end
+check(not ns.Owned.Checking() and late[501].status.state ~= "undercut", "waiting gave up before the results came: " .. tostring(late[501].status.state))
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1200 })
+check(late[501].status.state == "undercut" and late[502].status.state == "undercut", "late results still mark them undercut")
+byID = late
 ns.Window.Show("auctions")
 local ap = ns.AuctionsPanel.Frame()
 check(ap.shown and ap.rows[1].row and ap.rows[1].state.text:find("Undercut", 1, true), "tab lists undercut first")
@@ -586,7 +597,7 @@ MerchantsHandDB.settings.post.undercut = 1
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 ns.AuctionsPanel.Draw()
 check(ns.Owned.Undercut()[1] and ns.Owned.Undercut()[1].auctionID == 501, "linen still undercut")
-check(ap.cancelAll.text == "Cancel next undercut (1)" and ap.repostAll.text == "Cancel to repost next (1)", "buttons count what's left: " .. ap.cancelAll.text)
+check(ap.cancelAll.text == "Cancel next undercut" and ap.nextUC.text:find("of 1", 1, true), "the undercut count sits on the line above the buttons: " .. ap.nextUC.text)
 cancelled = nil
 check(ns.AuctionsPanel.CancelNext(true) and cancelled == 501, "one click cancels it, no Confirm step")
 check(#ns.Owned.Undercut() == 0 and ap.cancelAll.text == "Cancel next undercut", "and it's not offered again while cancelling")
@@ -895,7 +906,7 @@ do
   MerchantsHandDB.settings.post.itemModes[1200] = "undercut"
   ns.PostWindow.Select(sword)
   check(sends == 1, "picking gear loads its auctions")
-  check(pw.item.text:find("ilvl 30", 1, true), "item level shown: " .. pw.item.text)
+  check(pw.have.text:find("Item level 30", 1, true), "item level shown: " .. pw.have.text)
   fire("ITEM_SEARCH_RESULTS_UPDATED", sword.key)
   check(pw.listings[1].unit == 1500 and pw.price.text == "14s 99c", "priced 1c under the cheapest sword: " .. pw.price.text)
   check(pw.sum[4].text:find("-", 1, true) and itemDep and itemDep.bag == sword.bag, "deposit from the item's own location")
