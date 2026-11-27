@@ -38,9 +38,10 @@ function W.ValueRow(parent)
   row:SetHeight(W.LINE)
   row.label = W.Text(row, "GameFontHighlightSmall", "LEFT")
   row.value = W.Text(row, "GameFontHighlightSmall", "RIGHT")
-  row.value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  -- The label keeps its full width; a long value gives way (and the game marks it with "...").
   row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
-  row.label:SetPoint("RIGHT", row.value, "LEFT", -W.GAP, 0)
+  row.value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  row.value:SetPoint("LEFT", row.label, "RIGHT", W.GAP, 0)
   function row:Set(label, value, r, g, b)
     self.label:SetText(label)
     self.value:SetText(value or "")
@@ -178,15 +179,27 @@ function W.Table(parent, opts)
   local RH = opts.rowHeight or 20
   t.rowsData, t.offset, t.sortKey, t.desc = {}, 0, opts.sort, opts.desc and true or false
   t.heads, t.lines = {}, {}
-  local x = 28
+  -- One column (opts.fill, else the "name" column) takes any width the box has to spare, so long
+  -- item names are cut only when there really is no room.
+  local fill = opts.fill
+  if fill == nil then for _, c in ipairs(opts.columns) do if c.key == "name" then fill = "name" end end end
+  local function place()
+    local used = 28 + 10
+    for _, c in ipairs(opts.columns) do used = used + c.width + 6 end
+    local spare = math.max(0, math.floor(((t:GetWidth() or 0) > 0 and t:GetWidth() or used) - used))
+    local x = 28
+    for _, c in ipairs(opts.columns) do
+      c.x, c.shown = x, c.width + (c.key == fill and spare or 0)
+      x = x + c.shown + 6
+    end
+  end
+  place()
   for _, c in ipairs(opts.columns) do
-    c.x = x
     local h = CreateFrame("Button", nil, t)
-    h:SetSize(c.width, 16); h:SetPoint("TOPLEFT", c.x, -8)
+    h:SetSize(c.shown, 16); h:SetPoint("TOPLEFT", c.x, -8)
     h.text = W.Text(h, "GameFontNormalSmall", c.justify or "LEFT"); h.text:SetAllPoints()
     h:SetScript("OnClick", function() t:SortBy(c.key) end)
     t.heads[c.key] = h
-    x = x + c.width + 6
   end
   t.list = CreateFrame("Frame", nil, t)
   t.list:SetPoint("TOPLEFT", 5, -26); t.list:SetPoint("BOTTOMRIGHT", -5, 22)
@@ -207,7 +220,7 @@ function W.Table(parent, opts)
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(RH - 2, RH - 2); b.icon:SetPoint("LEFT", 2, 0)
     b.cells = {}
     for _, c in ipairs(opts.columns) do
-      local fs = W.Text(b, nil, c.justify or "LEFT"); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.width)
+      local fs = W.Text(b, nil, c.justify or "LEFT"); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.shown)
       b.cells[c.key] = fs
     end
     b:SetScript("OnClick", function(self) if self.row and opts.onClick then opts.onClick(self.row) end end)
@@ -271,22 +284,54 @@ function W.Table(parent, opts)
     self.range:SetText(#rows > n and string.format("%d-%d of %d", self.offset + 1, math.min(self.offset + n, #rows), #rows) or "")
     return rows
   end
-  t:SetScript("OnSizeChanged", function(self) self:Draw() end)
+  -- Re-spread the columns when the box gets its size.
+  function t:Layout()
+    place()
+    for _, c in ipairs(opts.columns) do
+      local h = self.heads[c.key]
+      h:SetWidth(c.shown); h:ClearAllPoints(); h:SetPoint("TOPLEFT", c.x, -8)
+      for _, b in ipairs(self.lines) do
+        local fs = b.cells[c.key]
+        fs:ClearAllPoints(); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.shown)
+      end
+    end
+  end
+  t:SetScript("OnSizeChanged", function(self) self:Layout(); self:Draw() end)
   return t
 end
 
--- A row of tabs on a box's top edge. defs = { {key, label}, ... }; onPick(key). Returns a table
--- with :Select(key) and :Label(key, text).
-function W.BoxTabs(box, defs, width, onPick)
-  local tabs, x = { byKey = {} }, 6
+-- A row of tabs on a box's top edge, each as wide as its label (at least minWidth). defs =
+-- { {key, label}, ... }; onPick(key). Returns a table with :Select(key), :Label(key, text) and
+-- :SetSearch(editBox), which keeps a search box at the box's top right, or just above that
+-- corner when the tabs need the room.
+local TAB_PAD = 20
+function W.BoxTabs(box, defs, minWidth, onPick)
+  local tabs = { byKey = {}, order = {} }
   for _, d in ipairs(defs) do
-    local b = W.Tab(box, d[2], width, function() onPick(d[1]) end, W.BOX)
-    b:SetPoint("BOTTOMLEFT", box, "TOPLEFT", x, -3)
+    local b = W.Tab(box, d[2], minWidth, function() onPick(d[1]) end, W.BOX)
     tabs.byKey[d[1]] = b
-    x = x + width + 2
+    tabs.order[#tabs.order + 1] = b
+  end
+  function tabs:Layout()
+    local x = 6
+    for _, b in ipairs(self.order) do
+      local w = math.max(minWidth, math.ceil((b.label.GetStringWidth and b.label:GetStringWidth() or 0) + TAB_PAD))
+      b:SetWidth(w); b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", box, "TOPLEFT", x, -3)
+      x = x + w + 2
+    end
+    self.right = x
+    local e = self.search
+    if e then
+      local room = (box:GetWidth() or 0) - x - 8
+      e:ClearAllPoints()
+      if room >= (e:GetWidth() or 0) then e:SetPoint("BOTTOMRIGHT", box, "TOPRIGHT", -4, 4)
+      else e:SetPoint("BOTTOMRIGHT", box, "TOPRIGHT", -4, 30) end
+    end
   end
   function tabs:Select(key) for k, b in pairs(self.byKey) do b:SetSelected(k == key) end end
-  function tabs:Label(key, text) local b = self.byKey[key]; if b then b:SetText(text) end end
+  function tabs:Label(key, text) local b = self.byKey[key]; if b then b:SetText(text); self:Layout() end end
+  function tabs:SetSearch(e) self.search = e; self:Layout() end
+  tabs:Layout()
   return tabs
 end
 

@@ -72,7 +72,7 @@ local function entries()
   cycle("Details layout", { "table", "compact" }, { table = "Table (one fact a line)", compact = "Compact (fewer lines)" }, T, "layout")
   check("Remind me which key shows more", T, "hints", "A small \"Alt: history\" line in the details")
   check("Stay hidden while AHledger shows its own prices", T, "hideWhenAHledgerTooltip", "So the same prices never show twice")
-  cycle("Disenchant value", { "best", "always", "off" }, { best = "Only when disenchanting pays most", always = "On all gear",
+  cycle("Disenchant value", { "best", "always", "off" }, { best = "Only when it pays most", always = "On all gear",
     off = "Off" }, T, "disenchant")
   grid("In the details, show", ns.TooltipLines.LINES, LINE_TEXT, TL)
   grid("Price these kinds of items", { "reagent", "equipment", "consumable", "other", "crate" }, CAT_TEXT, TC)
@@ -194,6 +194,13 @@ local function newRow(parent, item)
     if r.button.RegisterForClicks then r.button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     r.button:SetPoint("LEFT", r, "LEFT", CONTROL_X, 0)
     tip(r.button, item.tip)
+    -- as wide as its longest choice, so no choice is ever cut
+    local fs = r.button.GetFontString and r.button:GetFontString()
+    if fs and fs.GetStringWidth then
+      local widest = 0
+      for _, v in ipairs(item.values) do fs:SetText(item.text[v] or tostring(v)); widest = math.max(widest, fs:GetStringWidth() or 0) end
+      r.button:SetWidth(math.max(180, math.ceil(widest) + 28))
+    end
     r.Update = function() local v = item.get(); r.button:SetText(item.text[v] or tostring(v)) end
   elseif item.kind == "number" then
     r.label = W.Text(r, "GameFontHighlight"); r.label:SetPoint("LEFT", r, "LEFT", 8, 0); r.label:SetText(item.label)

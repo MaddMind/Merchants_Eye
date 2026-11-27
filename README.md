@@ -129,6 +129,13 @@ Pure modules (`Core/`, `Services/`) use no WoW globals and run under plain Lua 5
 
     lua5.1 Tests/run.lua    # calculations
     lua5.1 Tests/load.lua   # loads every file in .toc order against WoW stubs
+    lua5.1 Tests/ui/run.lua # opens every window with sample data and checks the layout
+    node Tests/ui/render.js # (optional) draws those screens to Tests/ui/out/*.png
+
+The UI test lays frames out the way the game does (anchors, sizes, text widths from a font a
+little wider than the game's) and fails on text that is cut off, sticks out of its box, or sits
+on other text, and on controls drawn over each other. It is an estimate, not the game: a near
+miss is a warning, and the pictures are for a quick look, not pixel-exact.
 
 Adapters in `Integrations/` are the only code that reads other addons. See `docs/DECISIONS.md`.
 

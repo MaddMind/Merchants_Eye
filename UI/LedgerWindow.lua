@@ -204,7 +204,7 @@ local function build()
 
   -- The view tabs sit on whichever box is showing; they are drawn on the report box's edge and
   -- the list box has the same top-left corner.
-  frame.views = W.BoxTabs(frame.reportBox, VIEWS, 96, function(k) LG.SetView(k); LG.Refresh() end)
+  frame.views = W.BoxTabs(frame.reportBox, VIEWS, 60, function(k) LG.SetView(k); LG.Refresh() end)
   for _, b in pairs(frame.views.byKey) do b:SetParent(frame); b:SetFrameLevel((frame.reportBox:GetFrameLevel() or 1) + 5) end
 
   frame.search = W.Search(frame, 140, "Search the ledger", function(t) LG.SetFilter(t) end)

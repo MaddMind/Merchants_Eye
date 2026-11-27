@@ -220,9 +220,9 @@ local function build()
   frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
   frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
   frame.list:SetWidth(LIST_W)
-  frame.shows = W.BoxTabs(frame.list, SHOWS, 90, function(k) AW.ShowGroup(k) end)
+  frame.shows = W.BoxTabs(frame.list, SHOWS, 60, function(k) AW.ShowGroup(k) end)
   frame.search = W.Search(frame, 150, "Search your bags", function(t) AW.SetFilter(t) end)
-  frame.search:SetPoint("BOTTOMRIGHT", frame.list, "TOPRIGHT", -4, 4)
+  frame.shows:SetSearch(frame.search)
 
   -- Right: the picked item, then what everything is worth and the crate button
   local db = W.Box(frame)

@@ -14,7 +14,7 @@ local chartMode = "profit" -- or "gold"
 local GREEN, RED, GOLD, GRID = { 0.25, 0.8, 0.35 }, { 0.9, 0.3, 0.25 }, { 1, 0.82, 0.1 }, { 1, 1, 1, 0.12 }
 
 local function money(c) return C.Coins(c, { compact = 100 }) end
-local function signed(c) return (c >= 0 and "+" or "-") .. money(math.abs(c)) end
+local function signed(c) return (c > 0 and "+" or c < 0 and "-" or "") .. money(math.abs(c)) end -- no sign on zero
 local function short(c) return (c < 0 and "-" or "") .. C.Short(math.abs(c)) end
 
 local function tzOffset(now)
@@ -91,20 +91,35 @@ local function draw(chart, days, barValues, lineValues, barTip)
   if w < 10 then w = 560 end
   if h < 10 then h = 150 end
   local n = #days
-  local lo, hi = 0, 0
-  for i = 1, n do
-    local v = barValues and barValues[i]
-    if v then lo, hi = math.min(lo, v), math.max(hi, v) end
-    local lv = lineValues and lineValues[i]
-    if lv then lo, hi = math.min(lo, lv), math.max(hi, lv) end
+  -- Bars and the line each get their own scale (a running total dwarfs a day's profit), sharing
+  -- one zero line. The left axis is the bars'; the line's top value is shown on the right.
+  local function range(vals)
+    local lo, hi = 0, 0
+    for i = 1, n do local v = vals and vals[i]; if v then lo, hi = math.min(lo, v), math.max(hi, v) end end
+    if hi == lo then hi = lo + 100 end
+    return lo, hi
   end
-  if hi == lo then hi = lo + 100 end
-  local function y(v) return (v - lo) / (hi - lo) * h end
-  local zero = y(0)
+  local both = barValues and lineValues
+  local blo, bhi = range(barValues or lineValues)
+  local llo, lhi = range(lineValues)
+  -- where zero sits, as a share of the height: low enough for the deepest negative of either
+  local f = math.max(-blo / (bhi - blo), lineValues and (-llo / (lhi - llo)) or 0)
+  local function scaler(lo, hi)
+    local k = math.huge
+    if hi > 0 then k = math.min(k, (1 - f) * h / hi) end
+    if lo < 0 then k = math.min(k, f * h / -lo) end
+    if k == math.huge then k = 0 end
+    return function(v) return f * h + v * k end
+  end
+  local y = scaler(blo, bhi)
+  local ly = lineValues and scaler(llo, lhi) or y
+  if not barValues then y = ly end
+  local zero = f * h
   chart.zero:ClearAllPoints()
   chart.zero:SetPoint("BOTTOMLEFT", chart, "BOTTOMLEFT", 0, zero)
   chart.zero:SetPoint("BOTTOMRIGHT", chart, "BOTTOMRIGHT", 0, zero)
-  chart.hi:SetText(short(hi)); chart.lo:SetText(short(lo))
+  chart.hi:SetText(short(barValues and bhi or lhi)); chart.lo:SetText(short(barValues and blo or llo))
+  if chart.lineHi then chart.lineHi:SetText(both and short(lhi) or ""); chart.lineLo:SetText(both and llo < 0 and short(llo) or "") end
   chart.first:SetText(n > 0 and dayText(days[1].start) or "")
   chart.last:SetText(n > 1 and dayText(days[n].start) or "")
   local bw = math.min(w / math.max(1, n), 28) -- a few days stay thin bars, not blocks
@@ -139,7 +154,7 @@ local function draw(chart, days, barValues, lineValues, barTip)
     for i = 1, n do
       local v = lineValues[i]
       if v then
-        local x, yy = x0 + (i - 0.5) * bw, y(v)
+        local x, yy = x0 + (i - 0.5) * bw, ly(v)
         if px then
           used = used + 1
           local l = line(chart, used)
@@ -249,6 +264,8 @@ function RP.Build(parent, onItem)
   chart.zero = chart:CreateTexture(nil, "BORDER"); chart.zero:SetColorTexture(GRID[1], GRID[2], GRID[3], 0.35); chart.zero:SetHeight(1)
   chart.hi = W.Text(ch, "GameFontDisableSmall", "RIGHT"); chart.hi:SetPoint("TOPRIGHT", chart, "TOPLEFT", -4, 0)
   chart.lo = W.Text(ch, "GameFontDisableSmall", "RIGHT"); chart.lo:SetPoint("BOTTOMRIGHT", chart, "BOTTOMLEFT", -4, 0)
+  chart.lineHi = W.Text(ch, "GameFontNormalSmall", "RIGHT"); chart.lineHi:SetPoint("BOTTOMRIGHT", chart, "TOPRIGHT", 0, 3)
+  chart.lineLo = W.Text(chart, "GameFontNormalSmall", "RIGHT"); chart.lineLo:SetPoint("BOTTOMRIGHT", chart, "BOTTOMRIGHT", -4, 3)
   chart.first = W.Text(ch, "GameFontDisableSmall", "LEFT"); chart.first:SetPoint("TOPLEFT", chart, "BOTTOMLEFT", 0, -4)
   chart.last = W.Text(ch, "GameFontDisableSmall", "RIGHT"); chart.last:SetPoint("TOPRIGHT", chart, "BOTTOMRIGHT", 0, -4)
   chart.legend = W.Text(ch, "GameFontDisableSmall", "CENTER"); chart.legend:SetPoint("TOP", chart, "BOTTOM", 0, -4)
@@ -315,7 +332,7 @@ local function drawChart(rep, now, tz)
   for i, d in ipairs(days) do vals[i] = d.profit; run[i] = d.running end
   panel.chartTitle:SetText("Profit by day")
   panel.toggle:SetText("Show gold")
-  chart.legend:SetText("bars: profit that day   line: running total")
+  chart.legend:SetText("bars: profit that day (left scale)   |cffffd100line: running total (right)|r")
   return draw(chart, days, vals, run, function(d)
     return { dayText(d.start), "Profit: " .. signed(d.profit), "Sales: " .. money(d.income), "Spent: " .. money(d.spent),
       "Running total: " .. signed(d.running), d.trades .. (d.trades == 1 and " trade" or " trades") }

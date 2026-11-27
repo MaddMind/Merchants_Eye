@@ -1,0 +1,508 @@
+-- UI test: loads Merchant's Eye against a mock WoW that does real layout (Tests/ui/wow.lua), fills
+-- it with sample data (Tests/ui/data.lua), opens every window, tab and view, and checks for text
+-- that is cut off, spills out of its box, or overlaps other text. Each screen is also written as
+-- an SVG to Tests/ui/out/ (node Tests/ui/render.js turns them into PNGs to look at).
+--
+-- Run from the addon folder: lua5.1 Tests/ui/run.lua [--strict]
+-- Text widths are estimates from a font a little wider than the game's, so a near miss is
+-- reported as a warning; --strict makes warnings fail too.
+local M = dofile("Tests/ui/wow.lua")
+local D = dofile("Tests/ui/data.lua")
+local strict = arg and arg[1] == "--strict"
+local OUT = "Tests/ui/out/"
+os.execute("mkdir -p " .. OUT)
+
+-- Globals the addon reads --------------------------------------------------------------------
+CreateFrame, UIParent = M.CreateFrame, M.UIParent
+UISpecialFrames = {}
+Minimap = M.CreateFrame("Frame", "Minimap", UIParent); Minimap:SetSize(140, 140); Minimap:SetPoint("TOPRIGHT", -20, -20)
+GameTooltip = M.CreateFrame("GameTooltip", "GameTooltip", UIParent)
+function GameTooltip:AddLine() end; function GameTooltip:AddDoubleLine() end; function GameTooltip:NumLines() return 0 end
+function GameTooltip:IsOwned() return false end
+function time(t) if t then return os.time(t) end return D.NOW end
+date = os.date
+function GetTime() return 1000 end
+function GetMoney() return 123456789 end
+function GetServerTime() return D.NOW end
+function IsShiftKeyDown() return false end; function IsAltKeyDown() return false end; function IsControlKeyDown() return false end
+C_Timer = { After = function(d, fn) if (d or 0) <= 0.3 then M.timers[#M.timers + 1] = fn end end,
+  NewTicker = function() return { Cancel = function() end } end, NewTimer = function() return { Cancel = function() end } end }
+function hooksecurefunc(t, name, fn)
+  if type(t) == "string" then t, name, fn = _G, t, name end
+  local orig = t[name]; t[name] = function(...) local r = { orig(...) }; fn(...); return unpack(r) end
+end
+C_AddOns = { GetAddOnMetadata = function() return "ui-test" end, IsAddOnLoaded = function() return false end }
+local chat = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
+SlashCmdList = {}
+Enum = { CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 }, TooltipDataLineType = { None = 0, SellPrice = 11 },
+  AuctionHouseSortOrder = { Price = 0 }, ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 } }
+TooltipDataProcessor = { AddTooltipPostCall = function() end, AddTooltipPreCall = function() end, AddLinePostCall = function() end }
+NUM_BAG_SLOTS, NUM_TOTAL_EQUIPPED_BAG_SLOTS, BANK_CONTAINER, NUM_BANKBAGSLOTS = 4, 5, -1, 6
+
+local function item(id) return D.ITEMS[id] end
+C_Item = {
+  GetItemNameByID = function(id) return item(id) and item(id)[1] end,
+  GetItemInfo = function(id)
+    local it = item(id); if not it then return nil end
+    return it[1], "|cff|Hitem:" .. id .. "|h[" .. it[1] .. "]|h|r", it[2], it[3], 1, "", "", it[6], it[5], 134400, it[7], it[4]
+  end,
+  GetItemInfoInstant = function(id) local it = item(id); if it then return id, "", "", it[5], 134400, it[4], 0 end end,
+  GetItemQualityByID = function(id) return item(id) and item(id)[2] end,
+  GetItemIconByID = function() return 134400 end,
+  GetItemCount = function(id) local h = D.HOLDINGS["Ajtrader-Nightslayer"]; return (h.bags[id] or 0) + 0 end,
+  GetDetailedItemLevelInfo = function(id) return item(id) and item(id)[3] end,
+  RequestLoadItemDataByID = function() end,
+}
+local recipes = D.RECIPES
+C_TradeSkillUI = {
+  GetRecipeInfo = function(rid) local r = recipes[rid]; if r then return { recipeID = rid, relativeDifficulty = r[4], learned = true, name = item(r[1])[1] } end end,
+  GetRecipeSchematic = function(rid)
+    local r = recipes[rid]; if not r then return nil end
+    local slots = {}
+    for _, g in ipairs(r[3]) do slots[#slots + 1] = { reagentType = 1, quantityRequired = g[2], reagents = { { itemID = g[1] } } } end
+    return { outputItemID = r[1], quantityMin = r[2], quantityMax = r[2], reagentSlotSchematics = slots }
+  end,
+  GetAllRecipeIDs = function() return { 77, 78, 79, 80 } end,
+}
+AHledgerAPI = { VERSION = 1, CREDIT = "Prices from AHledger (ahledger.com)",
+  GetMarket = function() return "forever/normal/alliance/us" end, GetMarketLabel = function() return "Normal Alliance (US)" end,
+  GetPrice = function(id)
+    local it = item(id); if not it or not it[8] then return nil end
+    return { minBuyout = it[8], median = math.floor(it[8] * 1.04), updated = D.NOW - 3600, soldPerDay = it[9], quantity = 40,
+      median7d = it[8], median30d = math.floor(it[8] * 1.1), low30d = math.floor(it[8] * 0.8), high30d = math.floor(it[8] * 1.5) }
+  end,
+  IsScannerOnly = function() return true end, RequestScannerOnly = function() return "on" end,
+  GetTableInfo = function() return { market = "forever/normal/alliance/us", count = #D.ITEMS, updated = D.NOW - 3600 } end,
+  GetAddonVersion = function() return "0.15.1" end }
+
+-- Bags: slot contents from the sample character's bag holdings.
+local bagSlots = {}
+do
+  local ids = {}
+  for id in pairs(D.HOLDINGS["Ajtrader-Nightslayer"].bags) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for i, id in ipairs(ids) do bagSlots["0:" .. i] = { itemID = id, stackCount = D.HOLDINGS["Ajtrader-Nightslayer"].bags[id], hyperlink = "item:" .. id } end
+end
+C_Container = { GetContainerNumSlots = function(b) return b == 0 and 16 or 0 end,
+  GetContainerItemInfo = function(b, s) return bagSlots[b .. ":" .. s] end, UseContainerItem = function() end }
+function UnitName() return "Ajtrader" end
+function GetRealmName() return "Nightslayer" end
+function GetNormalizedRealmName() return "Nightslayer" end
+
+-- The profession window: a frame where the game puts it, its recipe list rows, and the schematic.
+ProfessionsFrame = M.CreateFrame("Frame", "ProfessionsFrame", UIParent)
+ProfessionsFrame:SetSize(942, 658); ProfessionsFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -120)
+local recipeRows = {}
+ScrollBoxListMixin = { Event = { OnInitializedFrame = "init" } }
+local scrollBox = { callbacks = {} }
+function scrollBox:RegisterCallback(e, fn) self.callbacks[e] = fn end
+function scrollBox:ForEachFrame(fn) for _, r in ipairs(recipeRows) do fn(r.frame, r.node) end end
+local form = {}
+function form.Init() end
+ProfessionsFrame.CraftingPage = { RecipeList = { ScrollBox = scrollBox }, SchematicForm = form }
+ProfessionsRecipeListRecipeMixin = { OnEnter = function() end }
+local listBox = M.CreateFrame("Frame", nil, ProfessionsFrame)
+listBox:SetPoint("TOPLEFT", 8, -90); listBox:SetSize(274, 520)
+for i, rid in ipairs({ 77, 78, 79, 80 }) do
+  local row = M.CreateFrame("Button", nil, listBox)
+  row:SetHeight(20); row:SetPoint("TOPLEFT", 0, -(i - 1) * 20); row:SetPoint("TOPRIGHT", 0, -(i - 1) * 20)
+  row.Label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  row.Label:SetPoint("LEFT", row, "LEFT", 22, 0); row.Label:SetWidth(240); row.Label:SetWordWrap(false); row.Label:SetJustifyH("LEFT")
+  row.Label:SetText(C_TradeSkillUI.GetRecipeInfo(rid).name)
+  local node = { GetData = function() return { recipeInfo = { recipeID = rid } } end }
+  recipeRows[#recipeRows + 1] = { frame = row, node = node }
+end
+
+-- Load the addon in .toc order -----------------------------------------------------------------
+local ns = {}
+for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
+  if not line:match("^##") and line:match("%.lua$") then assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns) end
+end
+M.FireEvent("ADDON_LOADED", "MerchantsEye")
+M.FireEvent("PLAYER_LOGIN")
+M.Settle()
+
+-- Sample saved data ----------------------------------------------------------------------------
+D.Ledger(ns.db.ledger, ns.Ledger)
+for who, places in pairs(D.HOLDINGS) do
+  for place, counts in pairs(places) do ns.Holdings.Set(ns.db.holdings, who, place, counts, D.NOW - 7200) end
+end
+ns.Report.RecordGold(ns.db.gold, "Ajtrader-Nightslayer", 123456789, D.NOW - 3600)
+ns.Report.RecordGold(ns.db.gold, "Ajsbankalt-Nightslayer", 4567890123, D.NOW - 3600)
+ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 14047, qty = 5 }, { id = 4338, qty = 2 } } }, 1)
+ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14047, qty = 10 }, { id = 13463, qty = 2 }, { id = 12359, qty = 2 } } }, 1)
+ns.Lists.Add(ns.db.lists, nil, { { id = 13461, buy = 20 } }, 1)
+
+-- Checks ---------------------------------------------------------------------------------------
+local LAYERS = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4 }
+local problems, warnings, screens = {}, {}, {}
+local function rect(o) local l, r, b, t = M.Rect(o); return l and { l = l, r = r, b = b, t = t } end
+local function plain(t) return (M.Plain(t):gsub("|T[^|]*|t", "##"):gsub("|A[^|]*|a", "##")) end
+local function label(fs) local t = plain(fs._text or ""); return #t > 40 and (t:sub(1, 37) .. "...") or t end
+local function path(o)
+  local bits = {}
+  while o and o ~= UIParent do bits[#bits + 1] = o._name or o._kind; o = o._parent end
+  local out = {}
+  for i = #bits, 1, -1 do if not bits[i]:match("^%u%l+$") or i == 1 or i == #bits then out[#out + 1] = bits[i] end end
+  return table.concat(out, ">")
+end
+-- Is a fontstring's box bounded horizontally (two anchors or a set width)?
+local function bounded(fs)
+  if fs._w then return true end
+  local hasL, hasR = false, false
+  for _, p in ipairs(fs._points) do
+    local h = p.point
+    if h:find("LEFT") then hasL = true elseif h:find("RIGHT") then hasR = true end
+  end
+  return hasL and hasR
+end
+-- Where the glyphs actually land: a bounded box draws its text per justify, cut at the box.
+local function inked(fs)
+  local r = rect(fs); if not r then return nil end
+  local w = fs:GetStringWidth()
+  if not bounded(fs) or w >= r.r - r.l then
+    if bounded(fs) then return r end
+    return r
+  end
+  local j = fs._justify or "CENTER"
+  if j == "LEFT" then return { l = r.l, r = r.l + w, b = r.b, t = r.t }
+  elseif j == "RIGHT" then return { l = r.r - w, r = r.r, b = r.b, t = r.t } end
+  local c = (r.l + r.r) / 2
+  return { l = c - w / 2, r = c + w / 2, b = r.b, t = r.t }
+end
+-- The nearest clipping ancestor's rect (scroll frames), or nil.
+local function clipOf(o)
+  local p = o._parent
+  while p do if p._clips then return rect(p) end; p = p._parent end
+end
+-- The box a piece of text must stay inside: its nearest ancestor that draws something (a
+-- backdrop, a button, an edit box) or the screen's root window.
+local function container(o, root)
+  local p = o._parent
+  while p and p ~= root do
+    if p._backdrop or p._isPanelButton or p._kind == "EditBox" or (p._kind == "Button" and p._fontString == o) then return p end
+    p = p._parent
+  end
+  return root
+end
+
+local function visibleText(root)
+  local list = {}
+  local function walk(f)
+    if not f._shown then return end
+    for _, r in ipairs(f._regions) do
+      if r._kind == "FontString" and r._shown and plain(r._text):match("%S") then list[#list + 1] = r end
+    end
+    for _, c in ipairs(f._children) do walk(c) end
+  end
+  walk(root)
+  return list
+end
+
+local function report(screen, level, fs, msg)
+  local entry = { screen = screen, fs = fs, msg = msg, level = level }
+  if level == "error" then problems[#problems + 1] = entry else warnings[#warnings + 1] = entry end
+  return entry
+end
+
+-- Estimates can be off by a few pixels: an overflow under SLACK px (or, for a cut-off, within the
+-- test font's extra width) is a warning, not an error.
+local SLACK = 3
+local function checkScreen(name, root)
+  local found = {}
+  local texts = visibleText(root)
+  for _, fs in ipairs(texts) do
+    local r = rect(fs)
+    local clip = clipOf(fs)
+    if r and not (clip and (r.t < clip.b or r.b > clip.t)) then
+      local w = fs:GetStringWidth()
+      local box = r.r - r.l
+      -- 1. cut off: text wider than its bounded box (the game shows "..." or chops it)
+      if bounded(fs) and not fs._wrap and w > box + 0.5 then
+        -- the test font runs ~10% wide, so only a clear miss is an error
+        found[#found + 1] = report(name, (w * 0.92 > box + SLACK) and "error" or "warn", fs,
+          string.format("cut off: \"%s\" needs %.0f px, has %.0f", label(fs), w, box))
+      end
+      -- 1b. wrapped text taller than a box whose height is fixed
+      if bounded(fs) and fs._wrap and (fs._h or #fs._points >= 2) then
+        local lines = #M.WrapLines(fs._text, fs._size or 12, box)
+        local need = lines * ((fs._size or 12) + 2)
+        local have = r.t - r.b
+        if lines > 1 and need > have + 2 then
+          found[#found + 1] = report(name, "error", fs, string.format("wraps to %d lines but only has room for %d: \"%s\"", lines, math.max(1, math.floor(have / ((fs._size or 12) + 2))), label(fs)))
+        end
+      end
+      -- 2. spills out of the box it sits in
+      local c = container(fs, root)
+      local cr = rect(c)
+      local ink = inked(fs)
+      if cr and ink and not (c == root and fs._parent ~= root and false) then
+        local inset = c._isPanelButton and 6 or (c._kind == "EditBox" and 2 or 0)
+        local over = math.max(cr.l + inset - ink.l, ink.r - (cr.r - inset))
+        if over > 0.5 then
+          found[#found + 1] = report(name, over > SLACK and "error" or "warn", fs,
+            string.format("sticks out of its %s by %.0f px: \"%s\"", c._kind == "Button" and "button" or "box", over, label(fs)))
+        end
+      end
+    end
+  end
+  -- 4. controls on top of each other (a search box over tabs, buttons over buttons)
+  local controls = {}
+  local function walk(f)
+    if not f._shown then return end
+    if f ~= root and (f._kind == "EditBox" or f._isPanelButton or f._isClose or f._kind == "CheckButton" or (f._kind == "Button" and f._backdrop)) then
+      controls[#controls + 1] = f
+    end
+    for _, c in ipairs(f._children) do walk(c) end
+  end
+  walk(root)
+  local function related(a, b)
+    local p = a; while p do if p == b then return true end; p = p._parent end
+    p = b; while p do if p == a then return true end; p = p._parent end
+  end
+  for i = 1, #controls do
+    local a = rect(controls[i])
+    for j = i + 1, #controls do
+      local b = a and rect(controls[j])
+      if b and not related(controls[i], controls[j]) then
+        local ox = math.min(a.r, b.r) - math.max(a.l, b.l)
+        local oy = math.min(a.t, b.t) - math.max(a.b, b.b)
+        local ca = clipOf(controls[i])
+        if ox > 1 and oy > 1 and not (ca and (a.t < ca.b or a.b > ca.t)) then
+          local function what(c) return c._kind == "EditBox" and "search/edit box" or (c._fontString and ("\"" .. plain(c._fontString._text) .. "\"") or c._kind) end
+          found[#found + 1] = report(name, "error", controls[i]._fontString or controls[i],
+            string.format("controls overlap by %.0f x %.0f px: %s / %s", ox, oy, what(controls[i]), what(controls[j])))
+        end
+      end
+    end
+  end
+  -- 3. text drawn over other text
+  for i = 1, #texts do
+    local a = inked(texts[i])
+    for j = i + 1, #texts do
+      local b = a and inked(texts[j])
+      if b then
+        local ox = math.min(a.r, b.r) - math.max(a.l, b.l)
+        local oy = math.min(a.t, b.t) - math.max(a.b, b.b)
+        local ca, cb = clipOf(texts[i]), clipOf(texts[j])
+        local hidden = (ca and (a.t < ca.b or a.b > ca.t)) or (cb and (b.t < cb.b or b.b > cb.t))
+        if ox > 1 and oy > 3 and not hidden then
+          found[#found + 1] = report(name, ox > SLACK and "error" or "warn", texts[i],
+            string.format("overlaps other text by %.0f px: \"%s\" / \"%s\"", ox, label(texts[i]), label(texts[j])))
+          found[#found].other = texts[j]
+        end
+      end
+    end
+  end
+  return found
+end
+
+-- SVG ------------------------------------------------------------------------------------------
+local function esc(s) return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;")) end
+local function rgb(c, a) return string.format("rgba(%d,%d,%d,%.2f)", (c[1] or 1) * 255, (c[2] or 1) * 255, (c[3] or 1) * 255, a or c[4] or 1) end
+local COIN = { ["coin-gold"] = "#e6b800", ["coin-silver"] = "#c7c7cf", ["coin-copper"] = "#c8733a" }
+local function textSpans(fs, text)
+  local base = { fs:GetTextColor() }
+  local out, colour = {}, nil
+  local s = tostring(text or fs._text or "")
+  local i = 1
+  local function push(t, col) if t ~= "" then out[#out + 1] = string.format('<tspan fill="%s">%s</tspan>', col and ("#" .. col) or rgb(base), esc(t)) end end
+  while i <= #s do
+    local c = s:match("^|c%x%x(%x%x%x%x%x%x)", i)
+    if c then colour = c; i = i + 10
+    elseif s:sub(i, i + 1) == "|r" then colour = nil; i = i + 2
+    elseif s:sub(i, i + 1) == "|T" then
+      local e = s:find("|t", i, true) or #s; out[#out + 1] = '<tspan fill="#888">\226\150\160</tspan>'; i = e + 2
+    elseif s:sub(i, i + 1) == "|A" then
+      local e = s:find("|a", i, true) or #s
+      local atlas = s:sub(i + 3, e - 1):match("^[^:]+")
+      out[#out + 1] = string.format('<tspan fill="%s">\226\151\143</tspan>', COIN[atlas] or "#888"); i = e + 2
+    elseif s:sub(i, i + 1) == "||" then push("|", colour); i = i + 2
+    else
+      local j = s:find("|", i + 1, true) or (#s + 1)
+      push(s:sub(i, j - 1), colour); i = j
+    end
+  end
+  return table.concat(out)
+end
+
+local function svg(name, root, found)
+  local rl, rr, rb, rt = M.Rect(root)
+  if not rl then return end
+  local x0, y0, W0, H0 = rl - 60, rt + 50, (rr - rl) + 120, (rt - rb) + 100
+  local function X(x) return x - x0 end
+  local function Y(y) return y0 - y end
+  local out = { string.format('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" font-family="Liberation Sans, Arial, sans-serif">',
+    W0, H0, W0, H0), string.format('<rect width="%d" height="%d" fill="#2b2f36"/>', W0, H0), "<defs/>" }
+  local clipN = 0
+  local function drawRegion(o)
+    local r = rect(o)
+    if not r and o._kind ~= "Line" then return end
+    if o._kind == "Texture" then
+      if o._layer == "HIGHLIGHT" then return end
+      if o._color then
+        out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b, rgb(o._color))
+      elseif o._file then
+        out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#5a4a7a" stroke="#999" stroke-width="0.5"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b)
+      end
+    elseif o._kind == "Line" and o._lineFrom and o._lineTo then
+      local a, b = rect(o._lineFrom[1]), rect(o._lineTo[1])
+      if a and b then
+        out[#out + 1] = string.format('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%s"/>',
+          X(a.l + o._lineFrom[2]), Y(a.b + o._lineFrom[3]), X(b.l + o._lineTo[2]), Y(b.b + o._lineTo[3]), rgb(o._color or { 1, 0.82, 0 }), o._thick or 1)
+      end
+    elseif o._kind == "FontString" and plain(o._text):match("%S") then
+      local size = o._size or 12
+      local j = o._justify or "CENTER"
+      local anchor, x = "start", r.l
+      if j == "RIGHT" then anchor, x = "end", r.r elseif j == "CENTER" then anchor, x = "middle", (r.l + r.r) / 2 end
+      local clip = ""
+      if bounded(o) then
+        clipN = clipN + 1
+        out[#out + 1] = string.format('<clipPath id="c%d"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f"/></clipPath>', clipN, X(r.l) - 1, Y(r.t) - 4, r.r - r.l + 2, r.t - r.b + 8)
+        clip = string.format(' clip-path="url(#c%d)"', clipN)
+      end
+      local lines = { o._text }
+      if o._wrap and bounded(o) then lines = M.WrapLines(o._text, size, r.r - r.l) end
+      local lh = size + 2
+      local top = (r.t + r.b) / 2 + (#lines - 1) * lh / 2
+      if #lines > 1 and o._justifyV ~= "MIDDLE" then top = r.t - lh / 2 end
+      for k, ln in ipairs(lines) do
+        out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="%d" text-anchor="%s" dominant-baseline="central"%s>%s</text>',
+          X(x), Y(top - (k - 1) * lh), size, anchor, clip, textSpans(o, ln))
+      end
+    end
+  end
+  local function drawFrame(f)
+    if not f._shown then return end
+    local r = rect(f)
+    if r and f._backdrop then
+      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" stroke="%s" stroke-width="1.5" rx="3"/>',
+        X(r.l), Y(r.t), r.r - r.l, r.t - r.b, rgb(f._bg or { 0, 0, 0, 0.8 }), rgb(f._border or { 0.5, 0.5, 0.5 }))
+    elseif r and f._isPanelButton then
+      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#6b0f0f" stroke="#c9a227" stroke-width="1" rx="3"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b)
+    elseif r and f._isClose then
+      out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="16" fill="#c33" text-anchor="middle" dominant-baseline="central">X</text>', X((r.l + r.r) / 2), Y((r.t + r.b) / 2))
+    elseif r and f._kind == "EditBox" then
+      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#111" stroke="#666" rx="2"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b)
+      if f._text ~= "" then out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="12" fill="#fff" dominant-baseline="central">%s</text>', X(r.l + 4), Y((r.t + r.b) / 2), esc(f._text)) end
+    elseif r and f._kind == "CheckButton" then
+      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#222" stroke="#aaa" rx="2"/>', X(r.l + 3), Y(r.t - 3), r.r - r.l - 6, r.t - r.b - 6)
+      if f._checked then out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="14" fill="#ffd100" text-anchor="middle" dominant-baseline="central">&#10003;</text>', X((r.l + r.r) / 2), Y((r.t + r.b) / 2)) end
+    end
+    local regs = {}
+    for _, g in ipairs(f._regions) do if g._shown then regs[#regs + 1] = g end end
+    table.sort(regs, function(a, b)
+      local la, lb = LAYERS[a._layer] or 3, LAYERS[b._layer] or 3
+      if la ~= lb then return la < lb end
+      return a._order < b._order
+    end)
+    for _, g in ipairs(regs) do drawRegion(g) end
+    local kids = {}
+    for _, c in ipairs(f._children) do kids[#kids + 1] = c end
+    table.sort(kids, function(a, b) if a._level ~= b._level then return a._level < b._level end return a._order < b._order end)
+    local clipRect = f._clips and r
+    if clipRect then
+      clipN = clipN + 1
+      out[#out + 1] = string.format('<clipPath id="c%d"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f"/></clipPath><g clip-path="url(#c%d)">',
+        clipN, X(r.l), Y(r.t), r.r - r.l, r.t - r.b, clipN)
+    end
+    for _, c in ipairs(kids) do drawFrame(c) end
+    if clipRect then out[#out + 1] = "</g>" end
+  end
+  drawFrame(root)
+  for n, p in ipairs(found) do
+    local r = inked(p.fs) or rect(p.fs)
+    if r then
+      local col = p.level == "error" and "#ff3b3b" or "#ffb020"
+      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="none" stroke="%s" stroke-width="1.5"/>', X(r.l) - 1, Y(r.t) - 1, r.r - r.l + 2, r.t - r.b + 2, col)
+      out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="10" fill="%s" font-weight="bold">%d</text>', X(r.r) + 2, Y(r.t) + 8, col, n)
+    end
+  end
+  out[#out + 1] = "</svg>"
+  local f = io.open(OUT .. name .. ".svg", "w"); f:write(table.concat(out, "\n")); f:close()
+end
+
+local function screen(name, root, setup)
+  if setup then
+    local ok, err = pcall(setup)
+    if not ok then problems[#problems + 1] = { screen = name, msg = "setup failed: " .. tostring(err) }; return end
+  end
+  M.Settle()
+  if type(root) == "string" then root = _G[root] end
+  if not (root and root:IsVisible()) then problems[#problems + 1] = { screen = name, msg = "window not shown" }; return end
+  local found = checkScreen(name, root)
+  svg(name, root, found)
+  screens[#screens + 1] = { name = name, found = found }
+end
+
+-- Screens --------------------------------------------------------------------------------------
+local MW = ns.MainWindow
+local main = "MerchantsEyeMain"
+screen("shopping", main, function() MW.Open("shopping") end)
+for _, v in ipairs({ "summary", "chart", "items", "resales", "history" }) do
+  screen("ledger-" .. v, main, function() MW.Open("ledger"); ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.SetView(v); ns.LedgerWindow.Refresh() end)
+end
+screen("ledger-items-picked", main, function()
+  ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.SetView("items"); ns.LedgerWindow.Refresh(); M.Settle()
+  local rows = _G.MerchantsEyeLedger and ns.LedgerWindow.Refresh and ns.LedgerWindow.Refresh()
+  local first = type(rows) == "table" and rows[1]
+  if first and ns.LedgerWindow.Select then ns.LedgerWindow.Select(first) end
+end)
+screen("ledger-today", main, function() ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.SetPeriod("1") end)
+screen("ledger-all", main, function() ns.LedgerWindow.SetPeriod("all") end)
+screen("restock", main, function() MW.Open("restock") end)
+for _, g in ipairs({ "all", "disenchant" }) do
+  screen("bags-" .. g, main, function() MW.Open("bags"); ns.AppraisalWindow.ShowGroup(g) end)
+end
+screen("inventory", main, function() MW.Open("inventory"); ns.InventoryWindow.ShowGroup("all") end)
+screen("inventory-picked", main, function()
+  local rows = ns.InventoryWindow.Refresh()
+  if rows and rows[1] then ns.InventoryWindow.Select(rows[1]) end
+end)
+screen("detail-panel", "MerchantsEyePanel", function()
+  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show()
+  ProfessionsFrame.CraftingPage.SchematicForm:Init({ recipeID = 78 })
+end)
+screen("recipe-list", listBox, function() ns.RecipeColumn.Refresh(true) end)
+screen("settings", "MerchantsEyeSettings", function()
+  MW.Hide(); ns.SettingsPanel.Open()
+  local p = _G.MerchantsEyeSettings
+  p:SetBackdrop({}); p:SetBackdropColor(0.08, 0.08, 0.1, 1); p:SetBackdropBorderColor(0.4, 0.4, 0.45, 1)
+end)
+-- the whole settings page at once (in game it scrolls), so every row is checked
+screen("settings-full", "MerchantsEyeSettings", function() _G.MerchantsEyeSettings:SetSize(560, 2400) end)
+screen("list-at-ah", "MerchantsEyeList", function()
+  _G.MerchantsEyeSettings:Hide()
+  C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end, SendSearchQuery = function() end,
+    IsThrottledMessageSystemReady = function() return true end, GetNumCommoditySearchResults = function() return 0 end,
+    HasFullCommoditySearchResults = function() return true end, GetQuoteDurationRemaining = function() return 0 end }
+  M.FireEvent("AUCTION_HOUSE_SHOW")
+end)
+-- Empty states: a fresh character with nothing recorded.
+screen("empty-ledger", main, function()
+  M.FireEvent("AUCTION_HOUSE_CLOSED")
+  ns.Ledger.Reset(ns.db.ledger); ns.db.gold = {}
+  MW.Open("ledger"); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh()
+end)
+screen("empty-inventory", main, function() for k in pairs(ns.db.holdings) do ns.db.holdings[k] = nil end; MW.Open("inventory") end)
+screen("empty-restock", main, function() MW.Open("restock") end)
+
+-- Report ---------------------------------------------------------------------------------------
+local errs = ns.Diagnostics.Errors()
+for _, e in ipairs(errs) do problems[#problems + 1] = { screen = "addon", msg = "error recorded: " .. tostring(e) } end
+local f = io.open(OUT .. "report.txt", "w")
+local function out(line) print(line); f:write(line, "\n") end
+for _, s in ipairs(screens) do
+  if #s.found > 0 then
+    out(s.name .. ":")
+    for n, p in ipairs(s.found) do out(string.format("  %d. [%s] %s  (%s)", n, p.level, p.msg, path(p.fs))) end
+  end
+end
+for _, p in ipairs(problems) do if not p.fs then out("[error] " .. p.screen .. ": " .. p.msg) end end
+out(string.format("%d screens, %d problems, %d warnings", #screens, #problems, #warnings))
+f:close()
+local failed = #problems > 0 or (strict and #warnings > 0)
+print(failed and "UI test FAILED" or "UI test passed")
+os.exit(failed and 1 or 0)

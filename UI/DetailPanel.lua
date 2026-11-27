@@ -295,9 +295,9 @@ function Panel.Refresh()
     local cob = ns.Crafting.CraftOrBuy(res, outBuy)
     if cob then
       if cob.cheaper == "buy" then
-        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal) .. " (saves " .. C.Format(-cob.saving) .. ")", "warn")
+        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal, { compact = 1 }) .. " (saves " .. C.Format(-cob.saving, { compact = 1 }) .. ")", "warn")
       else
-        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal) .. " (crafting saves " .. C.Format(cob.saving) .. ")")
+        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal, { compact = 1 }) .. " (crafting saves " .. C.Format(cob.saving, { compact = 1 }) .. ")")
       end
     end
     -- Skill-ups, and what levelling costs when the craft loses money.
