@@ -747,6 +747,14 @@ do
   check(ns.Tooltip.AddInline(none, { label = "AH Price:", money = 18800 }) == "atlas" and added[1] == "AH Price: 1|A:coin-gold:13:13:1:0|a 88|A:coin-silver:13:13:1:0|a",
     "no Sell Price: same coin text as the last Sell Price: " .. tostring(added[1]))
   check(ns.db.tooltipAtlas and ns.db.tooltipAtlas[1] == ":13:13:1:0", "coin style remembered for next session")
+  -- a money frame left shown with a size the game hides ("secret") must not raise
+  _G.AtlasTipMoneyFrame1 = { IsShown = function() return true end, GetName = function() return "AtlasTipMoneyFrame1" end }
+  _G.AtlasTipMoneyFrame1CopperButton = { IsShown = function() return true end, GetHeight = function() return "secret" end }
+  issecretvalue = function(v) return v == "secret" end
+  local before = #ns.Diagnostics.Errors()
+  ns.Tooltip.AddInline(none, { label = "AH Price:", money = 18800 })
+  check(#ns.Diagnostics.Errors() == before and added[1]:find("coin%-gold"), "secret sizes never compared")
+  _G.AtlasTipMoneyFrame1, _G.AtlasTipMoneyFrame1CopperButton, issecretvalue = nil, nil, nil
   CreateFrame = oldCF
 end
 -- Ledger reset (last, since the tests above use the ledger)

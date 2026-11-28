@@ -17,7 +17,7 @@ local function coins(c) return ns.Currency.Icons(c, { compact = 100 }) end
 
 -- The size of the coins on the game's own Sell Price line in this tooltip, read off its money
 -- frame; nil when it has none.
-local function sellCoinSize(tooltip)
+local function readCoinSize(tooltip)
   local name = tooltip.GetName and tooltip:GetName()
   if not name then return nil end
   for i = 1, (tooltip.shownMoneyFrames or 1) do
@@ -28,12 +28,19 @@ local function sellCoinSize(tooltip)
         if b and b.IsShown and b:IsShown() then
           local tex = b.GetNormalTexture and b:GetNormalTexture()
           local h = (tex and tex.GetHeight and tex:GetHeight()) or (b.GetHeight and b:GetHeight())
-          if h and h > 0 then return math.floor(h + 0.5) end
+          -- the game hides some sizes from addons ("secret" values); never compare those
+          if issecretvalue and issecretvalue(h) then return nil end
+          if type(h) == "number" and h > 0 then return math.floor(h + 0.5) end
         end
       end
     end
   end
   return nil
+end
+
+local function sellCoinSize(tooltip)
+  local ok, size = pcall(readCoinSize, tooltip)
+  return ok and size or nil
 end
 
 -- The AH Price line, drawn with the game's own money frame (SetTooltipMoney, as its Sell Price
@@ -210,7 +217,8 @@ function Tip.SellPriceAtlas(tooltip)
   for i = 1, (tooltip.NumLines and tooltip:NumLines() or 0) do
     local fs = _G[name .. "TextLeft" .. i]
     local t = fs and fs.GetText and fs:GetText()
-    local args = t and t:match("|A:coin%-%a+(:[%d%.%-:]+)|a")
+    if issecretvalue and issecretvalue(t) then t = nil end
+    local args = type(t) == "string" and t:match("|A:coin%-%a+(:[%d%.%-:]+)|a")
     if args then
       local r, g, b = 1, 1, 1
       if fs.GetTextColor then r, g, b = fs:GetTextColor() end
@@ -248,7 +256,9 @@ function Tip.PaddedLabel(fs, sellLabel, label)
 end
 
 function Tip.AddInline(tooltip, l)
-  local args, sr, sg, sb, sfs, sellLabel = Tip.SellPriceAtlas(tooltip)
+  -- guarded: the tooltip's own text can be hidden from addons too
+  local sok, args, sr, sg, sb, sfs, sellLabel = pcall(Tip.SellPriceAtlas, tooltip)
+  if not sok then args = nil end
   if args then
     local label = l.label
     local pok, padded = pcall(Tip.PaddedLabel, sfs, sellLabel, l.label)
@@ -263,7 +273,7 @@ function Tip.AddInline(tooltip, l)
   -- No Sell Price line (an item vendors won't buy) on a client that writes Sell Price as coin
   -- text (Forever): the same coin text as the last Sell Price seen, not the money frame.
   local last = Tip.lastAtlas or (ns.db and type(ns.db.tooltipAtlas) == "table" and ns.db.tooltipAtlas) or nil
-  if last and type(last[1]) == "string" and not sellCoinSize(tooltip) then
+  if last and type(last[1]) == "string" then
     Tip.inlineHow = "text with coin atlas " .. last[1] .. ", as the last Sell Price (none here)"
     tooltip:AddLine(l.label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = last[1] }) .. (l.note or ""), l.r or last[2], l.g or last[3], l.b or last[4])
     return "atlas"
