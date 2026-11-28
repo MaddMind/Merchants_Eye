@@ -255,7 +255,17 @@ function Tip.AddInline(tooltip, l)
     if pok and padded then label = padded end
     local padW = label:match(":1:(%d+)|t")
     Tip.inlineHow = "text with coin atlas " .. args .. ", copied from Sell Price; label padded " .. (padW or "0") .. " px"
+    Tip.lastAtlas = { args, sr, sg, sb }
+    if ns.db then ns.db.tooltipAtlas = Tip.lastAtlas end -- remembered, so the next session knows from the start
     tooltip:AddLine(label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. (l.note or ""), l.r or sr, l.g or sg, l.b or sb)
+    return "atlas"
+  end
+  -- No Sell Price line (an item vendors won't buy) on a client that writes Sell Price as coin
+  -- text (Forever): the same coin text as the last Sell Price seen, not the money frame.
+  local last = Tip.lastAtlas or (ns.db and type(ns.db.tooltipAtlas) == "table" and ns.db.tooltipAtlas) or nil
+  if last and type(last[1]) == "string" and not sellCoinSize(tooltip) then
+    Tip.inlineHow = "text with coin atlas " .. last[1] .. ", as the last Sell Price (none here)"
+    tooltip:AddLine(l.label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = last[1] }) .. (l.note or ""), l.r or last[2], l.g or last[3], l.b or last[4])
     return "atlas"
   end
   if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then

@@ -741,7 +741,12 @@ do
   local how = ns.Tooltip.AddInline(at2, { label = "AH Price:", money = 10199 })
   check(how == "atlas" and added and added[1] == "AH|TInterface\\AddOns\\MerchantsEye\\Media\\Blank:1:14|t Price: 1|A:coin-gold:13:13:1:0|a 1|A:coin-silver:13:13:1:0|a 99|A:coin-copper:13:13:1:0|a" and added[2] == 1,
     "AH Price drawn in Sell Price's atlas markup: " .. tostring(added and added[1]))
+  -- an item with no Sell Price line now uses the same coin text, not the money frame
   _G.AtlasTipTextLeft1 = nil
+  local none = { GetName = function() return "AtlasTip" end, NumLines = function() return 0 end, AddLine = function(_, text) added = { text } end }
+  check(ns.Tooltip.AddInline(none, { label = "AH Price:", money = 18800 }) == "atlas" and added[1] == "AH Price: 1|A:coin-gold:13:13:1:0|a 88|A:coin-silver:13:13:1:0|a",
+    "no Sell Price: same coin text as the last Sell Price: " .. tostring(added[1]))
+  check(ns.db.tooltipAtlas and ns.db.tooltipAtlas[1] == ":13:13:1:0", "coin style remembered for next session")
   CreateFrame = oldCF
 end
 -- Ledger reset (last, since the tests above use the ledger)
