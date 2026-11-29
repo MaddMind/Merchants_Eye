@@ -267,7 +267,8 @@ function Tip.AddInline(tooltip, l)
     Tip.inlineHow = "text with coin atlas " .. args .. ", copied from Sell Price; label padded " .. (padW or "0") .. " px"
     Tip.lastAtlas = { args, sr, sg, sb }
     if ns.db then ns.db.tooltipAtlas = Tip.lastAtlas end -- remembered, so the next session knows from the start
-    tooltip:AddLine(label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. (l.note or ""), l.r or sr, l.g or sg, l.b or sb)
+    local note = l.noteWith and l.noteWith(function(c) return ns.Currency.Atlas(c, { compact = 100, args = args }) end) or l.note or ""
+    tooltip:AddLine(label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = args }) .. note, l.r or sr, l.g or sg, l.b or sb)
     return "atlas"
   end
   -- No Sell Price line (an item vendors won't buy) on a client that writes Sell Price as coin
@@ -275,7 +276,8 @@ function Tip.AddInline(tooltip, l)
   local last = Tip.lastAtlas or (ns.db and type(ns.db.tooltipAtlas) == "table" and ns.db.tooltipAtlas) or nil
   if last and type(last[1]) == "string" then
     Tip.inlineHow = "text with coin atlas " .. last[1] .. ", as the last Sell Price (none here)"
-    tooltip:AddLine(l.label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = last[1] }) .. (l.note or ""), l.r or last[2], l.g or last[3], l.b or last[4])
+    local note = l.noteWith and l.noteWith(function(c) return ns.Currency.Atlas(c, { compact = 100, args = last[1] }) end) or l.note or ""
+    tooltip:AddLine(l.label .. " " .. ns.Currency.Atlas(l.money, { compact = 100, args = last[1] }) .. note, l.r or last[2], l.g or last[3], l.b or last[4])
     return "atlas"
   end
   if SetTooltipMoney and tooltip.GetName and tooltip:GetName() then
@@ -441,10 +443,24 @@ local function level()
 end
 
 -- The plain "AH Price:" line, or nil when this item gets none (unwanted, Shift held, no price).
-function Tip.InlineLine(itemID, data, now)
+function Tip.InlineLine(itemID, data, now, count)
   if not Tip.Wanted(itemID, data) then return nil end
   if ns.TooltipLines.LEVELS[level()] >= 2 then return nil end
-  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), coins)
+  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), coins, count)
+end
+
+-- How many are in the hovered stack, from the game's Sell Price line: its price is the stack's
+-- vendor value, so it divided by one item's vendor price is the count. nil when unknown.
+function Tip.StackCount(itemID, lineData)
+  local price = lineData and lineData.price
+  if issecretvalue and issecretvalue(price) then return nil end
+  if type(price) ~= "number" or price <= 0 or not (itemID and C_Item and C_Item.GetItemInfo) then return nil end
+  local each = select(11, C_Item.GetItemInfo(itemID))
+  if issecretvalue and issecretvalue(each) then return nil end
+  if type(each) ~= "number" or each <= 0 then return nil end
+  local n = price / each
+  if n < 1 or n ~= math.floor(n) then return nil end
+  return n
 end
 
 -- inlineDone: the AH Price line was already placed under the game's Sell Price line.
@@ -539,7 +555,9 @@ local function onLine(tooltip, lineData)
   local isSell = lineData and SELL and lineData.type == SELL
   local isLast = (lineData ~= nil and lineData == b.last) or b.seen == b.total
   if not (isSell or isLast) then return end
-  local ok, l = pcall(Tip.InlineLine, itemOf(tooltip, b.data), b.data)
+  local id = itemOf(tooltip, b.data)
+  local cok, count = pcall(Tip.StackCount, id, isSell and lineData or nil)
+  local ok, l = pcall(Tip.InlineLine, id, b.data, nil, cok and count or nil)
   if not ok then ns.Diagnostics.Record("tooltip", l); b.placed = true; return end
   if l then addInline(tooltip, l) end
   b.placed = true

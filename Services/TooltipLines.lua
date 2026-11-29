@@ -232,14 +232,24 @@ end
 -- The plain view: one "AH Price:" line in the game's own Sell Price style, meant to sit right under
 -- it. money formats copper (coin icons in game). Returns { left, r, g, b, money, label, note } or
 -- nil when unpriced.
-function T.Inline(q, money)
+-- count > 1 (a hovered stack): the price is for the whole stack, as the game's Sell Price is,
+-- with the price of one beside it.
+function T.Inline(q, money, count)
   if not q then return nil end
   local sale, warn = ns.VendorDeals.SalePrice(q)
   if not sale then return nil end
   local note = warn == "spike" and gray("  (spike, usual price)")
     or warn == "thin" and gray("  (only " .. (q.quantity or 0) .. " listed)") or ""
+  local warnNote, each = note, nil
+  if count and count > 1 then
+    each = sale
+    note = gray("  (" .. money(sale) .. " each)") .. note
+    sale = sale * count
+  end
   -- money and note let the tooltip draw it with the game's own money frame instead.
-  return { left = "AH Price: " .. money(sale) .. note, r = 1, g = 1, b = 1, money = sale, label = "AH Price:", note = note }
+  -- noteWith(fmt): the same note with its money in another format (the tooltip's coin text).
+  local function noteWith(fmt) return each and (gray("  (") .. fmt(each) .. gray(" each)") .. warnNote) or warnNote end
+  return { left = "AH Price: " .. money(sale) .. note, r = 1, g = 1, b = 1, money = sale, label = "AH Price:", note = note, noteWith = noteWith }
 end
 
 -- Which level the held keys select. keys = { shift, alt, ctrl } booleans; detailKey/historyKey

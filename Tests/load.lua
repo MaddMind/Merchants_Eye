@@ -378,6 +378,20 @@ st:AddLine("Last game line"); linePostCalls[0](st, sd.lines[3])
 st:AddLine("Other addon line")
 postCalls[1](st, sd)
 check(table.concat(st.lines, " | ") == "Item2589 | Sell Price: 5c | AH Price: 1s | Last game line | Other addon line", "AH Price under Sell Price, with coin icons: " .. table.concat(st.lines, " | "))
+-- a stack of 4: Sell Price's line carries the stack's vendor value, so AH Price is for 4 too
+do
+  local oldInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id) if id == 2589 then return "Item2589", nil, 1, 5, 1, "", "", 200, "", 0, 5 end end
+  local kt = { lines = {} }; kt.AddLine = tip.AddLine; kt.AddDoubleLine = tip.AddDoubleLine
+  local ksell = { type = 11, price = 20 }
+  local kd = { id = 2589, lines = { { type = 0, leftText = "Item2589" }, ksell } }
+  preCalls[1](kt, kd)
+  kt:AddLine("Item2589"); linePostCalls[0](kt, kd.lines[1])
+  kt:AddLine("Sell Price: 20c"); linePostCalls[11](kt, ksell)
+  postCalls[1](kt, kd)
+  check(kt.lines[3] == "AH Price: 4s  (1s each)", "stack of 4: AH Price for the stack, one beside it: " .. tostring(kt.lines[3]))
+  C_Item.GetItemInfo = oldInfo
+end
 -- no Sell Price: it goes where Sell Price would be, after the game's last line
 local nt = { lines = {} }; nt.AddLine = tip.AddLine; nt.AddDoubleLine = tip.AddDoubleLine
 local nd = { id = 2589, lines = { { type = 0, leftText = "Item2589" }, { type = 0 } } }
@@ -741,6 +755,10 @@ do
   local how = ns.Tooltip.AddInline(at2, { label = "AH Price:", money = 10199 })
   check(how == "atlas" and added and added[1] == "AH|TInterface\\AddOns\\MerchantsEye\\Media\\Blank:1:14|t Price: 1|A:coin-gold:13:13:1:0|a 1|A:coin-silver:13:13:1:0|a 99|A:coin-copper:13:13:1:0|a" and added[2] == 1,
     "AH Price drawn in Sell Price's atlas markup: " .. tostring(added and added[1]))
+  -- a stack: the "each" note uses the same coin text, not the money-frame icons
+  ns.Tooltip.AddInline(at2, ns.TooltipLines.Inline({ minBuyout = 150, quantity = 50, median7d = 150 }, ns.Currency.Icons, 4))
+  check(added[1]:find("6|A:coin%-silver") and added[1]:find("50|A:coin-copper:13:13:1:0|a|cff9d9d9d each)", 1, true) and not added[1]:find("MoneyIcons", 1, true),
+    "stack note in Sell Price's coin text: " .. tostring(added[1]))
   -- an item with no Sell Price line now uses the same coin text, not the money frame
   _G.AtlasTipTextLeft1 = nil
   local none = { GetName = function() return "AtlasTip" end, NumLines = function() return 0 end, AddLine = function(_, text) added = { text } end }
