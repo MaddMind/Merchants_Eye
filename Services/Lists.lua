@@ -1,6 +1,8 @@
 -- Saved shopping lists. Pure: works on the table it is given (MerchantsEyeDB.lists).
 --   lists[name] = {
---     groups = { { recipeID, outputID, crafts, reagents = { {id, qty per craft} } } }, -- per recipe
+--     groups = { { recipeID, outputID, crafts, reagents = { {id, qty per craft} },
+--                  craft = { [reagentID] = true | false } } }, -- per recipe; craft = your choice
+--                  to craft a material from its own materials (nil = whichever is cheaper)
 --     items = { [itemID] = qty }, order = { itemID, ... },  -- loose items ("Other items")
 --     updated = unix seconds }
 -- A recipe group keeps its materials per craft, so changing its craft count rescales them.
@@ -68,6 +70,15 @@ function Lists.SetCrafts(lists, name, recipeID, crafts)
   if crafts <= 0 then table.remove(l.groups, i) else g.crafts = math.min(Lists.MAX_CRAFTS, crafts) end
 end
 
+-- Chooses to craft (on = true) or buy (false) one of a recipe's materials; nil goes back to
+-- whichever is cheaper.
+function Lists.SetCraft(lists, name, recipeID, itemID, on)
+  local g = findGroup(get(lists, name), recipeID)
+  if not g then return end
+  g.craft = g.craft or {}
+  g.craft[itemID] = on
+end
+
 function Lists.Groups(lists, name)
   local l = lists[Lists.CleanName(name)]
   return l and l.groups or {}
@@ -76,6 +87,11 @@ end
 -- What to buy, by group. owned: id -> count; skip: id -> true for goods left off (vendor goods);
 -- opts.missingOnly subtracts owned stock, handed out to the groups in list order so a stack
 -- you own is counted once. Loose items are bought as listed.
+-- Materials you can craft: opts.recipeOf(id) -> { outputQty, reagents = { {id, qty} } } or nil,
+-- and opts.craftCheaper(id) -> true when crafting it costs less than buying it (the default when
+-- the group has no choice saved). A crafted material's row has buy 0, make = how many to craft
+-- (after what you own) and crafts = recipe runs; its own materials follow it as rows with
+-- sub = true and parent = its id. A craftable row that is bought has craftable = true.
 -- Returns groups { {recipeID, outputID, crafts, rows = { {id, need, owned, buy} }} } (loose items
 -- last, recipeID nil) and needs { [id] = total to buy } across the list.
 function Lists.Plan(lists, name, owned, skip, opts)
@@ -99,9 +115,27 @@ function Lists.Plan(lists, name, owned, skip, opts)
       if not skip[r.id] then
         local need = r.qty * g.crafts
         local have = take(r.id, need)
-        local row = { id = r.id, need = need, owned = have, buy = need - have }
-        grp.rows[#grp.rows + 1] = row
-        add(row)
+        local recipe = opts.recipeOf and opts.recipeOf(r.id)
+        local choice = g.craft and g.craft[r.id]
+        local crafting = recipe ~= nil and (choice == true or (choice == nil and opts.craftCheaper and opts.craftCheaper(r.id) or false))
+        if crafting then
+          local make = need - have
+          local runs = math.ceil(make / math.max(1, recipe.outputQty or 1))
+          grp.rows[#grp.rows + 1] = { id = r.id, need = need, owned = have, buy = 0, make = make, crafts = runs, craftable = true, crafting = true }
+          for _, sr in ipairs(recipe.reagents or {}) do
+            if not skip[sr.id] and (sr.qty or 0) > 0 then
+              local sneed = sr.qty * runs
+              local shave = take(sr.id, sneed)
+              local row = { id = sr.id, need = sneed, owned = shave, buy = sneed - shave, sub = true, parent = r.id }
+              grp.rows[#grp.rows + 1] = row
+              add(row)
+            end
+          end
+        else
+          local row = { id = r.id, need = need, owned = have, buy = need - have, craftable = recipe ~= nil }
+          grp.rows[#grp.rows + 1] = row
+          add(row)
+        end
       end
     end
     out[#out + 1] = grp

@@ -690,6 +690,39 @@ do
   eq(ns.Currency.Atlas(0), "0|A:coin-copper:14:14:2:0|a", "zero shows 0 copper")
 end
 
+-- Shopping list: a material you can craft can go on the list as its own materials
+do
+  local Lists, lists = ns.Lists, {}
+  -- a robe needs 3 bolts (woolen bolt 2997 = 3 wool cloth 2592) and 1 thread (vendor)
+  Lists.AddRecipe(lists, nil, { recipeID = 9, outputID = 2582, crafts = 2, reagents = { { id = 2997, qty = 3 }, { id = 2320, qty = 1 } } }, 1)
+  local recipeOf = function(id) if id == 2997 then return { outputQty = 1, reagents = { { id = 2592, qty = 3 } } } end end
+  local cheaper = true
+  local opts = { recipeOf = recipeOf, craftCheaper = function() return cheaper end }
+  local groups, needs = Lists.Plan(lists, nil, { [2997] = 1, [2592] = 2 }, { [2320] = true }, opts)
+  local rows = groups[1].rows
+  eq(#rows, 2, "crafted bolt row plus its wool row")
+  eq(rows[1].crafting and rows[1].make, 5, "6 bolts needed, 1 owned: make 5")
+  eq(rows[1].buy, 0, "a crafted material is not bought")
+  eq(rows[2].id == 2592 and rows[2].sub and rows[2].need, 15, "5 bolts need 15 wool")
+  eq(rows[2].buy, 13, "2 wool owned: buy 13")
+  eq(needs[2592], 13, "wool in the list's needs"); eq(needs[2997], nil, "bolts not in the needs")
+  cheaper = false
+  rows = Lists.Plan(lists, nil, { [2997] = 1 }, {}, opts)[1].rows
+  eq(rows[1].craftable and not rows[1].crafting and rows[1].buy, 5, "dearer to craft: bought, marked craftable")
+  Lists.SetCraft(lists, nil, 9, 2997, true)
+  rows = Lists.Plan(lists, nil, {}, {}, opts)[1].rows
+  eq(rows[1].crafting and rows[2].need, 18, "your choice to craft wins over price")
+  cheaper = true; Lists.SetCraft(lists, nil, 9, 2997, false)
+  rows = Lists.Plan(lists, nil, {}, {}, opts)[1].rows
+  eq(rows[1].crafting, nil, "your choice to buy wins over price")
+  eq(rows[1].buy, 6, "buy all 6 bolts")
+  -- a recipe making 2 at a time: 5 needed -> 3 crafts
+  local opts2 = { recipeOf = function(id) if id == 2997 then return { outputQty = 2, reagents = { { id = 2592, qty = 3 } } } end end }
+  Lists.SetCraft(lists, nil, 9, 2997, true)
+  rows = Lists.Plan(lists, nil, { [2997] = 1 }, {}, opts2)[1].rows
+  eq(rows[1].crafts .. "/" .. rows[2].need, "3/9", "makes 2 per craft: 3 crafts, 9 wool")
+end
+
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

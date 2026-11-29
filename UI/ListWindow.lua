@@ -317,12 +317,28 @@ local function matRow(i)
     if n and n ~= r.qtyValue then ns.Lists.Set(ns.db.lists, listName(), r.itemID, math.floor(n)) end
     LW.Refresh()
   end)
+  -- Craft it / buy it, on materials you know how to make.
+  r.toggle = W.Check(r, "Craft", function()
+    if r.recipeID and r.itemID then ns.Lists.SetCraft(ns.db.lists, listName(), r.recipeID, r.itemID, not r.crafting) end
+    LW.Refresh()
+  end)
+  r.toggle:SetSize(18, 18)
+  r.toggle:SetPoint("RIGHT", r.qtyText, "LEFT", -W.GAP - 34, 0)
+  r.toggle:SetScript("OnEnter", simpleTip)
+  r.toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
   r.stripe = r:CreateTexture(nil, "BACKGROUND"); r.stripe:SetAllPoints(); r.stripe:SetColorTexture(1, 1, 1, 0.03)
   r.hover = r:CreateTexture(nil, "HIGHLIGHT"); r.hover:SetAllPoints(); r.hover:SetColorTexture(1, 1, 1, 0.08)
   r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(ICON, ICON); r.icon:SetPoint("LEFT", r, "LEFT", INDENT, 0)
   r.name = W.Text(r, nil, "LEFT")
   r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
   r.name:SetPoint("RIGHT", r.qtyText, "LEFT", -W.GAP - 6, 0)
+  -- the name stops short of the Craft/Buy switch when it shows, and sub-materials sit indented
+  function r:Arrange(toggle, depth)
+    self.toggle:SetShown(toggle)
+    self.icon:ClearAllPoints(); self.icon:SetPoint("LEFT", self, "LEFT", INDENT + (depth or 0) * 16, 0)
+    self.name:ClearAllPoints(); self.name:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+    self.name:SetPoint("RIGHT", toggle and self.toggle or self.qtyText, "LEFT", -W.GAP - 6, 0)
+  end
   r:SetScript("OnEnter", tooltipItem)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)
   mats[i] = r
@@ -453,10 +469,31 @@ local function plan()
       if ns.Vendor.Price(id) then skipSet[id] = true end
     end
   end
-  for _, g in ipairs(ns.Lists.Groups(ns.db.lists, listName())) do
-    for _, r in ipairs(g.reagents) do note(r.id) end
+  -- Materials you know how to craft: their recipe, and whether crafting is the cheaper way.
+  local recipes = {}
+  local function recipeOf(id)
+    if recipes[id] == nil then
+      local rid = ns.Professions and ns.Professions.RecipeFor and ns.Professions.RecipeFor(id)
+      local m = rid and ns.Professions.Model(rid)
+      recipes[id] = (m and not m.unsupported and #m.reagents > 0) and { outputQty = m.outputMin or 1, reagents = m.reagents } or false
+    end
+    return recipes[id] or nil
   end
-  local groups, needs = ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skipSet, { missingOnly = S().shopping.missingOnly })
+  local prices
+  local function craftCheaper(id)
+    prices = prices or ns.Market.CraftPrices(now, S().profit.saleBasis, ns.Vendor.Price)
+    local _, how = ns.Crafting.ReagentPrice(prices, id)
+    return how == "craft"
+  end
+  for _, g in ipairs(ns.Lists.Groups(ns.db.lists, listName())) do
+    for _, r in ipairs(g.reagents) do
+      note(r.id)
+      local rec = recipeOf(r.id)
+      if rec then for _, sr in ipairs(rec.reagents) do note(sr.id) end end
+    end
+  end
+  local groups, needs = ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skipSet,
+    { missingOnly = S().shopping.missingOnly, recipeOf = recipeOf, craftCheaper = craftCheaper })
   return groups, needs, mailMap
 end
 
@@ -515,9 +552,13 @@ local function refresh()
       local row = g.rows[k]
       mi = mi + 1
       local r = matRow(mi)
-      r.itemID, r.qtyValue = row.id, row.buy
+      r.itemID, r.qtyValue, r.recipeID, r.crafting = row.id, row.buy, g.recipeID, row.crafting
       local isCur = current() == row.id
       r.name:SetText((isCur and "> " or "") .. W.Quality(itemName(row.id), itemQuality(row.id)))
+      r:Arrange(row.craftable and g.recipeID ~= nil and not row.sub, row.sub and 1 or 0)
+      r.toggle:SetChecked(row.crafting and true or false)
+      r.toggle.tip = row.crafting and ("Crafting " .. itemName(row.id) .. ": its materials are on the list. Untick to buy it instead.")
+        or ("Tick to craft " .. itemName(row.id) .. ": its materials go on the list instead")
       r.icon:SetTexture(itemIcon(row.id))
       r.stripe:SetShown(k % 2 == 0)
       if row.loose then
@@ -530,9 +571,21 @@ local function refresh()
         r.qty:Hide(); r.qtyText:Show(); r.remove:Hide()
       end
       local notes = {}
+      if row.crafting then
+        r.qtyText:SetText(row.make); r.qtyText:SetTextColor(1, 0.82, 0)
+      end
       if not row.loose then notes[#notes + 1] = "Need " .. row.need .. ", have " .. row.owned .. " counted here" end
+      if row.crafting then
+        notes[#notes + 1] = "You craft these: " .. row.make .. " to make (" .. row.crafts .. (row.crafts == 1 and " craft" or " crafts") .. "), from the materials below"
+      elseif row.sub then
+        notes[#notes + 1] = "For crafting " .. itemName(row.parent)
+      elseif row.craftable then
+        notes[#notes + 1] = "You can craft this: Craft puts its materials on the list instead"
+      end
       if (mailMap[row.id] or 0) > 0 then notes[#notes + 1] = mailMap[row.id] .. " bought and waiting in your mailbox" end
-      if row.buy == 0 then
+      if row.crafting then
+        r.cost:SetText("craft"); r.cost:SetTextColor(1, 0.82, 0)
+      elseif row.buy == 0 then
         r.cost:SetText("--"); r.cost:SetTextColor(0.5, 0.5, 0.5)
         notes[#notes + 1] = "Nothing to buy"
       elseif c.cost then

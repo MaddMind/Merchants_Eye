@@ -63,7 +63,7 @@ C_TradeSkillUI = {
     for _, g in ipairs(r[3]) do slots[#slots + 1] = { reagentType = 1, quantityRequired = g[2], reagents = { { itemID = g[1] } } } end
     return { outputItemID = r[1], quantityMin = r[2], quantityMax = r[2], reagentSlotSchematics = slots }
   end,
-  GetAllRecipeIDs = function() return { 77, 78, 79, 80 } end,
+  GetAllRecipeIDs = function() return { 77, 78, 79, 80, 81 } end,
 }
 AHledgerAPI = { VERSION = 1, CREDIT = "Prices from AHledger (ahledger.com)",
   GetMarket = function() return "forever/normal/alliance/us" end, GetMarketLabel = function() return "Normal Alliance (US)" end,
@@ -131,7 +131,9 @@ end
 ns.Report.RecordGold(ns.db.gold, "Ajtrader-Nightslayer", 123456789, D.NOW - 3600)
 ns.Report.RecordGold(ns.db.gold, "Ajsbankalt-Nightslayer", 4567890123, D.NOW - 3600)
 ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 14047, qty = 5 }, { id = 4338, qty = 2 } } }, 1)
-ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14047, qty = 10 }, { id = 13463, qty = 2 }, { id = 12359, qty = 2 } } }, 1)
+ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14048, qty = 4 }, { id = 13463, qty = 2 }, { id = 12359, qty = 2 } } }, 1)
+-- a material you craft (Bolt of Runecloth from Runecloth), known from the profession window
+M.FireEvent("TRADE_SKILL_SHOW"); M.FireEvent("TRADE_SKILL_LIST_UPDATE")
 ns.Lists.Add(ns.db.lists, nil, { { id = 13461, buy = 20 } }, 1)
 
 -- Checks ---------------------------------------------------------------------------------------

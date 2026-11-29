@@ -41,6 +41,7 @@ local function matRow(i)
     if not self.itemID then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetItemByID(self.itemID)
+    if self.how then GameTooltip:AddLine(self.how, 1, 0.82, 0) end
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -359,7 +360,10 @@ function Panel.Refresh()
       if row.vendor then vendTotal = vendTotal + cost else ahTotal = ahTotal + cost end
       cash = cash + cost
     elseif row.buy > 0 then unknown = true end
-    r.name:SetText(itemName(row.id) .. (row.vendor and " (vendor)" or how == "craft" and " (you craft it)" or ""))
+    -- the name column is narrow: how it is got shows as the name's colour, spelled out on hover
+    local nm = itemName(row.id)
+    r.name:SetText(row.vendor and ("|cff9fc5ff" .. nm .. "|r") or how == "craft" and ("|cffffd100" .. nm .. "|r") or nm)
+    r.how = row.vendor and "Sold by vendors" or how == "craft" and "Cheaper to craft from its own materials: priced at that cost" or nil
     r.need:SetText(row.need); r.own:SetText(row.owned); r.buy:SetText(row.buy)
     r.cost:SetText((how == "median" and "~" or "") .. C.Format(cost, { compact = 1 }))
     r.buy:SetTextColor(row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5)

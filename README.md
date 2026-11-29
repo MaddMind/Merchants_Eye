@@ -38,7 +38,9 @@ In game:
   by itself beside the auction house when the list has items). The list is grouped by recipe: change a
   recipe's craft count and its materials follow. Buy (per material), a recipe's "Buy all", or the
   window's Buy all search the cheapest listings; Buy asks the auction house for the exact price and
-  Confirm pays it. Purchases waiting in the mailbox count as owned. `/meye list reset` forgets where you dragged it.
+  Confirm pays it. Purchases waiting in the mailbox count as owned. A material you can craft gets a Craft tick: ticked, the list shows that
+  material's own materials (indented) to buy instead. It starts ticked when crafting it is cheaper
+  than buying it, and your choice is remembered per recipe. `/meye list reset` forgets where you dragged it.
 - Tooltips use a table layout by default: one fact a line, a dim label on the left and the value
   on the right ("Lowest ... 9s 00c"), so the numbers line up in one column. Settings > Tooltips >
   Layout switches back to the compact block below.
