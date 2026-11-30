@@ -8,9 +8,9 @@ ns.Holdings = H
 H.PLACES = { "bags", "bank", "mail", "ah" }
 H.PLACE_TEXT = { bags = "Bags", bank = "Bank", mail = "Mail", ah = "On the AH" }
 
--- Replaces one place's counts for a character. counts: itemID -> count. faction: the
--- character's ("Alliance" or "Horde"), kept with it so each side is shown on its own.
-function H.Set(db, who, place, counts, now, faction)
+-- Replaces one place's counts for a character. counts: itemID -> count. market: the
+-- character's realm and faction ("Realm/Alliance"), kept with it so each is shown on its own.
+function H.Set(db, who, place, counts, now, market)
   if not (db and who and H.PLACE_TEXT[place]) then return end
   local c = db[who]
   if not c then c = { seen = {} }; db[who] = c end
@@ -18,7 +18,7 @@ function H.Set(db, who, place, counts, now, faction)
   local clean = {}
   for id, n in pairs(counts or {}) do if type(id) == "number" and n and n > 0 then clean[id] = n end end
   c[place], c.seen[place] = clean, now
-  if faction then c.faction = faction end
+  if market then c.market = market end
 end
 
 -- Every item across characters: array of { id, bags, bank, mail, ah, total, chars = { who -> {

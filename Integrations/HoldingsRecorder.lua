@@ -26,14 +26,14 @@ local function lastBag() return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or
 function HR.Bags()
   local ids = {}
   for b = 0, lastBag() do ids[#ids + 1] = b end
-  ns.Holdings.Set(db(), who(), "bags", scanContainers(ids), time(), ns.Faction.Current())
+  ns.Holdings.Set(db(), who(), "bags", scanContainers(ids), time(), ns.Faction.CurrentKey())
 end
 
 function HR.Bank()
   local first = lastBag() + 1
   local ids = { BANK_CONTAINER or -1 }
   for b = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do ids[#ids + 1] = b end
-  ns.Holdings.Set(db(), who(), "bank", scanContainers(ids), time(), ns.Faction.Current())
+  ns.Holdings.Set(db(), who(), "bank", scanContainers(ids), time(), ns.Faction.CurrentKey())
 end
 
 function HR.Mail()
@@ -45,7 +45,7 @@ function HR.Mail()
       if id then counts[id] = (counts[id] or 0) + (count or 1) end
     end
   end
-  ns.Holdings.Set(db(), who(), "mail", counts, time(), ns.Faction.Current())
+  ns.Holdings.Set(db(), who(), "mail", counts, time(), ns.Faction.CurrentKey())
 end
 
 function HR.Auctions()
@@ -57,7 +57,7 @@ function HR.Auctions()
     local id = a and a.itemKey and a.itemKey.itemID
     if id and a.status ~= 1 then counts[id] = (counts[id] or 0) + (a.quantity or 1) end
   end
-  ns.Holdings.Set(db(), who(), "ah", counts, time(), ns.Faction.Current())
+  ns.Holdings.Set(db(), who(), "ah", counts, time(), ns.Faction.CurrentKey())
 end
 
 local function safe(name, fn)

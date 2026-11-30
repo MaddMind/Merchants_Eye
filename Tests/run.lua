@@ -750,24 +750,30 @@ do
 end
 
 
--- Factions: each side's ledger, gold, version prices and mail receipts kept apart
+-- Markets (realm and faction): each one's ledger, gold, version prices and mail receipts kept apart
 do
-  local F, db = ns.Faction, { ledger = { entries = { 1, 2 } }, gold = { a = 1 }, versions = { [5] = {} }, mail = { x = 1 }, lists = { keep = true } }
-  eq(F.Use(db, "Alliance"), false, "old data is Alliance: no swap")
-  eq(db.faction, "Alliance", "faction noted")
-  eq(F.Use(db, "Horde"), true, "Horde swaps")
-  eq(db.ledger, nil, "Horde starts with no ledger"); eq(db.lists.keep, true, "lists are shared")
-  eq(#db.byFaction.Alliance.ledger.entries, 2, "Alliance ledger set aside")
+  local F = ns.Faction
+  local db = { ledger = { entries = { 1, 2 } }, gold = { ["Aj-Normal"] = {} }, holdings = { ["Aj-Normal"] = {}, ["Alt-Normal"] = {} },
+    versions = { [5] = {} }, mail = { x = 1 }, lists = { keep = true }, faction = "Alliance", byFaction = { Horde = { ledger = { entries = { 7 } } } } }
+  eq(F.LegacyRealm(db), "Normal", "old data's realm from the characters seen")
+  eq(F.Use(db, "Normal/Alliance"), false, "old data is this realm's Alliance: no swap")
+  eq(db.market, "Normal/Alliance", "market noted"); eq(db.byFaction, nil, "faction-only stash moved")
+  eq(db.byMarket["Normal/Horde"].ledger.entries[1], 7, "set-aside Horde ledger kept for its realm")
+  eq(F.Use(db, "PvP/Alliance"), true, "another realm swaps")
+  eq(db.ledger, nil, "PvP starts with no ledger"); eq(db.lists.keep, true, "lists are shared")
   db.ledger = { entries = { 9 } }
-  eq(F.Use(db, "Alliance"), true, "back to Alliance")
-  eq(#db.ledger.entries, 2, "Alliance ledger back"); eq(db.gold.a, 1, "Alliance gold back")
-  eq(db.byFaction.Horde.ledger.entries[1], 9, "Horde ledger set aside")
-  eq(F.Use(db, nil), false, "unknown faction changes nothing")
+  eq(F.Use(db, "Normal/Horde"), true, "Horde on the normal realm")
+  eq(db.ledger.entries[1], 7, "its own ledger")
+  eq(F.Use(db, "Normal/Alliance"), true, "back to Alliance")
+  eq(#db.ledger.entries, 2, "Alliance ledger back"); eq(db.byMarket["PvP/Alliance"].ledger.entries[1], 9, "PvP ledger set aside")
+  eq(F.Use(db, nil), false, "unknown market changes nothing")
+  eq(F.Of("Old-Normal", {}), "Normal/Alliance", "untagged character: its realm, Alliance")
   local H, hd = ns.Holdings, {}
-  H.Set(hd, "A-R", "bags", { [1] = 2 }, 0, "Alliance"); H.Set(hd, "H-R", "bags", { [1] = 5 }, 0, "Horde"); H.Set(hd, "Old-R", "bags", { [1] = 1 }, 0)
-  local items = H.Items(hd, function(_, c) return F.Of(c) == "Alliance" end)
-  eq(items[1].total, 3, "Alliance holdings leave the Horde character out")
-  eq(H.Items(hd, function(_, c) return F.Of(c) == "Horde" end)[1].total, 5, "Horde holdings")
+  H.Set(hd, "A-Normal", "bags", { [1] = 2 }, 0, "Normal/Alliance"); H.Set(hd, "H-Normal", "bags", { [1] = 5 }, 0, "Normal/Horde")
+  H.Set(hd, "Old-Normal", "bags", { [1] = 1 }, 0); H.Set(hd, "P-PvP", "bags", { [1] = 50 }, 0, "PvP/Alliance")
+  local items = H.Items(hd, function(who, c) return F.Of(who, c) == "Normal/Alliance" end)
+  eq(items[1].total, 3, "this market's holdings only")
+  eq(H.Items(hd, function(who, c) return F.Of(who, c) == "Normal/Horde" end)[1].total, 5, "Horde holdings")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

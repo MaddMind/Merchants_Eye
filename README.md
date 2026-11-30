@@ -41,11 +41,12 @@ In game:
   Confirm pays it. Purchases waiting in the mailbox count as owned. A material you can craft gets a Craft tick: ticked, the list shows that
   material's own materials (indented) to buy instead. It starts ticked when crafting it is cheaper
   than buying it, and your choice is remembered per recipe. `/meye list reset` forgets where you dragged it.
-- Alliance and Horde are kept apart, since each has its own auction house and mail. The ledger,
-  gold log, version prices and purchases waiting in the mail belong to the faction you are logged in
-  as; the other side's are put aside until you log in a character of that faction. The Inventory tab
-  shows only this faction's characters. AHledger already prices your own faction's market.
-  (Everything saved before this counts as Alliance.)
+- Each realm and faction is kept apart (Alliance and Horde, a normal and a PvP server), since each
+  has its own auction house and mail. The ledger, gold log, version prices and purchases waiting in
+  the mail belong to the realm and faction you are logged in on; the others are put aside until you
+  log in a character there. The Inventory tab shows only characters on this realm and faction.
+  AHledger already prices your own market. (Everything saved before this counts as Alliance on the
+  realm your characters are on.)
 - Random-stat items ("... of the Eagle"): price sources give one price for every version, so the
   tooltip marks AH Price "(all versions)" and adds "This version:" with the lowest price that exact
   version was listed for when Eye last saw it at the auction house (from your searches and browsing,

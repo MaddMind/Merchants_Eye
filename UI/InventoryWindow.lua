@@ -81,9 +81,9 @@ end
 function IW.Refresh()
   if not frame then return end
   local now = time()
-  -- Only this faction's characters: the other side's items cannot reach this auction house.
-  local mine = ns.Faction.Current() or ns.Faction.DEFAULT
-  local items = ns.Holdings.Items(ns.db.holdings, function(_, c) return ns.Faction.Of(c) == mine end)
+  -- Only characters on this realm and faction: others' items cannot reach this auction house.
+  local mine = ns.Faction.CurrentKey()
+  local items = ns.Holdings.Items(ns.db.holdings, function(who, c) return not mine or ns.Faction.Of(who, c) == mine end)
   local counts, shown, needle, totalValue = { all = #items, bags = 0, bank = 0, mail = 0, ah = 0 }, {}, filter:lower(), 0
   for _, it in ipairs(items) do
     it.name = ns.Items.Label(it.id)
