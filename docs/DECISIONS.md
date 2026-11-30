@@ -2,6 +2,12 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-11-30 Folders by module (step 2 of merging Merchant's Hand in)
+Files moved, none changed: always-on code under `Core/` (`Core/Services`, `Core/Integrations`,
+`Core/UI`), each module under `Eye/<Module>/`. The .toc keeps the same load order. Tests/modules.lua
+now also fails when two files set the same name on `ns` (Hand shares ten names with Eye), when a
+file in `Eye/` uses `ns.On`, or when it registers under another module's id.
+
 ## 2026-11-30 Module switches (step 1 of merging Merchant's Hand in)
 Aj chose to merge Merchant's Hand into this addon, keeping the name, folder and MerchantsEyeDB,
 with every part switchable so it could later ship as a core plus optional folders. Plan:
