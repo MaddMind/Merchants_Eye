@@ -2,6 +2,7 @@
 -- It never moves or covers the native reagents or craft buttons: it lives outside the frame,
 -- scrolls when its content is taller than the window, and collapses to a narrow tab.
 local _, ns = ...
+local On = ns.Modules.On("crafting")
 local W = ns.Widgets
 local C = ns.Currency
 local Panel = {}
@@ -375,7 +376,7 @@ function Panel.Refresh()
   rows.vendorTotal:Set("Vendor cost", C.Format(vendTotal)); rows.vendorTotal:SetShown(vendTotal > 0)
   items[#items + 1] = rows.ahTotal
   if vendTotal > 0 then items[#items + 1] = rows.vendorTotal end
-  frame.buttons:Show(); items[#items + 1] = frame.buttons
+  if ns.Modules.IsOn("shopping") then frame.buttons:Show(); items[#items + 1] = frame.buttons else frame.buttons:Hide() end
 
   local height = W.Stack(content, items, 0, 1) + 4
   content:SetHeight(height)
@@ -429,9 +430,9 @@ local function hook()
 end
 Panel.Hook = hook
 
-ns.On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
-ns.On("PLAYER_LOGIN", hook)
-ns.On("TRADE_SKILL_SHOW", function() hook(); Panel.Place(); Panel.Refresh() end)
+On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
+On("PLAYER_LOGIN", hook)
+On("TRADE_SKILL_SHOW", function() hook(); Panel.Place(); Panel.Refresh() end)
 -- Bag changes and item names arriving come in bursts: refresh once, a moment later.
 local pending = false
 local function soon()
@@ -439,8 +440,8 @@ local function soon()
   pending = true
   C_Timer.After(0.2, function() pending = false; Panel.Refresh() end)
 end
-ns.On("BAG_UPDATE_DELAYED", soon)
-ns.On("GET_ITEM_INFO_RECEIVED", soon)
-ns.On("MERCHANT_CLOSED", function() Panel.Refresh() end)
+On("BAG_UPDATE_DELAYED", soon)
+On("GET_ITEM_INFO_RECEIVED", soon)
+On("MERCHANT_CLOSED", function() Panel.Refresh() end)
 
 return Panel

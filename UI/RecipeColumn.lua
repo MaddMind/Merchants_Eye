@@ -4,6 +4,7 @@
 -- gets one font string the first time it is shown, and every (re)initialisation rewrites it.
 -- The recipe name is narrowed only as far as needed to keep clear of the column.
 local _, ns = ...
+local On = ns.Modules.On("crafting")
 local Column = {}
 ns.RecipeColumn = Column
 
@@ -189,10 +190,10 @@ local function hook()
 end
 Column.Hook = hook
 
-ns.On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
-ns.On("PLAYER_LOGIN", hook)
-ns.On("TRADE_SKILL_SHOW", function() hook(); Column.Refresh() end)
-ns.On("TRADE_SKILL_LIST_UPDATE", function() Column.Refresh() end)
-ns.On("MERCHANT_CLOSED", function() Column.Refresh(true) end)
+On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
+On("PLAYER_LOGIN", hook)
+On("TRADE_SKILL_SHOW", function() hook(); Column.Refresh() end)
+On("TRADE_SKILL_LIST_UPDATE", function() Column.Refresh() end)
+On("MERCHANT_CLOSED", function() Column.Refresh(true) end)
 
 return Column

@@ -14,6 +14,7 @@ ns.On("ADDON_LOADED", function(_, loaded)
   ns.db = MerchantsEyeDB
   -- This realm and faction's ledger, gold log and version prices (the faction is usually known by now).
   if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
+  ns.Modules.Start() -- the switched-on modules start listening from here
 end)
 
 ns.On("PLAYER_LOGIN", function()
@@ -28,9 +29,47 @@ end)
 
 SLASH_MERCHANTSEYE1 = "/meye"
 SLASH_MERCHANTSEYE2 = "/merchantseye"
+-- /meye modules [on|off <id>]
+local function modulesCommand(msg)
+  local M = ns.Modules
+  local v, id = msg:match("^modules%s+(%a+)%s+(%a+)$")
+  if v == "on" or v == "off" then
+    if not M.byId[id] then
+      local ids = {}
+      for _, def in ipairs(M.LIST) do ids[#ids + 1] = def.id end
+      return ns.Print("no module \"" .. id .. "\"; modules: " .. table.concat(ids, ", "))
+    end
+    local reload = M.Set(id, v == "on")
+    ns.Print(M.byId[id].label .. " switched " .. v .. (reload and ": type /reload to apply" or ""))
+    if ns.SettingsPanel and ns.SettingsPanel.Refresh then pcall(ns.SettingsPanel.Refresh) end
+    return
+  end
+  for _, def in ipairs(M.LIST) do
+    local on, want = M.IsOn(def.id), M.Wanted(def.id)
+    ns.Print(string.format("%s (%s): %s%s", def.label, def.id, on and "on" or "off",
+      on ~= want and (", " .. (want and "on" or "off") .. " after /reload") or ""))
+  end
+  ns.Print("/meye modules on|off <name>")
+end
+
+-- The module each command belongs to; a switched-off module's commands say so instead.
+local NEEDS = { list = "shopping", shopping = "shopping", ["list reset"] = "shopping",
+  ledger = "ledger", ["ledger reset"] = "ledger", bags = "bags", appraise = "bags", crates = "bags",
+  inventory = "bags", inv = "bags", restock = "vendor" }
+local function needs(msg)
+  if NEEDS[msg] then return NEEDS[msg] end
+  if msg:match("^tooltip") then return "tooltip" end
+  if msg:match("^pace") or msg:match("^offset") or msg:match("^mode") then return "crafting" end
+end
+
 SlashCmdList.MERCHANTSEYE = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
-  if msg == "" or msg == "settings" or msg == "options" or msg == "config" then
+  local need = needs(msg)
+  if need and ns.Modules.Guard(need) then return end
+  if msg == "crates" and ns.Modules.Guard("shopping") then return end
+  if msg == "modules" or msg:match("^modules%s") then
+    modulesCommand(msg)
+  elseif msg == "" or msg == "settings" or msg == "options" or msg == "config" then
     ns.SettingsPanel.Open()
   elseif msg == "status" then
     ns.Diagnostics.Status()
@@ -108,6 +147,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye tooltip  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye tooltip  |  /meye modules  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

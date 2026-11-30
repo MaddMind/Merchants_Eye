@@ -7,6 +7,7 @@
 -- Opens from the recipe panel's "View list", /meye list, and by itself when the auction house
 -- opens with something on the list (never when the list is empty).
 local _, ns = ...
+local On = ns.Modules.On("shopping")
 local W = ns.Widgets
 local C = ns.Currency
 local LW = {}
@@ -746,7 +747,7 @@ function LW.ResetPosition()
   if frame and frame:IsShown() then place() end
 end
 
-ns.On("AUCTION_HOUSE_SHOW", function()
+On("AUCTION_HOUSE_SHOW", function()
   message = nil
   if LW.IsShown() then place(); LW.Refresh(); return end
   -- Opens with the auction house only when something is on the list.
@@ -755,7 +756,7 @@ ns.On("AUCTION_HOUSE_SHOW", function()
     autoOpened = true
   end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function()
+On("AUCTION_HOUSE_CLOSED", function()
   queue, qi = nil, 0
   if autoOpened then LW.Hide() elseif LW.IsShown() then LW.Refresh() end
 end)
@@ -765,9 +766,9 @@ local function soon()
   pending = true
   C_Timer.After(0.2, function() pending = false; LW.Refresh() end)
 end
-ns.On("GET_ITEM_INFO_RECEIVED", soon)
-ns.On("BAG_UPDATE_DELAYED", soon) -- mail collected: receipts resolve against the bags
-ns.On("MAIL_INBOX_UPDATE", soon)
-ns.On("PLAYER_MONEY", soon) -- the gold line follows spending
+On("GET_ITEM_INFO_RECEIVED", soon)
+On("BAG_UPDATE_DELAYED", soon) -- mail collected: receipts resolve against the bags
+On("MAIL_INBOX_UPDATE", soon)
+On("PLAYER_MONEY", soon) -- the gold line follows spending
 
 return LW

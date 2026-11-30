@@ -30,8 +30,12 @@ end
 
 local function entries()
   local e = {}
-  local function add(t) e[#e + 1] = t end
-  local function section(label, desc) add({ kind = "header", label = label, desc = desc }) end
+  local skipping = false -- inside the section of a switched-off module
+  local function add(t) if not skipping then e[#e + 1] = t end end
+  local function section(label, desc, module)
+    skipping = module ~= nil and not ns.Modules.IsOn(module)
+    add({ kind = "header", label = label, desc = desc })
+  end
   local function check(label, tbl, key, tip)
     add({ kind = "check", label = label, tip = tip,
       get = function() return tbl()[key] and true or false end,
@@ -65,7 +69,16 @@ local function entries()
   local AP = function() return S().appraisal end
   local RS = function() return S().restock end
 
-  section("Tooltips", "Item tooltips get an AH Price line under the game's Sell Price. Hold a key to see everything Merchant's Eye knows about the item.")
+  section("Modules", "Switch off the parts you don't use: a switched-off part does nothing at all (no tooltip lines, markers, windows or recording). What they recorded is kept. Switching takes effect after a reload.")
+  for _, def in ipairs(ns.Modules.LIST) do
+    add({ kind = "check", label = def.label, tip = def.desc,
+      get = function() return ns.Modules.Wanted(def.id) end,
+      set = function(v) ns.Modules.Set(def.id, v) end })
+  end
+  add({ kind = "button", label = "Module changes apply after a reload", button = "Reload now",
+    run = function() if ReloadUI then ReloadUI() end end })
+
+  section("Tooltips", "Item tooltips get an AH Price line under the game's Sell Price. Hold a key to see everything Merchant's Eye knows about the item.", "tooltip")
   check("Show the AH price in item tooltips", T, "enabled", "Turns all of Merchant's Eye's tooltip lines on or off")
   cycle("Show all the details while holding", KEYS, KEY_TEXT, T, "detailKey", "Lowest, median, listed, trend, sales pace, vendor prices and your trades")
   cycle("Add price history while holding", KEYS, KEY_TEXT, T, "historyKey", "The 30-day range and the 7 and 30-day medians")
@@ -77,14 +90,14 @@ local function entries()
   grid("In the details, show", ns.TooltipLines.LINES, LINE_TEXT, TL)
   grid("Price these kinds of items", { "reagent", "equipment", "consumable", "other", "crate" }, CAT_TEXT, TC)
 
-  section("Vendor flips", "At a merchant, items that sell on the auction house for more than the vendor asks get a small +profit marker.")
+  section("Vendor flips", "At a merchant, items that sell on the auction house for more than the vendor asks get a small +profit marker.", "vendor")
   check("Mark profitable items in the merchant window", V, "markers")
   check("Show the flip in merchant item tooltips", V, "tooltip", "Profit each, the AH price it is based on, and how many to list at a time")
   silver("Only mark flips that make at least", V, "minProfit", "Profit per item after the auction house cut")
   add({ kind = "number", label = "...and that sell at least", unit = "a day", min = 0, max = 100000,
     tip = "Skips items that would sit on the auction house", get = function() return V().minPerDay end, set = function(v) V().minPerDay = v end })
 
-  section("Bag appraisal", "Sorts what you carry into keep, sell on the AH, sell to a vendor and no value. It never sells anything for you.")
+  section("Bag appraisal", "Sorts what you carry into keep, sell on the AH, sell to a vendor and no value. It never sells anything for you.", "bags")
   add({ kind = "button", label = "See where your bags are worth most", button = "Appraise bags", run = function() ns.AppraisalWindow.Show() end })
   silver("AH must beat the vendor by", AP, "minGain", "Per stack, after the auction house cut. Below that, the vendor is suggested")
   check("Keep what your shopping list needs", AP, "keepListItems")
@@ -92,23 +105,23 @@ local function entries()
   check("Count items with unknown sales pace as sellable", AP, "allowUnknownPace", "Off: items with no sales data go to the vendor")
   check("Show an \"Appraise bags\" button under merchants", AP, "merchantButton")
 
-  section("Restock", "Vendor items you have flipped before. A merchant that sells one you are short of marks it \"buy N\".")
+  section("Restock", "Vendor items you have flipped before. A merchant that sells one you are short of marks it \"buy N\".", "vendor")
   check("Mark items to restock at merchants", RS, "enabled")
   add({ kind = "button", label = "Choose how many of each to keep", button = "Open restock", run = function() ns.RestockWindow.Show() end })
 
-  section("Ledger", "Records what you buy and sell, at vendors and on the auction house, for the profit report.")
+  section("Ledger", "Records what you buy and sell, at vendors and on the auction house, for the profit report.", "ledger")
   check("Record purchases and sales", LG, "record", "Vendor trades as they happen; auction house trades from their mail")
   check("Show what you paid and sold for in the details", LG, "tooltip")
   add({ kind = "button", label = "Profit report and history", button = "Open ledger", run = function() ns.LedgerWindow.Show() end })
 
-  section("Shopping list", "The materials your listed recipes need. It opens beside the auction house when it has something on it.")
+  section("Shopping list", "The materials your listed recipes need. It opens beside the auction house when it has something on it.", "shopping")
   check("Open the list with the auction house", SH, "openWithAH", "Only when the list has something on it")
   check("Only list what I'm missing", SH, "missingOnly", "Subtracts what you own, and what is waiting in the mailbox")
   check("Count the bank as owned", SH, "includeBank")
   check("Leave vendor goods off the list", SH, "excludeVendor", "Things a vendor sells, like thread and vials")
   add({ kind = "button", label = "Shopping list window", button = "Dock beside AH", run = function() ns.ListWindow.ResetPosition() end })
 
-  section("Profession window", "The profit column in the recipe list, and the panel beside the selected recipe.")
+  section("Profession window", "The profit column in the recipe list, and the panel beside the selected recipe.", "crafting")
   cycle("Column shows", ns.RowFormat.MODES, MODE_TEXT, P, "listMode")
   check("Also show sales pace", P, "showPace", "Units the market sells a day, beside the column")
   check("Compact numbers (more room for recipe names)", P, "compactList", "Profit as +2.7s instead of +2s 70c")
@@ -290,6 +303,8 @@ function SP.Update()
   for _, r in ipairs(rows) do r.Update() end
   content:SetHeight(W.Stack(content, rows, 0, 0) + 12)
 end
+
+SP.Refresh = SP.Update
 
 function SP._rows() return rows or {} end
 

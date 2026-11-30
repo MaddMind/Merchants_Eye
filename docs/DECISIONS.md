@@ -2,6 +2,18 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-11-30 Module switches (step 1 of merging Merchant's Hand in)
+Aj chose to merge Merchant's Hand into this addon, keeping the name, folder and MerchantsEyeDB,
+with every part switchable so it could later ship as a core plus optional folders. Plan:
+https://claude.ai/artifact/3FVr8nU86qDsZvJ9b8WNTf . Modules (Core/Modules.lua): tooltip, crafting,
+vendor, ledger, bags, shopping. A module's files register events through
+`ns.Modules.On(id)`; its handlers are only registered with the game when it is on, so its hooks,
+frames and recording never start. Switches are read once at ADDON_LOADED and apply after /reload,
+since a tooltip or function hook cannot be removed. Data, price sources, LiveAH, the version
+recorder, the main window and settings stay core. A switched-off module's commands and tabs say so,
+and MerchantsEyeAPI leaves out its data (GetTrades nil without the ledger, GetShoppingList empty
+without the list). Tests/modules.lua loads the addon with each module off.
+
 ## 2026-11-26 Search in Hand
 Aj asked for a shopping list button that sends the materials to Merchant's Hand's search window
 instead of buying here. "Search in Hand" shows only when `MerchantsHandAPI` version 1 with

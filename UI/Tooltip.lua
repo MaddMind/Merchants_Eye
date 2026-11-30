@@ -4,11 +4,12 @@
 -- Waylaid crates get the cost to fill them. Nothing shows while AHledger's own tooltip block is
 -- on, so the same prices never show twice (merchant flips and crate fills still do).
 local _, ns = ...
+local On = ns.Modules.On("tooltip")
 local Tip = {}
 ns.Tooltip = Tip
 
 local function S() return ns.db and ns.db.settings.tooltip end
-local function ledgerOn() local l = ns.db and ns.db.settings.ledger; return l and l.tooltip end
+local function ledgerOn() local l = ns.db and ns.db.settings.ledger; return l and l.tooltip and ns.Modules.IsOn("ledger") end
 
 local KEY_LABEL = { shift = "Shift", alt = "Alt", ctrl = "Ctrl" }
 
@@ -344,7 +345,7 @@ end
 -- Flip lines for an item the open merchant sells, in Build's line shape; {} when none.
 local function flipLines(itemID, now)
   local v = ns.db and ns.db.settings.vendor
-  if not (v and v.tooltip and itemID and ns.Vendor and ns.VendorMarkers) then return {} end
+  if not (v and v.tooltip and itemID and ns.Vendor and ns.VendorMarkers and ns.Modules.IsOn("vendor")) then return {} end
   if not (MerchantFrame and MerchantFrame:IsShown()) then return {} end
   local r = ns.VendorMarkers.Flip(itemID, ns.Vendor.Current(itemID), now)
   local money = coins
@@ -665,9 +666,9 @@ function Tip.Hook()
   end
 end
 
-ns.On("PLAYER_LOGIN", Tip.Hook)
+On("PLAYER_LOGIN", Tip.Hook)
 -- Pressing or letting go of Shift/Alt redraws an item tooltip that is showing.
-ns.On("MODIFIER_STATE_CHANGED", function()
+On("MODIFIER_STATE_CHANGED", function()
   if GameTooltip and GameTooltip:IsShown() and GameTooltip.GetItem and GameTooltip:GetItem() and GameTooltip.RefreshData then
     pcall(GameTooltip.RefreshData, GameTooltip)
   end

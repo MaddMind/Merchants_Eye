@@ -7,6 +7,7 @@
 --  * Other costs: repairs (Repair All at a merchant, not from the guild bank), postage (mail you
 --    send) and flights, at the price the game shows for each.
 local _, ns = ...
+local On = ns.Modules.On("ledger")
 local R = {}
 ns.LedgerRecorder = R
 
@@ -166,12 +167,12 @@ local function gold()
   ns.Report.RecordGold(ns.db.gold, R.Who(), GetMoney(), time())
 end
 
-ns.On("PLAYER_LOGIN", hook)
-ns.On("PLAYER_LOGIN", gold)
-ns.On("PLAYER_MONEY", gold)
-ns.On("MERCHANT_SHOW", readRepairCost)
-ns.On("UPDATE_INVENTORY_DURABILITY", function() if MerchantFrame and MerchantFrame:IsShown() then readRepairCost() end end)
-ns.On("MAIL_INBOX_UPDATE", function()
+On("PLAYER_LOGIN", hook)
+On("PLAYER_LOGIN", gold)
+On("PLAYER_MONEY", gold)
+On("MERCHANT_SHOW", readRepairCost)
+On("UPDATE_INVENTORY_DURABILITY", function() if MerchantFrame and MerchantFrame:IsShown() then readRepairCost() end end)
+On("MAIL_INBOX_UPDATE", function()
   local ok, err = pcall(R.ScanMail)
   if not ok then ns.Diagnostics.Record("ledger", err) end
 end)

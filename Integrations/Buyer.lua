@@ -6,6 +6,7 @@
 -- Commodity purchases arrive by mail, so each success is kept as a receipt (MerchantsEyeDB.mail)
 -- until the items reach the bags; the list counts them as owned meanwhile.
 local _, ns = ...
+local On = ns.Modules.On("shopping")
 local Buyer = { order = nil }
 ns.Buyer = Buyer
 
@@ -82,19 +83,19 @@ function Buyer.Rose(o)
   return o and o.expected and o.total and o.total > o.expected * Buyer.RISE_WARN or false
 end
 
-ns.On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
+On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   local o = Buyer.order
   if not (o and o.phase == "quoting") then return end
   o.phase, o.unit, o.total, o.quotedAt = "quoted", unit, total, nowT()
   notify("quoted", o.id)
 end)
-ns.On("COMMODITY_PRICE_UNAVAILABLE", function()
+On("COMMODITY_PRICE_UNAVAILABLE", function()
   local o = Buyer.order
   if not (o and o.phase == "quoting") then return end
   Buyer.order = nil
   notify("failed", o.id, "No price available right now: the listings changed")
 end)
-ns.On("COMMODITY_PURCHASE_SUCCEEDED", function()
+On("COMMODITY_PURCHASE_SUCCEEDED", function()
   local o = Buyer.order
   if not (o and o.phase == "buying") then return end
   Buyer.order = nil
@@ -102,14 +103,14 @@ ns.On("COMMODITY_PURCHASE_SUCCEEDED", function()
   ns.LiveAH.results[o.id] = nil
   notify("bought", o.id, o.qty)
 end)
-ns.On("COMMODITY_PURCHASE_FAILED", function()
+On("COMMODITY_PURCHASE_FAILED", function()
   local o = Buyer.order
   if not (o and o.phase == "buying") then return end
   Buyer.order = nil
   ns.LiveAH.results[o.id] = nil
   notify("failed", o.id, "The purchase failed: nothing was bought")
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function()
+On("AUCTION_HOUSE_CLOSED", function()
   local o = Buyer.order
   if o and o.phase ~= "buying" then Buyer.order = nil end
 end)

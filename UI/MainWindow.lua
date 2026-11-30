@@ -12,17 +12,20 @@ local WIDTH, HEIGHT = 860, 560 -- Merchant's Hand's size, so the two sit alike
 local TOP = 40 -- the title row (the tabs sit on the window's top edge)
 local host, active
 local tabs = {
-  { key = "shopping", label = "Shopping", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList" },
-  { key = "ledger", label = "Ledger", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger" },
-  { key = "restock", label = "Restock", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock" },
-  { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal" },
-  { key = "inventory", label = "Inventory", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory" },
+  { key = "shopping", label = "Shopping", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
+  { key = "ledger", label = "Ledger", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger", module = "ledger" },
+  { key = "restock", label = "Restock", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock", module = "vendor" },
+  { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
+  { key = "inventory", label = "Inventory", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory", module = "bags" },
 }
 local byKey, original = {}, {}
 local listAlone = false -- the shopping list is up as its own window (beside the AH)
 for _, t in ipairs(tabs) do byKey[t.key] = t end
 
 local function A() return ns.db.settings.appearance end
+-- A tab shows only while its module is switched on.
+local function usable(key) local t = key and byKey[key]; return t ~= nil and ns.Modules.IsOn(t.module) end
+local function firstUsable() for _, t in ipairs(tabs) do if usable(t.key) then return t.key end end end
 MW.ICON = "Interface\\AddOns\\MerchantsEye\\Media\\Icon"
 MW.ICON_ROUND = "Interface\\AddOns\\MerchantsEye\\Media\\IconRound"
 
@@ -83,10 +86,12 @@ local function build()
   host.tabs = {}
   local x = 14
   for _, t in ipairs(tabs) do
-    local b = W.Tab(host, t.label, 120, function() MW.Open(t.key) end)
-    b:SetPoint("BOTTOMLEFT", host, "TOPLEFT", x, -3)
-    host.tabs[t.key] = b
-    x = x + 122
+    if usable(t.key) then
+      local b = W.Tab(host, t.label, 120, function() MW.Open(t.key) end)
+      b:SetPoint("BOTTOMLEFT", host, "TOPLEFT", x, -3)
+      host.tabs[t.key] = b
+      x = x + 122
+    end
   end
 
   host.body = CreateFrame("Frame", nil, host)
@@ -148,9 +153,10 @@ end
 
 -- Shows the window on a tab (default: the last one used).
 function MW.Open(key)
+  if byKey[key] and not usable(key) then ns.Print(ns.Modules.OffMessage(byKey[key].module)); return nil end
+  key = usable(key) and key or (usable(A().mainTab) and A().mainTab) or firstUsable()
+  if not key then ns.Print("Every tab's module is switched off: /meye modules"); return nil end
   build()
-  key = byKey[key] and key or A().mainTab or "shopping"
-  if not byKey[key] then key = "shopping" end
   local wasShown = host:IsShown()
   if active and active ~= key then
     local old = _G[byKey[active].frame]

@@ -3,6 +3,7 @@
 -- that sell a due item mark it "buy N" and name it under their window. Opened by /meye restock,
 -- the ledger window and the settings page.
 local _, ns = ...
+local On = ns.Modules.On("vendor")
 local W = ns.Widgets
 local C = ns.Currency
 local RW = {}
@@ -169,6 +170,6 @@ function RW.Hide() if frame then frame:Hide() end end
 function RW.IsShown() return frame ~= nil and frame:IsShown() end
 function RW.Toggle() if RW.IsShown() then RW.Hide() else RW.Show() end end
 
-ns.On("BAG_UPDATE_DELAYED", function() if RW.IsShown() then pcall(RW.Refresh) end end)
+On("BAG_UPDATE_DELAYED", function() if RW.IsShown() then pcall(RW.Refresh) end end)
 
 return RW
