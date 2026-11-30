@@ -145,7 +145,7 @@ After that, double-click the desktop shortcut to update. It says whether `/reloa
 Layout: `Core/` is always on (settings, events, the module switches, prices and their sources in
 `Core/Integrations/`, shared calculations in `Core/Services/`, the main window and settings in
 `Core/UI/`). Each switchable module has its own folder under `Eye/`: `Tooltip`, `Crafting`,
-`Vendor`, `Ledger`, `Bags`, `Shopping`. Merchant's Hand will join as `Hand/`.
+`Vendor`, `Ledger`, `Bags`, `Shopping`. Merchant's Hand's code is in `Hand/` (not loaded yet; its tests run with `cd Hand` and `lua5.1 Tests/run.lua`, `Tests/load.lua`, `Tests/ui.lua`).
 
 The calculations use no WoW globals and run under plain Lua 5.1:
 

@@ -1,0 +1,286 @@
+-- Your own auctions: the list from the auction house, a price check of each against the other
+-- sellers (commodities through Search, items through an item search that Browse reads), and
+-- cancelling one (Cancel, then Confirm, as the cancel can cost a fee).
+--   Owned.rows  { {auctionID, key, id, name, quality, icon, link, commodity, qty, unit, buyout,
+--                  sold, timeLeftSeconds, timeLeft, status} }
+local _, ns = ...
+local Owned = { rows = {}, loaded = false }
+ns.Owned = Owned
+
+local ITEM_TIMEOUT, REPORT_AFTER = 4, 30
+local itemQueue, itemBusy, gen = {}, nil, 0
+local pending = {}   -- [id or keyString] = true while its price check is out
+local report = false -- say in chat what is undercut once the checks are back
+local armed = nil    -- { auctionID, cost } after Cancel, until Confirm
+
+local function notify(kind, a) if Owned.onUpdate then Owned.onUpdate(kind, a) end end
+local function KS(k) return ns.Results.KeyString(k) end
+
+-- The lowest other seller for a row: a price, false (nobody else), or nil (not checked).
+function Owned.Lowest(row)
+  if row.commodity then
+    local r = ns.Search.results[row.id]
+    if not r then return nil end
+    return r.tiers[1] and r.tiers[1].unitPrice or false
+  end
+  local l = ns.Browse.listings[KS(row.key)]
+  if not l then return nil end
+  return l[1] and l[1].unit or false
+end
+
+local function restatus()
+  local w = (ns.db and ns.db.settings.watch) or {}
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold then r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct) end
+  end
+end
+function Owned.Renamed() notify("rows") end
+
+-- Checks the statuses again against what is already known (after the repost threshold changes).
+function Owned.Restatus() restatus(); notify("rows") end
+
+function Owned.Read()
+  local AH = C_AuctionHouse
+  local out = {}
+  for i = 1, (AH.GetNumOwnedAuctions and AH.GetNumOwnedAuctions() or 0) do
+    local a = AH.GetOwnedAuctionInfo(i)
+    if a and a.itemKey then
+      local key = a.itemKey
+      local info = AH.GetItemKeyInfo and AH.GetItemKeyInfo(key)
+      local name, _, stack, icon = ns.Bags.ItemInfo(key.itemID)
+      local commodity
+      if info and info.isCommodity ~= nil then commodity = info.isCommodity else commodity = (stack or 1) > 1 end
+      local qty = a.quantity or 1
+      out[#out + 1] = {
+        auctionID = a.auctionID, key = key, id = key.itemID, link = a.itemLink,
+        name = (info and info.itemName) or name or ns.Bags.NameFromLink(a.itemLink) or ("item " .. key.itemID),
+        unnamed = not ((info and info.itemName) or name or ns.Bags.NameFromLink(a.itemLink)) or nil,
+        quality = info and info.quality, icon = (info and info.iconFileID) or icon, commodity = commodity,
+        -- buyoutAmount is the price of one (the game shows "Sacred Candle x4  45s" for 45s each).
+        qty = qty, unit = a.buyoutAmount, buyout = a.buyoutAmount and a.buyoutAmount * qty,
+        sold = a.status == 1, timeLeftSeconds = a.timeLeftSeconds, timeLeft = a.timeLeft,
+      }
+    end
+  end
+  Owned.rows, Owned.loaded = out, true
+  restatus()
+  if ns.Browse.RetryNames then ns.Browse.RetryNames() end
+  return out
+end
+
+-- Asks the auction house for your auctions; check = also price-check them when they arrive.
+function Owned.Refresh(check, say)
+  local AH = C_AuctionHouse
+  if not ns.Search.IsOpen() then return false, "Open the auction house first" end
+  if not AH.QueryOwnedAuctions then return false, "This client can't list your auctions" end
+  Owned.wantCheck = check and true or nil
+  if say then report = true end
+  local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Name or 1, reverseSort = false } }
+  local ok, err = pcall(AH.QueryOwnedAuctions, sorts)
+  if not ok then ns.RecordError("QueryOwnedAuctions", err); return false, tostring(err) end
+  return true
+end
+
+local function finishReport()
+  if not report or next(pending) then return end
+  report = false
+  restatus()
+  local line, n = ns.Undercut.Report(Owned.rows, ns.Currency.Short)
+  local sum = ns.Undercut.Summary(Owned.rows)
+  if line then ns.Print(n .. " of your " .. sum.active .. " auctions are undercut: " .. line)
+  elseif sum.active > 0 and ns.db.settings.watch.quiet ~= true then ns.Print("Your " .. sum.active .. " auctions are all still the lowest") end
+  notify("report", n or 0)
+end
+
+local pumpItems
+local function itemDone(ks)
+  pending[ks] = nil
+  if itemBusy == ks then itemBusy = nil end
+  pumpItems()
+  finishReport()
+end
+
+pumpItems = function()
+  if itemBusy or not ns.Search.IsOpen() then return end
+  local AH = C_AuctionHouse
+  if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then return end
+  local key = table.remove(itemQueue, 1)
+  if not key then return end
+  local ks = KS(key)
+  itemBusy = ks
+  local myGen = gen
+  local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
+  local ok = pcall(AH.SendSearchQuery, key, sorts, true)
+  if not ok then itemDone(ks); return end
+  C_Timer.After(ITEM_TIMEOUT, function() if gen == myGen and itemBusy == ks then itemDone(ks); notify("rows") end end)
+end
+
+-- Checks every active auction against the other sellers. Returns how many items are checked.
+function Owned.Check()
+  if not ns.Search.IsOpen() then return 0 end
+  local ids, seen, n = {}, {}, 0
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold then
+      if r.commodity then
+        if not seen[r.id] then
+          seen[r.id] = true; ids[#ids + 1] = r.id; pending[r.id] = true; n = n + 1
+          ns.Search.Forget(r.id)
+        end
+      else
+        local ks = KS(r.key)
+        if not seen[ks] then
+          seen[ks] = true; pending[ks] = true; n = n + 1
+          ns.Browse.listings[ks] = nil
+          itemQueue[#itemQueue + 1] = r.key
+        end
+      end
+    end
+  end
+  restatus()
+  if #ids > 0 then ns.Search.Queue(ids, true) end
+  pumpItems()
+  local myGen = gen
+  C_Timer.After(REPORT_AFTER, function() if gen == myGen and report then pending = {}; finishReport() end end)
+  finishReport()
+  notify("rows")
+  return n
+end
+
+function Owned.Checking() return next(pending) ~= nil end
+
+-- Cancel, step one: says what it costs. Returns true and the cost (or nil), or false and why.
+function Owned.ArmCancel(row)
+  local AH = C_AuctionHouse
+  if not (row and row.auctionID) or row.sold then return false, "Pick one of your auctions" end
+  if not ns.Search.IsOpen() then return false, "Open the auction house first" end
+  if AH.CanCancelAuction and not AH.CanCancelAuction(row.auctionID) then return false, "This auction can't be cancelled" end
+  local cost = AH.GetCancelCost and AH.GetCancelCost(row.auctionID) or nil
+  armed = { auctionID = row.auctionID, cost = cost }
+  return true, cost
+end
+
+-- Cancel, step two.
+function Owned.ConfirmCancel()
+  if not armed then return false, "Click Cancel first" end
+  local id = armed.auctionID
+  armed = nil
+  local ok, err = pcall(C_AuctionHouse.CancelAuction, id)
+  if not ok then return false, tostring(err) end
+  return true
+end
+
+function Owned.Armed() return armed end
+
+local reposting = {} -- [auctionID] = { id, qty, unit, name } waiting for AUCTION_CANCELED
+
+-- Cancels at once (the click that calls it is the confirmation: its button names the auction
+-- and what cancelling loses). repost = also queue it to post again, at the repost price.
+-- Returns true, or false and why.
+function Owned.CancelNow(row, repost)
+  if row and row.cancelling then return false, "Already cancelling that one" end
+  local AH = C_AuctionHouse
+  if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
+    return false, "The auction house is busy: click again in a moment"
+  end
+  local ok, why = Owned.ArmCancel(row)
+  if not ok then return false, why end
+  if repost then
+    reposting[row.auctionID] = { id = row.id, qty = row.qty or 1, name = row.name,
+      unit = ns.Reposts.PriceFor(row, Owned.Lowest(row)) }
+  end
+  ok, why = Owned.ConfirmCancel()
+  if ok then row.cancelling = true else reposting[row.auctionID] = nil end
+  return ok, why
+end
+
+-- Your undercut auctions, the most undercut first.
+function Owned.Undercut()
+  local out = {}
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold and r.status and r.status.state == "undercut" and not r.cancelling then out[#out + 1] = r end
+  end
+  table.sort(out, function(a, b)
+    if a.status.by ~= b.status.by then return a.status.by > b.status.by end
+    return (a.auctionID or 0) < (b.auctionID or 0)
+  end)
+  return out
+end
+
+-- The shortest posting duration (1 = 12h, 2 = 24h, 3 = 48h) that fits the time an auction has left.
+local function durationFor(r)
+  local s = r.timeLeftSeconds
+  if s then return s > 24 * 3600 and 3 or (s > 12 * 3600 and 2 or 1) end
+  return (r.timeLeft == 3) and 2 or 1
+end
+
+-- The deposit you lose by cancelling an auction (the game keeps it): amount, exact.
+-- Exact when Hand posted it (the deposit it paid); otherwise worked out for a commodity from the
+-- shortest duration that fits its time left, so it may be more. nil when it can't be known (gear
+-- posted elsewhere).
+function Owned.DepositFor(r)
+  if not r or r.sold then return nil end
+  local qty = r.qty or 1
+  local seen = ns.Poster.Remembered(r.id, r.unit)
+  if seen then return math.floor(seen.each * qty + 0.5), true end
+  if r.commodity then
+    local d = ns.Poster.Deposit(r.id, durationFor(r), qty)
+    if d then return d, false end
+  end
+  return nil
+end
+
+-- What cancelling every undercut auction to repost it would lose in deposits: total, all known.
+function Owned.UndercutDeposits()
+  local total, known = 0, true
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold and r.status and r.status.state == "undercut" then
+      local d = Owned.DepositFor(r)
+      if d then total = total + d else known = false end
+    end
+  end
+  return total, known
+end
+function Owned.Disarm() armed = nil end
+
+ns.On("OWNED_AUCTIONS_UPDATED", function()
+  Owned.Read()
+  if Owned.wantCheck then Owned.wantCheck = nil; Owned.Check() end
+  notify("rows")
+end)
+ns.On("AUCTION_CANCELED", function(_, auctionID)
+  local rp = reposting[auctionID]
+  if rp then reposting[auctionID] = nil; ns.Reposts.Add(rp.id, rp.qty, rp.unit, rp.name) end
+  for i, r in ipairs(Owned.rows) do if r.auctionID == auctionID then table.remove(Owned.rows, i); break end end
+  notify("canceled", auctionID)
+  Owned.Refresh()
+end)
+-- True when one of your active auctions is for this item (commodity id or item key string).
+local function holds(id, ks)
+  for _, r in ipairs(Owned.rows) do
+    if not r.sold and ((id and r.commodity and r.id == id) or (ks and not r.commodity and KS(r.key) == ks)) then return true end
+  end
+end
+-- Results that arrive late (after the report gave up waiting) or from your own searches still
+-- update the statuses, so a row never stays at "--" while its Lowest price is known.
+ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
+  if not id then return end
+  if pending[id] then pending[id] = nil; restatus(); notify("rows"); finishReport()
+  elseif holds(id) then restatus(); notify("rows") end
+end)
+ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
+  if not key then return end
+  local ks = KS(key)
+  if pending[ks] then restatus(); notify("rows"); itemDone(ks)
+  elseif holds(nil, ks) then restatus(); notify("rows") end
+end)
+ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pumpItems() end)
+ns.On("AUCTION_HOUSE_SHOW", function()
+  local w = ns.db and ns.db.settings.watch
+  if w and w.onOpen then C_Timer.After(2, function() if ns.Search.IsOpen() then Owned.Refresh(true, true) end end) end
+end)
+ns.On("AUCTION_HOUSE_CLOSED", function()
+  gen = gen + 1
+  itemQueue, itemBusy, pending, report, armed = {}, nil, {}, false, nil
+end)
+
+return Owned

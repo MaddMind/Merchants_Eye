@@ -2,6 +2,12 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-11-30 Merchant's Hand's code and history in Hand/ (step 3 of the merge)
+Hand's repository was merged in with its history (its files moved to Hand/ first). Hand/ is not
+in MerchantsEye.toc yet, and WoW ignores a .toc inside a subfolder, so nothing of it loads until
+step 4. Its tests still run from Hand/ (CI runs them too). Dropped: luac.out (a stray build file)
+and Hand's update script, which stays in the Hand repository for the retired stub.
+
 ## 2026-11-30 Folders by module (step 2 of merging Merchant's Hand in)
 Files moved, none changed: always-on code under `Core/` (`Core/Services`, `Core/Integrations`,
 `Core/UI`), each module under `Eye/<Module>/`. The .toc keeps the same load order. Tests/modules.lua

@@ -1,0 +1,205 @@
+-- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell, My Auctions). Opens beside the
+-- auction house, or beside auxForever's window when that is open (aux is never moved or changed).
+-- Drag the title to move it; the position is kept.
+local _, ns = ...
+local Window = { panels = {}, order = {} }
+ns.Window = Window
+
+Window.WIDTH, Window.HEIGHT, Window.TOP = 860, 560, 56
+local f, current
+local swapping -- hiding only to show the game's window: panels keep their search and picks
+
+local function S() return ns.db.settings end
+
+-- The game's own auction house window. While Hand is open it is made invisible and click-through
+-- (it has to stay open: closing it ends the auction house session). Never touched while
+-- auxForever is loaded, since aux handles that window itself.
+local hidden -- { scale, alpha } to put back
+
+function Window.AuxLoaded() return type(_G.aux_frame) == "table" end
+
+function Window.HideGameAH()
+  local ah = AuctionHouseFrame
+  if hidden or not ah or Window.AuxLoaded() or not S().hideGameAH then return false end
+  hidden = { scale = ah:GetScale() or 1, alpha = ah:GetAlpha() or 1 }
+  ah:SetScale(0.001)
+  ah:SetAlpha(0)
+  if ah.EnableMouse then ah:EnableMouse(false) end
+  return true
+end
+
+function Window.ShowGameAH()
+  local ah = AuctionHouseFrame
+  if not (hidden and ah) then return false end
+  ah:SetScale(hidden.scale)
+  ah:SetAlpha(hidden.alpha)
+  if ah.EnableMouse then ah:EnableMouse(true) end
+  hidden = nil
+  return true
+end
+
+function Window.GameAHHidden() return hidden ~= nil end
+
+local function position()
+  f:ClearAllPoints()
+  local p = S().window
+  if p.point then f:SetPoint(p.point, UIParent, p.rel or p.point, p.x or 0, p.y or 0); return end
+  local aux = _G.aux_frame
+  if ns.Search.AuxShown() and aux then
+    f:SetPoint("TOPLEFT", aux, "TOPRIGHT", 8, 0)
+  elseif AuctionHouseFrame and AuctionHouseFrame:IsShown() and not hidden then
+    f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 8, 0)
+  else
+    f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -110)
+  end
+end
+
+local function build()
+  f = CreateFrame("Frame", "MerchantsHandFrame", UIParent, "BackdropTemplate")
+  f:SetSize(Window.WIDTH, Window.HEIGHT)
+  f:SetFrameStrata("HIGH")
+  f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  f:SetBackdropColor(0.06, 0.06, 0.08, 1)
+  f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
+  f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true)
+  f:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local point, _, rel, x, y = self:GetPoint()
+    S().window = { point = point, rel = rel, x = x, y = y }
+  end)
+  f:Hide()
+  table.insert(UISpecialFrames, "MerchantsHandFrame")
+  -- Closing Hand while it hides the game's window closes the auction house, as that window would.
+  f:SetScript("OnHide", function()
+    ns.Widgets.CloseMenu()
+    if swapping then return end
+    for _, p in pairs(Window.panels) do if p.close then pcall(p.close) end end
+    if hidden then
+      Window.ShowGameAH()
+      if ns.Search.IsOpen() and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse() end
+    end
+  end)
+  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  local icon = f:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(26, 26); icon:SetPoint("TOPLEFT", 8, -6)
+  icon:SetTexture("Interface\\AddOns\\MerchantsHand\\Media\\Icon")
+  title:SetPoint("TOPLEFT", 40, -12); title:SetText("Merchant's Hand")
+  -- "Scanning the AH... 12s" while a price addon's full scan runs (see Scan).
+  f.scan = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.scan:SetPoint("LEFT", title, "RIGHT", 16, 0)
+  f.scanTick = 0
+  f:SetScript("OnUpdate", function(_, elapsed)
+    f.scanTick = f.scanTick + (elapsed or 0)
+    if f.scanTick >= 0.5 then f.scanTick = 0; Window.DrawScan() end
+  end)
+  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -2, -2)
+  f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  f.gameAH:SetSize(104, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
+  f.gameAH:SetScript("OnClick", function() Window.ToggleGameAH() end)
+  f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
+  f.settings:SetText("Settings")
+  f.settings:SetScript("OnClick", function() ns.SettingsPanel.Open() end)
+  -- Tabs along the top edge of the window, as the game's own windows have.
+  f.tabs = {}
+  local x = 14
+  for _, name in ipairs(Window.order) do
+    local p = Window.panels[name]
+    local b = ns.Widgets.Tab(f, p.label, 120, function() Window.Show(name) end)
+    b:SetPoint("BOTTOMLEFT", f, "TOPLEFT", x, -3)
+    f.tabs[name] = b
+    x = x + 122
+    p.frame = p.build(f)
+    p.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -Window.TOP)
+    p.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    p.frame:Hide()
+  end
+end
+
+-- Registers a panel: build(parent) returns its frame; refresh() redraws it when shown.
+-- onClose() runs when the window closes (the search forgets its filters and results).
+function Window.Add(name, label, buildFn, refreshFn, onClose)
+  Window.panels[name] = { label = label, build = buildFn, refresh = refreshFn, close = onClose }
+  Window.order[#Window.order + 1] = name
+end
+
+function Window.Show(name)
+  if not f then build() end
+  name = name or current or S().tab or Window.order[1]
+  if not Window.panels[name] then name = Window.order[1] end
+  current = name
+  S().tab = name
+  ns.Widgets.CloseMenu()
+  for n, p in pairs(Window.panels) do
+    if n == name then p.frame:Show() else p.frame:Hide() end
+    f.tabs[n]:SetSelected(n == name)
+  end
+  if ns.Search.IsOpen() then Window.HideGameAH() end
+  if not f:IsShown() then position(); f:Show() end
+  Window.DrawGameAHButton()
+  local p = Window.panels[name]
+  if p.refresh then p.refresh() end
+end
+
+-- A "Merchant's Hand" tab on top of the game's auction house window, to switch back to Hand.
+local backTab
+local function ensureBackTab()
+  local ah = AuctionHouseFrame
+  if backTab or not ah or Window.AuxLoaded() then return backTab end
+  backTab = ns.Widgets.Tab(ah, "Merchant's Hand", 140, function() Window.Show() end)
+  backTab:SetPoint("BOTTOMRIGHT", ah, "TOPRIGHT", -24, -2)
+  return backTab
+end
+function Window.BackTab() return backTab end
+
+-- The title bar button: swap to the game's own auction house window. Hand hides (the auction
+-- house stays open) and the game's window gets a Merchant's Hand tab to swap back.
+function Window.SwitchToGameAH()
+  if not (AuctionHouseFrame and ns.Search.IsOpen()) then return false end
+  ensureBackTab()
+  Window.ShowGameAH()
+  swapping = true
+  if f then f:Hide() end
+  swapping = nil
+  return true
+end
+Window.ToggleGameAH = Window.SwitchToGameAH
+
+function Window.DrawGameAHButton()
+  if not f then return end
+  local can = AuctionHouseFrame and not Window.AuxLoaded() and ns.Search.IsOpen()
+  f.gameAH:SetShown(can and true or false)
+  f.gameAH:SetText("Blizzard's AH")
+  if can then ensureBackTab() end
+end
+
+-- Forgets where the window was dragged; it docks beside the auction house again.
+function Window.ResetPosition()
+  S().window = {}
+  if f then position() end
+end
+
+-- The scan line in the title bar.
+function Window.DrawScan()
+  if not f then return end
+  local s = ns.Scan.Running()
+  f.scan:SetText(s and ("|cffffd100Scanning the auction house... " .. s .. "s|r  |cff888888searches wait for it|r") or "")
+end
+ns.Scan.onUpdate = function() Window.DrawScan() end
+
+function Window.Hide() if f then f:Hide() end end
+function Window.IsShown(name) return f and f:IsShown() and (name == nil or name == current) or false end
+function Window.Toggle(name)
+  if f and f:IsShown() and (name == nil or name == current) then Window.Hide() else Window.Show(name) end
+end
+function Window.Frame() return f end
+function Window.Current() return current end
+
+ns.On("AUCTION_HOUSE_CLOSED", function() Window.ShowGameAH(); Window.DrawGameAHButton() end)
+
+return Window
