@@ -73,6 +73,16 @@ function API.GetShoppingList(listName)
   return out
 end
 
+-- A random-stat version's lowest listed price each, from an item link: copper, when it was seen
+-- (unix seconds), or nil when the link has no suffix or Eye has not seen that version listed.
+function API.GetVersionPrice(link)
+  if not (db() and db().versions) then return nil end
+  local id, suffix = ns.Versions.FromLink(link)
+  local e = id and suffix and ns.Versions.Get(db().versions, id, suffix)
+  if not e then return nil end
+  return e.p, e.t
+end
+
 function API.GetVersion() return ns.version end
 
 MerchantsEyeAPI = API

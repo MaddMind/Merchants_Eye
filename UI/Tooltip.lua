@@ -442,11 +442,73 @@ local function level()
   return ns.TooltipLines.Level(keys(), s.detailKey, s.historyKey)
 end
 
+-- Random-stat versions. The hovered item's suffix (nil for an ordinary item), from its link.
+function Tip.SuffixOf(tooltip, data)
+  local link = data and data.hyperlink
+  if type(link) ~= "string" and tooltip and tooltip.GetItem then
+    local ok, _, l = pcall(tooltip.GetItem, tooltip)
+    link = ok and l or nil
+  end
+  if issecretvalue and issecretvalue(link) then return nil end
+  local _, suffix = ns.Versions.FromLink(link)
+  return suffix
+end
+
+local GRAYC = "|cff888888"
+-- AH Price on a random-stat item is one price for every version, so it says so.
+function Tip.MarkAllVersions(l)
+  if not l then return l end
+  local mark = GRAYC .. "  (all versions)|r"
+  local noteWith = l.noteWith
+  l.note = (l.note or "") .. mark
+  l.left = l.left .. mark
+  if noteWith then l.noteWith = function(fmt) return noteWith(fmt) .. mark end end
+  return l
+end
+
+-- "This version:" with the lowest price it was last listed for, or a plain line saying it was not
+-- seen yet. count > 1 never happens (random-stat gear does not stack).
+function Tip.VersionInline(itemID, suffix, now)
+  if not (suffix and ns.db and ns.db.versions) then return nil end
+  local e = ns.Versions.Get(ns.db.versions, itemID, suffix)
+  if not e then
+    return { plain = true, left = "This version: " .. GRAYC .. "not seen at the AH yet|r", r = 1, g = 1, b = 1 }
+  end
+  local note = GRAYC .. "  (lowest listed, " .. ns.Versions.Age(e.t, now) .. ")|r"
+  return { left = "This version: " .. coins(e.p) .. note, r = 1, g = 1, b = 1, money = e.p, label = "This version:", note = note }
+end
+
+-- Detail view: this version's price and the spread of the versions seen.
+function Tip.VersionDetail(itemID, suffix, now)
+  if not (suffix and ns.db and ns.db.versions) then return {} end
+  local out = {}
+  local e = ns.Versions.Get(ns.db.versions, itemID, suffix)
+  out[1] = { left = "This version", right = e and (coins(e.p) .. GRAYC .. " (" .. ns.Versions.Age(e.t, now) .. ")|r") or (GRAYC .. "not seen at the AH yet|r"),
+    r = 1, g = 0.82, b = 0 }
+  local list = ns.Versions.List(ns.db.versions, itemID)
+  if #list > 1 then
+    local base = C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(itemID) or nil
+    local lo, hi = list[1], list[#list]
+    local function nm(v) return ns.Versions.SuffixName(v.n, base) or "?" end
+    out[#out + 1] = { left = "  Cheapest seen: " .. nm(lo), right = coins(lo.p), r = 0.8, g = 0.8, b = 0.8 }
+    out[#out + 1] = { left = "  Dearest seen: " .. nm(hi), right = coins(hi.p), r = 0.8, g = 0.8, b = 0.8 }
+  end
+  return out
+end
+
+local function addVersionLine(tooltip, vl)
+  if not vl then return end
+  if vl.plain then tooltip:AddLine(vl.left, vl.r, vl.g, vl.b) else Tip.AddInline(tooltip, vl) end
+end
+
 -- The plain "AH Price:" line, or nil when this item gets none (unwanted, Shift held, no price).
-function Tip.InlineLine(itemID, data, now, count)
+-- suffix: the hovered version of a random-stat item, which marks the price as for all versions.
+function Tip.InlineLine(itemID, data, now, count, suffix)
   if not Tip.Wanted(itemID, data) then return nil end
   if ns.TooltipLines.LEVELS[level()] >= 2 then return nil end
-  return ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), coins, count)
+  local l = ns.TooltipLines.Inline(ns.Market.Quote(itemID, now or time()), coins, count)
+  if suffix then Tip.MarkAllVersions(l) end
+  return l
 end
 
 -- How many are in the hovered stack, from the game's Sell Price line: its price is the stack's
@@ -466,6 +528,8 @@ end
 -- inlineDone: the AH Price line was already placed under the game's Sell Price line.
 function Tip.Add(tooltip, itemID, data, inlineDone)
   local now = time()
+  local sok, suffix = pcall(Tip.SuffixOf, tooltip, data)
+  if not sok then suffix = nil end
   local flip = flipLines(itemID, now)
   local crate = {}
   local cs = S()
@@ -490,7 +554,9 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
     -- item has one, else here), then a merchant flip or crate fill when there is one.
     if not inlineDone then
       local l = ns.TooltipLines.Inline(q, coins)
+      if l and suffix then Tip.MarkAllVersions(l) end
       if l then addInline(tooltip, l) end
+      addVersionLine(tooltip, Tip.VersionInline(itemID, suffix, now))
     end
     local dl = Tip.DisenchantInline(itemID, q, now)
     if dl then addInline(tooltip, dl) end
@@ -514,6 +580,9 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
     for i, l in ipairs(flip) do table.insert(lines, 1 + i, l) end
   end
   -- Disenchanting goes before the credit line (the last line when there is one).
+  -- A random-stat version's own price goes right under the header, next to the mixed price.
+  local vlines = Tip.VersionDetail(itemID, suffix, now)
+  for i, l in ipairs(vlines) do table.insert(lines, 1 + i, l) end
   local dlines = Tip.DisenchantDetail(itemID, now)
   local at = (q and credits[1] and lines[#lines] and lines[#lines].left == credits[1]) and #lines or #lines + 1
   for i, l in ipairs(dlines) do table.insert(lines, at + i - 1, l) end
@@ -557,9 +626,16 @@ local function onLine(tooltip, lineData)
   if not (isSell or isLast) then return end
   local id = itemOf(tooltip, b.data)
   local cok, count = pcall(Tip.StackCount, id, isSell and lineData or nil)
-  local ok, l = pcall(Tip.InlineLine, id, b.data, nil, cok and count or nil)
+  local sok, suffix = pcall(Tip.SuffixOf, tooltip, b.data)
+  if not sok then suffix = nil end
+  local ok, l = pcall(Tip.InlineLine, id, b.data, nil, cok and count or nil, suffix)
   if not ok then ns.Diagnostics.Record("tooltip", l); b.placed = true; return end
   if l then addInline(tooltip, l) end
+  -- The version line follows whenever the plain view shows, priced or not.
+  if suffix and (l or (Tip.Wanted(id, b.data) and ns.TooltipLines.LEVELS[level()] < 2)) then
+    local vok, err = pcall(addVersionLine, tooltip, Tip.VersionInline(id, suffix, time()))
+    if not vok then ns.Diagnostics.Record("tooltip version", err) end
+  end
   b.placed = true
 end
 

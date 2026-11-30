@@ -41,6 +41,11 @@ In game:
   Confirm pays it. Purchases waiting in the mailbox count as owned. A material you can craft gets a Craft tick: ticked, the list shows that
   material's own materials (indented) to buy instead. It starts ticked when crafting it is cheaper
   than buying it, and your choice is remembered per recipe. `/meye list reset` forgets where you dragged it.
+- Random-stat items ("... of the Eagle"): price sources give one price for every version, so the
+  tooltip marks AH Price "(all versions)" and adds "This version:" with the lowest price that exact
+  version was listed for when Eye last saw it at the auction house (from your searches and browsing,
+  and from full scans other addons run). Shift shows the cheapest and dearest versions seen.
+  Versions not seen for 60 days are forgotten.
 - Tooltips use a table layout by default: one fact a line, a dim label on the left and the value
   on the right ("Lowest ... 9s 00c"), so the numbers line up in one column. Settings > Tooltips >
   Layout switches back to the compact block below.

@@ -775,6 +775,46 @@ do
   _G.AtlasTipMoneyFrame1, _G.AtlasTipMoneyFrame1CopperButton, issecretvalue = nil, nil, nil
   CreateFrame = oldCF
 end
+-- Random-stat versions: prices noted per suffix from browse, item search and full scans
+do
+  local AH = C_AuctionHouse
+  local L = "|cff1eff00|Hitem:2589::::::-19:777:15:::::|h[Item2589 of the Eagle]|h|r"
+  AH.GetBrowseResults = function() return { { itemKey = { itemID = 2589, itemSuffix = -19 }, minPrice = 5000, totalQuantity = 3 },
+    { itemKey = { itemID = 2589, itemSuffix = 0 }, minPrice = 10, totalQuantity = 9 } } end
+  AH.GetItemKeyInfo = function() return { itemName = "Item2589 of the Eagle" } end
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  local e = ns.Versions.Get(ns.db.versions, 2589, -19)
+  check(e and e.p == 5000 and e.n == "Item2589 of the Eagle", "browse row noted for its version")
+  check(ns.Versions.Get(ns.db.versions, 2589, 0) == nil, "suffix 0 is no version")
+  AH.GetNumItemSearchResults = function() return 2 end
+  AH.GetItemSearchResultInfo = function(_, i)
+    return i == 1 and { buyoutAmount = 4200, quantity = 1, itemLink = L } or { buyoutAmount = 100, quantity = 1, itemLink = L, containsOwnerItem = true }
+  end
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589, itemSuffix = -19 })
+  check(ns.Versions.Get(ns.db.versions, 2589, -19).p == 4200, "item search: lowest of others' listings")
+  AH.GetNumReplicateItems = function() return 3 end
+  AH.GetReplicateItemInfo = function(i)
+    local own = i == 1 and UnitName("player") or "Someone"
+    return "Item2589 of the Monkey", nil, 1, 2, true, 15, 0, 0, 0, i == 2 and 900 or 300, 0, false, nil, own, nil, 0, 2589, true
+  end
+  AH.GetReplicateItemLink = function() return "|Hitem:2589::::::7:1:15|h[Item2589 of the Monkey]|h" end
+  fire("REPLICATE_ITEM_LIST_UPDATE")
+  local m = ns.Versions.Get(ns.db.versions, 2589, 7)
+  check(m and m.p == 300, "full scan: lowest not-own listing per version: " .. tostring(m and m.p))
+  check(select(1, MerchantsEyeAPI.GetVersionPrice(L)) == 4200, "API gives a version's price")
+  -- the tooltip marks the mixed price and adds this version's own
+  local vt = { lines = {} }; vt.AddLine = tip.AddLine; vt.AddDoubleLine = tip.AddDoubleLine
+  vt.GetItem = function() return "Item2589 of the Eagle", L end
+  postCalls[1](vt, { id = 2589, lines = { { leftText = "Item2589" } } })
+  local all = table.concat(vt.lines, " | ")
+  check(all:find("(all versions)", 1, true) and all:find("This version: 42", 1, true) and all:find("lowest listed, today", 1, true), "version tooltip: " .. all)
+  local ut = { lines = {} }; ut.AddLine = tip.AddLine; ut.AddDoubleLine = tip.AddDoubleLine
+  ut.GetItem = function() return "x", "|Hitem:2589::::::99:1|h[x]|h" end
+  postCalls[1](ut, { id = 2589, lines = { { leftText = "Item2589" } } })
+  local dl = ns.Tooltip.VersionDetail(2589, -19, time())
+  check(#dl == 3 and dl[2].left:find("of the Monkey", 1, true) and dl[3].left:find("of the Eagle", 1, true), "detail: this version and the spread: " .. tostring(dl[2] and dl[2].left))
+  check(table.concat(ut.lines, " | "):find("not seen at the AH yet", 1, true), "unseen version says so: " .. table.concat(ut.lines, " | "))
+end
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
 local before = #ns.db.ledger.entries

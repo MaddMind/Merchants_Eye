@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "Services/Disenchant.lua", "Services/Holdings.lua", "UI/RowFormat.lua" }) do
+  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "Services/Disenchant.lua", "Services/Holdings.lua", "Services/Versions.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -723,6 +723,31 @@ do
   eq(rows[1].crafts .. "/" .. rows[2].need, "3/9", "makes 2 per craft: 3 crafts, 9 wool")
 end
 
+
+
+-- Versions: random-stat items priced per suffix
+do
+  local V, st = ns.Versions, {}
+  local id, sfx = V.FromLink("|cff1eff00|Hitem:15211::::::-19:12345:15:::::|h[Militant Shortsword of the Eagle]|h|r")
+  eq(id, 15211, "version link item"); eq(sfx, -19, "version link suffix (negative)")
+  local id2, sfx2 = V.FromLink("|Hitem:2589::::::::15:::::|h[Linen Cloth]|h")
+  eq(id2, 2589, "plain link item"); eq(sfx2, nil, "plain link has no suffix")
+  eq(select(2, V.FromLink("item:15211:0:0:0:0:0:42:0")), 42, "item string suffix")
+  eq(V.FromLink(nil), nil, "no link")
+  V.Record(st, 15211, -19, 5000, 1000, "Militant Shortsword of the Eagle")
+  V.Record(st, 15211, -19, 4000, 1500)
+  eq(V.Get(st, 15211, -19).p, 4000, "same look keeps the lowest")
+  V.Record(st, 15211, -19, 9000, 1500 + V.MERGE_SECONDS + 1)
+  eq(V.Get(st, 15211, -19).p, 9000, "a later look replaces")
+  eq(V.Get(st, 15211, -19).n, "Militant Shortsword of the Eagle", "name kept")
+  V.Record(st, 15211, 7, 300, 2000, "Militant Shortsword of the Monkey")
+  local l = V.List(st, 15211)
+  eq(#l, 2, "two versions"); eq(l[1].suffix, 7, "cheapest first")
+  eq(V.SuffixName("Militant Shortsword of the Monkey", "Militant Shortsword"), "of the Monkey", "suffix name")
+  eq(V.Age(1000, 1000 + 86400 * 3), "3 days ago", "age")
+  V.Prune(st, 4000 + V.KEEP_SECONDS)
+  eq(st[15211], nil, "old versions pruned")
+end
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
