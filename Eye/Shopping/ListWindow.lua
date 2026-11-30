@@ -3,7 +3,9 @@
 -- follow it) and a Buy button for all its materials; each material has its own Buy button, and
 -- Buy all works through the whole list. Loose items sit under "Other items".
 -- Buying one material: search its live listings, show "buy N for X", Buy asks the auction house
--- for the exact price, Confirm pays it (ns.Buyer). Nothing is paid without the Confirm click.
+-- for the exact price, Confirm pays it. The buying itself is Merchant's Hand's (ns.Buy, the one
+-- purchase path in the addon), so the Buy buttons are only here while Hand's Search & Buy part is
+-- on. Nothing is paid without the Confirm click.
 -- Opens from the recipe panel's "View list", /meye list, and by itself when the auction house
 -- opens with something on the list (never when the list is empty).
 local _, ns = ...
@@ -74,10 +76,18 @@ step = function()
   LW.Refresh()
 end
 
+-- The purchase in progress if it is the list's (Hand's Search & Buy tab buys through ns.Buy too).
+local function listOrder()
+  local o = ns.Buy.order
+  return o and o.from == "list" and o or nil
+end
+local function cancelOurs() if listOrder() then ns.Buy.Cancel() end end
+
 -- Starts buying the given materials (item ids), one after another.
 function LW.BuyItems(ids)
   if not ns.LiveAH.IsOpen() then message = "Open the auction house to buy"; LW.Refresh(); return end
-  if ns.Buyer.Busy() then return end
+  if not ns.Modules.IsOn("buy") then message = ns.Modules.OffMessage("buy"); LW.Refresh(); return end
+  if ns.Buy.Busy() then return end
   queue, qi, message = {}, 1, nil
   local seen = {}
   for _, id in ipairs(ids) do
@@ -87,13 +97,13 @@ function LW.BuyItems(ids)
 end
 
 function LW.Stop()
-  ns.Buyer.Cancel()
+  cancelOurs()
   queue, qi = nil, 0
   LW.Refresh()
 end
 
 local function skip()
-  if ns.Buyer.Busy() then ns.Buyer.Cancel() end
+  cancelOurs()
   qi = qi + 1
   step()
 end
@@ -101,25 +111,25 @@ end
 -- What the buy popup shows and does for the current material:
 -- { id, heading, price, warn, detail, primary = {label, fn}, secondary = {label, fn} } or nil.
 local function buyState()
-  local o = ns.Buyer.order
+  local o = listOrder()
   if o then
     local st = { id = o.id, heading = o.qty .. " x " .. itemName(o.id) }
     if o.phase == "quoting" then
       st.price = "~" .. C.Format(o.expected)
       st.detail = "Asking the auction house for the exact price..."
-      st.secondary = { "Cancel", function() ns.Buyer.Cancel() end }
+      st.secondary = { "Cancel", function() ns.Buy.Cancel() end }
     elseif o.phase == "quoted" then
       st.price = "Pay " .. C.Format(o.total) .. "?"
       st.cost = o.total
       st.detail = C.Format(math.ceil(o.total / o.qty)) .. " each. Gold is only spent when you click Confirm."
-      if ns.Buyer.Rose(o) then
+      if ns.Buy.Rose(o) then
         st.warn = "That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% more than the search showed (" .. C.Format(o.expected) .. ")."
       end
       st.primary = { "Confirm", function()
-        local ok, why = ns.Buyer.Confirm()
+        local ok, why = ns.Buy.Confirm()
         if not ok then message = why; LW.Refresh() end
       end }
-      st.secondary = { "Cancel", function() ns.Buyer.Cancel() end }
+      st.secondary = { "Cancel", function() ns.Buy.Cancel() end }
     else
       st.price = C.Format(o.total)
       st.detail = "Buying..."
@@ -147,7 +157,7 @@ local function buyState()
     st.warn = "Only " .. w.bought .. " of the " .. need .. " you need are " .. (w.partial and "loaded" or "listed") .. "."
   end
   st.primary = { "Buy", function()
-    local ok, why = ns.Buyer.Start(id, w.bought, w.total)
+    local ok, why = ns.Buy.StartCommodity(id, w.bought, w.total, "list")
     if not ok then message = why end
     LW.Refresh()
   end }
@@ -223,15 +233,19 @@ local function drawPopup(st)
   if st.primary then popup.primary:SetText(st.primary[1]); popup.primary.run = st.primary[2] end
   popup.secondary:SetShown(st.secondary ~= nil)
   if st.secondary then popup.secondary:SetText(st.secondary[1]); popup.secondary.run = st.secondary[2] end
-  popup.stop:SetShown(queue ~= nil and not (ns.Buyer.order and ns.Buyer.order.phase == "buying"))
+  popup.stop:SetShown(queue ~= nil and not (listOrder() and listOrder().phase == "buying"))
   popup:Show()
 end
 
 function LW.HidePopup() if popup then popup:Hide() end end
 
-ns.Buyer.onUpdate = function(kind, id, extra)
+-- Hand's buyer reports the list's purchases here. A purchase arrives by mail, so it is kept as a
+-- receipt (MerchantsEyeDB.mail) and counted as owned until the bags hold it. (Hand's files load
+-- after this one, so the listener is added at login.)
+local function onPurchase(kind, id, extra, o)
   if kind == "bought" then
-    message = "Bought " .. extra .. " " .. itemName(id) .. ": it is in your mailbox"
+    ns.Lists.AddReceipt(ns.db.mail, o.id, o.qty, o.bagBefore, time())
+    message = "Bought " .. o.qty .. " " .. itemName(id) .. ": it is in your mailbox"
     LW.Refresh() -- the receipt lowers what is left to buy
     qi = qi + 1
     step()
@@ -242,6 +256,7 @@ ns.Buyer.onUpdate = function(kind, id, extra)
     LW.Refresh()
   end
 end
+On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase) end)
 
 -- Rows --------------------------------------------------------------------------------------
 local function buyButton(parent, width, label)
@@ -365,7 +380,7 @@ local function build()
   frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
   frame:Hide()
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeList") end -- Esc closes it
-  frame:SetScript("OnHide", function() ns.Buyer.Cancel(); queue, qi = nil, 0; LW.HidePopup() end)
+  frame:SetScript("OnHide", function() cancelOurs(); queue, qi = nil, 0; LW.HidePopup() end)
 
   frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
@@ -511,8 +526,9 @@ local function refresh()
   lastNeeds, lastMerged = needs, merged
   for _, it in ipairs(merged) do ns.LiveAH.Want(it.id, it.qty) end
   local estimate = function(id) return ns.Market.BuyPrice(ns.Market.Quote(id, now)) end
+  local canBuy = ns.Modules.IsOn("buy") -- Hand's Search & Buy part does the buying
   local open = ns.LiveAH.IsOpen()
-  local busy = ns.Buyer.Busy() or queue ~= nil
+  local busy = ns.Buy.Busy() or queue ~= nil
 
   local y, hi, mi = 0, 0, 0
   local total, unknown, liveRows = 0, 0, 0
@@ -541,6 +557,7 @@ local function refresh()
       h.crafts:Hide(); h.label:Hide(); h.remove:Hide()
       h.note = nil
     end
+    h.buy:SetShown(canBuy)
     h.buy:SetEnabled(open and not busy and #h.ids > 0)
     h.buy.tip = open and "Buy every material of this recipe, one after another" or "Open the auction house to buy"
     if y > 0 then y = y + 4 end
@@ -610,7 +627,7 @@ local function refresh()
       end
       r.note = table.concat(notes, ". ")
       local commodity = ns.LiveAH.IsCommodity(row.id)
-      r.buy:SetShown(row.buy > 0)
+      r.buy:SetShown(canBuy and row.buy > 0)
       r.buy:SetEnabled(open and not busy and commodity)
       r.buy.tip = not open and "Open the auction house to buy"
         or (not commodity and "Not sold by the stack: buy it in the auction house window")
@@ -649,8 +666,9 @@ local function refresh()
   local st = buyState()
   drawPopup(st)
   local text = st and "Buying: see the window in the middle of the screen" or nil
+  frame.buyAll:SetShown(canBuy)
   frame.buyAll:SetText(queue and "Stop" or "Buy all")
-  frame.buyAll:SetEnabled(queue ~= nil or (open and not ns.Buyer.Busy() and #merged > 0))
+  frame.buyAll:SetEnabled(queue ~= nil or (open and not ns.Buy.Busy() and #merged > 0))
   if clearArmed then
     -- keeps "Click Sure? to empty the list"
   elseif text then

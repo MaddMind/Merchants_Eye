@@ -41,7 +41,6 @@ Core\Integrations\AuxForeverSource.lua
 Core\Integrations\ProfessionAdapter.lua
 Core\Integrations\VendorAdapter.lua
 Core\Integrations\LiveAH.lua
-Eye\Shopping\Buyer.lua
 Eye\Ledger\LedgerRecorder.lua
 Eye\Bags\HoldingsRecorder.lua
 Core\Integrations\VersionRecorder.lua

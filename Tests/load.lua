@@ -253,7 +253,7 @@ started, confirmed = nil, nil
 lw.buyAll.scripts.OnClick(); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 _G.MerchantsEyeBuyPopup.primary.scripts.OnClick()
 fire("COMMODITY_PRICE_UNAVAILABLE")
-check(confirmed == nil and not ns.Buyer.Busy(), "unavailable price ends the order without buying")
+check(confirmed == nil and not ns.Buy.Busy(), "unavailable price ends the order without buying")
 lw.buyAll.scripts.OnClick() -- Stop
 check(lw.buyAll.text == "Buy all", "Stop ends the queue")
 fire("AUCTION_HOUSE_CLOSED")

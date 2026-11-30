@@ -240,6 +240,27 @@ do
   check(ns.HandConfig.Import(h, { settings = { post = { undercut = 99 } } }) == false and h.settings.post.undercut == 5, "import: only once")
 end
 
+-- One purchase path: the shopping list buys through Hand's ns.Buy, and only while "buy" is on.
+do
+  local ns = run({ "buy" })
+  local ok, why = ns.Buy.StartCommodity(2589, 1, 100, "list")
+  check(not ok and why:find("switched off", 1, true), "buy off: nothing can be bought: " .. tostring(why))
+  ns.ListWindow.Open(); ns.ListWindow.Refresh()
+  local lw = _G.MerchantsEyeList
+  check(lw and lw:IsShown() and not lw.buyAll:IsShown(), "buy off: the list has no Buy all")
+  ns.ListWindow.Hide()
+end
+do
+  local ns = run({})
+  -- A purchase from Hand's Search & Buy tab is left alone by the list window.
+  ns.Buy.order = { kind = "commodity", id = 2589, qty = 1, phase = "quoted", total = 100, quotedAt = 0 }
+  ns.ListWindow.Open(); ns.ListWindow.Refresh()
+  check(_G.MerchantsEyeList.buyAll:IsShown(), "buy on: the list has Buy all")
+  ns.ListWindow.Hide()
+  check(ns.Buy.order ~= nil, "closing the list does not cancel Hand's purchase")
+  ns.Buy.order = nil
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

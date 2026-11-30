@@ -2,6 +2,14 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-11-30 One purchase path (step 5 of the merge)
+Eye's Integrations/Buyer.lua is gone: the shopping list's Buy and Confirm go through Hand's ns.Buy
+(Hand/Integrations/Buy.lua) with from = "list", so every call that spends gold is in Hand again,
+as "Eye informs, Hand acts" intended. Same two clicks, same 10% rise warning. Buy reports to the
+Search & Buy tab (Buy.onUpdate) for its own orders and to Buy.Listen(from, fn) for others; the list
+keeps its mail receipts itself. Nothing is bought while the "buy" module is off, and the list then
+shows prices without Buy buttons. The list never cancels a purchase it did not start.
+
 ## 2026-11-30 Merchant's Hand runs inside Merchant's Eye (step 4 of the merge)
 Hand's files are in MerchantsEye.toc (0.5.0). Its parts are modules: buy (Search & Buy), sell,
 auctions; its shared files (window, search, browse, scan, settings) register as "hand", a group that

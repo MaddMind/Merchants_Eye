@@ -3,7 +3,9 @@
 --              pays it (ConfirmCommoditiesPurchase).
 --   item:      Buy arms the cheapest auction you picked, Confirm buys it out (PlaceBid at its
 --              buyout).
--- Both are called straight from the click. One purchase at a time.
+-- Both are called straight from the click. One purchase at a time, for the whole addon: Hand's
+-- Search & Buy tab and Merchant's Eye's shopping list (from = "list") both buy through here.
+-- Nothing is bought while the Search & Buy part (module "buy") is switched off.
 local _, ns = ...
 local On = ns.Modules.On("buy")
 local Buy = { order = nil }
@@ -12,15 +14,31 @@ ns.Buy = Buy
 local QUOTE_WAIT, QUOTE_LIFE, ANSWER_WAIT = 10, 15, 10
 Buy.RISE_WARN = 1.10 -- warn when a quote is over 10% above what the search showed
 
-local function notify(kind, a, b) if Buy.onUpdate then Buy.onUpdate(kind, a, b) end end
+-- Who hears about a purchase: Buy.onUpdate (the Search & Buy tab) for its own, and the listener
+-- registered for the order's from (Buy.Listen("list", fn)) for the others. fn(kind, id, info, order).
+Buy.listeners = {}
+function Buy.Listen(from, fn) Buy.listeners[from] = fn end
+local function notify(kind, a, b, o)
+  local from = o and o.from or "search"
+  if from == "search" then
+    if Buy.onUpdate then Buy.onUpdate(kind, a, b) end
+  elseif Buy.listeners[from] then
+    Buy.listeners[from](kind, a, b, o)
+  end
+end
 local function nowT() return GetTime and GetTime() or time() end
 local function money() return GetMoney and GetMoney() or 0 end
+local function bagCount(id)
+  if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id, true) or 0 end
+  return 0
+end
 
 function Buy.Busy() return Buy.order ~= nil end
 function Buy.Phase() return Buy.order and Buy.order.phase or nil end
 
 local function ready()
   local AH = C_AuctionHouse
+  if not ns.Modules.IsOn("buy") then return false, ns.Modules.OffMessage("buy") end
   if not ns.Search.IsOpen() then return false, "Open the auction house first" end
   if Buy.order then return false, "Finish the purchase in progress first" end
   if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
@@ -33,13 +51,14 @@ local function expire(o, after, msg)
   C_Timer.After(after, function()
     if Buy.order == o and (o.phase == "quoting" or o.phase == "buying") then
       Buy.order = nil
-      notify("failed", o.id, msg)
+      notify("failed", o.id, msg, o)
     end
   end)
 end
 
--- Commodity, step 1. expected: what the walk over the listings said qty would cost.
-function Buy.StartCommodity(id, qty, expected)
+-- Commodity, step 1. expected: what the walk over the listings said qty would cost. from: who
+-- asked ("list" for Eye's shopping list; nil for the Search & Buy tab).
+function Buy.StartCommodity(id, qty, expected, from)
   local ok, why = ready()
   if not ok then return false, why end
   local AH = C_AuctionHouse
@@ -48,11 +67,12 @@ function Buy.StartCommodity(id, qty, expected)
   if expected and expected > money() then return false, "Not enough gold" end
   local other = AH.GetQuoteDurationRemaining and AH.GetQuoteDurationRemaining()
   if other and other > 0 then return false, "Another purchase is open: close it first" end
-  local o = { kind = "commodity", id = id, qty = qty, expected = expected, phase = "quoting" }
+  local o = { kind = "commodity", id = id, qty = qty, expected = expected, phase = "quoting", from = from }
   Buy.order = o
+  -- Called directly (not in pcall), as the game's own buy button does.
   AH.StartCommoditiesPurchase(id, qty, expected and math.ceil(expected / qty) or nil)
   expire(o, QUOTE_WAIT, "The auction house did not answer: try again")
-  notify("quoting", id)
+  notify("quoting", id, nil, o)
   return true
 end
 
@@ -63,7 +83,7 @@ function Buy.ArmItem(id, auction)
   if not (auction and auction.auctionID and auction.buyout) then return false, "Pick an auction" end
   if auction.buyout > money() then return false, "Not enough gold" end
   Buy.order = { kind = "item", id = id, auction = auction, total = auction.buyout, phase = "quoted", quotedAt = nowT() }
-  notify("quoted", id)
+  notify("quoted", id, nil, Buy.order)
   return true
 end
 
@@ -78,14 +98,14 @@ function Buy.Confirm()
       Buy.Cancel()
       return false, "The price expired: click Buy again"
     end
-    o.phase = "buying"
+    o.phase, o.bagBefore = "buying", bagCount(o.id)
     AH.ConfirmCommoditiesPurchase(o.id, o.qty)
   else
     o.phase = "buying"
     AH.PlaceBid(o.auction.auctionID, o.auction.buyout)
   end
   expire(o, ANSWER_WAIT, "No answer from the auction house: check your mailbox before buying again")
-  notify("buying", o.id)
+  notify("buying", o.id, nil, o)
   return true
 end
 
@@ -94,7 +114,7 @@ function Buy.Cancel()
   if not o or o.phase == "buying" then return end
   Buy.order = nil
   if o.kind == "commodity" and C_AuctionHouse.CancelCommoditiesPurchase then pcall(C_AuctionHouse.CancelCommoditiesPurchase) end
-  notify("cancelled", o.id)
+  notify("cancelled", o.id, nil, o)
 end
 
 -- Whether a quote is far above what the search showed (you still decide).
@@ -107,20 +127,21 @@ local function done(kind, msg)
   if not (o and o.phase == "buying") then return end
   Buy.order = nil
   ns.Search.Forget(o.id)
-  notify(kind, o.id, msg or o)
+  if ns.LiveAH and ns.LiveAH.results then ns.LiveAH.results[o.id] = nil end -- the list's live prices too
+  notify(kind, o.id, msg or o, o)
 end
 
 On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   local o = Buy.order
   if not (o and o.kind == "commodity" and o.phase == "quoting") then return end
   o.phase, o.unit, o.total, o.quotedAt = "quoted", unit, total, nowT()
-  notify("quoted", o.id)
+  notify("quoted", o.id, nil, o)
 end)
 On("COMMODITY_PRICE_UNAVAILABLE", function()
   local o = Buy.order
   if not (o and o.kind == "commodity" and o.phase == "quoting") then return end
   Buy.order = nil
-  notify("failed", o.id, "No price available right now: the listings changed")
+  notify("failed", o.id, "No price available right now: the listings changed", o)
 end)
 On("COMMODITY_PURCHASE_SUCCEEDED", function() if Buy.order and Buy.order.kind == "commodity" then done("bought") end end)
 On("COMMODITY_PURCHASE_FAILED", function()
