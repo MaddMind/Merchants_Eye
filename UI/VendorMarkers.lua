@@ -2,6 +2,7 @@
 -- auction house and actually sell (VendorDeals decides). Drawn on the game's own merchant item
 -- buttons after the merchant page updates; nothing is bought. Yellow means the market is crowded.
 local _, ns = ...
+local On = ns.Modules.On("vendor")
 local VM = {}
 ns.VendorMarkers = VM
 
@@ -130,9 +131,9 @@ local function hook()
   if hooksecurefunc and MerchantFrame_UpdateBuybackInfo then hooksecurefunc("MerchantFrame_UpdateBuybackInfo", hideAll) end
 end
 
-ns.On("PLAYER_LOGIN", hook)
-ns.On("MERCHANT_SHOW", function() hook(); safeUpdate() end)
-ns.On("MERCHANT_UPDATE", safeUpdate)
-ns.On("MERCHANT_CLOSED", function() hideAll(); if summary then summary:Hide() end end)
+On("PLAYER_LOGIN", hook)
+On("MERCHANT_SHOW", function() hook(); safeUpdate() end)
+On("MERCHANT_UPDATE", safeUpdate)
+On("MERCHANT_CLOSED", function() hideAll(); if summary then summary:Hide() end end)
 
 return VM

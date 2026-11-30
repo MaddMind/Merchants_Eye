@@ -15,6 +15,7 @@ Core\Config.lua
 Core\Faction.lua
 Core\Diagnostics.lua
 Core\Events.lua
+Core\Modules.lua
 Core\Items.lua
 Services\Freshness.lua
 Services\Profit.lua

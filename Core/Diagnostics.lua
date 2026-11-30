@@ -18,6 +18,7 @@ function Diagnostics.Errors() return errors end
 function Diagnostics.Status()
   local p = ns.Print
   p("version " .. tostring(ns.version) .. ", settings schema " .. tostring(ns.db and ns.db.schema))
+  p("modules: " .. ns.Modules.Status())
   local s = ns.db.settings.sources
   for i, id in ipairs(ns.Sources.Ordered(s.order)) do
     local src = ns.Sources.Get(id)
@@ -32,7 +33,7 @@ function Diagnostics.Status()
       ns.Freshness.Age(info.updated, time()), info.snapshot and " (shipped snapshot)" or "",
       ahl.Extra.IsScannerOnly() and "on" or "off"))
   end
-  local blocked = ns.RecipeColumn.Blocked()
+  local blocked = not ns.Modules.IsOn("crafting") and "module off" or ns.RecipeColumn.Blocked()
   p("recipe column: " .. (blocked and ("off (" .. blocked .. ")") or ns.db.settings.profit.listMode))
   if ns.Tooltip and ns.Tooltip.inlineHow then p("tooltip AH Price drawn as: " .. ns.Tooltip.inlineHow) end
   if ns.Tooltip and ns.Tooltip.moneyFrames then p("tooltip money frames: " .. ns.Tooltip.moneyFrames) end

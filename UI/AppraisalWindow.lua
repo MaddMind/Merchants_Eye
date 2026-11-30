@@ -2,6 +2,7 @@
 -- no value, with what each group is worth. Read-only: it never sells or moves anything.
 -- Opened by /meye bags, the "Appraise bags" button beside a merchant, and the settings page.
 local _, ns = ...
+local On = ns.Modules.On("bags")
 local W = ns.Widgets
 local C = ns.Currency
 local AW = {}
@@ -187,7 +188,7 @@ function AW.Refresh()
   frame.totals[3]:Set("Best value, all of it" .. (t.disenchant > 0 and " (incl. disenchanting)" or ""), money(t.ah + t.vendor + t.disenchant))
   local fills = AW.CrateFills(now)
   frame.crates:SetText("Crate fills to list" .. (#fills > 0 and (" (" .. #fills .. ")") or ""))
-  frame.crates:SetEnabled(#fills > 0)
+  frame.crates:SetEnabled(#fills > 0 and ns.Modules.IsOn("shopping"))
   drawDetail()
   return result
 end
@@ -285,9 +286,9 @@ local function addMerchantButton()
   merchantButton:SetPoint("TOPRIGHT", MerchantFrame, "BOTTOMRIGHT", 0, -2)
 end
 
-ns.On("MERCHANT_SHOW", function() if S().merchantButton then addMerchantButton(); if merchantButton then merchantButton:Show() end
+On("MERCHANT_SHOW", function() if S().merchantButton then addMerchantButton(); if merchantButton then merchantButton:Show() end
   elseif merchantButton then merchantButton:Hide() end end)
-ns.On("BAG_UPDATE_DELAYED", function() if AW.IsShown() then safeRefresh() end end)
-ns.On("GET_ITEM_INFO_RECEIVED", function() if AW.IsShown() then safeRefresh() end end)
+On("BAG_UPDATE_DELAYED", function() if AW.IsShown() then safeRefresh() end end)
+On("GET_ITEM_INFO_RECEIVED", function() if AW.IsShown() then safeRefresh() end end)
 
 return AW

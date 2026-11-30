@@ -8,6 +8,8 @@ Config.SCHEMA = 3
 
 -- Account-wide defaults, grouped by settings module so each can be reset on its own.
 Config.DEFAULTS = {
+  -- Module switches (see Core/Modules.lua); every module on unless switched off.
+  modules = { tooltip = true, crafting = true, vendor = true, ledger = true, bags = true, shopping = true },
   sources = {
     order = { "ahledger", "auctionator", "auxforever" },
     disabled = {},

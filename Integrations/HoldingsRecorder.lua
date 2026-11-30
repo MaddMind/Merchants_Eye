@@ -2,6 +2,7 @@
 -- (while it is open), the mailbox (when it lists its mail) and your auctions (when the auction
 -- house lists them). Reads only; opens nothing.
 local _, ns = ...
+local On = ns.Modules.On("bags")
 local HR = {}
 ns.HoldingsRecorder = HR
 
@@ -69,12 +70,12 @@ local function safe(name, fn)
 end
 
 local bankOpen = false
-ns.On("PLAYER_LOGIN", safe("bags", HR.Bags))
-ns.On("BAG_UPDATE_DELAYED", safe("bags", function() HR.Bags(); if bankOpen then HR.Bank() end end))
-ns.On("BANKFRAME_OPENED", safe("bank", function() bankOpen = true; HR.Bank() end))
-ns.On("BANKFRAME_CLOSED", function() bankOpen = false end)
-ns.On("PLAYERBANKSLOTS_CHANGED", safe("bank", function() if bankOpen then HR.Bank() end end))
-ns.On("MAIL_INBOX_UPDATE", safe("mail", HR.Mail))
-ns.On("OWNED_AUCTIONS_UPDATED", safe("auctions", HR.Auctions))
+On("PLAYER_LOGIN", safe("bags", HR.Bags))
+On("BAG_UPDATE_DELAYED", safe("bags", function() HR.Bags(); if bankOpen then HR.Bank() end end))
+On("BANKFRAME_OPENED", safe("bank", function() bankOpen = true; HR.Bank() end))
+On("BANKFRAME_CLOSED", function() bankOpen = false end)
+On("PLAYERBANKSLOTS_CHANGED", safe("bank", function() if bankOpen then HR.Bank() end end))
+On("MAIL_INBOX_UPDATE", safe("mail", HR.Mail))
+On("OWNED_AUCTIONS_UPDATED", safe("auctions", HR.Auctions))
 
 return HR

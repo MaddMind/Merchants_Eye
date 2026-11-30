@@ -43,10 +43,10 @@ function API.GetAuctionCutBps()
   return db() and db().settings.profit.feeBps or 500
 end
 
--- What the ledger knows about an item (by ID, or by name for items only seen in sale mail):
+-- What the ledger knows about an item (nil while the Ledger module is off) (by ID, or by name for items only seen in sale mail):
 -- { avgCost, bought, spent, sold, avgSale, profit } or nil. avgCost is nil when nothing was bought.
 function API.GetTrades(itemID, name)
-  if not (db() and db().ledger) then return nil end
+  if not (db() and db().ledger and ns.Modules.IsOn("ledger")) then return nil end
   local s = ns.Ledger.ForItem(db().ledger, itemID, name)
   if not s then return nil end
   return { avgCost = s.avgCost, bought = s.bought, spent = s.spent, sold = s.sold,
@@ -59,10 +59,17 @@ function API.GetCostBasis(itemID, name)
   return t and t.avgCost or nil
 end
 
+-- Modules switched on this session: { tooltip = true, ledger = false, ... }.
+function API.GetModules()
+  local out = {}
+  for _, def in ipairs(ns.Modules.LIST) do out[def.id] = ns.Modules.IsOn(def.id) end
+  return out
+end
+
 -- The shopping list before anything owned is taken off:
 -- { { recipeID, outputID, crafts, rows = { {id, need} } } } (loose items last, recipeID nil).
 function API.GetShoppingList(listName)
-  if not (db() and db().lists) then return {} end
+  if not (db() and db().lists and ns.Modules.IsOn("shopping")) then return {} end
   local groups = ns.Lists.Plan(db().lists, listName or ns.Lists.DEFAULT, nil, nil, { missingOnly = false })
   local out = {}
   for _, g in ipairs(groups) do
