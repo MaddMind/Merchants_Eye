@@ -142,11 +142,16 @@ After that, double-click the desktop shortcut to update. It says whether `/reloa
 
 ## Development
 
-Pure modules (`Core/`, `Services/`) use no WoW globals and run under plain Lua 5.1:
+Layout: `Core/` is always on (settings, events, the module switches, prices and their sources in
+`Core/Integrations/`, shared calculations in `Core/Services/`, the main window and settings in
+`Core/UI/`). Each switchable module has its own folder under `Eye/`: `Tooltip`, `Crafting`,
+`Vendor`, `Ledger`, `Bags`, `Shopping`. Merchant's Hand will join as `Hand/`.
+
+The calculations use no WoW globals and run under plain Lua 5.1:
 
     lua5.1 Tests/run.lua    # calculations
     lua5.1 Tests/load.lua   # loads every file in .toc order against WoW stubs
-    lua5.1 Tests/modules.lua # each module switched off really does nothing
+    lua5.1 Tests/modules.lua # folder layout, and each module switched off really does nothing
     lua5.1 Tests/ui/run.lua # opens every window with sample data and checks the layout
     node Tests/ui/render.js # (optional) draws those screens to Tests/ui/out/*.png
 
@@ -160,6 +165,6 @@ GitHub Actions runs the four Lua tests on every pull request.
 A module's files take their event function from `local On = ns.Modules.On("<id>")` instead of
 `ns.On`, so nothing in them runs while the module is off; see `Core/Modules.lua`.
 
-Adapters in `Integrations/` are the only code that reads other addons. See `docs/DECISIONS.md`.
+Adapters in `Core/Integrations/` are the only code that reads other addons. See `docs/DECISIONS.md`.
 
 Prices from AHledger (ahledger.com).

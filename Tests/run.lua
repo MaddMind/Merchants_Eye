@@ -1,8 +1,8 @@
 -- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Services/Profit.lua",
-  "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
-  "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "Services/Disenchant.lua", "Services/Holdings.lua", "Services/Versions.lua", "UI/RowFormat.lua" }) do
+for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
+  "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
+  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Ledger/Report.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Core/UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -328,7 +328,7 @@ _G.Auctionator = { API = { v1 = {
   GetAuctionAgeByItemID = function(caller, id) return 2 end } } }
 _G.AuxForeverAPI = { version = 1, IsReady = function() return true end,
   GetLatestPrice = function(id) if id == 2592 then return 150, 0 end end, GetUsualPrice = function(id) if id == 2592 then return 140, 1 end end }
-for _, f in ipairs({ "Integrations/AHledgerSource.lua", "Integrations/AuctionatorSource.lua", "Integrations/AuxForeverSource.lua" }) do
+for _, f in ipairs({ "Core/Integrations/AHledgerSource.lua", "Core/Integrations/AuctionatorSource.lua", "Core/Integrations/AuxForeverSource.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 local s = { order = { "ahledger", "auctionator", "auxforever" } }

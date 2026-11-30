@@ -71,6 +71,40 @@ local function run(off)
   return ns, ran, hooked
 end
 
+-- Layout: each name on ns belongs to one file, and the files in Eye/<Module>/ register their
+-- events only through their own module (never ns.On, which always runs).
+do
+  local owner, dup, store, file = {}, {}, {}, nil
+  -- A proxy, so every assignment is seen, not only the first.
+  local ns = setmetatable({}, { __index = store, __newindex = function(_, k, v)
+    if owner[k] and owner[k] ~= file then dup[#dup + 1] = k .. " (" .. owner[k] .. " and " .. file .. ")" end
+    owner[k] = owner[k] or file
+    store[k] = v
+  end })
+  prelude()
+  for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
+    if not line:match("^##") and line:match("%.lua$") then
+      local path = line:gsub("\\", "/")
+      file = path
+      assert(loadfile(path))("MerchantsEye", ns)
+      local folder = path:match("^Eye/(%a+)/")
+      if folder then
+        local text = io.open(path):read("*a")
+        check(not text:find("ns%.On%("), path .. ": uses ns.On, which ignores the module switch")
+        for id in text:gmatch('ns%.Modules%.On%("(%a+)"%)') do
+          check(id == folder:lower(), path .. ": registers as \"" .. id .. "\" inside Eye/" .. folder)
+        end
+      end
+    end
+  end
+  check(#dup == 0, "names on ns set by two files: " .. table.concat(dup, ", "))
+  for _, def in ipairs(ns.Modules.LIST) do
+    local dir = def.id:sub(1, 1):upper() .. def.id:sub(2)
+    check(io.open("Eye/" .. dir .. "/" .. ({ tooltip = "Tooltip", crafting = "RecipeColumn", vendor = "VendorMarkers",
+      ledger = "Ledger", bags = "Appraisal", shopping = "Lists" })[def.id] .. ".lua") ~= nil, "module " .. def.id .. " has its folder Eye/" .. dir)
+  end
+end
+
 -- Everything on: every module runs and adds its hooks (so the checks below can tell).
 local ns, ran, hooked = run({})
 check(#ns.Diagnostics.Errors() == 0, "all on: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
