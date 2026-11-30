@@ -12,9 +12,12 @@ ns.On("ADDON_LOADED", function(_, loaded)
   if loaded ~= addonName then return end
   MerchantsEyeDB = ns.Config.Load(MerchantsEyeDB)
   ns.db = MerchantsEyeDB
+  -- This faction's ledger, gold log and version prices (the faction is usually known by now).
+  if ns.Faction.Use(ns.db, ns.Faction.Current()) then ns.Config.Load(ns.db) end
 end)
 
 ns.On("PLAYER_LOGIN", function()
+  if ns.Faction.Use(ns.db, ns.Faction.Current()) then ns.Config.Load(ns.db) end
   ns.Market.Invalidate()
   local ahl = ns.Sources.Get("ahledger")
   if ns.db.settings.compatibility.askScannerOnly and ahl and ns.Sources.IsAvailable("ahledger") then

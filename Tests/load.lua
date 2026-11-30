@@ -815,6 +815,14 @@ do
   check(#dl == 3 and dl[2].left:find("of the Monkey", 1, true) and dl[3].left:find("of the Eagle", 1, true), "detail: this version and the spread: " .. tostring(dl[2] and dl[2].left))
   check(table.concat(ut.lines, " | "):find("not seen at the AH yet", 1, true), "unseen version says so: " .. table.concat(ut.lines, " | "))
 end
+-- Factions: a Horde login gets its own ledger; Alliance's comes back after
+do
+  local before = #ns.db.ledger.entries
+  check(ns.Faction.Use(ns.db, "Horde") and ns.Config.Load(ns.db) and #ns.db.ledger.entries == 0 and ns.db.versions and next(ns.db.versions) == nil,
+    "Horde starts with an empty ledger and no version prices")
+  check(ns.LedgerWindow.Refresh() == 0, "ledger window shows the Horde ledger")
+  check(ns.Faction.Use(ns.db, "Alliance") and #ns.db.ledger.entries == before, "Alliance ledger back")
+end
 -- Ledger reset (last, since the tests above use the ledger)
 ns.LedgerWindow.Show(); ns.LedgerWindow.SetView("history")
 local before = #ns.db.ledger.entries

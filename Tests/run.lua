@@ -1,6 +1,6 @@
 -- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Services/Profit.lua",
+for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Services/Profit.lua",
   "Services/Shopping.lua", "Services/Depth.lua", "Services/Freshness.lua", "Services/Market.lua",
   "Services/Crafting.lua", "Services/Lists.lua", "Services/TooltipLines.lua", "Services/VendorDeals.lua", "Services/Ledger.lua", "Services/Appraisal.lua", "Services/Restock.lua", "Services/Report.lua", "Services/Crates.lua", "Services/Disenchant.lua", "Services/Holdings.lua", "Services/Versions.lua", "UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
@@ -747,6 +747,27 @@ do
   eq(V.Age(1000, 1000 + 86400 * 3), "3 days ago", "age")
   V.Prune(st, 4000 + V.KEEP_SECONDS)
   eq(st[15211], nil, "old versions pruned")
+end
+
+
+-- Factions: each side's ledger, gold, version prices and mail receipts kept apart
+do
+  local F, db = ns.Faction, { ledger = { entries = { 1, 2 } }, gold = { a = 1 }, versions = { [5] = {} }, mail = { x = 1 }, lists = { keep = true } }
+  eq(F.Use(db, "Alliance"), false, "old data is Alliance: no swap")
+  eq(db.faction, "Alliance", "faction noted")
+  eq(F.Use(db, "Horde"), true, "Horde swaps")
+  eq(db.ledger, nil, "Horde starts with no ledger"); eq(db.lists.keep, true, "lists are shared")
+  eq(#db.byFaction.Alliance.ledger.entries, 2, "Alliance ledger set aside")
+  db.ledger = { entries = { 9 } }
+  eq(F.Use(db, "Alliance"), true, "back to Alliance")
+  eq(#db.ledger.entries, 2, "Alliance ledger back"); eq(db.gold.a, 1, "Alliance gold back")
+  eq(db.byFaction.Horde.ledger.entries[1], 9, "Horde ledger set aside")
+  eq(F.Use(db, nil), false, "unknown faction changes nothing")
+  local H, hd = ns.Holdings, {}
+  H.Set(hd, "A-R", "bags", { [1] = 2 }, 0, "Alliance"); H.Set(hd, "H-R", "bags", { [1] = 5 }, 0, "Horde"); H.Set(hd, "Old-R", "bags", { [1] = 1 }, 0)
+  local items = H.Items(hd, function(_, c) return F.Of(c) == "Alliance" end)
+  eq(items[1].total, 3, "Alliance holdings leave the Horde character out")
+  eq(H.Items(hd, function(_, c) return F.Of(c) == "Horde" end)[1].total, 5, "Horde holdings")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

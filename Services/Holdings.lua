@@ -8,8 +8,9 @@ ns.Holdings = H
 H.PLACES = { "bags", "bank", "mail", "ah" }
 H.PLACE_TEXT = { bags = "Bags", bank = "Bank", mail = "Mail", ah = "On the AH" }
 
--- Replaces one place's counts for a character. counts: itemID -> count.
-function H.Set(db, who, place, counts, now)
+-- Replaces one place's counts for a character. counts: itemID -> count. faction: the
+-- character's ("Alliance" or "Horde"), kept with it so each side is shown on its own.
+function H.Set(db, who, place, counts, now, faction)
   if not (db and who and H.PLACE_TEXT[place]) then return end
   local c = db[who]
   if not c then c = { seen = {} }; db[who] = c end
@@ -17,24 +18,27 @@ function H.Set(db, who, place, counts, now)
   local clean = {}
   for id, n in pairs(counts or {}) do if type(id) == "number" and n and n > 0 then clean[id] = n end end
   c[place], c.seen[place] = clean, now
+  if faction then c.faction = faction end
 end
 
 -- Every item across characters: array of { id, bags, bank, mail, ah, total, chars = { who -> {
--- place -> count } } }, unsorted.
-function H.Items(db)
+-- place -> count } } }, unsorted. keep(who, record): only characters it says yes to (all without).
+function H.Items(db, keep)
   local by, out = {}, {}
   for who, c in pairs(db or {}) do
-    for _, place in ipairs(H.PLACES) do
-      for id, n in pairs(c[place] or {}) do
-        local it = by[id]
-        if not it then
-          it = { id = id, bags = 0, bank = 0, mail = 0, ah = 0, total = 0, chars = {} }
-          by[id] = it; out[#out + 1] = it
+    if not keep or keep(who, c) then
+      for _, place in ipairs(H.PLACES) do
+        for id, n in pairs(c[place] or {}) do
+          local it = by[id]
+          if not it then
+            it = { id = id, bags = 0, bank = 0, mail = 0, ah = 0, total = 0, chars = {} }
+            by[id] = it; out[#out + 1] = it
+          end
+          it[place], it.total = it[place] + n, it.total + n
+          local ch = it.chars[who]
+          if not ch then ch = {}; it.chars[who] = ch end
+          ch[place] = (ch[place] or 0) + n
         end
-        it[place], it.total = it[place] + n, it.total + n
-        local ch = it.chars[who]
-        if not ch then ch = {}; it.chars[who] = ch end
-        ch[place] = (ch[place] or 0) + n
       end
     end
   end

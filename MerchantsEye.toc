@@ -12,6 +12,7 @@
 Core\Currency.lua
 Core\Sources.lua
 Core\Config.lua
+Core\Faction.lua
 Core\Diagnostics.lua
 Core\Events.lua
 Core\Items.lua
