@@ -1,8 +1,8 @@
--- Saved settings (MerchantsHandDB): defaults filled in without overwriting what the player set.
+-- Hand's saved settings (MerchantsEyeDB.hand, ns.hand): defaults filled in without overwriting what the player set.
 -- Pure apart from the table it is handed.
 local _, ns = ...
 local Config = {}
-ns.Config = Config
+ns.HandConfig = Config
 
 Config.SCHEMA = 1
 
@@ -49,6 +49,20 @@ function Config.Load(db)
   fill(db.settings, Config.DEFAULTS)
   db.schema = Config.SCHEMA
   return db
+end
+
+-- Copies the retired Merchant's Hand addon's saved data (MerchantsHandDB) into hand, once: settings,
+-- saved searches, max prices, repost plans and deposits. Copies, never deletes. Returns true when
+-- it copied something.
+function Config.Import(hand, old)
+  if type(hand) ~= "table" or type(old) ~= "table" or hand.imported then return false end
+  local copied = false
+  for k, v in pairs(old) do
+    if k ~= "schema" and k ~= "imported" then hand[k] = copy(v); copied = true end
+  end
+  hand.imported = true
+  Config.Load(hand)
+  return copied
 end
 
 Config.DURATIONS = { [1] = "12h", [2] = "24h", [3] = "48h" }

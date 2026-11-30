@@ -1,24 +1,21 @@
--- Merchant's Eye, when it is installed: prices, sales pace, your cost and the AH cut, through its
--- public MerchantsEyeAPI (version 1 only; another version is treated as missing). Nothing here
--- reads Eye's saved data. Every function returns nil when Eye is not there.
+-- What Hand reads from Merchant's Eye's side of the addon: prices, sales pace, your cost and the
+-- AH cut. Calls ns.PublicAPI (the same functions MerchantsEyeAPI offers other addons) directly,
+-- so Hand never reads Eye's saved data. A failing call is recorded and returns nil.
+-- Your cost is nil while the Ledger is switched off; the shopping list is empty while it is off.
 local _, ns = ...
 local Eye = {}
 ns.Eye = Eye
 
-local function api()
-  local a = _G.MerchantsEyeAPI
-  if type(a) == "table" and a.VERSION == 1 then return a end
-end
-
 local function call(name, ...)
-  local a = api()
-  if not (a and type(a[name]) == "function") then return nil end
-  local ok, v = pcall(a[name], ...)
+  local f = ns.PublicAPI and ns.PublicAPI[name]
+  if type(f) ~= "function" then return nil end
+  local ok, v = pcall(f, ...)
   if ok then return v end
-  ns.RecordError("MerchantsEyeAPI." .. name, v)
+  ns.RecordError("Eye." .. name, v)
 end
 
-function Eye.Available() return api() ~= nil end
+-- Whether Eye's shopping list is there to search (its module is on).
+function Eye.Available() return ns.Modules.IsOn("shopping") end
 function Eye.Quote(id) return call("GetQuote", id) end
 function Eye.SoldPerDay(id) return call("GetSoldPerDay", id) end
 function Eye.CostBasis(id, name) return call("GetCostBasis", id, name) end

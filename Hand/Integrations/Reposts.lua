@@ -1,7 +1,7 @@
 -- Items you cancelled to post again cheaper. A cancelled auction comes back by mail, so the
 -- repost waits until the items are in your bags; the Sell tab then lists them first, priced by
 -- the repost setting (1 under the lowest other seller, or the same as it).
---   MerchantsHandDB.reposts[itemID] = { qty, unit = price planned at cancel time, name, at }
+--   ns.hand.reposts[itemID] = { qty, unit = price planned at cancel time, name, at }
 local _, ns = ...
 local Reposts = {}
 ns.Reposts = Reposts
@@ -9,15 +9,15 @@ ns.Reposts = Reposts
 local KEEP = 3 * 86400 -- forget a repost after 3 days
 
 local function db()
-  if type(MerchantsHandDB) ~= "table" then return nil end
-  MerchantsHandDB.reposts = MerchantsHandDB.reposts or {}
-  return MerchantsHandDB.reposts
+  if type(ns.hand) ~= "table" then return nil end
+  ns.hand.reposts = ns.hand.reposts or {}
+  return ns.hand.reposts
 end
 local function now() return time and time() or 0 end
 
 -- "undercut" (1 under the lowest other seller, by your undercut amount) or "match".
 function Reposts.Mode()
-  local w = ns.db and ns.db.settings.watch
+  local w = ns.hand and ns.hand.settings.watch
   return (w and w.repost == "match") and "match" or "undercut"
 end
 
@@ -26,7 +26,7 @@ end
 function Reposts.PriceFor(row, lowest)
   if not lowest then return row.unit end
   if Reposts.Mode() == "match" then return lowest end
-  local by = ns.db and ns.db.settings.post.undercut or 1
+  local by = ns.hand and ns.hand.settings.post.undercut or 1
   return math.max(1, lowest - by)
 end
 

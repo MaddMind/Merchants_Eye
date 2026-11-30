@@ -1,10 +1,11 @@
 -- The My Auctions tab: your auctions with the price each against the lowest other seller, so you
 -- can see which are undercut. Opening the tab lists and checks them; Cancel then Confirm cancels one.
 local _, ns = ...
+local On = ns.Modules.On("auctions")
 local P = {}
 ns.AuctionsPanel = P
 
-local W, C = ns.Widgets, ns.Currency
+local W, C = ns.HandWidgets, ns.Currency
 local box = W.Box
 local PAD, ROW_H, ROWS = 12, 20, 19
 local LIST_W, BOX_H = 572, 420             -- the auctions list box; the detail box sits to its right
@@ -399,7 +400,7 @@ ns.Owned.onUpdate = function(kind)
   if kind == "canceled" then setStatus("Cancelled: it's in your mailbox") end
   P.Draw()
 end
-ns.On("AUCTION_HOUSE_CLOSED", function() sel = nil; ns.Owned.loaded = false; ns.Owned.rows = {}; P.Draw() end)
+On("AUCTION_HOUSE_CLOSED", function() sel = nil; ns.Owned.loaded = false; ns.Owned.rows = {}; P.Draw() end)
 
 ns.Window.Add("auctions", "My Auctions", build, function() P.Refresh() end, function() sel = nil; ns.Owned.Disarm() end)
 

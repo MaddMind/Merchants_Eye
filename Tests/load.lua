@@ -209,18 +209,19 @@ Enum.AuctionHouseSortOrder = { Price = 0 }
 C_Timer.After = function() end -- timeouts never fire in this test
 fire("AUCTION_HOUSE_SHOW")
 check(lw.buyAll.enabled == true, "buy all on at the AH")
-check(lw.toHand.shown == false, "no Search in Hand button without Merchant's Hand")
+-- Merchant's Hand is part of the addon now: its Search & Buy part takes the list (ns.Hand).
 local handGot
-MerchantsHandAPI = { VERSION = 1, SearchItems = function(items) handGot = items; return true end }
+local realSearch = ns.Hand.SearchItems
+ns.Hand.SearchItems = function(items) handGot = items; return true end
 ns.ListWindow.Refresh()
 check(lw.toHand.shown and lw.toHand.enabled, "Search in Hand shown with Merchant's Hand at the AH")
 lw.toHand.scripts.OnClick()
 check(handGot and handGot[1].id == 2589 and handGot[1].qty > 0 and handGot[1].name, "materials sent to Hand with quantities")
 check(lw.status.text:find("Sent 1 materials", 1, true), "status says it was sent: " .. tostring(lw.status.text))
-MerchantsHandAPI = { VERSION = 1, SearchItems = function() return false, "Open the auction house first" end }
+ns.Hand.SearchItems = function() return false, "Open the auction house first" end
 lw.toHand.scripts.OnClick()
 check(lw.status.text:find("Open the auction house", 1, true), "Hand's refusal shown")
-MerchantsHandAPI = nil
+ns.Hand.SearchItems = realSearch
 ns.ListWindow.Refresh()
 check(lw.gold.value.text == "1000g 00s", "your gold shown: " .. tostring(lw.gold.value.text))
 lw.buyAll.scripts.OnClick()

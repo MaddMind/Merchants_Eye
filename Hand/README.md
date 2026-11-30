@@ -1,8 +1,9 @@
 # Merchant's Hand
 
-Auction house helper for WoW: Forever, and the companion to
-[Merchant's Eye](https://github.com/MaddMind/Merchants_Eye). Eye tells you what is worth doing;
-Hand does it at the auction house.
+The auction house part of Merchant's Eye (it was a separate addon until 0.5; see the
+[README](../README.md)). Eye tells you what is worth doing; Hand does it at the auction house.
+Its three parts (Search & Buy, Sell, My Auctions) can each be switched off under Modules in
+Merchant's Eye's settings or with `/meye modules off buy|sell|auctions`.
 
 ## What it does (0.3)
 
@@ -80,13 +81,12 @@ Works without Merchant's Eye (live listings only, no costs, market or sales pace
 
 ## Install and update
 
-Clone this repository into `Interface\AddOns\MerchantsHand`, then double-click
-`Update-MerchantsHand.bat` (or a desktop shortcut to it) to update.
+Installed and updated with Merchant's Eye. Its settings are a page under Merchant's Eye in
+Options > AddOns, saved in `MerchantsEyeDB.hand`. The first login with the retired MerchantsHand
+addon still installed copies its settings, saved searches, max prices and repost plans over once;
+then the `AddOns\MerchantsHand` folder can be deleted.
 
 ## Tests
 
-`lua5.1 Tests/run.lua` and `lua5.1 Tests/load.lua` from the addon folder.
-
-## Next
-
-Undercut watch on your auctions.
+From the addon root: `lua5.1 Hand/Tests/run.lua`, `lua5.1 Hand/Tests/load.lua`,
+`lua5.1 Hand/Tests/ui.lua` (then `python3 Hand/Tests/ui/render.py` for pictures).

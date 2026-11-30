@@ -4,6 +4,7 @@
 --   Owned.rows  { {auctionID, key, id, name, quality, icon, link, commodity, qty, unit, buyout,
 --                  sold, timeLeftSeconds, timeLeft, status} }
 local _, ns = ...
+local On = ns.Modules.On("auctions")
 local Owned = { rows = {}, loaded = false }
 ns.Owned = Owned
 
@@ -29,7 +30,7 @@ function Owned.Lowest(row)
 end
 
 local function restatus()
-  local w = (ns.db and ns.db.settings.watch) or {}
+  local w = (ns.hand and ns.hand.settings.watch) or {}
   for _, r in ipairs(Owned.rows) do
     if not r.sold then r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct) end
   end
@@ -87,8 +88,8 @@ local function finishReport()
   restatus()
   local line, n = ns.Undercut.Report(Owned.rows, ns.Currency.Short)
   local sum = ns.Undercut.Summary(Owned.rows)
-  if line then ns.Print(n .. " of your " .. sum.active .. " auctions are undercut: " .. line)
-  elseif sum.active > 0 and ns.db.settings.watch.quiet ~= true then ns.Print("Your " .. sum.active .. " auctions are all still the lowest") end
+  if line then ns.HandPrint(n .. " of your " .. sum.active .. " auctions are undercut: " .. line)
+  elseif sum.active > 0 and ns.hand.settings.watch.quiet ~= true then ns.HandPrint("Your " .. sum.active .. " auctions are all still the lowest") end
   notify("report", n or 0)
 end
 
@@ -242,12 +243,12 @@ function Owned.UndercutDeposits()
 end
 function Owned.Disarm() armed = nil end
 
-ns.On("OWNED_AUCTIONS_UPDATED", function()
+On("OWNED_AUCTIONS_UPDATED", function()
   Owned.Read()
   if Owned.wantCheck then Owned.wantCheck = nil; Owned.Check() end
   notify("rows")
 end)
-ns.On("AUCTION_CANCELED", function(_, auctionID)
+On("AUCTION_CANCELED", function(_, auctionID)
   local rp = reposting[auctionID]
   if rp then reposting[auctionID] = nil; ns.Reposts.Add(rp.id, rp.qty, rp.unit, rp.name) end
   for i, r in ipairs(Owned.rows) do if r.auctionID == auctionID then table.remove(Owned.rows, i); break end end
@@ -262,23 +263,23 @@ local function holds(id, ks)
 end
 -- Results that arrive late (after the report gave up waiting) or from your own searches still
 -- update the statuses, so a row never stays at "--" while its Lowest price is known.
-ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
+On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
   if not id then return end
   if pending[id] then pending[id] = nil; restatus(); notify("rows"); finishReport()
   elseif holds(id) then restatus(); notify("rows") end
 end)
-ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
+On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
   if not key then return end
   local ks = KS(key)
   if pending[ks] then restatus(); notify("rows"); itemDone(ks)
   elseif holds(nil, ks) then restatus(); notify("rows") end
 end)
-ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pumpItems() end)
-ns.On("AUCTION_HOUSE_SHOW", function()
-  local w = ns.db and ns.db.settings.watch
+On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pumpItems() end)
+On("AUCTION_HOUSE_SHOW", function()
+  local w = ns.hand and ns.hand.settings.watch
   if w and w.onOpen then C_Timer.After(2, function() if ns.Search.IsOpen() then Owned.Refresh(true, true) end end) end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function()
+On("AUCTION_HOUSE_CLOSED", function()
   gen = gen + 1
   itemQueue, itemBusy, pending, report, armed = {}, nil, {}, false, nil
 end)

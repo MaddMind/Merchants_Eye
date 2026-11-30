@@ -670,10 +670,9 @@ local function refresh()
   frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
 end
 
--- Merchant's Hand's public API (version 1 with SearchItems), or nil when Hand is not installed.
+-- Merchant's Hand's search (ns.Hand, Hand/Core/Init.lua), or nil while its Search & Buy part is off.
 function LW.HandAPI()
-  local h = _G.MerchantsHandAPI
-  if type(h) == "table" and h.VERSION == 1 and type(h.SearchItems) == "function" then return h end
+  if ns.Hand and ns.Modules.IsOn("buy") then return ns.Hand end
 end
 
 -- Sends what is left to buy to Hand's Search tab: one exact search per material, with the
@@ -687,7 +686,7 @@ function LW.SearchInHand()
   end
   if #items == 0 then return false end
   local ok, res, why = pcall(h.SearchItems, items)
-  if not ok then ns.Diagnostics.Record("MerchantsHandAPI.SearchItems", res); message = "Merchant's Hand could not search: /meye status"
+  if not ok then ns.Diagnostics.Record("Hand.SearchItems", res); message = "Merchant's Hand could not search: /meye status"
   elseif not res then message = why or "Merchant's Hand could not search"
   else message = "Sent " .. #items .. " materials to Merchant's Hand" end
   LW.Refresh()

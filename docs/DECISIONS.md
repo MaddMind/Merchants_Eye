@@ -2,6 +2,20 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-11-30 Merchant's Hand runs inside Merchant's Eye (step 4 of the merge)
+Hand's files are in MerchantsEye.toc (0.5.0). Its parts are modules: buy (Search & Buy), sell,
+auctions; its shared files (window, search, browse, scan, settings) register as "hand", a group that
+runs while any of the three does. Hand keeps its own folder layout under Hand/ rather than
+Eye/<Module>, since most of its files serve more than one tab. Names that clashed with Eye's became
+ns.HandConfig, ns.HandWidgets, ns.HandSettings, ns.HandPrint, ns.handTitle; Hand's Currency and
+Events were dropped for Eye's (Currency.Parse moved to Core). Saved data: MerchantsEyeDB.hand (ns.hand)
+with Hand's own schema. MerchantsHandAPI is gone (ns.Hand.SearchItems for the list's "Search in
+Hand"); Hand reads Eye through ns.PublicAPI directly. MerchantsEyeAPI stays for other addons.
+Hand's settings are a subcategory of Eye's page. The old, full MerchantsHand addon is recognised by
+its MerchantsHandAPI global: while it is loaded, Hand's modules stay off that session and chat says
+to run its update. The retired stub carries only MerchantsHandDB, which is copied into
+MerchantsEyeDB.hand once (never deleted).
+
 ## 2026-11-30 Merchant's Hand's code and history in Hand/ (step 3 of the merge)
 Hand's repository was merged in with its history (its files moved to Hand/ first). Hand/ is not
 in MerchantsEye.toc yet, and WoW ignores a .toc inside a subfolder, so nothing of it loads until

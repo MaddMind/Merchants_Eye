@@ -2,7 +2,7 @@
 -- button that opens a list below it; one menu open at a time).
 local _, ns = ...
 local W = {}
-ns.Widgets = W
+ns.HandWidgets = W
 
 function W.Text(parent, template, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")

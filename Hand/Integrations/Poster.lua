@@ -3,6 +3,7 @@
 -- AUCTION_HOUSE_AUCTION_CREATED event; without one in a few seconds the post is reported as
 -- unanswered, since the game shows its own error text for refusals.
 local _, ns = ...
+local On = ns.Modules.On("sell")
 local Poster = {}
 ns.Poster = Poster
 
@@ -29,12 +30,12 @@ function Poster.Deposit(row, duration, qty)
 end
 
 -- Deposits paid for what Hand posted, so cancelling one can say what deposit it loses:
--- MerchantsHandDB.deposits["itemID:unitPrice"] = { each = deposit per unit, duration, at }.
+-- ns.hand.deposits["itemID:unitPrice"] = { each = deposit per unit, duration, at }.
 local KEEP = 3 * 86400 -- the longest an auction lasts (48h) plus a day
 local function deposits()
-  if type(MerchantsHandDB) ~= "table" then return nil end
-  MerchantsHandDB.deposits = MerchantsHandDB.deposits or {}
-  return MerchantsHandDB.deposits
+  if type(ns.hand) ~= "table" then return nil end
+  ns.hand.deposits = ns.hand.deposits or {}
+  return ns.hand.deposits
 end
 
 function Poster.Remember(p)
@@ -114,14 +115,14 @@ function Poster.Abandon()
   if Poster.pending and Poster.pending.warned then Poster.pending = nil; notify("cancelled") end
 end
 
-ns.On("AUCTION_HOUSE_POST_WARNING", function()
+On("AUCTION_HOUSE_POST_WARNING", function()
   local p = Poster.pending
   if not p then return end
   p.warned = true
   notify("warning", p.id)
 end)
 
-ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
+On("AUCTION_HOUSE_AUCTION_CREATED", function()
   local p = Poster.pending
   if not p then return end
   Poster.pending = nil
@@ -129,6 +130,6 @@ ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
   Poster.Remember(p)
   notify("posted", p.id, p)
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function() Poster.pending = nil end)
+On("AUCTION_HOUSE_CLOSED", function() Poster.pending = nil end)
 
 return Poster

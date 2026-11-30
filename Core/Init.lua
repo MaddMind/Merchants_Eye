@@ -14,11 +14,34 @@ ns.On("ADDON_LOADED", function(_, loaded)
   ns.db = MerchantsEyeDB
   -- This realm and faction's ledger, gold log and version prices (the faction is usually known by now).
   if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
+  -- Merchant's Hand's settings and saved searches (Hand/Core/Config.lua).
+  ns.db.hand = ns.HandConfig.Load(ns.db.hand)
+  ns.hand = ns.db.hand
+  ns.CheckOldHand()
   ns.Modules.Start() -- the switched-on modules start listening from here
 end)
 
+-- The old Merchant's Hand addon, if it is still installed in full, would open a second Hand
+-- window and buy and post on its own. Its retired version (a stub kept only to hand over its saved
+-- data) defines nothing. While the full one is loaded, Hand's parts here stay off this session.
+local OLD_HAND = "The old Merchant's Hand addon is still installed, so Hand stays off for now. "
+  .. "Run its update shortcut once (or delete AddOns\\MerchantsHand), then restart WoW."
+function ns.CheckOldHand()
+  if type(_G.MerchantsHandAPI) == "table" then ns.Modules.Block("Hand", OLD_HAND) end
+end
+ns.On("ADDON_LOADED", function(_, loaded) if loaded == "MerchantsHand" then ns.CheckOldHand() end end)
+
 ns.On("PLAYER_LOGIN", function()
   if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
+  ns.CheckOldHand()
+  if ns.Modules.Blocked() then
+    ns.Print(ns.Modules.Blocked())
+  elseif type(_G.MerchantsHandDB) == "table" and not ns.hand.imported then
+    if ns.HandConfig.Import(ns.hand, _G.MerchantsHandDB) then
+      ns.HandPrint("your settings and saved searches were brought over. Merchant's Hand is part of Merchant's Eye now: "
+        .. "you can delete the AddOns\\MerchantsHand folder.")
+    end
+  end
   ns.Market.Invalidate()
   local ahl = ns.Sources.Get("ahledger")
   if ns.db.settings.compatibility.askScannerOnly and ahl and ns.Sources.IsAvailable("ahledger") then
@@ -147,6 +170,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye tooltip  |  /meye modules  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

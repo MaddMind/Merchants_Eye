@@ -2,6 +2,7 @@
 -- results[id] = { tiers = other sellers cheapest first {unitPrice, quantity}, ownQty, ownLowest,
 --                 complete, at }. Your own auctions are kept apart: you cannot undercut yourself.
 local _, ns = ...
+local On = ns.Modules.On("hand")
 local Search = { results = {}, open = false }
 ns.Search = Search
 
@@ -96,15 +97,15 @@ end
 
 function Search.Forget(id) Search.results[id] = nil end
 
-ns.On("AUCTION_HOUSE_SHOW", function() Search.open = true; notify(nil) end)
-ns.On("AUCTION_HOUSE_CLOSED", function()
+On("AUCTION_HOUSE_SHOW", function() Search.open = true; notify(nil) end)
+On("AUCTION_HOUSE_CLOSED", function()
   Search.open = false
   gen = gen + 1
   queue, busy = {}, nil
   notify(nil)
 end)
-ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pump() end)
-ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
+On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pump() end)
+On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
   if not id then return end
   Search.Read(id)
   notify(id)

@@ -114,4 +114,21 @@ function Currency.Percent(p)
   return r .. "%"
 end
 
+-- Reads an amount typed by the player: "1g 2s 3c", "1g2s", "25s", "1.5g", "150" (copper).
+-- Returns integer copper, or nil when the text is not an amount.
+function Currency.Parse(text)
+  text = tostring(text or ""):lower():gsub("%s+", "")
+  if text == "" then return nil end
+  if text:match("^%d+$") then return tonumber(text) end
+  local total, rest = 0, text
+  local units = { g = 10000, s = 100, c = 1 }
+  while rest ~= "" do
+    local num, unit, after = rest:match("^(%d+%.?%d*)([gsc])(.*)$")
+    if not num then return nil end
+    total = total + tonumber(num) * units[unit]
+    rest = after
+  end
+  return math.floor(total + 0.5)
+end
+
 return Currency

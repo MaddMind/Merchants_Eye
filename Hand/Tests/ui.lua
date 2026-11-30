@@ -3,9 +3,9 @@
 -- screen it works out where everything lands and reports text that spills out of its button, is
 -- cut off ("..."), runs into other text, or leaves the window. It also writes each screen's layout
 -- to Tests/ui/out/<screen>.json, which Tests/ui/render.py draws as a PNG to look at.
---   lua5.1 Tests/ui.lua            (from the addon root; exits 1 when something is found)
---   python3 Tests/ui/render.py     (then look at Tests/ui/out/*.png)
-local M = assert(loadfile("Tests/ui/frames.lua"))()
+--   lua5.1 Hand/Tests/ui.lua       (from the addon root; exits 1 when something is found)
+--   python3 Hand/Tests/ui/render.py (then look at Hand/Tests/ui/out/*.png)
+local M = assert(loadfile("Hand/Tests/ui/frames.lua"))()
 
 -- The game ------------------------------------------------------------------------------------
 local handler
@@ -131,7 +131,7 @@ C_AuctionHouse = {
 }
 C_TooltipInfo = { GetHyperlink = function() return { lines = { { leftText = "Item" }, { leftText = "+15 Agility" } } } end }
 
-MerchantsEyeAPI = { VERSION = 1,
+EyeFeed = { VERSION = 1,
   GetQuote = function(id)
     local it = ITEMS[id]
     if not it then return nil end
@@ -153,15 +153,16 @@ AuctionCategories = {
 
 -- Load the addon ----------------------------------------------------------------------------
 local ns = {}
-local toc = io.open("MerchantsHand.toc"):read("*a")
+local toc = io.open("MerchantsEye.toc"):read("*a")
 for line in toc:gmatch("[^\r\n]+") do
   if not line:match("^##") and line:match("%.lua$") then
-    assert(loadfile((line:gsub("\\", "/"))))("MerchantsHand", ns)
+    assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns)
   end
 end
 local function fire(e, ...) handler(nil, e, ...) end
 local function runTimers(times) for _ = 1, times or 3 do local t = timers; timers = {}; for _, fn in ipairs(t) do pcall(fn) end end end
-fire("ADDON_LOADED", "MerchantsHand")
+ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] end })
+fire("ADDON_LOADED", "MerchantsEye")
 fire("PLAYER_LOGIN")
 
 -- Checks --------------------------------------------------------------------------------------
@@ -196,7 +197,7 @@ end
 
 local function color(c) return c and string.format("%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) or nil end
 local function esc(s) return (tostring(s):gsub('\\', '\\\\'):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("[%c]", " ")) end
-os.execute("mkdir -p Tests/ui/out")
+os.execute("mkdir -p Hand/Tests/ui/out")
 local function dump(name, root)
   M.Invalidate()
   local items = {}
@@ -229,7 +230,7 @@ local function dump(name, root)
     end
     parts[#parts + 1] = "{" .. table.concat(f, ",") .. "}"
   end
-  local out = io.open("Tests/ui/out/" .. name .. ".json", "w")
+  local out = io.open("Hand/Tests/ui/out/" .. name .. ".json", "w")
   out:write("[" .. table.concat(parts, ",\n") .. "]\n")
   out:close()
 end
@@ -376,7 +377,7 @@ local arows = ns.AuctionsPanel.Rows()
 if arows[1] then ns.AuctionsPanel.Select(arows[1]) end
 check("auctions-picked", main)
 
-ns.SettingsPanel.Open()
+ns.HandSettings.Open()
 local sp = _G.MerchantsHandSettings
 check("settings", sp)
 

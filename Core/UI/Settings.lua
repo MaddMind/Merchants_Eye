@@ -316,6 +316,8 @@ function SP.Register()
   Settings.RegisterAddOnCategory(category)
 end
 
+function SP.Category() return category end
+
 function SP.Open()
   SP.Register()
   if category and Settings.OpenToCategory then

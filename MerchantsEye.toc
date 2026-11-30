@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Merchant's Eye
-## Notes: Market prices, crafting profit and material shopping for WoW: Forever. Prices from AHledger (ahledger.com) and other installed sources.
+## Notes: Market prices, crafting profit, material shopping and an auction house window (Merchant's Hand) for WoW: Forever. Prices from AHledger (ahledger.com) and other installed sources.
 ## Author: MaddMind
-## Version: 0.4.0-dev
+## Version: 0.5.0-dev
 ## OptionalDeps: AHledger, Auctionator, auxForever
 ## SavedVariables: MerchantsEyeDB
 ## X-Category: Auction & Economy
@@ -59,4 +59,26 @@ Eye\Vendor\RestockWindow.lua
 Eye\Bags\InventoryWindow.lua
 Core\UI\Settings.lua
 Core\UI\MainWindow.lua
+Hand\Core\Config.lua
+Hand\Services\Pricing.lua
+Hand\Services\Query.lua
+Hand\Services\Results.lua
+Hand\Services\Undercut.lua
+Hand\Integrations\Eye.lua
+Hand\Integrations\Bags.lua
+Hand\Integrations\Search.lua
+Hand\Integrations\Poster.lua
+Hand\Integrations\Collect.lua
+Hand\Integrations\Browse.lua
+Hand\Integrations\Buy.lua
+Hand\Integrations\Reposts.lua
+Hand\Integrations\Owned.lua
+Hand\Integrations\Scan.lua
+Hand\UI\Widgets.lua
+Hand\UI\Window.lua
+Hand\UI\SearchPanel.lua
+Hand\UI\PostWindow.lua
+Hand\UI\AuctionsPanel.lua
+Hand\UI\Settings.lua
+Hand\Core\Init.lua
 Core\Init.lua

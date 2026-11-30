@@ -2,6 +2,7 @@
 -- addons use), so Hand can say so while it runs: it ties up the auction house, and searches
 -- wait for it. Only the start is hooked; nothing of the scanning addon is read or changed.
 local _, ns = ...
+local On = ns.Modules.On("hand")
 local Scan = {}
 ns.Scan = Scan
 
@@ -32,8 +33,8 @@ function Scan.Hook()
 end
 Scan.Hook()
 
-ns.On("REPLICATE_ITEM_LIST_UPDATE", function() Scan.Finished() end)
-ns.On("AUCTION_HOUSE_SHOW", function() Scan.Hook() end)
-ns.On("AUCTION_HOUSE_CLOSED", function() Scan.Finished() end)
+On("REPLICATE_ITEM_LIST_UPDATE", function() Scan.Finished() end)
+On("AUCTION_HOUSE_SHOW", function() Scan.Hook() end)
+On("AUCTION_HOUSE_CLOSED", function() Scan.Finished() end)
 
 return Scan

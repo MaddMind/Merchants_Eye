@@ -4,6 +4,7 @@
 --   Browse.rows      merged result rows (see Results.Collect)
 --   Browse.listings  [keyString] = { {auctionID, quantity, buyout, unit, link} } cheapest first
 local _, ns = ...
+local On = ns.Modules.On("hand")
 local Browse = { rows = {}, listings = {}, running = false }
 ns.Browse = Browse
 
@@ -254,8 +255,8 @@ local function readItems(key)
   return ks
 end
 
-ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() if run and not run.done then readResults() end end)
-ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() if run and not run.done then readResults() end end)
+On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() if run and not run.done then readResults() end end)
+On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() if run and not run.done then readResults() end end)
 loadWaiting = function()
   if loadLater and not (run and not run.done) then
     local key = loadLater
@@ -264,11 +265,11 @@ loadWaiting = function()
 end
 function Browse.Waiting() return loadLater end
 
-ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
+On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
   if not run or run.done then loadWaiting(); return end
   if run.wantMore then requestMore() elseif run.waiting then nextSearch() end
 end)
-ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
+On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key)
   if not key then return end
   notify("listings", readItems(key))
 end)
@@ -295,9 +296,9 @@ function Browse.RetryNames()
   retryGen = retryGen + 1
   retryTick(retryGen, RETRIES)
 end
-ns.On("ITEM_DATA_LOAD_RESULT", function(_, id) renamed(id) end)
-ns.On("ITEM_KEY_ITEM_INFO_RECEIVED", function(_, id) renamed(id) end)
-ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
+On("ITEM_DATA_LOAD_RESULT", function(_, id) renamed(id) end)
+On("ITEM_KEY_ITEM_INFO_RECEIVED", function(_, id) renamed(id) end)
+On("GET_ITEM_INFO_RECEIVED", function(_, id)
   renamed(id)
   if not (run and next(run.pending)) then return end
   local changed = false
@@ -316,6 +317,6 @@ ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
   end
   if changed then notify("rows") end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function() if run then Browse.Stop("closed") end end)
+On("AUCTION_HOUSE_CLOSED", function() if run then Browse.Stop("closed") end end)
 
 return Browse

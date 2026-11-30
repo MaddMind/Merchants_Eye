@@ -4,7 +4,7 @@
 -- covers what Hand's UI uses.
 local M = {}
 
-local WIDTHS = assert(loadfile("Tests/ui/metrics.lua"))()
+local WIDTHS = assert(loadfile("Hand/Tests/ui/metrics.lua"))()
 local N_WIDTH = WIDTHS[110]
 
 -- Font objects: size (UI units) and colour.

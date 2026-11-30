@@ -1,12 +1,13 @@
 -- The settings page: Options > AddOns > Merchant's Hand (the game's own settings window), also
 -- opened with the Settings button in Hand's window or /mhand settings. Changes apply at once.
 local _, ns = ...
-local W, C = ns.Widgets, ns.Currency
+local On = ns.Modules.On("hand")
+local W, C = ns.HandWidgets, ns.Currency
 local SP = {}
-ns.SettingsPanel = SP
+ns.HandSettings = SP
 
 local ROW = 26
-local function S() return ns.db.settings end
+local function S() return ns.hand.settings end
 local function post() return S().post end
 local function watch() return S().watch end
 
@@ -39,7 +40,7 @@ function SP.Entries()
     set = function(v) post().pct = v end })
   add({ kind = "number", label = "Margin over your cost (%)", min = 0, max = 1000, get = function() return post().margin end,
     set = function(v) post().margin = v end })
-  add({ kind = "cycle", label = "Duration", values = { 1, 2, 3 }, text = ns.Config.DURATIONS,
+  add({ kind = "cycle", label = "Duration", values = { 1, 2, 3 }, text = ns.HandConfig.DURATIONS,
     get = function() return post().duration end, set = function(v) post().duration = v end })
   add({ kind = "number", label = "Auction house cut (%) without Merchant's Eye", min = 0, max = 50,
     get = function() return post().cutBps / 100 end, set = function(v) post().cutBps = math.floor(v * 100 + 0.5) end })
@@ -48,9 +49,9 @@ function SP.Entries()
   add({ kind = "check", label = "Ask before posting under your floor", get = function() return post().guardFloor end,
     set = function(v) post().guardFloor = v end })
   add({ kind = "button", label = "Items hidden in the Sell tab", button = "Show them all", run = function()
-    post().hidden = {}; ns.Print("hidden Sell tab items are shown again") end })
+    post().hidden = {}; ns.HandPrint("hidden Sell tab items are shown again") end })
   add({ kind = "button", label = "Pricing picked per item", button = "Forget them", run = function()
-    post().itemModes = {}; ns.Print("forgot the pricing picked for each item") end })
+    post().itemModes = {}; ns.HandPrint("forgot the pricing picked for each item") end })
 
   add({ kind = "header", label = "My Auctions" })
   add({ kind = "check", label = "Check my auctions when the auction house opens", get = function() return watch().onOpen end,
@@ -67,7 +68,7 @@ function SP.Entries()
 
   add({ kind = "header", label = "Search" })
   add({ kind = "button", label = "Recent searches", button = "Clear recent", run = function()
-    if ns.db.searches then ns.db.searches.recent = {} end; ns.Print("recent searches cleared") end })
+    if ns.hand.searches then ns.hand.searches.recent = {} end; ns.HandPrint("recent searches cleared") end })
   return e
 end
 
@@ -128,10 +129,10 @@ local panel, rows, category
 local function build()
   if panel then return end
   panel = CreateFrame("Frame", "MerchantsHandSettings", UIParent)
-  panel.name = ns.title
+  panel.name = ns.handTitle
   panel:Hide()
   local title = W.Text(panel, "GameFontNormalLarge"); title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText(ns.title .. "  |cff888888" .. tostring(ns.version) .. "|r")
+  title:SetText(ns.handTitle .. "  |cff888888" .. tostring(ns.version) .. "|r")
   local sub = W.Text(panel, "GameFontHighlightSmall"); sub:SetPoint("TOPLEFT", 16, -38)
   sub:SetText("Changes apply right away.")
   -- The rows scroll: there are more than fit the game's settings window.
@@ -164,8 +165,14 @@ function SP.Panel() return panel end
 function SP.Register()
   build()
   if category or not (Settings and Settings.RegisterCanvasLayoutCategory) then return end
-  category = Settings.RegisterCanvasLayoutCategory(panel, ns.title)
-  Settings.RegisterAddOnCategory(category)
+  -- A page under Merchant's Eye in Options > AddOns, or its own entry if the client can't nest.
+  local parent = ns.SettingsPanel.Category and ns.SettingsPanel.Category()
+  if parent and Settings.RegisterCanvasLayoutSubcategory then
+    category = Settings.RegisterCanvasLayoutSubcategory(parent, panel, ns.handTitle)
+  else
+    category = Settings.RegisterCanvasLayoutCategory(panel, ns.handTitle)
+    Settings.RegisterAddOnCategory(category)
+  end
 end
 
 function SP.Open()
@@ -179,7 +186,7 @@ function SP.Open()
   end
 end
 
-ns.On("PLAYER_LOGIN", function()
+On("PLAYER_LOGIN", function()
   local ok, err = pcall(SP.Register)
   if not ok then ns.RecordError("settings", err) end
 end)

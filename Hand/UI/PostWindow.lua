@@ -1,6 +1,7 @@
 -- The Sell tab: what you can post from your bags on the left (commodities, and gear piece by piece); the picked one's quantity, duration,
 -- pricing, totals and Post button on the right, with the live listings underneath.
 local _, ns = ...
+local On = ns.Modules.On("sell")
 local Win = {}
 ns.PostWindow = Win
 
@@ -11,9 +12,9 @@ local edited = {} -- price/qty the player typed for the selected item, kept unti
 local guarded -- the item, price and quantity the low price guard has asked about (the next click posts)
 local status = ""
 
-local function S() return ns.db.settings end
+local function S() return ns.hand.settings end
 
-local W = ns.Widgets
+local W = ns.HandWidgets
 local text, button, editBox, box = W.Text, W.Button, W.Edit, W.Box
 
 local function cutBps() return ns.Eye.CutBps() or S().post.cutBps end
@@ -196,7 +197,7 @@ local function build(parent)
   f.plus = button(top, "+", 22, function() Win.Nudge(1) end); f.plus:SetPoint("LEFT", f.qty, "RIGHT", 2, 0)
   f.max = button(top, "Max", 40, function() Win.Nudge("max") end); f.max:SetPoint("LEFT", f.plus, "RIGHT", 2, 0)
   local dl = text(top); dl:SetPoint("TOPLEFT", 12, -98); dl:SetText("Duration")
-  f.durations = segmented(top, { { 1, ns.Config.DURATIONS[1] }, { 2, ns.Config.DURATIONS[2] }, { 3, ns.Config.DURATIONS[3] } }, 46,
+  f.durations = segmented(top, { { 1, ns.HandConfig.DURATIONS[1] }, { 2, ns.HandConfig.DURATIONS[2] }, { 3, ns.HandConfig.DURATIONS[3] } }, 46,
     function(d) S().post.duration = d; Win.UpdateTotals() end)
   f.durations[1]:SetPoint("TOPLEFT", 70, -93)
 
@@ -624,7 +625,7 @@ function Win.FromGameAH(loc)
   if loc.GetBagAndSlot then bag, slot = loc:GetBagAndSlot() end
   if Win.PickItem(id, bag, slot) then return true end
   ns.Window.SwitchToGameAH()
-  ns.Print("Hand can't post that one, so the game's auction house has it ready. The Merchant's Hand tab on it switches back.")
+  ns.HandPrint("Hand can't post that one, so the game's auction house has it ready. The Merchant's Hand tab on it switches back.")
   return false
 end
 
@@ -641,7 +642,7 @@ function Win.HookGameAH()
   end
   return hooked
 end
-ns.On("AUCTION_HOUSE_SHOW", function() Win.HookGameAH() end)
+On("AUCTION_HOUSE_SHOW", function() Win.HookGameAH() end)
 
 function Win.Show() ns.Window.Show("post") end
 function Win.Hide() ns.Window.Hide() end
@@ -681,7 +682,7 @@ ns.Poster.onUpdate = function(kind, id, info)
   Win.UpdateTotals()
 end
 
-ns.On("BAG_UPDATE_DELAYED", function() Win.Refresh() end)
+On("BAG_UPDATE_DELAYED", function() Win.Refresh() end)
 
 ns.Window.Add("post", "Sell", function(parent) build(parent); return f end, function() Win.Refresh() end)
 

@@ -1,7 +1,7 @@
 """Draws each screen the UI harness dumped (Tests/ui/out/*.json) as a PNG, so the layout can be
 looked at without the game. Boxes, buttons, edit boxes and check boxes are drawn plainly; text is
 drawn in a font sized like the game's; anything the harness flagged gets a magenta outline.
-    python3 Tests/ui/render.py   (from the addon root, after lua5.1 Tests/ui.lua)
+    python3 Hand/Tests/ui/render.py   (from the addon root, after lua5.1 Hand/Tests/ui.lua)
 """
 import glob, json, os, re
 from PIL import Image, ImageDraw, ImageFont
@@ -136,6 +136,6 @@ def render(path):
     img.save(path[:-5] + ".png")
 
 
-for p in sorted(glob.glob("Tests/ui/out/*.json")):
+for p in sorted(glob.glob("Hand/Tests/ui/out/*.json")):
     render(p)
     print("drew", p[:-5] + ".png")

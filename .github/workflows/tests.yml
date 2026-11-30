@@ -19,8 +19,7 @@ jobs:
       - name: Window layout
         run: lua5.1 Tests/ui/run.lua
       - name: Merchant's Hand (calculations, load, window layout)
-        working-directory: Hand
         run: |
-          lua5.1 Tests/run.lua
-          lua5.1 Tests/load.lua
-          lua5.1 Tests/ui.lua
+          lua5.1 Hand/Tests/run.lua
+          lua5.1 Hand/Tests/load.lua
+          lua5.1 Hand/Tests/ui.lua

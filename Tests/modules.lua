@@ -37,8 +37,10 @@ local EVENTS = {
 }
 
 -- Loads the addon with these modules switched off. Returns ns, what ran, and the hook state.
-local function run(off)
+local function run(off, before)
   local M = prelude()
+  MerchantsHandAPI, MerchantsHandDB = nil, nil
+  if before then before() end
   local targets = hookTargets()
   local before = {}
   for k, get in pairs(targets) do before[k] = get() end
@@ -99,9 +101,11 @@ do
   end
   check(#dup == 0, "names on ns set by two files: " .. table.concat(dup, ", "))
   for _, def in ipairs(ns.Modules.LIST) do
+    if def.area == "Eye" then
     local dir = def.id:sub(1, 1):upper() .. def.id:sub(2)
     check(io.open("Eye/" .. dir .. "/" .. ({ tooltip = "Tooltip", crafting = "RecipeColumn", vendor = "VendorMarkers",
       ledger = "Ledger", bags = "Appraisal", shopping = "Lists" })[def.id] .. ".lua") ~= nil, "module " .. def.id .. " has its folder Eye/" .. dir)
+    end
   end
 end
 
@@ -114,7 +118,9 @@ for _, def in ipairs(ns.Modules.LIST) do
 end
 for k, v in pairs(hooked) do check(v, "all on: " .. k .. " hook added") end
 
-local COMMANDS = { tooltip = "tooltip", crafting = "pace on", vendor = "restock", ledger = "ledger", bags = "bags", shopping = "list" }
+local COMMANDS = { tooltip = "tooltip", crafting = "pace on", vendor = "restock", ledger = "ledger", bags = "bags", shopping = "list",
+  buy = "/mhand search", sell = "/mhand post", auctions = "/mhand auctions" }
+local HAND_TAB = { buy = "search", sell = "post", auctions = "auctions" }
 local TAB = { vendor = "restock", ledger = "ledger", bags = "bags", shopping = "shopping" }
 local ids = {}
 for _, def in ipairs(ns.Modules.LIST) do ids[#ids + 1] = def.id end
@@ -139,8 +145,16 @@ for _, id in ipairs(ids) do
   -- Its command says it is off instead of running.
   local chat = {}
   DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
-  SlashCmdList.MERCHANTSEYE(COMMANDS[id])
-  check(chat[1] and chat[1]:find("switched off", 1, true), where .. "/meye " .. COMMANDS[id] .. " says so: " .. tostring(chat[1]))
+  local hand = COMMANDS[id]:match("^/mhand (.+)$")
+  if hand then SlashCmdList.MERCHANTSHAND(hand) else SlashCmdList.MERCHANTSEYE(COMMANDS[id]) end
+  check(chat[1] and chat[1]:find("switched off", 1, true), where .. COMMANDS[id] .. " says so: " .. tostring(chat[1]))
+  if HAND_TAB[id] then
+    ns.Window.Show(HAND_TAB[id])
+    check(not ns.Window.IsShown(HAND_TAB[id]), where .. "Hand's " .. HAND_TAB[id] .. " tab does not open")
+    ns.Window.Show()
+    check(ns.Window.IsShown() and ns.Window.Current() ~= HAND_TAB[id], where .. "Hand's window opens on another tab")
+    ns.Window.Hide()
+  end
   if TAB[id] then
     check(ns.MainWindow.Open(TAB[id]) == nil, where .. "its tab does not open")
     ns.MainWindow.Open()
@@ -185,6 +199,45 @@ do
   check(ns.MainWindow.Open() == nil, "all off: the main window has no tab to open")
   ns.SettingsPanel.Open()
   check(#ns.Diagnostics.Errors() == 0, "all off: settings open: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
+-- The old, full Merchant's Hand addon still installed: Hand's parts stay off, Eye's run.
+do
+  local chat = {}
+  local ns, ran = run({}, function()
+    MerchantsHandAPI = { VERSION = 1 }
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
+  end)
+  check(not ns.Modules.IsOn("buy") and not ns.Modules.IsOn("sell") and not ns.Modules.IsOn("auctions") and not ns.Modules.IsOn("hand"),
+    "old Hand installed: Hand's parts off")
+  check((ran.buy or 0) + (ran.sell or 0) + (ran.auctions or 0) + (ran.hand or 0) == 0, "old Hand installed: none of Hand's handlers ran")
+  check(ns.Modules.IsOn("ledger") and (ran.ledger or 0) > 0, "old Hand installed: Eye still runs")
+  local said = false
+  for _, m in ipairs(chat) do if m:find("old Merchant's Hand", 1, true) then said = true end end
+  check(said, "old Hand installed: says so at login")
+  chat = {}
+  SlashCmdList.MERCHANTSHAND("")
+  check(chat[1] and chat[1]:find("old Merchant's Hand", 1, true), "old Hand installed: /mhand says why: " .. tostring(chat[1]))
+  check(not ns.Modules.ReloadPending(), "old Hand installed: no reload asked for")
+end
+
+-- The retired Merchant's Hand hands over its saved data once.
+do
+  local chat = {}
+  local ns = run({}, function()
+    MerchantsHandDB = { schema = 1, settings = { post = { undercut = 5, favorites = { [2589] = true } }, watch = { quiet = true } },
+      searches = { saved = { { text = "silk" } }, recent = {} }, maxPrice = { [2589] = 150 }, reposts = { [5000] = { qty = 2 } } }
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
+  end)
+  local h = ns.hand
+  check(h.imported and h.settings.post.undercut == 5 and h.settings.post.favorites[2589], "import: posting settings and favorites")
+  check(h.settings.post.duration == 2 and h.settings.watch.quiet == true and h.settings.watch.onOpen == true, "import: missing settings get defaults")
+  check(h.searches.saved[1].text == "silk" and h.maxPrice[2589] == 150 and h.reposts[5000].qty == 2, "import: searches, max prices, reposts")
+  check(MerchantsHandDB.settings.post.undercut == 5, "import: the old data is left alone")
+  local said = false
+  for _, m in ipairs(chat) do if m:find("brought over", 1, true) then said = true end end
+  check(said, "import: says so in chat")
+  check(ns.HandConfig.Import(h, { settings = { post = { undercut = 99 } } }) == false and h.settings.post.undercut == 5, "import: only once")
 end
 
 print(string.format("%d checks, %d failed", checks, failed))

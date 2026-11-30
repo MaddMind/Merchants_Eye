@@ -7,7 +7,7 @@ local _, ns = ...
 local P = {}
 ns.SearchPanel = P
 
-local W, C, Q = ns.Widgets, ns.Currency, ns.Query
+local W, C, Q = ns.HandWidgets, ns.Currency, ns.Query
 local PAD, ROW_H, ROWS, TREE_W, TREE_ROWS, RIGHT_X = 12, 18, 13, 170, 20, 196
 local LIST_W = 640
 local LISTINGS = 4
@@ -25,10 +25,10 @@ local open = {}         -- tree nodes opened
 local treeOffset = 0
 local view = "results"  -- results, favorites
 
-local function S() return ns.db.settings end
+local function S() return ns.hand.settings end
 local function store()
-  local s = ns.db.searches
-  if not s then s = { recent = {}, saved = {} }; ns.db.searches = s end
+  local s = ns.hand.searches
+  if not s then s = { recent = {}, saved = {} }; ns.hand.searches = s end
   return s
 end
 
@@ -62,7 +62,7 @@ local function extra()
 end
 
 -- Exact searches for a list of items, { {id, qty, name} }, with each quantity filled in to buy.
--- Called by Merchant's Eye's shopping list through MerchantsHandAPI.SearchItems.
+-- Called by Merchant's Eye's shopping list through ns.Hand.SearchItems.
 function P.RunItems(items)
   if not f then ns.Window.Show("search") end
   local qs, wanted, missing = {}, {}, 0
@@ -108,16 +108,16 @@ end
 function P.Need(id) return needs[id] end
 
 -- The most you'll pay for one of an item (copper), or nil. Kept between sessions.
-function P.MaxFor(id) return ns.db.maxPrice and ns.db.maxPrice[id] or nil end
+function P.MaxFor(id) return ns.hand.maxPrice and ns.hand.maxPrice[id] or nil end
 function P.SetMax(id, copper)
-  ns.db.maxPrice = ns.db.maxPrice or {}
-  ns.db.maxPrice[id] = (copper and copper > 0) and copper or nil
+  ns.hand.maxPrice = ns.hand.maxPrice or {}
+  ns.hand.maxPrice[id] = (copper and copper > 0) and copper or nil
 end
 
 -- Merchant's Eye's shopping list, less what's already in your bags, searched here: one exact
 -- search per material with the quantity filled in.
 function P.RunShoppingList()
-  if not ns.Eye.Available() then setStatus("|cffff5555Merchant's Eye isn't loaded: it keeps the shopping list|r"); return false, "no Eye" end
+  if not ns.Eye.Available() then setStatus("|cffff5555The shopping list is switched off (/meye modules)|r"); return false, "no list" end
   local want, order = {}, {}
   for _, g in ipairs(ns.Eye.ShoppingList()) do
     for _, r in ipairs(g.rows or {}) do
@@ -279,7 +279,7 @@ end
 function P.ToggleFilters(show)
   if show == nil then show = not f.flyout:IsShown() end
   f.flyout:SetShown(show)
-  if not show then ns.Widgets.CloseMenu() end
+  if not show then ns.HandWidgets.CloseMenu() end
   P.Draw()
 end
 

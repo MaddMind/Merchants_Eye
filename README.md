@@ -111,9 +111,11 @@ In game:
   Profit charges only the average cost of what you sold; "~" marks items you never bought
   (farmed or crafted), where it is just the sales after the cut. Item tooltips show "Vendor sells
   for", and "You bought N at X, sold N at Y" with your profit on them.
+- Merchant's Hand, the auction house window (Search & Buy, Sell, My Auctions), is part of this
+  addon since 0.5: `/mhand` as before; see [Hand/README.md](Hand/README.md).
 - Modules: switch off the parts you don't use under Modules in settings, or with
   `/meye modules off <name>` (`/meye modules` lists them): tooltip, crafting, vendor, ledger, bags,
-  shopping. A switched-off module does nothing (no tooltip lines, markers, tabs, recording or
+  shopping, and Hand's buy, sell, auctions. A switched-off module does nothing (no tooltip lines, markers, tabs, recording or
   commands) and keeps what it recorded. Switches take effect after `/reload`.
 - `/meye status` (was plain `/meye`) lists sources, the recipe column state, how the tooltip's AH
   Price line was drawn, and any errors.
@@ -145,13 +147,16 @@ After that, double-click the desktop shortcut to update. It says whether `/reloa
 Layout: `Core/` is always on (settings, events, the module switches, prices and their sources in
 `Core/Integrations/`, shared calculations in `Core/Services/`, the main window and settings in
 `Core/UI/`). Each switchable module has its own folder under `Eye/`: `Tooltip`, `Crafting`,
-`Vendor`, `Ledger`, `Bags`, `Shopping`. Merchant's Hand's code is in `Hand/` (not loaded yet; its tests run with `cd Hand` and `lua5.1 Tests/run.lua`, `Tests/load.lua`, `Tests/ui.lua`).
+`Vendor`, `Ledger`, `Bags`, `Shopping`. Merchant's Hand is in `Hand/` (its files register under the modules buy, sell, auctions, or "hand", which runs while any of those does).
 
 The calculations use no WoW globals and run under plain Lua 5.1:
 
     lua5.1 Tests/run.lua    # calculations
     lua5.1 Tests/load.lua   # loads every file in .toc order against WoW stubs
     lua5.1 Tests/modules.lua # folder layout, and each module switched off really does nothing
+    lua5.1 Hand/Tests/run.lua   # Merchant's Hand: calculations
+    lua5.1 Hand/Tests/load.lua  # Merchant's Hand: every screen and click, against WoW stubs
+    lua5.1 Hand/Tests/ui.lua    # Merchant's Hand: window layout
     lua5.1 Tests/ui/run.lua # opens every window with sample data and checks the layout
     node Tests/ui/render.js # (optional) draws those screens to Tests/ui/out/*.png
 
@@ -160,7 +165,7 @@ little wider than the game's) and fails on text that is cut off, sticks out of i
 on other text, and on controls drawn over each other. It is an estimate, not the game: a near
 miss is a warning, and the pictures are for a quick look, not pixel-exact.
 
-GitHub Actions runs the four Lua tests on every pull request.
+GitHub Actions runs all of these Lua tests on every pull request.
 
 A module's files take their event function from `local On = ns.Modules.On("<id>")` instead of
 `ns.On`, so nothing in them runs while the module is off; see `Core/Modules.lua`.

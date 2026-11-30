@@ -1,6 +1,7 @@
 -- Loads every file in the .toc order against minimal WoW stubs and drives the main events, to
 -- catch load-order and nil errors outside the game. It does not prove anything renders.
---   lua5.1 Tests/load.lua  (from the addon root)
+--   lua5.1 Hand/Tests/load.lua  (from the addon root). Loads the whole addon (MerchantsEye.toc);
+-- Merchant's Eye's data comes from EyeFeed, a stand-in for ns.PublicAPI.
 local handler
 local Stub = {}
 local function newObject(kind)
@@ -88,7 +89,7 @@ C_AuctionHouse = {
 }
 
 -- Merchant's Eye: Linen sells 6 a day, median 60c, you paid 40c.
-MerchantsEyeAPI = { VERSION = 1,
+EyeFeed = { VERSION = 1,
   GetQuote = function(id) if id == 2589 then return { median = 60, minBuyout = 50, soldPerDay = 6 } end end,
   GetSoldPerDay = function(id) if id == 2589 then return 6 end end,
   GetCostBasis = function(id) if id == 2589 then return 40 end end,
@@ -96,19 +97,21 @@ MerchantsEyeAPI = { VERSION = 1,
 }
 
 local ns = {}
-local toc = io.open("MerchantsHand.toc"):read("*a")
+local toc = io.open("MerchantsEye.toc"):read("*a")
 for line in toc:gmatch("[^\r\n]+") do
   if not line:match("^##") and line:match("%.lua$") then
-    assert(loadfile((line:gsub("\\", "/"))))("MerchantsHand", ns)
+    assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns)
   end
 end
 local function fire(e, ...) handler(nil, e, ...) end
 local ok = true
 local function check(cond, msg) if not cond then ok = false; print("FAIL " .. msg) end end
 
-fire("ADDON_LOADED", "MerchantsHand")
-check(MerchantsHandDB and MerchantsHandDB.settings.post.undercut == 1, "settings loaded with defaults")
-check(MerchantsHandAPI and MerchantsHandAPI.VERSION == 1, "MerchantsHandAPI published")
+-- Hand reads Eye through ns.PublicAPI; here it reads the stand-in.
+ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] end })
+fire("ADDON_LOADED", "MerchantsEye")
+check(ns.hand and ns.hand.settings.post.undercut == 1, "settings loaded with defaults")
+check(ns.Hand and ns.Hand.SearchItems, "ns.Hand.SearchItems for Eye's shopping list")
 
 -- Opening the AH opens the window, listing the cloth and the sword (bound item left out)
 fire("AUCTION_HOUSE_SHOW")
@@ -123,7 +126,7 @@ main.gameAH.scripts.OnClick(main.gameAH)
 check(#ns.Browse.rows == 1, "swapping to the game's window keeps your search")
 ns.Browse.rows = {}
 check(AuctionHouseFrame.alpha == 1 and AuctionHouseFrame.scale == 1 and not main.shown, "swapped: the game's AH back, Hand hidden")
-check(not closedBySwap and ns.Search.IsOpen() and MerchantsHandDB.settings.hideGameAH, "the auction house stays open, setting kept")
+check(not closedBySwap and ns.Search.IsOpen() and ns.hand.settings.hideGameAH, "the auction house stays open, setting kept")
 local back = ns.Window.BackTab()
 check(back and back.text == "Merchant's Hand", "the game's window has a Merchant's Hand tab")
 back.scripts.OnClick(back)
@@ -157,7 +160,7 @@ check(f.sum[4].text ~= "" and f.totals.text == "", "the deposit has its own line
 
 -- Pricing modes from the dropdown, remembered per item
 ns.PostWindow.SetMode("match")
-check(f.price.text == "50c" and MerchantsHandDB.settings.post.itemModes[2589] == "match", "match the lowest: " .. f.price.text)
+check(f.price.text == "50c" and ns.hand.settings.post.itemModes[2589] == "match", "match the lowest: " .. f.price.text)
 ns.PostWindow.SetMode("pct")
 f.modeValue.text = "90"; f.modeValue.scripts.OnEnterPressed(f.modeValue)
 check(f.price.text == "54c", "90% of the 60c market: " .. f.price.text)
@@ -206,19 +209,17 @@ local okBig, whyBig = ns.PostWindow.Post()
 check(not okBig and whyBig:find("only have"), "cannot post more than you have")
 
 -- Without Merchant's Eye: live listings only, pace unknown -> everything
-local eye = MerchantsEyeAPI; MerchantsEyeAPI = nil
+local eye = EyeFeed; EyeFeed = nil
 fire("AUCTION_HOUSE_SHOW"); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 local s2 = ns.PostWindow.SuggestFor(rows[1])
 check(s2.price == 49 and s2.qty == 20 and s2.floor == 14, "works without Eye: " .. tostring(s2.qty) .. " " .. tostring(s2.floor))
-MerchantsEyeAPI = { VERSION = 2 }
-check(not ns.Eye.Available(), "unknown Eye API version ignored")
-MerchantsEyeAPI = eye
+EyeFeed = eye
 
 -- Slash commands
 SlashCmdList.MERCHANTSHAND("undercut 1s")
-check(MerchantsHandDB.settings.post.undercut == 100, "undercut setting")
+check(ns.hand.settings.post.undercut == 100, "undercut setting")
 SlashCmdList.MERCHANTSHAND("duration 48")
-check(MerchantsHandDB.settings.post.duration == 3, "duration setting")
+check(ns.hand.settings.post.duration == 3, "duration setting")
 SlashCmdList.MERCHANTSHAND("status")
 
 -- Dropdown menus close on an outside click and when the window closes
@@ -274,7 +275,7 @@ for _, x in ipairs(browseSent[1].filters) do if x == 9 then hasExact = true end 
 check(hasExact and #browseSent[1].filters == 8, "exact plus every quality: " .. #browseSent[1].filters)
 check(#ns.Browse.rows == 3 and not ns.Browse.running, "results merged: " .. #ns.Browse.rows)
 check(ns.Browse.rows[1].name == "Linen Cloth" and ns.Browse.rows[1].pct == 83, "cheapest first, 50c is 83% of 60c")
-check(ns.SearchPanel.Status() == "" and #MerchantsHandDB.searches.recent == 1, "search kept in recent")
+check(ns.SearchPanel.Status() == "" and #ns.hand.searches.recent == 1, "search kept in recent")
 browseSent = {}
 ns.SearchPanel.Choice().stats = { "Agility" }
 ns.SearchPanel.Run("sword")
@@ -337,10 +338,10 @@ ns.SearchPanel.Choice().class = 4
 ns.SearchPanel.Choice().stats = { "Agility" }
 _G.MerchantsHandSearch.box.text = "boots"
 ns.SearchPanel.SaveCurrent()
-check(MerchantsHandDB.searches.saved[1] == "boots/armor/+agility", "favorite saved with its filters: " .. tostring(MerchantsHandDB.searches.saved[1]))
+check(ns.hand.searches.saved[1] == "boots/armor/+agility", "favorite saved with its filters: " .. tostring(ns.hand.searches.saved[1]))
 main.scripts.OnHide(main)
 check(_G.MerchantsHandSearch.box.text == "" and ns.SearchPanel.Choice().class == nil and #ns.Browse.rows == 0, "closing forgets the search")
-check(MerchantsHandDB.searches.saved[1] == "boots/armor/+agility", "but keeps favorites")
+check(ns.hand.searches.saved[1] == "boots/armor/+agility", "but keeps favorites")
 fire("AUCTION_HOUSE_SHOW")
 ns.Window.Show("search")
 
@@ -445,7 +446,7 @@ check(not ns.Buy.Busy(), "purchase done")
 -- Merchant's Eye's shopping list sends its materials
 browseSent = {}
 ns.SearchPanel.Choice().class = 2
-local okItems = MerchantsHandAPI.SearchItems({ { id = 2589, qty = 12 }, { id = 1200, qty = 1 }, { id = 999999, qty = 3 } })
+local okItems = ns.Hand.SearchItems({ { id = 2589, qty = 12 }, { id = 1200, qty = 1 }, { id = 999999, qty = 3 } })
 check(okItems and #browseSent == 1 and browseSent[1].searchString == "Linen Cloth", "list search sends exact names")
 fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
@@ -456,13 +457,13 @@ check(sp.qty.text == "12", "quantity filled in from the list: " .. sp.qty.text)
 
 -- The Shopping list button: Eye's list, less what's in your bags
 browseSent = {}
-MerchantsEyeAPI.GetShoppingList = function() return { { rows = { { id = 2589, need = 25 } } }, { rows = { { id = 2589, need = 5 }, { id = 1200, need = 0 } } } } end
+EyeFeed.GetShoppingList = function() return { { rows = { { id = 2589, need = 25 } } }, { rows = { { id = 2589, need = 5 }, { id = 1200, need = 0 } } } } end
 GetItemCount = function(id) return id == 2589 and 20 or 0 end
 check(ns.SearchPanel.RunShoppingList() and #browseSent == 1 and ns.SearchPanel.Need(2589) == 10, "searches what's left to buy: " .. tostring(ns.SearchPanel.Need(2589)))
 GetItemCount = function() return 99 end
 check(not ns.SearchPanel.RunShoppingList() and ns.SearchPanel.Status():find("everything", 1, true), "nothing left to buy")
 GetItemCount = nil
-MerchantsEyeAPI.GetShoppingList = nil
+EyeFeed.GetShoppingList = nil
 
 -- Closing the AH closes the window and stops searches
 fire("AUCTION_HOUSE_CLOSED")
@@ -551,15 +552,15 @@ ns.AuctionsPanel.SortBy("each")
 check(ns.AuctionsPanel.Rows()[1].unit == 1000, "click again for highest first")
 ns.AuctionsPanel.SortBy("status")
 -- Repost threshold: undercuts smaller than it are shown but not counted
-MerchantsHandDB.settings.watch.minPct = 5
+ns.hand.settings.watch.minPct = 5
 ns.Owned.Restatus()
 check(byID[501].status.state == "slight" and byID[502].status.state == "undercut", "2c on 52c is under 5%, 1s on 10s isn't")
 check(#ns.Owned.Undercut() == 1 and ns.Owned.Undercut()[1].auctionID == 502, "Cancel next undercut skips the small one")
 check(ns.AuctionsPanel.StatusText(byID[501]):find("small", 1, true), "shown as a small undercut")
-MerchantsHandDB.settings.watch.minPct, MerchantsHandDB.settings.watch.minBy = 0, 200
+ns.hand.settings.watch.minPct, ns.hand.settings.watch.minBy = 0, 200
 ns.Owned.Restatus()
 check(byID[501].status.state == "slight" and byID[502].status.state == "slight", "an amount works too")
-MerchantsHandDB.settings.watch.minBy = 0
+ns.hand.settings.watch.minBy = 0
 ns.Owned.Restatus()
 check(byID[501].status.state == "undercut", "threshold off: back to undercut")
 -- Right-click an auction: Search & Buy looks up the other sellers
@@ -592,8 +593,8 @@ fire("OWNED_AUCTIONS_UPDATED")
 check(#ns.Owned.rows == 2 and ns.AuctionsPanel.Selected() == nil, "cancelled auction gone")
 
 -- Cancel next undercut: one click each, the most undercut first; Cancel to repost queues it for the Sell tab
-local savedUndercut = MerchantsHandDB.settings.post.undercut
-MerchantsHandDB.settings.post.undercut = 1
+local savedUndercut = ns.hand.settings.post.undercut
+ns.hand.settings.post.undercut = 1
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 ns.AuctionsPanel.Draw()
 check(ns.Owned.Undercut()[1] and ns.Owned.Undercut()[1].auctionID == 501, "linen still undercut")
@@ -605,9 +606,9 @@ check(not ns.AuctionsPanel.CancelNext(false), "nothing left to cancel")
 fire("AUCTION_CANCELED", 501)
 local rp = ns.Reposts.Get(2589)
 check(rp and rp.qty == 3 and rp.unit == 49, "queued to repost 3 at 1 under the lowest: " .. tostring(rp and rp.unit))
-MerchantsHandDB.settings.watch.repost = "match"
+ns.hand.settings.watch.repost = "match"
 check(ns.Reposts.PriceFor({ unit = 52 }, 50) == 50 and ns.Reposts.PriceFor({ unit = 52 }, false) == 52, "match setting, and own price when nobody else sells it")
-MerchantsHandDB.settings.watch.repost = "undercut"
+ns.hand.settings.watch.repost = "undercut"
 ns.Window.Show("post")
 local pw = _G.MerchantsHandPost
 check(pw.list[1].head.text:find("To repost", 1, true) and pw.list[2].row and pw.list[2].row.id == 2589, "the Sell tab lists it first under To repost")
@@ -618,7 +619,7 @@ check(pw.why.text:find("Reposting 3 you cancelled", 1, true), "says it's a repos
 ns.PostWindow.Post()
 fire("AUCTION_HOUSE_AUCTION_CREATED")
 check(ns.Reposts.Get(2589) == nil, "posting it clears the repost")
-MerchantsHandDB.settings.post.undercut = savedUndercut
+ns.hand.settings.post.undercut = savedUndercut
 ns.Window.Show("auctions")
 check(ns.Window.Frame().tabs.auctions.text == "My Auctions" and ns.Window.Frame().tabs.post.text == "Sell", "tabs named")
 fire("AUCTION_HOUSE_CLOSED")
@@ -643,16 +644,19 @@ ns.Query.UseGameCategories(nil)
 
 -- Settings page: registered with the game's settings window, every row works
 local registered, opened
-Settings = { RegisterCanvasLayoutCategory = function(panel, name) return { ID = 42, name = name, panel = panel } end,
+local sub
+Settings = { RegisterCanvasLayoutCategory = function(panel, name) return { ID = name == "Merchant's Hand" and 42 or 41, name = name, panel = panel } end,
+  RegisterCanvasLayoutSubcategory = function(parent, panel, name) sub = { ID = 42, name = name, parent = parent }; return sub end,
   RegisterAddOnCategory = function(c) registered = c end, OpenToCategory = function(id) opened = id end }
 fire("PLAYER_LOGIN")
-check(registered and registered.name == "Merchant's Hand", "settings registered under Options > AddOns")
-ns.SettingsPanel.Open()
+check(registered and registered.name == "Merchant's Eye", "Eye's settings registered under Options > AddOns")
+check(sub and sub.name == "Merchant's Hand" and sub.parent == registered, "Hand's settings are a page under Merchant's Eye")
+ns.HandSettings.Open()
 check(opened == 42, "Settings opens the page")
-ns.SettingsPanel.Update()
+ns.HandSettings.Update()
 local byLabel = {}
-for _, r in ipairs(ns.SettingsPanel.Rows()) do byLabel[r.item.label] = r end
-local db = MerchantsHandDB.settings
+for _, r in ipairs(ns.HandSettings.Rows()) do byLabel[r.item.label] = r end
+local db = ns.hand.settings
 local mode = byLabel["Price new items by"]
 mode.button.scripts.OnClick(mode.button)
 check(db.post.mode == "match" and mode.button.text == "Match the lowest", "pricing cycles: " .. tostring(db.post.mode))
@@ -664,7 +668,7 @@ pct.edit:SetText("5000"); pct.commit(pct.edit)
 check(db.post.pct == 1000, "numbers clamped")
 local dur = byLabel["Duration"]
 dur.button.scripts.OnClick(dur.button)
-check(db.post.duration == 1 and dur.button.text == ns.Config.DURATIONS[1], "duration cycles back to 12h")
+check(db.post.duration == 1 and dur.button.text == ns.HandConfig.DURATIONS[1], "duration cycles back to 12h")
 local w = byLabel["Check my auctions when the auction house opens"]
 w.check.GetChecked = function() return false end
 w.check.scripts.OnClick(w.check)
@@ -803,11 +807,11 @@ do
   pf.listings[1].scripts.OnClick(pf.listings[1])
   check(pf.price.text == "50c", "clicking a listing uses its price: " .. pf.price.text)
   pf.durations[1].scripts.OnClick(pf.durations[1])
-  check(MerchantsHandDB.settings.post.duration == 1 and pf.durations[1].text:find("ffd100", 1, true), "duration picked and lit")
+  check(ns.hand.settings.post.duration == 1 and pf.durations[1].text:find("ffd100", 1, true), "duration picked and lit")
   check(pf.sum[3].text ~= "" and pf.sum[4].text ~= "", "you get and deposit shown")
   pf.modes[2].scripts.OnClick(pf.modes[2])
-  check(MerchantsHandDB.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
-  MerchantsHandDB.settings.post.duration = 3
+  check(ns.hand.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
+  ns.hand.settings.post.duration = 3
   fire("AUCTION_HOUSE_CLOSED")
 end
 
@@ -901,9 +905,9 @@ do
   local sends = 0
   local oldSend = AH.SendSearchQuery
   AH.SendSearchQuery = function(key) sends = sends + 1; oldSend(key) end
-  local oldUC = MerchantsHandDB.settings.post.undercut
-  MerchantsHandDB.settings.post.undercut = 1
-  MerchantsHandDB.settings.post.itemModes[1200] = "undercut"
+  local oldUC = ns.hand.settings.post.undercut
+  ns.hand.settings.post.undercut = 1
+  ns.hand.settings.post.itemModes[1200] = "undercut"
   ns.PostWindow.Select(sword)
   check(sends == 1, "picking gear loads its auctions")
   check(pw.have.text:find("Item level 30", 1, true), "item level shown: " .. pw.have.text)
@@ -915,8 +919,8 @@ do
   bag[sword.bag .. ":" .. sword.slot] = nil
   fire("AUCTION_HOUSE_AUCTION_CREATED", 9)
   check(ns.PostWindow.Status():find("Posted 1", 1, true) and not ns.PostWindow.Selected(), "posted: it leaves the list")
-  MerchantsHandDB.settings.post.undercut = oldUC
-  MerchantsHandDB.settings.post.itemModes[1200] = nil
+  ns.hand.settings.post.undercut = oldUC
+  ns.hand.settings.post.itemModes[1200] = nil
   AH.SendSearchQuery = oldSend
   AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo = oldNum, oldInfo
   C_Item.GetCurrentItemLevel = oldLvl
@@ -946,9 +950,9 @@ do
   fire("AUCTION_HOUSE_AUCTION_CREATED", 10)
   check(ns.PostWindow.GuardReason(linen, 41) and ns.PostWindow.GuardReason(linen, 41):find("floor", 1, true), "under the floor asks too")
   check(ns.PostWindow.GuardReason(linen, 50) == nil, "a normal price posts at once")
-  MerchantsHandDB.settings.post.guardPct, MerchantsHandDB.settings.post.guardFloor = 0, false
+  ns.hand.settings.post.guardPct, ns.hand.settings.post.guardFloor = 0, false
   check(ns.PostWindow.GuardReason(linen, 1) == nil, "the guard can be turned off")
-  MerchantsHandDB.settings.post.guardPct, MerchantsHandDB.settings.post.guardFloor = 50, true
+  ns.hand.settings.post.guardPct, ns.hand.settings.post.guardFloor = 50, true
   fire("AUCTION_HOUSE_CLOSED")
 end
 
@@ -973,20 +977,20 @@ end
 
 -- Price history beside a picked result, from Merchant's Eye
 do
-  local oldQ = MerchantsEyeAPI.GetQuote
-  MerchantsEyeAPI.GetQuote = function(id)
+  local oldQ = EyeFeed.GetQuote
+  EyeFeed.GetQuote = function(id)
     if id == 2589 then return { median = 60, minBuyout = 50, median7d = 58, median30d = 62, low30d = 40, high30d = 90 } end
     return oldQ(id)
   end
   local h = ns.SearchPanel.HistoryText(2589)
   check(h:find("7 days", 1, true) and h:find("30 days", 1, true) and h:find("range", 1, true), "history line: " .. h)
   check(ns.SearchPanel.HistoryText(4242) == "", "nothing when Eye has no history")
-  MerchantsEyeAPI.GetQuote = oldQ
+  EyeFeed.GetQuote = oldQ
 end
 
 -- A button label too wide for its button drops to the small font
 do
-  local b = ns.Widgets.Button(UIParent, "Go", 100, function() end)
+  local b = ns.HandWidgets.Button(UIParent, "Go", 100, function() end)
   local fs = { w = 0, GetStringWidth = function(self) return self.w end, SetWidth = function() end }
   b.GetFontString = function() return fs end
   b.SetNormalFontObject = function(self, font) self.font = font end

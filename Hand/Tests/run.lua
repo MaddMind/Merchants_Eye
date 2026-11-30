@@ -1,6 +1,6 @@
--- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
+-- Runs Merchant's Hand's pure modules outside WoW: lua5.1 Hand/Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Services/Pricing.lua", "Services/Query.lua", "Services/Results.lua", "Services/Undercut.lua" }) do assert(loadfile(f))("MerchantsHand", ns) end
+for _, f in ipairs({ "Core/Currency.lua", "Hand/Services/Pricing.lua", "Hand/Services/Query.lua", "Hand/Services/Results.lua", "Hand/Services/Undercut.lua" }) do assert(loadfile(f))("MerchantsEye", ns) end
 
 local passed, failed = 0, 0
 local function eq(a, b, msg)

@@ -5,6 +5,7 @@
 --              buyout).
 -- Both are called straight from the click. One purchase at a time.
 local _, ns = ...
+local On = ns.Modules.On("buy")
 local Buy = { order = nil }
 ns.Buy = Buy
 
@@ -109,27 +110,27 @@ local function done(kind, msg)
   notify(kind, o.id, msg or o)
 end
 
-ns.On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
+On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   local o = Buy.order
   if not (o and o.kind == "commodity" and o.phase == "quoting") then return end
   o.phase, o.unit, o.total, o.quotedAt = "quoted", unit, total, nowT()
   notify("quoted", o.id)
 end)
-ns.On("COMMODITY_PRICE_UNAVAILABLE", function()
+On("COMMODITY_PRICE_UNAVAILABLE", function()
   local o = Buy.order
   if not (o and o.kind == "commodity" and o.phase == "quoting") then return end
   Buy.order = nil
   notify("failed", o.id, "No price available right now: the listings changed")
 end)
-ns.On("COMMODITY_PURCHASE_SUCCEEDED", function() if Buy.order and Buy.order.kind == "commodity" then done("bought") end end)
-ns.On("COMMODITY_PURCHASE_FAILED", function()
+On("COMMODITY_PURCHASE_SUCCEEDED", function() if Buy.order and Buy.order.kind == "commodity" then done("bought") end end)
+On("COMMODITY_PURCHASE_FAILED", function()
   if Buy.order and Buy.order.kind == "commodity" then done("failed", "The purchase failed: nothing was bought") end
 end)
-ns.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
+On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
   local o = Buy.order
   if o and o.kind == "item" and (auctionID == nil or auctionID == o.auction.auctionID) then done("bought") end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function()
+On("AUCTION_HOUSE_CLOSED", function()
   local o = Buy.order
   if o and o.phase ~= "buying" then Buy.order = nil end
 end)
