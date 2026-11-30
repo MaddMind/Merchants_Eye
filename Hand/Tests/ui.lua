@@ -1,0 +1,390 @@
+-- UI harness: opens every Hand window and tab against a mock of the game's frame API that keeps
+-- layout (Tests/ui/frames.lua), with sample data that has long names and big prices. For each
+-- screen it works out where everything lands and reports text that spills out of its button, is
+-- cut off ("..."), runs into other text, or leaves the window. It also writes each screen's layout
+-- to Tests/ui/out/<screen>.json, which Tests/ui/render.py draws as a PNG to look at.
+--   lua5.1 Tests/ui.lua            (from the addon root; exits 1 when something is found)
+--   python3 Tests/ui/render.py     (then look at Tests/ui/out/*.png)
+local M = assert(loadfile("Tests/ui/frames.lua"))()
+
+-- The game ------------------------------------------------------------------------------------
+local handler
+M.onScript = function(o, name, fn) if name == "OnEvent" then handler = fn end end
+CreateFrame = M.CreateFrame
+UIParent = M.UIParent
+UISpecialFrames = {}
+GameTooltip = M.CreateFrame("GameTooltip", "GameTooltip", UIParent)
+AuctionHouseFrame = M.CreateFrame("Frame", "AuctionHouseFrame", UIParent)
+AuctionHouseFrame:SetSize(800, 538); AuctionHouseFrame:SetPoint("TOPLEFT", 16, -100)
+AuctionHouseFrame.CommoditiesSellFrame, AuctionHouseFrame.ItemSellFrame = false, false
+RETRIEVING_ITEM_INFO = "Retrieving item information"
+local now = 1000000
+function time() return now end
+function GetTime() return now end
+function GetMoney() return 123456789 end
+function GetItemCount() return 3 end
+hooksecurefunc = function() end
+local timers = {}
+C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+C_AddOns = { GetAddOnMetadata = function() return "0.9.0" end }
+DEFAULT_CHAT_FRAME = { AddMessage = function() end }
+SlashCmdList = {}
+Enum = { AuctionHouseSortOrder = { Price = 0 }, ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 },
+  AuctionHouseFilter = { PoorQuality = 1, CommonQuality = 2, UncommonQuality = 3, RareQuality = 4, EpicQuality = 5,
+    LegendaryQuality = 6, ArtifactQuality = 7, ExactMatch = 9, UsableOnly = 10 } }
+
+-- Items: long names, every quality, commodities and gear.
+local ITEMS = {
+  [2589] = { "Linen Cloth", 1, 7, 13, true },
+  [4306] = { "Silk Cloth", 1, 7, 150, true },
+  [13444] = { "Major Mana Potion", 1, 0, 1200, true },
+  [22829] = { "Super Healing Potion", 1, 0, 1500, true },
+  [22861] = { "Flask of Blinding Light", 1, 0, 9000, true },
+  [21877] = { "Netherweave Cloth", 1, 7, 400, true },
+  [23427] = { "Eternium Ore", 1, 7, 2500, true },
+  [22457] = { "Primal Mana", 2, 7, 80000, true },
+  [28483] = { "Formula: Enchant Weapon - Major Spellpower", 3, 9, 25000, true },
+  [30183] = { "Nether Vortex", 4, 7, 400000, true },
+  [1200] = { "Blade of the Wandering Ancient Monkey King", 4, 2, 154321, false },
+  [1201] = { "Robe of the Elder Shadow Weaver of Agility", 3, 4, 33210, false },
+  [1202] = { "Worn Shortsword", 0, 2, 7, false },
+}
+local bag = {
+  ["0:1"] = { itemID = 2589, stackCount = 200 }, ["0:2"] = { itemID = 4306, stackCount = 37 },
+  ["0:3"] = { itemID = 13444, stackCount = 5 }, ["0:4"] = { itemID = 22829, stackCount = 20 },
+  ["0:5"] = { itemID = 22861, stackCount = 3 }, ["0:6"] = { itemID = 21877, stackCount = 1000 },
+  ["0:7"] = { itemID = 23427, stackCount = 18 }, ["0:8"] = { itemID = 22457, stackCount = 2 },
+  ["0:9"] = { itemID = 28483, stackCount = 1 }, ["0:10"] = { itemID = 30183, stackCount = 4 },
+  ["1:1"] = { itemID = 1200, stackCount = 1 }, ["1:2"] = { itemID = 1201, stackCount = 1 },
+  ["1:3"] = { itemID = 1202, stackCount = 1 }, ["1:4"] = { itemID = 1200, stackCount = 1 },
+}
+for k, v in pairs(bag) do v.hyperlink = "|cffffffff|Hitem:" .. v.itemID .. "|h[" .. ITEMS[v.itemID][1] .. "]|h|r"; v.itemName = ITEMS[v.itemID][1] end
+C_Container = {
+  GetContainerNumSlots = function(b) return (b == 0 and 10) or (b == 1 and 4) or 0 end,
+  GetContainerItemInfo = function(b, s) return bag[b .. ":" .. s] end,
+}
+ItemLocation = { CreateFromBagAndSlot = function(_, b, s)
+  return { bag = b, slot = s, IsValid = function() return true end, GetBagAndSlot = function() return b, s end } end }
+local function info(id)
+  local it = ITEMS[id]
+  if not it then return nil end
+  return it[1], "|cffffffff|Hitem:" .. id .. "|h[" .. it[1] .. "]|h|r", it[2], 60, 1, "", "", it[5] and 200 or 1, "", 134400 + id, it[4], it[3]
+end
+C_Item = {
+  GetItemInfo = info,
+  GetItemInfoInstant = function(id) local it = ITEMS[id]; if it then return id, "", "", "", 134400, it[3] end end,
+  GetItemQualityByID = function(id) return ITEMS[id] and ITEMS[id][2] end,
+  GetItemID = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return i and i.itemID end,
+  GetCurrentItemLevel = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return i and (i.itemID == 1200 and (loc.slot == 1 and 115 or 100) or 70) end,
+}
+GetItemInfo = info
+
+-- The auction house
+local results = {}
+for id, it in pairs(ITEMS) do
+  if it[5] then
+    local base = it[4] * 3
+    results[id] = { { unitPrice = base, quantity = 12, numOwnerItems = 0 }, { unitPrice = base + 7, quantity = 3, numOwnerItems = 3 },
+      { unitPrice = base * 2, quantity = 19999, numOwnerItems = 0 } }
+  end
+end
+local owned = {}
+local n = 0
+for id, it in pairs(ITEMS) do
+  n = n + 1
+  owned[#owned + 1] = { auctionID = 500 + n, itemKey = { itemID = id }, quantity = it[5] and 200 or 1,
+    buyoutAmount = it[4] * 3 + (n % 3 == 0 and 5000 or -1), status = (n == 5) and 1 or 0, timeLeftSeconds = n * 4000,
+    itemLink = "|cffffffff|Hitem:" .. id .. "|h[" .. it[1] .. "]|h|r" }
+end
+local browse = {}
+for id, it in pairs(ITEMS) do
+  browse[#browse + 1] = { itemKey = { itemID = id }, totalQuantity = it[5] and 12345 or 3, minPrice = it[4] * 3, containsOwnerItem = id == 2589 }
+end
+table.sort(browse, function(a, b) return a.itemKey.itemID < b.itemKey.itemID end)
+local itemResults = { { auctionID = 77, quantity = 1, buyoutAmount = 1234567 }, { auctionID = 78, quantity = 2, buyoutAmount = 2345678 } }
+C_AuctionHouse = {
+  IsThrottledMessageSystemReady = function() return true end,
+  MakeItemKey = function(id) return { itemID = id } end,
+  SendSearchQuery = function() end,
+  SendBrowseQuery = function() end,
+  GetBrowseResults = function() return browse end,
+  HasFullBrowseResults = function() return true end,
+  GetNumCommoditySearchResults = function(id) return results[id] and #results[id] or 0 end,
+  GetCommoditySearchResultInfo = function(id, i) return results[id][i] end,
+  HasFullCommoditySearchResults = function() return true end,
+  GetNumItemSearchResults = function() return #itemResults end,
+  GetItemSearchResultInfo = function(_, i) return itemResults[i] end,
+  GetItemKeyInfo = function(k) local it = ITEMS[k.itemID]; return it and { itemName = it[1], quality = it[2], isCommodity = it[5], iconFileID = 134400 } end,
+  GetItemKeyFromItem = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return { itemID = i.itemID, itemLevel = 115 } end,
+  GetItemCommodityStatus = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return (i and ITEMS[i.itemID][5]) and 2 or 1 end,
+  IsSellItemValid = function() return true end,
+  CalculateCommodityDeposit = function(_, d, q) return 30 * q * d end,
+  CalculateItemDeposit = function(_, d, q) return 2500 * q * d end,
+  PostCommodity = function() end, PostItem = function() end,
+  QueryOwnedAuctions = function() end,
+  GetNumOwnedAuctions = function() return #owned end,
+  GetOwnedAuctionInfo = function(i) return owned[i] end,
+  CanCancelAuction = function() return true end,
+  GetCancelCost = function() return 2500 end,
+  CancelAuction = function() end,
+  ReplicateItems = function() end,
+}
+C_TooltipInfo = { GetHyperlink = function() return { lines = { { leftText = "Item" }, { leftText = "+15 Agility" } } } end }
+
+MerchantsEyeAPI = { VERSION = 1,
+  GetQuote = function(id)
+    local it = ITEMS[id]
+    if not it then return nil end
+    local p = it[4] * 3
+    return { median = p + 11, minBuyout = p, soldPerDay = 12.5, median7d = p + 20, median30d = p - 30, low30d = math.floor(p * 0.6), high30d = p * 2 }
+  end,
+  GetSoldPerDay = function() return 12.5 end,
+  GetCostBasis = function(id) return ITEMS[id] and ITEMS[id][4] * 2 end,
+  GetAuctionCutBps = function() return 500 end,
+  GetShoppingList = function() return { { id = 2589, qty = 400, name = "Linen Cloth" }, { id = 22457, qty = 6, name = "Primal Mana" } } end,
+}
+AuctionCategories = {
+  { name = "Weapons", filters = { { classID = 2 } }, subCategories = { { name = "One-Handed Swords", filters = { { classID = 2, subClassID = 7 } } } } },
+  { name = "Armor", filters = { { classID = 4 } } },
+  { name = "Consumables", filters = { { classID = 0 } } },
+  { name = "Trade Goods", filters = { { classID = 7 } } },
+  { name = "Recipes", filters = { { classID = 9 } } },
+}
+
+-- Load the addon ----------------------------------------------------------------------------
+local ns = {}
+local toc = io.open("MerchantsHand.toc"):read("*a")
+for line in toc:gmatch("[^\r\n]+") do
+  if not line:match("^##") and line:match("%.lua$") then
+    assert(loadfile((line:gsub("\\", "/"))))("MerchantsHand", ns)
+  end
+end
+local function fire(e, ...) handler(nil, e, ...) end
+local function runTimers(times) for _ = 1, times or 3 do local t = timers; timers = {}; for _, fn in ipairs(t) do pcall(fn) end end end
+fire("ADDON_LOADED", "MerchantsHand")
+fire("PLAYER_LOGIN")
+
+-- Checks --------------------------------------------------------------------------------------
+local problems, screens, notes = {}, {}, {}
+local function visible(o) return o:IsVisible() end
+local function within(o, root)
+  while o do if o == root then return true end; o = o.parent end
+  return false
+end
+local function describe(o)
+  local bits = {}
+  local p = o
+  while p and #bits < 4 do bits[#bits + 1] = p.fname or p.kind; p = p.parent end
+  return table.concat(bits, " < ")
+end
+local function overlap(a, b, slack)
+  slack = slack or 1
+  return a.l < b.r - slack and b.l < a.r - slack and a.t < b.b - slack and b.t < a.b - slack
+end
+
+-- Where text is drawn: a fontstring's own rectangle (the button's for button text).
+local function textItems(root)
+  local out = {}
+  for _, o in ipairs(M.all) do
+    if o.kind == "FontString" and visible(o) and within(o, root) and M.Plain(o.text):match("%S") then
+      local r = M.Rect(o)
+      if r then out[#out + 1] = { o = o, r = r } end
+    end
+  end
+  return out
+end
+
+local function color(c) return c and string.format("%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) or nil end
+local function esc(s) return (tostring(s):gsub('\\', '\\\\'):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("[%c]", " ")) end
+os.execute("mkdir -p Tests/ui/out")
+local function dump(name, root)
+  M.Invalidate()
+  local items = {}
+  for _, o in ipairs(M.all) do
+    if visible(o) and within(o, root) then
+      local r = M.Rect(o)
+      if r and (r.r > r.l or o.kind == "FontString") then
+        local e = { id = o.id, kind = o.kind, l = r.l, t = r.t, r = r.r, b = r.b, flag = o.flag or nil, strata = o.strata }
+        if o.kind == "FontString" then
+          e.text, e.font, e.justify, e.color, e.wrap, e.maxLines = o.text, o.font, o.justifyH, o.color, o.wrap, o.maxLines
+        end
+        if o.backdrop or o.bg then e.bg = color(o.bg) or "1a1a1e"; e.border = color(o.border) end
+        if o.colorTex then e.fill = color(o.colorTex); e.alpha = o.colorTex[4]; e.layer = o.layer end
+        if o.tex then e.icon = true end
+        if o.isButton then e.button = true; e.enabled = o.enabled end
+        if o.isCheck then e.check = true; e.checked = o.checked end
+        if o.isEdit then e.edit = true; e.text = o.text; e.font = o.font end
+        if o.isClose then e.close = true end
+        items[#items + 1] = e
+      end
+    end
+  end
+  local parts = {}
+  for _, e in ipairs(items) do
+    local f = {}
+    for k, v in pairs(e) do
+      if type(v) == "string" then f[#f + 1] = '"' .. k .. '":"' .. esc(v) .. '"'
+      elseif type(v) == "boolean" then f[#f + 1] = '"' .. k .. '":' .. tostring(v)
+      elseif type(v) == "number" then f[#f + 1] = '"' .. k .. '":' .. string.format("%.2f", v) end
+    end
+    parts[#parts + 1] = "{" .. table.concat(f, ",") .. "}"
+  end
+  local out = io.open("Tests/ui/out/" .. name .. ".json", "w")
+  out:write("[" .. table.concat(parts, ",\n") .. "]\n")
+  out:close()
+end
+local function check(name, root)
+  M.Invalidate()
+  for _, o in ipairs(M.all) do o.flag = nil end
+  local found = {}
+  local function add(o, what) found[#found + 1] = what .. "  [" .. describe(o) .. "]"; o.flag = true end
+  local rootR = M.Rect(root)
+  local texts = textItems(root)
+  for _, t in ipairs(texts) do
+    local o, r = t.o, t.r
+    local natural = M.TextWidth(o.text, o.font)
+    local p = o.parent
+    if o.buttonText and p then
+      local pr = M.Rect(p)
+      if pr and natural > (pr.r - pr.l) - 6 then
+        add(o, string.format('"%s" %s its %d-wide button (needs %d)', M.Plain(o.text),
+          (o.w and o.w > 0) and "is cut off in" or "spills out of", pr.r - pr.l, natural + 6))
+      end
+    elseif o.wrap and o.maxLines and o.maxLines > 0 and M.WrapLines(o.text, o.font, r.r - r.l) > o.maxLines then
+      add(o, string.format('"%s" needs more than %d lines at %d wide', M.Plain(o.text), o.maxLines, r.r - r.l))
+    elseif (r.r - r.l) + 1 < natural and not o.wrap then
+      local inRow = p and p.kind == "Button" and not p.isButton -- a clickable list row: "..." is expected
+      local msg = string.format('"%s" is cut off at %d wide (needs %d)', M.Plain(o.text), r.r - r.l, natural)
+      if inRow then notes[#notes + 1] = name .. ": " .. msg else add(o, msg) end
+    end
+    local box = o.parent
+    while box and not box.fname do box = box.parent end
+    local br = box and M.Rect(box) or rootR
+    local above = (box == root) and 34 or 1 -- the tabs sit on the window's top edge
+    if br and (r.l < br.l - 1 or r.r > br.r + 1 or r.b > br.b + 1 or r.t < br.t - above) then
+      add(o, string.format('"%s" goes outside the window', M.Plain(o.text)))
+    end
+  end
+  for _, o in ipairs(M.all) do
+    if visible(o) and within(o, root) and M.Rect(o) and o.mixedAnchors then
+      add(o, "\"" .. M.Plain(o.text):sub(1, 30) .. "\" is anchored by its middle and an edge on the same axis (use a corner point, e.g. BOTTOMRIGHT, not RIGHT)")
+    end
+  end
+  -- Text running into other text (not its own button)
+  for i = 1, #texts do
+    for j = i + 1, #texts do
+      local a, b = texts[i], texts[j]
+      local ra, rb = a.r, b.r
+      if a.o.buttonText then ra = M.Rect(a.o.parent) or ra end
+      if b.o.buttonText then rb = M.Rect(b.o.parent) or rb end
+      -- text drawn width, not the box it may sit in
+      local function ink(t, r)
+        if t.o.buttonText then return r end
+        local w = math.min(r.r - r.l, M.TextWidth(t.o.text, t.o.font))
+        local l = r.l
+        if t.o.justifyH == "RIGHT" then l = r.r - w elseif t.o.justifyH == "CENTER" then l = r.l + ((r.r - r.l) - w) / 2 end
+        return { l = l, r = l + w, t = r.t, b = r.b }
+      end
+      if overlap(ink(a, ra), ink(b, rb), 2) then
+        add(a.o, string.format('"%s" runs into "%s"', M.Plain(a.o.text):sub(1, 40), M.Plain(b.o.text):sub(1, 40)))
+      end
+    end
+  end
+  -- Buttons running into each other
+  local buttons = {}
+  for _, o in ipairs(M.all) do
+    if (o.isButton or o.isCheck or o.isEdit) and visible(o) and within(o, root) then
+      local r = M.Rect(o)
+      if r and r.r > r.l then buttons[#buttons + 1] = { o = o, r = r } end
+    end
+  end
+  for i = 1, #buttons do
+    for j = i + 1, #buttons do
+      if overlap(buttons[i].r, buttons[j].r, 3) then
+        add(buttons[i].o, "overlaps another control [" .. describe(buttons[j].o) .. "]")
+      end
+    end
+  end
+  -- Text running into a button, edit box or check box (not its own)
+  for _, t in ipairs(texts) do
+    if not t.o.buttonText then
+      local r = t.r
+      local w = math.min(r.r - r.l, M.TextWidth(t.o.text, t.o.font))
+      local l = r.l
+      if t.o.justifyH == "RIGHT" then l = r.r - w elseif t.o.justifyH == "CENTER" then l = r.l + ((r.r - r.l) - w) / 2 end
+      local ink = { l = l, r = l + w, t = r.t, b = r.b }
+      for _, c in ipairs(buttons) do
+        if not within(t.o, c.o) and overlap(ink, c.r, 2) then
+          add(t.o, string.format('"%s" runs into a control [%s]', M.Plain(t.o.text):sub(1, 40), describe(c.o)))
+        end
+      end
+    end
+  end
+  for _, s in ipairs(found) do problems[#problems + 1] = name .. ": " .. s end
+  screens[#screens + 1] = name
+  dump(name, root)
+end
+
+-- Screens -------------------------------------------------------------------------------------
+fire("AUCTION_HOUSE_SHOW")
+runTimers()
+local main = _G.MerchantsHandFrame
+main:ClearAllPoints(); main:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -20)
+
+ns.Window.Show("search")
+ns.SearchPanel.Run("cloth; potion; blade")
+for _ = 1, 4 do fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+runTimers()
+check("search-results", main)
+local rows = ns.Browse.rows
+local function pick(id) for _, r in ipairs(rows) do if r.id == id then return r end end end
+if pick(2589) then ns.SearchPanel.Select(pick(2589)); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589) end
+check("search-commodity-picked", main)
+if pick(1200) then ns.SearchPanel.Select(pick(1200)); fire("ITEM_SEARCH_RESULTS_UPDATED", pick(1200).key) end
+check("search-item-picked", main)
+ns.SearchPanel.ToggleFilters(true)
+check("search-filters", main)
+ns.SearchPanel.ToggleFilters(false)
+ns.SearchPanel.ShowView("favorites")
+check("search-favorites", main)
+ns.SearchPanel.ShowView("results")
+
+ns.Window.Show("post")
+local post = ns.PostWindow.Refresh() or {}
+check("sell-list", main)
+for _, r in ipairs(post) do if r.id == 22861 then ns.PostWindow.Select(r) end end
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 22861)
+check("sell-commodity", main)
+for _, r in ipairs(post) do if r.id == 1200 then ns.PostWindow.Select(r) end end
+fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1200, itemLevel = 115 })
+check("sell-gear", main)
+for _, r in ipairs(post) do if r.id == 22457 then ns.PostWindow.Select(r) end end
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 22457)
+local pf = _G.MerchantsHandPost
+pf.price:SetText("1"); ns.PostWindow.Post()
+check("sell-low-price-guard", main)
+
+ns.Window.Show("auctions")
+ns.Owned.Refresh(true)
+fire("OWNED_AUCTIONS_UPDATED")
+runTimers()
+for id in pairs(results) do fire("COMMODITY_SEARCH_RESULTS_UPDATED", id) end
+for id, it in pairs(ITEMS) do if not it[5] then fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = id }) end end
+runTimers()
+check("auctions", main)
+local arows = ns.AuctionsPanel.Rows()
+if arows[1] then ns.AuctionsPanel.Select(arows[1]) end
+check("auctions-picked", main)
+
+ns.SettingsPanel.Open()
+local sp = _G.MerchantsHandSettings
+check("settings", sp)
+
+-- Report and dump -----------------------------------------------------------------------------
+
+for _, e in ipairs(ns.Errors()) do problems[#problems + 1] = "error: " .. e end
+local seenNote = {}
+for _, nt in ipairs(notes) do local k = nt:gsub("^[^:]*: ", ""); if not seenNote[k] then seenNote[k] = true; print("note  " .. k) end end
+for _, p in ipairs(problems) do print(p) end
+print(#problems == 0 and "ui check passed" or (#problems .. " UI problems"))
+os.exit(#problems == 0 and 0 or 1)
