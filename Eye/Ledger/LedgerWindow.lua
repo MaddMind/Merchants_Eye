@@ -261,6 +261,10 @@ local function build()
   frame.restock:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 5)
   frame.reset = W.Button(frame, "Reset", 70, function() LG.Reset() end)
   frame.reset:SetPoint("RIGHT", frame.restock, "LEFT", -W.GAP, 0)
+  if not ns.Modules.IsOn("vendor") then -- the restock list is the vendor module's
+    frame.restock:Hide()
+    frame.reset:ClearAllPoints(); frame.reset:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 5)
+  end
   frame.reset:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Reset the ledger", 1, 0.82, 0)

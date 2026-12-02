@@ -565,6 +565,26 @@ do
   ns.InventoryWindow.Refresh = orig
 end
 
+-- Leftover buttons for switched-off parts are hidden.
+do
+  local ns = run({ "vendor" })
+  ns.MainWindow.Open("ledger")
+  check(not _G.MerchantsEyeLedger.restock:IsShown(), "vendor off: no Restock button on the ledger")
+end
+do
+  local ns = run({ "ledger" })
+  ns.MainWindow.Open("shopping")
+  check(not _G.MerchantsEyeList.ledger:IsShown(), "ledger off: no Ledger button on the shopping list")
+end
+do
+  local ns, _, _, M = run({ "sell" })
+  auctionHouse({})
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.Window.Show("auctions")
+  local af = _G.MerchantsHandAuctions
+  check(af and not af.repostAll:IsShown(), "sell off: no Cancel to repost buttons")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

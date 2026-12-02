@@ -110,7 +110,7 @@ local function drawDetail()
   for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
   d.lose:SetText(P.LoseText(sel))
   d.state:SetText(P.StatusText(sel))
-  if sel.sold then d.sell:Hide() else d.sell:Show() end
+  d.sell:SetShown(not sel.sold and ns.Modules.IsOn("sell")) -- Sell more opens the Sell tab
 end
 
 function P.Draw()
@@ -385,6 +385,8 @@ local function build(parent)
   f.cancelAll:SetPoint("TOPLEFT", 12, -280)
   f.repostAll = W.Button(db, "Cancel to repost next", half, function() P.CancelNext(true) end)
   f.repostAll:SetPoint("LEFT", f.cancelAll, "RIGHT", 4, 0)
+  -- Reposting waits in the Sell tab: without it, only plain cancels.
+  if not ns.Modules.IsOn("sell") then f.repost:Hide(); f.repostAll:Hide() end
   local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
   div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
   f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 76); f.summary:SetWidth(848 - DX - 24)
