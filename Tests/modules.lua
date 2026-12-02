@@ -640,6 +640,37 @@ do
   end
 end
 
+-- Recipe panel: the crafts box while it has keyboard focus (a click on +/- leaves the focus in
+-- the box, as in the game). A redraw keeps what is being typed; +/- show and keep the real count;
+-- a count typed for one recipe is not given to the next one picked.
+do
+  local ns, _, _, M = run({})
+  ProfessionsFrame:Show()
+  M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
+  local P = ns.DetailPanel
+  P.SetCollapsed(false)
+  P.Select(77)
+  local panel = _G.MerchantsEyePanel
+  local box = panel.shop.count
+  P.SetCrafts(1)
+  box:SetFocus() -- clicked into, nothing typed
+  panel.shop.plus:Click(); panel.shop.plus:Click(); panel.shop.plus:Click()
+  check(P.Crafts() == 4 and box:GetText() == "4", "panel: + with the box focused shows the real count: " .. P.Crafts() .. " / " .. box:GetText())
+  box:ClearFocus()
+  check(P.Crafts() == 4, "panel: focus leaving does not undo +: " .. P.Crafts())
+  M.Type(box, "15")
+  P.Refresh()
+  check(box:GetText() == "15", "panel: a redraw keeps the count being typed: " .. box:GetText())
+  box._scripts.OnEnterPressed(box)
+  check(P.Crafts() == 15 and not box:HasFocus(), "panel: Enter saves the typed count: " .. P.Crafts())
+  M.Type(box, "20")
+  P.Select(78)
+  check(P.Crafts() == 1 and box:GetText() == "1", "panel: the next recipe keeps its own count: " .. P.Crafts() .. " / " .. box:GetText())
+  P.Select(77)
+  check(P.Crafts() == 20, "panel: the count typed for a recipe is saved for it: " .. P.Crafts())
+  check(#ns.Diagnostics.Errors() == 0, "panel focus: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 -- Hand: picking an item the list did not ask for starts at 1, not the last item's amount; the
 -- "hide the game AH" switch leaves the game's window alone while Hand is closed.
 do
