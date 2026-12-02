@@ -817,10 +817,12 @@ do
   pf.listings[1].scripts.OnClick(pf.listings[1])
   check(pf.price.text == "50c", "clicking a listing uses its price: " .. pf.price.text)
   pf.durations[1].scripts.OnClick(pf.durations[1])
-  check(ns.hand.settings.post.duration == 1 and pf.durations[1].text:find("ffd100", 1, true), "duration picked and lit")
+  check(ns.hand.settings.post.duration == 1 and pf.durations[1].text:find("55ff55", 1, true), "duration picked and lit green")
+  check(not pf.durations[2].text:find("|c", 1, true), "the other durations stay plain")
   check(pf.sum[3].text ~= "" and pf.sum[4].text ~= "", "you get and deposit shown")
   pf.modes[2].scripts.OnClick(pf.modes[2])
   check(ns.hand.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
+  check(pf.modes[2].text:find("55ff55", 1, true) and not pf.modes[1].text:find("55ff55", 1, true), "the picked pricing is lit green")
   ns.hand.settings.post.duration = 3
   fire("AUCTION_HOUSE_CLOSED")
 end
