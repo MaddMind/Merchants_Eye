@@ -282,11 +282,12 @@ local function onPurchase(kind, id, extra, o)
 end
 -- Every purchase, heard before anyone else (so Hand's tab reads what is left after it): it is
 -- counted on the list, and the list's Buy buttons follow one started in Hand (greyed while it
--- runs).
+-- runs). A purchase in Hand moves the list's queue along when it covered the material it is on.
 local function onAnyPurchase(kind, id, extra, o)
   if kind == "bought" and o then record(o.id, o.qty or 1, o.bagBefore) end
   if o and o.from == "list" then return end -- the list's own: onPurchase
-  if frame and frame:IsShown() then LW.Refresh() end
+  if kind == "bought" and queue then LW.Refresh(); step() -- the material it is on may be done
+  elseif frame and frame:IsShown() then LW.Refresh() end
 end
 -- (Hand's files load after this one, so the listeners are added at login.)
 On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase, true) end)

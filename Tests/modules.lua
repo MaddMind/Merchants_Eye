@@ -538,6 +538,23 @@ do
   check(not leftText(ns):find(RUNE .. "x", 1, true), "sync: their runecloth is off the list: " .. leftText(ns))
   check(#ns.Diagnostics.Errors() == 0, "sync R6: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
+-- R8: the list's buy popup is on a material that Hand then buys: the popup moves on, not "0 x".
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.ListWindow.BuyItems({ MAGEWEAVE })
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", MAGEWEAVE); M.Settle()
+  local pop = _G.MerchantsEyeBuyPopup
+  check(pop:IsShown() and pop.primary:GetText() == "Buy", "sync: the list offers to buy")
+  handBuy(ns, M, MAGEWEAVE, "24", 250)
+  check(not pop:IsShown(), "sync: Hand bought it all: the popup is done, not left on 0 x: " .. tostring(pop.heading._text))
+  check(_G.MerchantsEyeList.buyAll:GetText() == "Buy all", "sync: the list's queue is finished")
+  check(#ns.Diagnostics.Errors() == 0, "sync R8: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 -- Hand's "Shopping list" button searches the same materials and amounts as the list window's
 -- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
 do
