@@ -103,6 +103,14 @@ function Modules.Start()
   ns.Events.Activate(Modules.IsOn)
 end
 
+-- The logged-in character's realm and faction set (Core/Faction.lua) goes in place first thing at
+-- login, before any module records into it (the ledger's gold reading, for one). ADDON_LOADED
+-- already does this when the faction is known by then. Registered here, the first file after
+-- Events.lua, because handlers for one event run in file-load order.
+ns.On("PLAYER_LOGIN", function()
+  if ns.db and ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
+end)
+
 -- The event function for one module's files: On(event, fn).
 function Modules.On(id)
   return function(event, fn) ns.Events.Add(event, fn, id) end

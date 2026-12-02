@@ -272,6 +272,31 @@ do
   check(ns.HandConfig.Import(h, { settings = { post = { undercut = 99 } } }) == false and h.settings.post.undercut == 5, "import: only once")
 end
 
+-- The faction is not known yet at ADDON_LOADED: the login swap to this character's market runs
+-- before anything records, so the first gold reading lands in this market's gold log.
+do
+  local M = prelude()
+  MerchantsHandAPI, MerchantsHandDB, MerchantsEyeAPI = nil, nil, nil
+  local faction
+  UnitFactionGroup = function() return faction end
+  MerchantsEyeDB = { market = "Nightslayer/Alliance", gold = { ["Allyalt-Nightslayer"] = { { t = 1, m = 5 } } } }
+  local ns = {}
+  for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
+    if not line:match("^##") and line:match("%.lua$") then assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns) end
+  end
+  M.FireEvent("ADDON_LOADED", "MerchantsEye")
+  check(ns.db.market == "Nightslayer/Alliance", "faction unknown at load: saved market kept until login")
+  faction = "Horde"
+  M.FireEvent("PLAYER_LOGIN")
+  M.Settle()
+  local horde, ally = ns.db.gold, ns.db.byMarket["Nightslayer/Alliance"].gold
+  check(ns.db.market == "Nightslayer/Horde", "login: this character's market in place")
+  check(horde["Ajtrader-Nightslayer"] ~= nil, "login: the gold reading is in this market's log")
+  check(ally["Allyalt-Nightslayer"] ~= nil and ally["Ajtrader-Nightslayer"] == nil, "login: the other market's log is untouched")
+  check(#ns.Diagnostics.Errors() == 0, "faction at login: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+  UnitFactionGroup = nil
+end
+
 -- One purchase path: the shopping list buys through Hand's ns.Buy, and only while "buy" is on.
 do
   local ns = run({ "buy" })

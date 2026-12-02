@@ -32,8 +32,8 @@ function ns.CheckOldHand()
 end
 ns.On("ADDON_LOADED", function(_, loaded) if loaded == "MerchantsHand" then ns.CheckOldHand() end end)
 
+-- The realm and faction set was already put in place at login by Core/Modules.lua, before the modules ran.
 ns.On("PLAYER_LOGIN", function()
-  if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
   ns.CheckOldHand()
   if ns.Modules.Blocked() then
     ns.Print(ns.Modules.Blocked())
