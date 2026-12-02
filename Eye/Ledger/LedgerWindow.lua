@@ -133,7 +133,11 @@ function LG.Refresh()
       if s.bought > 0 and s.sold > 0 and matches(s.name) then data[#data + 1] = s end
     end
   else
-    for _, e in ipairs(ns.Ledger.History(ns.db.ledger, from, 500)) do if matches(e.name) then data[#data + 1] = e end end
+    -- the newest 500 that match the search (searching first, so older matches are found too)
+    for _, e in ipairs(ns.Ledger.History(ns.db.ledger, from)) do
+      if #data >= 500 then break end
+      if matches(e.name) then data[#data + 1] = e end
+    end
     for _, f in ipairs(ns.Ledger.Failed(ns.db.ledger, from)) do
       if matches(f.name) then f.kind = "fail"; data[#data + 1] = f end
     end
@@ -145,15 +149,21 @@ function LG.Refresh()
   list:SetEmpty(filter ~= "" and ("Nothing matches \"" .. filter .. "\"")
     or view == "resales" and "Nothing both bought and sold in this period" or "Nothing recorded yet")
   list:SetRows(data)
-  drawDetail(ns.Ledger.Totals(ns.Ledger.Summary(ns.db.ledger, from)))
+  -- The totals add up what the search shows (everything when there is no search).
+  local sums = {}
+  for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do if matches(s.name) then sums[#sums + 1] = s end end
+  drawDetail(ns.Ledger.Totals(sums))
   return #data
 end
 
-function LG.SetView(v) view = v; sel = nil
-  if frame and frame.itemList then frame.itemList.offset = 0; frame.resaleList.offset = 0; frame.histList.offset = 0 end end
+-- A new view, search or period starts its list at the top.
+local function toTop()
+  if frame and frame.itemList then frame.itemList.offset = 0; frame.resaleList.offset = 0; frame.histList.offset = 0 end
+end
+function LG.SetView(v) view = v; sel = nil; toTop() end
 function LG.Select(r) sel = r; if frame then LG.Refresh() end end
-function LG.SetFilter(t) filter = t or ""; if frame then LG.Refresh() end end
-function LG.SetPeriod(p) S().period = p; S().periodPicked = true; sel = nil; if frame then LG.Refresh() end end
+function LG.SetFilter(t) filter = t or ""; toTop(); if frame then LG.Refresh() end end
+function LG.SetPeriod(p) S().period = p; S().periodPicked = true; sel = nil; toTop(); if frame then LG.Refresh() end end
 -- From a Summary row: the item on the By item tab, picked.
 function LG.ShowItem(it) view = "items"; filter = ""; if frame then frame.search:SetText(""); frame.itemList.offset = 0 end
   sel = { name = it.name }; if frame then LG.Refresh() end end

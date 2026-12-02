@@ -516,6 +516,30 @@ do
   check(#ns.Diagnostics.Errors() == 0, "buy off, My Auctions: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- Ledger history: the search looks past the newest 500 trades, the totals follow the search, and
+-- a new search starts at the top.
+do
+  local ns = run({})
+  local now = time()
+  ns.Ledger.Add(ns.db.ledger, { t = now - 3000, kind = "buy", src = "vendor", id = 4338, name = "Old Thing", qty = 1, total = 700 })
+  for i = 1, 600 do
+    ns.Ledger.Add(ns.db.ledger, { t = now - 1000 + i, kind = "buy", src = "vendor", id = 2589, name = "Linen Cloth", qty = 1, total = 10 })
+  end
+  ns.MainWindow.Open("ledger"); ns.LedgerWindow.SetPeriod("all"); ns.LedgerWindow.SetView("history")
+  ns.LedgerWindow.SetFilter("old thing")
+  check(ns.LedgerWindow.Refresh() == 1, "ledger: a search finds a trade older than the newest 500")
+  local function totalSpent()
+    local fr = _G.MerchantsEyeLedger
+    for _, row in ipairs(fr and fr.totals or {}) do if row.label._text == "Total spent" then return row.value._text end end
+  end
+  local searched = totalSpent()
+  ns.LedgerWindow.SetFilter("")
+  check(searched ~= nil and searched ~= totalSpent(), "ledger: the totals add up what the search shows: " .. tostring(searched) .. " / " .. tostring(totalSpent()))
+  _G.MerchantsEyeLedger.histList.offset = 200
+  ns.LedgerWindow.SetFilter("linen")
+  check(_G.MerchantsEyeLedger.histList.offset == 0, "ledger: a new search starts at the top")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")
