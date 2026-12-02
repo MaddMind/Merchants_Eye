@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
-  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Ledger/Report.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua" }) do
+  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -564,6 +564,98 @@ do
   eq(RP.GoldSeries(log, "B", 0, 2 * D)[1].money, nil, "no reading yet")
 end
 
+
+-- Crafted items costed from their materials (Azure gloves from Heavy Leather bought on the AH)
+do
+  local LG, RP, CC = ns.Ledger, ns.Report, ns.LedgerCraftCost
+  local D = 86400
+  local names = { [10] = "Heavy Leather", [11] = "Fine Thread", [20] = "Azure Gloves", [30] = "Heavy Armor Kit",
+    [40] = "Mystery Trinket", [50] = "Bag of Odd Things" }
+  local ids = {}
+  for id, n in pairs(names) do ids[n:lower()] = id end
+  local recipes = { [20] = 200, [30] = 300, [50] = 500 }
+  local models = {
+    [200] = { outputMin = 1, outputMax = 1, reagents = { { id = 10, qty = 6 }, { id = 11, qty = 2 } } },
+    [300] = { outputMin = 1, outputMax = 3, reagents = { { id = 10, qty = 5 } } }, -- makes 1-3, 2 on average
+    [500] = { outputMin = 1, outputMax = 1, reagents = { { id = 10, qty = 1 }, { id = 99, qty = 1 } } }, -- 99 has no price
+  }
+  local market = { [10] = { 500, "listing" }, [11] = { 50, "vendor" } }
+  local deps = { recipeFor = function(id) return recipes[id] end, model = function(rid) return models[rid] end,
+    price = function(id) local m = market[id]; if m then return m[1], m[2] end end,
+    idByName = function(n) return ids[n:lower()] end, name = function(id) return names[id] end }
+  local led = LG.New({})
+  -- 12 Heavy Leather bought last week on the AH (300c and 340c each: 320c average); thread never bought
+  LG.Add(led, { t = 1 * D, kind = "buy", src = "ah", name = "Heavy Leather", qty = 6, total = 1800 })
+  LG.Add(led, { t = 2 * D, kind = "buy", src = "ah", id = 10, name = "Heavy Leather", qty = 6, total = 2040 })
+  -- sale mails carry the name only
+  LG.Add(led, { t = 9 * D, kind = "sell", src = "ah", name = "Azure Gloves", qty = 2, total = 10000, fee = 500 })
+  LG.Add(led, { t = 9 * D + 10, kind = "sell", src = "ah", name = "Heavy Armor Kit", qty = 4, total = 8000, fee = 400 })
+  LG.Add(led, { t = 9 * D + 20, kind = "sell", src = "ah", name = "Mystery Trinket", qty = 1, total = 3000, fee = 150 })
+  LG.Add(led, { t = 9 * D + 30, kind = "sell", src = "ah", name = "Bag of Odd Things", qty = 1, total = 900, fee = 45 })
+  local cc = CC.Resolver(led, deps)
+  local unit, detail = cc(nil, "Azure Gloves")
+  eq(unit, 6 * 320 + 2 * 50, "gloves: leather at what you paid, thread at the vendor price")
+  eq(detail.materials[1].how, "paid", "leather price is what you paid"); eq(detail.materials[1].unit, 320, "average paid over both buys")
+  eq(detail.materials[1].bought, 12, "all leather bought counts"); eq(detail.materials[2].how, "vendor", "thread falls back to the vendor")
+  eq(detail.materials[1].key, "heavy leather", "paid material carries its ledger key")
+  eq((cc(30)), math.floor(5 * 320 / 2 + 0.5), "multi-output: materials split over the average yield")
+  eq(select(2, cc(30)).outputQty, 2, "average of 1 to 3")
+  eq(cc(40, "Mystery Trinket"), nil, "no known recipe: no cost")
+  eq(cc(nil, "Bag of Odd Things"), nil, "a material without any price: no cost")
+  eq(cc(nil, "Nothing Known"), nil, "unknown name: no cost")
+  market[10] = { 700, "listing" }
+  local fresh = LG.New({})
+  LG.Add(fresh, { t = 1, kind = "sell", src = "ah", name = "Azure Gloves", qty = 1, total = 10000, fee = 500 })
+  eq((CC.Resolver(fresh, deps)(nil, "Azure Gloves")), 6 * 700 + 2 * 50, "never bought leather: market price")
+  eq(select(2, CC.Resolver(fresh, deps)(nil, "Azure Gloves")).materials[1].how, "listing", "market how kept")
+  market[10] = { 500, "listing" }
+  -- the summary: a period after the leather was bought still charges it
+  local sum = LG.Summary(led, 8 * D, { craftCost = CC.Resolver(led, deps) })
+  local by = {}
+  for _, s in ipairs(sum) do by[s.name] = s end
+  local g = by["Azure Gloves"]
+  eq(g.costFrom, "materials", "gloves cost from materials"); eq(g.costKnown, false, "still not a cost you paid for the item")
+  eq(g.costEach, 2020, "gloves cost each"); eq(g.profit, 9500 - 2 * 2020, "gloves profit less materials")
+  eq(#g.materials, 2, "materials listed")
+  eq(by["Heavy Armor Kit"].profit, 7600 - 4 * 800, "kits: multi-output cost")
+  eq(by["Mystery Trinket"].costFrom, nil, "unknown recipe unchanged"); eq(by["Mystery Trinket"].profit, 2850, "unknown recipe: whole sale")
+  eq(by["Bag of Odd Things"].profit, 855, "unpriced material: unchanged")
+  eq(LG.Summary(led, 8 * D)[1].costFrom, nil, "no resolver: as before")
+  -- an item bought before the period is not costed from materials, even with a recipe
+  local early = LG.New({})
+  LG.Add(early, { t = 1, kind = "buy", src = "ah", id = 20, name = "Azure Gloves", qty = 1, total = 4000 })
+  LG.Add(early, { t = 9 * D, kind = "sell", src = "ah", name = "Azure Gloves", qty = 1, total = 5000, fee = 250 })
+  local ep = LG.Summary(early, 8 * D, { craftCost = CC.Resolver(early, deps) })[1]
+  eq(ep.costFrom, nil, "bought before the period: not from materials"); eq(ep.profit, 4750, "period view unchanged")
+  local all = LG.Summary(led, nil, { craftCost = CC.Resolver(led, deps) })
+  for _, s in ipairs(all) do if s.name == "Heavy Leather" then eq(s.costFrom, "paid", "bought item: cost paid"); eq(s.costEach, 320, "paid each") end end
+  local tot = LG.Totals(sum)
+  eq(tot.profit, (9500 - 4040) + (7600 - 3200) + 2850 + 855, "totals use the materials cost")
+  eq(LG.ForItem(led, nil, "azure gloves", { craftCost = CC.Resolver(led, deps) }).profit, 5460, "for item: costed")
+  eq(LG.ForItem(led, 20, nil, { craftCost = CC.Resolver(led, deps) }), nil, "for item by an id the ledger never saw")
+  -- the report: same profit, its own kind, and used leather leaves unsold stock
+  local r = RP.Build(led, { from = 0, to = 10 * D, craftCost = CC.Resolver(led, deps) })
+  eq(r.kinds.crafted.profit, 5460 + 4400, "crafted kind"); eq(r.kinds.crafted.sales, 2, "two crafted sales")
+  eq(r.kinds.farmed.profit, 2850 + 855, "no known cost stays farmed")
+  eq(r.totals.profit, 5460 + 4400 + 2850 + 855, "report profit matches the summary")
+  eq(r.totals.costOfSold, 4040 + 3200, "materials counted as the cost of what sold")
+  eq(r.totals.spent, 3840, "spending is still the leather bought, once")
+  -- 12 leather bought; 2 gloves used 12, 4 kits used 10 (5 per craft of 2): nothing left on hand
+  eq(r.stock, 0, "used materials are not unsold stock")
+  local plainItems = {}
+  for _, it in ipairs(r.items) do plainItems[it.name] = it end
+  eq(plainItems["Azure Gloves"].costFrom, "materials", "report item marked")
+  local before = RP.Build(led, { from = 0, to = 10 * D })
+  eq(before.totals.profit, 9500 + 7600 + 2850 + 855, "no resolver: report as before")
+  eq(before.stock, 3840, "no resolver: all leather in stock")
+  -- tooltip label
+  local plainT = function(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local tl = ns.TooltipLines.Build(nil, { level = "detail", now = 1, trades = g, lines = {}, money = function(c) return C.Format(c) end })
+  local f = {}
+  for _, l in ipairs(tl) do f[#f + 1] = plainT(l.left) end
+  eq(table.concat(f, "|"):find("Your profit, less materials: +54s 60c", 1, true) ~= nil, true, "crafted tooltip line: " .. table.concat(f, "|"))
+  eq(CC.HowText("paid"), "you paid, on average", "plain how text")
+end
 
 -- Waylaid crates
 do

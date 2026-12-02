@@ -118,11 +118,30 @@ function L.InvoiceBase(kind, name, player, amount, count)
   return table.concat({ kind or "?", key(name) or "?", player or "?", tostring(amount or 0), tostring(count or 1) }, "|")
 end
 
+-- A sold item you never bought may be one you crafted: opts.craftCost(id, name) -> unitCost,
+-- detail (from LedgerCraftCost, handed in so this file stays pure) gives its cost from the
+-- materials. Sets costFrom = "materials", costEach, materials, outputQty on s; nil leaves it alone.
+-- everBought: lowercased names bought at any time (a period may start after the purchase; an item
+-- you bought is never costed from materials, the same rule as Report).
+local function fromMaterials(s, craftCost, everBought)
+  if not (craftCost and s.sold > 0 and s.bought == 0) then return end
+  if everBought and everBought[key(s.name)] then return end
+  local unit, detail = craftCost(s.id, s.name)
+  if not unit then return end
+  s.costFrom, s.costEach = "materials", unit
+  s.materials, s.outputQty = detail and detail.materials or nil, detail and detail.outputQty or nil
+  s.profit = s.revenue - s.fees - unit * s.sold
+end
+
 -- Per-item totals since `since` (unix seconds, optional). Returns an array sorted by last trade,
 -- newest first, of { name, id, bought, spent, sold, revenue, fees, deposits, last, avgCost,
--- avgSale, profit, costKnown, ahSales, failed, expired, cancelled, saleRate }. profit is net sales minus the average cost of what was sold;
--- costKnown is false when nothing was bought (farmed or crafted), so profit is the net sales.
-function L.Summary(ledger, since)
+-- avgSale, profit, costKnown, costFrom, costEach, ahSales, failed, expired, cancelled, saleRate }.
+-- profit is net sales minus the cost of what was sold. costKnown is true only when you bought the
+-- item yourself (costFrom "paid", costEach = avgCost). An item never bought but made by a recipe
+-- you know (opts.craftCost) is costed from its materials: costKnown false, costFrom "materials",
+-- costEach the cost per item, materials the detail. Otherwise (farmed, looted, unknown recipe)
+-- costFrom is nil and profit is the net sales.
+function L.Summary(ledger, since, opts)
   local by, order = {}, {}
   for _, e in ipairs(ledger.entries) do
     if not since or e.t >= since then
@@ -156,30 +175,42 @@ function L.Summary(ledger, since)
       if f.t > s.last then s.last = f.t end
     end
   end
+  local craftCost, everBought = opts and opts.craftCost, nil
+  if craftCost and since then
+    everBought = {}
+    for _, e in ipairs(ledger.entries) do if e.kind == "buy" then everBought[key(e.name) or ""] = true end end
+  end
   for _, s in ipairs(order) do
     s.avgCost = s.bought > 0 and math.floor(s.spent / s.bought + 0.5) or nil
     s.avgSale = s.sold > 0 and math.floor(s.revenue / s.sold + 0.5) or nil
     s.costKnown = s.bought > 0
+    if s.costKnown then s.costFrom, s.costEach = "paid", s.avgCost end
     local _, _, rate = L.SaleRate(s.ahSales, s.failed)
     s.saleRate = rate
     if s.sold > 0 then
       s.profit = s.revenue - s.fees - (s.costKnown and math.floor(s.spent / s.bought * s.sold + 0.5) or 0)
     end
+    fromMaterials(s, craftCost, everBought)
   end
   table.sort(order, function(a, b) if a.last ~= b.last then return a.last > b.last end return a.name < b.name end)
   return order
 end
 
--- One item's totals (by id or name), or nil when the ledger has nothing on it.
-function L.ForItem(ledger, id, name)
+-- One item's totals (by id or name), or nil when the ledger has nothing on it. opts as Summary;
+-- only this item is costed from materials (a tooltip should not price the whole ledger).
+function L.ForItem(ledger, id, name, opts)
   local k = key(name)
   for _, s in ipairs(L.Summary(ledger)) do
-    if (id and s.id == id) or (k and key(s.name) == k) then return s end
+    if (id and s.id == id) or (k and key(s.name) == k) then
+      if opts and opts.craftCost then fromMaterials(s, function(sid, sname) return opts.craftCost(sid or id, sname) end) end
+      return s
+    end
   end
   return nil
 end
 
--- Totals over a summary: spent, earned (sales less cuts), profit (summed item profits).
+-- Totals over a summary: spent, earned (sales less cuts), profit (summed item profits; a crafted
+-- item's profit already has its materials taken off, see Summary).
 function L.Totals(summary)
   local t = { spent = 0, earned = 0, profit = 0 }
   for _, s in ipairs(summary) do

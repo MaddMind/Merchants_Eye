@@ -452,6 +452,15 @@ screen("ledger-items-picked", main, function()
   local first = type(rows) == "table" and rows[1]
   if first and ns.LedgerWindow.Select then ns.LedgerWindow.Select(first) end
 end)
+-- A crafted item you never bought (Elixir of the Mongoose: Dreamfoil you bought on the AH, Purple
+-- Lotus you never bought): its cost comes from the recipe's materials and the detail box says so.
+screen("ledger-items-crafted", main, function()
+  ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.ShowItem({ name = "Elixir of the Mongoose" })
+  local note = _G.MerchantsEyeLedger.detail.note:GetText() or ""
+  if not note:find("made from materials", 1, true) or not note:find("you paid", 1, true) or not note:find("market", 1, true) then
+    problems[#problems + 1] = { screen = "ledger-items-crafted", msg = "crafted item's cost not explained: " .. note }
+  end
+end)
 screen("ledger-today", main, function() ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.SetPeriod("1") end)
 screen("ledger-all", main, function() ns.LedgerWindow.SetPeriod("all") end)
 screen("restock", main, function() MW.Open("restock") end)
