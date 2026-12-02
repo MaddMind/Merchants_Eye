@@ -14,7 +14,7 @@ local f, sel, offset, status = nil, nil, 0, ""
 local filter, show = "", "all"              -- name search; which auctions: all, undercut, lowest, sold
 local sortCol, sortDesc = "status", false
 
-local QUALITY_COLOR = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80" }
+local QUALITY_COLOR = ns.Widgets.QUALITY
 local function coloured(name, q) return "|cff" .. (QUALITY_COLOR[q or 1] or "ffffff") .. name .. "|r" end
 
 -- The status column for a row.

@@ -4,12 +4,7 @@ local _, ns = ...
 local W = {}
 ns.HandWidgets = W
 
-function W.Text(parent, template, justify)
-  local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
-  fs:SetJustifyH(justify or "LEFT")
-  if fs.SetWordWrap then fs:SetWordWrap(false) end
-  return fs
-end
+W.Text = ns.Widgets.Text -- the same as Eye's (Core/UI/Widgets.lua)
 
 -- A button whose label always fits: a label too wide for it (a count added, a client with a
 -- bigger font) drops to the small font instead of spilling over the next button.
@@ -74,8 +69,7 @@ function W.Box(parent, x, y, w, h)
   if x then b:SetPoint("TOPLEFT", x, y) end
   if w then b:SetSize(w, h) end
   if b.SetBackdrop then
-    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    b:SetBackdrop(ns.Widgets.EDGE)
     local c = W.BOX_COLOR
     b:SetBackdropColor(c[1], c[2], c[3], 1); b:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
   end
@@ -96,8 +90,7 @@ local function menuFrame()
   if menu then return menu end
   menu = CreateFrame("Frame", "MerchantsHandMenu", UIParent, "BackdropTemplate")
   menu:SetFrameStrata("DIALOG")
-  menu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  menu:SetBackdrop(ns.Widgets.EDGE)
   menu:SetBackdropColor(0.1, 0.1, 0.12, 1)
   menu:SetBackdropBorderColor(0.5, 0.5, 0.55, 1)
   menu:EnableMouse(true)
@@ -219,41 +212,8 @@ function W.Check(parent, labelText, get, set)
   return c
 end
 
--- A tab: a raised label with a border on three sides. The selected one is lit and joins the
--- panel below it (its bottom edge is covered with the panel colour). bg = the panel's colour.
-local BORDER = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-  tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
-function W.Tab(parent, label, w, onClick, bg)
-  bg = bg or { 0.06, 0.06, 0.08 }
-  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  b:SetSize(w, 26)
-  if b.SetBackdrop then b:SetBackdrop(BORDER) end
-  b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  b.label:SetPoint("CENTER", 0, -1)
-  if b.SetFontString then b:SetFontString(b.label) end
-  b:SetText(label)
-  b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 4, -4); b.hl:SetPoint("BOTTOMRIGHT", -4, 2)
-  b.hl:SetColorTexture(1, 1, 1, 0.08)
-  -- Covers the tab's own bottom edge and the panel's border under it, so the tab joins the panel.
-  b.join = b:CreateTexture(nil, "OVERLAY")
-  b.join:SetPoint("BOTTOMLEFT", 3, -4); b.join:SetPoint("BOTTOMRIGHT", -3, -4); b.join:SetHeight(8)
-  b.join:SetColorTexture(bg[1], bg[2], bg[3], 1)
-  b:SetScript("OnClick", onClick)
-  function b:SetSelected(on)
-    self.selected = on and true or false
-    if self.SetBackdropColor then
-      if on then
-        self:SetBackdropColor(bg[1], bg[2], bg[3], 1); self:SetBackdropBorderColor(0.8, 0.65, 0.3, 1)
-      else
-        self:SetBackdropColor(0.13, 0.13, 0.15, 1); self:SetBackdropBorderColor(0.4, 0.4, 0.45, 1)
-      end
-    end
-    if on then self.label:SetTextColor(1, 0.82, 0) else self.label:SetTextColor(0.7, 0.7, 0.7) end
-    self.join:SetShown(self.selected)
-  end
-  b:SetSelected(false)
-  return b
-end
+-- A tab on the top edge of a window or box: the same as Eye's (Core/UI/Widgets.lua).
+W.Tab = ns.Widgets.Tab
 
 -- A toggle button: lit when on.
 function W.Toggle(parent, label, w, get, set)
