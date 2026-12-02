@@ -199,6 +199,8 @@ local w1, w2 = ns.PostWindow.Post()
 check(w1, "post before the warning: " .. tostring(w2))
 fire("AUCTION_HOUSE_POST_WARNING")
 check(f.post.text == "Confirm" and ns.Poster.Warned(), "warning turns Post into Confirm")
+runTimers() -- the player reads the warning longer than the answer wait
+check(ns.Poster.Warned() and ns.Poster.Busy() and f.post.text == "Confirm", "a post waiting on the warning's Confirm is not given up")
 ns.PostWindow.Post()
 check(confirmed and confirmed.price == 49 and confirmed.qty == 3, "Confirm sends the same post")
 fire("AUCTION_HOUSE_AUCTION_CREATED", 2)
@@ -456,15 +458,19 @@ check(ns.SearchPanel.Need(2589) == 12 and ns.SearchPanel.Status():find("not load
 for _, r in ipairs(ns.Browse.rows) do if r.id == 2589 then ns.SearchPanel.Select(r) end end
 check(sp.qty.text == "12", "quantity filled in from the list: " .. sp.qty.text)
 
--- The Shopping list button: Eye's list, less what's in your bags
+-- The Shopping list button: what Eye's list window says is left to buy (Eye takes off what you
+-- own), nothing more is taken off here
 browseSent = {}
-EyeFeed.GetShoppingList = function() return { { rows = { { id = 2589, need = 25 } } }, { rows = { { id = 2589, need = 5 }, { id = 1200, need = 0 } } } } end
+EyeFeed.GetShoppingList = function() return { { rows = { { id = 2589, need = 25 } } } } end
+EyeFeed.GetShoppingNeeds = function() return { { id = 2589, qty = 10 }, { id = 1200, qty = 0 } } end
 GetItemCount = function(id) return id == 2589 and 20 or 0 end
 check(ns.SearchPanel.RunShoppingList() and #browseSent == 1 and ns.SearchPanel.Need(2589) == 10, "searches what's left to buy: " .. tostring(ns.SearchPanel.Need(2589)))
-GetItemCount = function() return 99 end
+EyeFeed.GetShoppingNeeds = function() return {} end
 check(not ns.SearchPanel.RunShoppingList() and ns.SearchPanel.Status():find("everything", 1, true), "nothing left to buy")
+EyeFeed.GetShoppingList = function() return {} end
+check(not ns.SearchPanel.RunShoppingList() and ns.SearchPanel.Status():find("empty", 1, true), "empty list")
 GetItemCount = nil
-EyeFeed.GetShoppingList = nil
+EyeFeed.GetShoppingList, EyeFeed.GetShoppingNeeds = nil, nil
 
 -- Closing the AH closes the window and stops searches
 fire("AUCTION_HOUSE_CLOSED")
@@ -658,6 +664,9 @@ ns.HandSettings.Update()
 local byLabel = {}
 for _, r in ipairs(ns.HandSettings.Rows()) do byLabel[r.item.label] = r end
 local db = ns.hand.settings
+-- The AH cut is set on Eye's page only; Hand's old row is gone, its saved value kept.
+for label in pairs(byLabel) do check(not label:find("Auction house cut", 1, true), "no AH cut row on Hand's page: " .. label) end
+check(db.post.cutBps ~= nil, "the old saved AH cut value is kept")
 local mode = byLabel["Price new items by"]
 mode.button.scripts.OnClick(mode.button)
 check(db.post.mode == "match" and mode.button.text == "Match the lowest", "pricing cycles: " .. tostring(db.post.mode))

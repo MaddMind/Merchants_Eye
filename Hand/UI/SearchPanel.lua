@@ -24,6 +24,7 @@ local choice = freshChoice()
 local open = {}         -- tree nodes opened
 local treeOffset = 0
 local view = "results"  -- results, favorites
+local favOffset = 0     -- favorites scrolled by (up to 25 kept, 22 rows shown)
 
 local function S() return ns.hand.settings end
 local function store()
@@ -64,6 +65,7 @@ end
 -- Exact searches for a list of items, { {id, qty, name} }, with each quantity filled in to buy.
 -- Called by Merchant's Eye's shopping list through ns.Hand.SearchItems.
 function P.RunItems(items)
+  if not ns.Modules.IsOn("buy") then return false, ns.Modules.OffMessage("buy") end
   if not f then ns.Window.Show("search") end
   local qs, wanted, missing = {}, {}, 0
   for _, it in ipairs(items or {}) do
@@ -82,7 +84,7 @@ function P.RunItems(items)
   P.ClearChoices() -- the list's searches ignore the dropdowns, so do not show stale ones
   f.box:SetText("")
   sel, picked, batch, offset = nil, nil, nil, 0
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   view = "results"
   setStatus("Shopping list: " .. #qs .. " items" .. (missing > 0 and (" (" .. missing .. " not loaded yet, try again)") or ""))
   P.Draw()
@@ -93,14 +95,16 @@ end
 function P.SearchFor(id, name)
   name = name or (id and ns.Bags.ItemInfo(id))
   if not name then return false, "That item isn't loaded yet: try again" end
+  if not ns.Modules.IsOn("buy") then return false, ns.Modules.OffMessage("buy") end
   ns.Window.Show("search")
+  if not f then return false, "The Search & Buy tab is not there" end
   local ok, err = ns.Browse.Run({ { text = name, exact = true, qualities = {}, stats = {}, source = name } })
   if not ok then setStatus("|cffff5555" .. err .. "|r"); return false, err end
   needs = {}
   P.ClearChoices()
   f.box:SetText(name .. "/exact")
   sel, picked, batch, offset = nil, nil, nil, 0
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   P.ShowView("results")
   return true
 end
@@ -114,27 +118,20 @@ function P.SetMax(id, copper)
   ns.hand.maxPrice[id] = (copper and copper > 0) and copper or nil
 end
 
--- Merchant's Eye's shopping list, less what's already in your bags, searched here: one exact
--- search per material with the quantity filled in.
+-- Merchant's Eye's shopping list, searched here: one exact search per material with the quantity
+-- filled in. The same materials and amounts as the list's own "Search in Hand" (what you own,
+-- the mailbox, vendor goods and craft-it-yourself choices are already taken into account).
 function P.RunShoppingList()
   if not ns.Eye.Available() then setStatus("|cffff5555The shopping list is switched off (/meye modules)|r"); return false, "no list" end
-  local want, order = {}, {}
-  for _, g in ipairs(ns.Eye.ShoppingList()) do
-    for _, r in ipairs(g.rows or {}) do
-      if r.id and (r.need or 0) > 0 then
-        if not want[r.id] then order[#order + 1] = r.id; want[r.id] = 0 end
-        want[r.id] = want[r.id] + r.need
-      end
-    end
-  end
-  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
   local items = {}
-  for _, id in ipairs(order) do
-    local have = count and count(id) or 0
-    local left = want[id] - (have or 0)
-    if left > 0 then items[#items + 1] = { id = id, qty = left } end
+  for _, it in ipairs(ns.Eye.ShoppingNeeds()) do
+    if it.id and (it.qty or 0) > 0 then items[#items + 1] = { id = it.id, qty = it.qty } end
   end
-  if #items == 0 then setStatus(#order == 0 and "The shopping list is empty" or "You have everything on the shopping list"); P.Draw(); return false, "nothing" end
+  if #items == 0 then
+    setStatus(#ns.Eye.ShoppingList() == 0 and "The shopping list is empty" or "You have everything on the shopping list")
+    P.Draw()
+    return false, "nothing"
+  end
   return P.RunItems(items)
 end
 
@@ -149,7 +146,7 @@ function P.Run(text)
   if full ~= "" then Q.Remember(store().recent, full, 10) end
   needs = {}
   sel, picked, batch, offset = nil, nil, nil, 0
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   P.ShowView("results")
   return true
 end
@@ -160,10 +157,11 @@ end
 
 function P.Select(row)
   sel, picked, batch = row, nil, nil
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   local max = P.MaxFor(row.id)
   f.maxEach:SetText(max and C.Format(max) or "")
-  f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or (f.qty:GetText() ~= "" and f.qty:GetText() or "1"))
+  -- what the shopping list asked for, else 1: never the last item's amount, which may be dear here
+  f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or "1")
   if row.commodity then
     ns.Search.Queue({ row.id }, true)
   else
@@ -226,8 +224,9 @@ local function drawFavorites()
   local items = {}
   for _, t in ipairs(st.saved) do items[#items + 1] = { text = t, saved = true } end
   for _, t in ipairs(st.recent) do items[#items + 1] = { text = t } end
+  favOffset = math.max(0, math.min(favOffset, #items - #f.favRows))
   for i, b in ipairs(f.favRows) do
-    local it = items[i]
+    local it = items[i + favOffset]
     b.item = it
     if it then
       b.text:SetText((it.saved and "|cffffd100*|r  " or "    ") .. it.text)
@@ -338,6 +337,9 @@ function P.HistoryText(id)
   return table.concat(parts, "   ")
 end
 
+-- What Buy says while the shopping list has a purchase open (one purchase at a time).
+local LIST_BUSY = "The shopping list is buying: confirm or cancel it there first"
+
 local function drawDetail()
   local d = f.detail
   for _, l in ipairs(d.listings) do l:Hide() end
@@ -387,14 +389,19 @@ local function drawDetail()
     end
   end
   local o = ns.Buy.order
-  if phase == "quoted" and o and o.id == sel.id then
+  local ours = ns.Buy.Owner() == "search"
+  if o and not ours then
+    -- the shopping list's purchase: not this tab's to confirm
+    f.buy:SetText("Buy"); f.buy:Disable()
+    setStatus(LIST_BUSY)
+  elseif phase == "quoted" and o and o.id == sel.id then
     f.buy:SetText("Confirm"); f.buy:Enable()
     if batch and batch.id == sel.id and batch.left == batch.want then
       setStatus("Confirm to buy " .. batch.want .. ", cheapest first, about " .. C.Coins(batch.estimate) .. ": then one click per item")
     else
       setStatus((ns.Buy.Rose(o) and "|cffff7755Price rose since the search: |r" or "") .. "Confirm to pay " .. C.Coins(o.total))
     end
-  elseif phase == "quoting" or phase == "buying" then
+  elseif ours and (phase == "quoting" or phase == "buying") then
     f.buy:SetText(phase == "quoting" and "Asking..." or "Buying..."); f.buy:Disable()
   elseif batch and batch.id == sel.id and batch.left > 0 then
     f.buy:SetText(picked and ("Buy next " .. C.Short(picked.buyout)) or "Loading..."); if picked then f.buy:Enable() else f.buy:Disable() end
@@ -571,13 +578,13 @@ local function build(parent)
   d.info = W.Text(rv); d.info:SetPoint("TOPLEFT", 0, dy - 18); d.info:SetWidth(LIST_W)
   d.qtyLabel = W.Text(rv); d.qtyLabel:SetPoint("TOPLEFT", 0, dy - 40); d.qtyLabel:SetText("Buy how many")
   f.qty = W.Edit(rv, 60, true); f.qty:SetPoint("TOPLEFT", 90, dy - 36)
-  f.qty:SetScript("OnTextChanged", function(_, user) if user then batch = nil end; ns.Buy.Cancel(); drawDetail() end)
+  f.qty:SetScript("OnTextChanged", function(_, user) if user then batch = nil end; ns.Buy.Cancel("search"); drawDetail() end)
   f.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   d.qty = f.qty
   d.maxLabel = W.Text(rv); d.maxLabel:SetPoint("TOPLEFT", 162, dy - 40); d.maxLabel:SetText("Max each")
   f.maxEach = W.Edit(rv, 80); f.maxEach:SetPoint("TOPLEFT", 222, dy - 36)
   f.maxEach:SetScript("OnTextChanged", function(self, user)
-    if user and sel then P.SetMax(sel.id, C.Parse(self:GetText())); batch = nil; ns.Buy.Cancel(); drawDetail() end
+    if user and sel then P.SetMax(sel.id, C.Parse(self:GetText())); batch = nil; ns.Buy.Cancel("search"); drawDetail() end
   end)
   d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 312, dy - 40); d.cost:SetWidth(330)
   d.listings = {}
@@ -688,6 +695,8 @@ local function build(parent)
   label(sv, "|cffffd100*|r Favorites, then recent searches. Click to run; right-click to remove.", 0, 0, "GameFontHighlightSmall")
   f.favEmpty = label(sv, "Nothing yet: run a search, or Save to favorites.", 0, -22, "GameFontDisableSmall")
   f.favRows = {}
+  sv:EnableMouseWheel(true)
+  sv:SetScript("OnMouseWheel", function(_, delta) favOffset = math.max(0, favOffset - delta * 3); drawFavorites() end)
   for i = 1, 22 do
     local b = CreateFrame("Button", nil, sv)
     b:SetSize(LIST_W, 16); b:SetPoint("TOPLEFT", 0, -20 - (i - 1) * 17)
@@ -709,8 +718,13 @@ end
 
 function P.Buy()
   if not sel then return false end
-  if ns.Buy.Phase() == "quoted" then
-    local ok, why = ns.Buy.Confirm()
+  local o = ns.Buy.order
+  if o and ns.Buy.Owner() ~= "search" then
+    setStatus(LIST_BUSY); P.Draw()
+    return false, LIST_BUSY
+  end
+  if ns.Buy.Phase() == "quoted" and o.id == sel.id then
+    local ok, why = ns.Buy.Confirm("search")
     if not ok then setStatus("|cffff5555" .. why .. "|r") end
     P.Draw()
     return ok, why
@@ -736,7 +750,7 @@ function P.Buy()
       return false, "above max"
     end
     ok, why = ns.Buy.ArmItem(sel.id, picked)
-    if ok then ok, why = ns.Buy.Confirm() end
+    if ok then ok, why = ns.Buy.Confirm("search") end
   else
     local w, qty = P.Estimate()
     if not w then return false, "Type how many" end
@@ -827,8 +841,20 @@ end)
 ns.Search.Listen(function(id)
   if sel and sel.commodity and (id == nil or id == sel.id) then P.Draw() end
 end)
+ns.Buy.Watch(function(kind, id, info, o)
+  if not (o and o.from) then return end -- this tab's own: onUpdate below
+  if kind ~= "quoting" and kind ~= "quoted" and kind ~= "buying" and status == LIST_BUSY then setStatus("") end
+  P.Draw()
+end)
 ns.Buy.onUpdate = function(kind, id, info)
   if kind == "bought" then
+    -- What the shopping list asked for goes down by what was bought, so it is not bought twice.
+    local got = type(info) == "table" and (info.qty or (info.auction and info.auction.quantity)) or 1
+    if needs[id] then
+      needs[id] = needs[id] - got
+      if needs[id] <= 0 then needs[id] = nil end
+      if f and sel and sel.id == id and not batch then f.qty:SetText(needs[id] and tostring(needs[id]) or "") end
+    end
     if batch and batch.id == id and info and info.kind == "item" then
       batch.left = batch.left - 1
       if batch.left > 0 then

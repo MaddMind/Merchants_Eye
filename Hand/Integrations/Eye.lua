@@ -19,5 +19,6 @@ function Eye.SoldPerDay(id) return call("GetSoldPerDay", id) end
 function Eye.CostBasis(id, name) return call("GetCostBasis", id, name) end
 function Eye.CutBps() return call("GetAuctionCutBps") end
 function Eye.ShoppingList(name) return call("GetShoppingList", name) or {} end
+function Eye.ShoppingNeeds() return call("GetShoppingNeeds") or {} end
 
 return Eye

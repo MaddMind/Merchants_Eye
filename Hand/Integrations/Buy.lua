@@ -16,14 +16,21 @@ Buy.RISE_WARN = 1.10 -- warn when a quote is over 10% above what the search show
 
 -- Who hears about a purchase: Buy.onUpdate (the Search & Buy tab) for its own, and the listener
 -- registered for the order's from (Buy.Listen("list", fn)) for the others. fn(kind, id, info, order).
-Buy.listeners = {}
+-- Watchers (Buy.Watch(fn)) hear about every purchase, whoever started it, so a window can grey
+-- its Buy buttons while the other one buys, and the shopping list can count what Hand bought.
+Buy.listeners, Buy.watchers = {}, {}
 function Buy.Listen(from, fn) Buy.listeners[from] = fn end
+function Buy.Watch(fn) Buy.watchers[#Buy.watchers + 1] = fn end
 local function notify(kind, a, b, o)
   local from = o and o.from or "search"
   if from == "search" then
     if Buy.onUpdate then Buy.onUpdate(kind, a, b) end
   elseif Buy.listeners[from] then
     Buy.listeners[from](kind, a, b, o)
+  end
+  for _, fn in ipairs(Buy.watchers) do
+    local ok, err = pcall(fn, kind, a, b, o)
+    if not ok then ns.Diagnostics.Record("Buy.Watch", err) end
   end
 end
 local function nowT() return GetTime and GetTime() or time() end
@@ -35,6 +42,9 @@ end
 
 function Buy.Busy() return Buy.order ~= nil end
 function Buy.Phase() return Buy.order and Buy.order.phase or nil end
+-- Who started the purchase in progress: "search" (Hand's Search & Buy tab), "list", or nil.
+function Buy.Owner() return Buy.order and (Buy.order.from or "search") or nil end
+local function mine(o, from) return from == nil or (o.from or "search") == from end
 
 local function ready()
   local AH = C_AuctionHouse
@@ -87,10 +97,12 @@ function Buy.ArmItem(id, auction)
   return true
 end
 
--- Step 2, from the Confirm click. Returns true, or false and why.
-function Buy.Confirm()
+-- Step 2, from the Confirm click. Returns true, or false and why. from: who clicked ("search" or
+-- "list"); a window only confirms its own purchase. nil confirms whatever is waiting.
+function Buy.Confirm(from)
   local o, AH = Buy.order, C_AuctionHouse
   if not (o and o.phase == "quoted") then return false, "No price to confirm" end
+  if not mine(o, from) then return false, "Another purchase is waiting for its Confirm: finish or cancel it first" end
   if o.total > money() then return false, "Not enough gold" end
   if o.kind == "commodity" then
     local left = AH.GetQuoteDurationRemaining and AH.GetQuoteDurationRemaining()
@@ -101,7 +113,7 @@ function Buy.Confirm()
     o.phase, o.bagBefore = "buying", bagCount(o.id)
     AH.ConfirmCommoditiesPurchase(o.id, o.qty)
   else
-    o.phase = "buying"
+    o.phase, o.bagBefore = "buying", bagCount(o.id)
     AH.PlaceBid(o.auction.auctionID, o.auction.buyout)
   end
   expire(o, ANSWER_WAIT, "No answer from the auction house: check your mailbox before buying again")
@@ -109,9 +121,10 @@ function Buy.Confirm()
   return true
 end
 
-function Buy.Cancel()
+-- from: who asks ("search" or "list"); a window only cancels its own purchase. nil cancels any.
+function Buy.Cancel(from)
   local o = Buy.order
-  if not o or o.phase == "buying" then return end
+  if not o or o.phase == "buying" or not mine(o, from) then return end
   Buy.order = nil
   if o.kind == "commodity" and C_AuctionHouse.CancelCommoditiesPurchase then pcall(C_AuctionHouse.CancelCommoditiesPurchase) end
   notify("cancelled", o.id, nil, o)
@@ -151,9 +164,13 @@ On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
   local o = Buy.order
   if o and o.kind == "item" and (auctionID == nil or auctionID == o.auction.auctionID) then done("bought") end
 end)
+-- A price waiting for Confirm dies with the auction house: tell whoever showed it.
 On("AUCTION_HOUSE_CLOSED", function()
   local o = Buy.order
-  if o and o.phase ~= "buying" then Buy.order = nil end
+  if o and o.phase ~= "buying" then
+    Buy.order = nil
+    notify("cancelled", o.id, nil, o)
+  end
 end)
 
 return Buy

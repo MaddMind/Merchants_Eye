@@ -89,9 +89,12 @@ function RW.Select(d) sel = d; if frame then frame.list:Draw(); drawDetail() end
 function RW.ShowGroup(k) show = k or "all"; if frame then frame.list.offset = 0; RW.Refresh() end end
 function RW.SetFilter(t) filter = t or ""; if frame then frame.list.offset = 0; RW.Refresh() end end
 -- How many of the picked item to keep on hand (nil or 0 goes back to the suggestion).
-function RW.SetTarget(v)
-  if not sel then return end
-  override(sel.key).target = (v and v > 0) and v or nil
+-- v: how many to keep (empty or 0 = back to the suggestion). key: the item it was typed for
+-- (default: the picked one).
+function RW.SetTarget(v, key)
+  key = key or (sel and sel.key)
+  if not key then return end
+  override(key).target = (v and v > 0) and v or nil
   RW.Refresh()
 end
 function RW.ToggleTracked()
@@ -144,12 +147,14 @@ local function build()
   dd.target:SetSize(46, 20); dd.target:SetAutoFocus(false); dd.target:SetNumeric(true); dd.target:SetJustifyH("CENTER")
   dd.target:SetPoint("TOPRIGHT", db, "TOPRIGHT", -12, -78)
   dd.target:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  dd.target:SetScript("OnEditFocusLost", function(self) RW.SetTarget(tonumber(self:GetText())) end)
+  -- saved for the item it was typed for (noted at the first key), even if another got picked since
+  dd.target:SetScript("OnTextChanged", function(self, user) if user and not self.key then self.key = sel and sel.key end end)
+  dd.target:SetScript("OnEditFocusLost", function(self) RW.SetTarget(tonumber(self:GetText()), self.key); self.key = nil end)
   dd.toggle = W.Button(db, "Stop tracking", 150, function() RW.ToggleTracked() end)
   dd.toggle:SetPoint("TOPLEFT", 12, -186); dd.toggle:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   dd.help = W.Text(db, "GameFontDisableSmall"); dd.help:SetPoint("BOTTOMLEFT", 12, 12); dd.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if dd.help.SetWordWrap then dd.help:SetWordWrap(true) end
-  dd.help:SetText("A merchant that sells an item you are short of marks it \"buy N\" and names it under its window.")
+  dd.help:SetText("A merchant that sells an item you are short of marks it \"buy N\" and names it under its window. Empty the Keep box to go back to the suggested amount.")
 
   frame.sub = W.Text(frame, "GameFontDisableSmall")
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)

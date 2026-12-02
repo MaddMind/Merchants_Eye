@@ -110,7 +110,7 @@ local function drawDetail()
   for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
   d.lose:SetText(P.LoseText(sel))
   d.state:SetText(P.StatusText(sel))
-  if sel.sold then d.sell:Hide() else d.sell:Show() end
+  d.sell:SetShown(not sel.sold and ns.Modules.IsOn("sell")) -- Sell more opens the Sell tab
 end
 
 function P.Draw()
@@ -238,6 +238,11 @@ end
 -- Right-click: searches the auction's item in Search & Buy, to see who else sells it and at what.
 function P.Competition(r)
   if not (r and ns.SearchPanel and ns.SearchPanel.SearchFor) then return false end
+  if not ns.Modules.IsOn("buy") then
+    setStatus("Seeing the other sellers needs Hand: Search & Buy, which is switched off")
+    P.Draw()
+    return false, "buy off"
+  end
   local ok, why = ns.SearchPanel.SearchFor(r.id, r.name)
   if not ok then setStatus("|cffff5555" .. tostring(why) .. "|r"); P.Draw() end
   return ok, why
@@ -343,7 +348,7 @@ local function build(parent)
       if self.row and GameTooltip then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(self.row.link or ns.Browse.LinkFor(self.row.key))
-        if GameTooltip.AddLine then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
+        if GameTooltip.AddLine and ns.Modules.IsOn("buy") then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
       end
     end)
@@ -380,6 +385,8 @@ local function build(parent)
   f.cancelAll:SetPoint("TOPLEFT", 12, -280)
   f.repostAll = W.Button(db, "Cancel to repost next", half, function() P.CancelNext(true) end)
   f.repostAll:SetPoint("LEFT", f.cancelAll, "RIGHT", 4, 0)
+  -- Reposting waits in the Sell tab: without it, only plain cancels.
+  if not ns.Modules.IsOn("sell") then f.repost:Hide(); f.repostAll:Hide() end
   local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
   div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
   f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 76); f.summary:SetWidth(848 - DX - 24)

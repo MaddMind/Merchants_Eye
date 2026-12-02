@@ -323,7 +323,7 @@ function Panel.Refresh()
   end
 
   -- Shopping section
-  frame.shop.count:SetText(tostring(crafts))
+  if not frame.shop.count:HasFocus() then frame.shop.count:SetText(tostring(crafts)) end -- not while typing in it
   frame.shop.missing:SetChecked(S().shopping.missingOnly)
   frame.shop.vendor:SetChecked(S().shopping.excludeVendor)
   local ownedMap, vendorSet = {}, {}

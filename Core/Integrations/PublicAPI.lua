@@ -80,6 +80,16 @@ function API.GetShoppingList(listName)
   return out
 end
 
+-- What is left to buy on the shopping list, as its window shows it: what you own (bags, the bank
+-- when that setting is on, purchases still in the mailbox) taken off, vendor goods left off, and
+-- materials you chose to craft replaced by their own materials. { {id, qty} } in list order.
+function API.GetShoppingNeeds()
+  if not (db() and db().lists and ns.Modules.IsOn("shopping") and ns.ListWindow) then return {} end
+  local out = {}
+  for _, it in ipairs(ns.ListWindow.Remaining()) do out[#out + 1] = { id = it.id, qty = it.qty } end
+  return out
+end
+
 -- A random-stat version's lowest listed price each, from an item link: copper, when it was seen
 -- (unix seconds), or nil when the link has no suffix or Eye has not seen that version listed.
 function API.GetVersionPrice(link)

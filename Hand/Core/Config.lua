@@ -14,7 +14,7 @@ Config.DEFAULTS = {
     pct = 100,             -- percent of market for "pct"
     margin = 20,           -- percent over your cost for "margin"
     duration = 2,          -- 1 = 12h, 2 = 24h, 3 = 48h
-    cutBps = 500,          -- AH cut when Merchant's Eye is not there to say (unverified on Forever)
+    cutBps = 500,          -- no longer read: the AH cut is Eye's (Profit math). Kept so saved data is unchanged
     autoOpen = true,       -- open the post window with the auction house
     favorites = {},        -- [itemID] = true: listed first in the Sell tab
     hidden = {},           -- [itemID] = true: left out of the Sell tab

@@ -207,6 +207,18 @@ function MW.ListIsAlone()
   return listAlone and f ~= nil and f:IsShown() and not f.MerchantsEyeEmbedded
 end
 
+-- Redraws what is on screen: the open tab, and the shopping list on its own. For changes that
+-- touch every window's numbers (a setting, a finished scan).
+function MW.RefreshShown()
+  local t = MW.Active() and byKey[active]
+  local mod = t and ns[t.mod]
+  if mod and mod.Refresh then
+    local ok, err = pcall(mod.Refresh)
+    if not ok then ns.Diagnostics.Record("window", err) end
+  end
+  if MW.ListIsAlone() and ns.ListWindow then ns.ListWindow.Refresh() end
+end
+
 -- Route each window's own open/close through the tabs.
 for _, t in ipairs(tabs) do
   local mod = ns[t.mod]
@@ -227,6 +239,7 @@ for _, t in ipairs(tabs) do
       mod.IsShown = function() return MW.ListIsAlone() or MW.Active() == "shopping" end
       mod.Toggle = function() if mod.IsShown() then mod.Hide() else MW.Open("shopping") end end
       mod.OpenAlone = MW.ListAlone
+      mod.IsAlone = MW.ListIsAlone
     end
   end
 end

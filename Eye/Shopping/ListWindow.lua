@@ -81,13 +81,18 @@ local function listOrder()
   local o = ns.Buy.order
   return o and o.from == "list" and o or nil
 end
-local function cancelOurs() if listOrder() then ns.Buy.Cancel() end end
+local function cancelOurs() if listOrder() then ns.Buy.Cancel("list") end end
 
 -- Starts buying the given materials (item ids), one after another.
 function LW.BuyItems(ids)
   if not ns.LiveAH.IsOpen() then message = "Open the auction house to buy"; LW.Refresh(); return end
   if not ns.Modules.IsOn("buy") then message = ns.Modules.OffMessage("buy"); LW.Refresh(); return end
-  if ns.Buy.Busy() then return end
+  if ns.Buy.Busy() then
+    message = listOrder() and "Finish the purchase in progress first"
+      or "Hand's Search & Buy tab is buying: confirm or cancel it there first"
+    LW.Refresh()
+    return
+  end
   queue, qi, message = {}, 1, nil
   local seen = {}
   for _, id in ipairs(ids) do
@@ -117,7 +122,7 @@ local function buyState()
     if o.phase == "quoting" then
       st.price = "~" .. C.Format(o.expected)
       st.detail = "Asking the auction house for the exact price..."
-      st.secondary = { "Cancel", function() ns.Buy.Cancel() end }
+      st.secondary = { "Cancel", function() ns.Buy.Cancel("list") end }
     elseif o.phase == "quoted" then
       st.price = "Pay " .. C.Format(o.total) .. "?"
       st.cost = o.total
@@ -126,10 +131,10 @@ local function buyState()
         st.warn = "That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% more than the search showed (" .. C.Format(o.expected) .. ")."
       end
       st.primary = { "Confirm", function()
-        local ok, why = ns.Buy.Confirm()
+        local ok, why = ns.Buy.Confirm("list")
         if not ok then message = why; LW.Refresh() end
       end }
-      st.secondary = { "Cancel", function() ns.Buy.Cancel() end }
+      st.secondary = { "Cancel", function() ns.Buy.Cancel("list") end }
     else
       st.price = C.Format(o.total)
       st.detail = "Buying..."
@@ -256,7 +261,22 @@ local function onPurchase(kind, id, extra, o)
     LW.Refresh()
   end
 end
-On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase) end)
+-- A purchase started in Hand's Search & Buy tab: the list's Buy buttons follow it (greyed while
+-- it runs), and a material the list still needs is kept as a receipt too, so it is not offered
+-- again while it waits in the mailbox. (plan is defined further down.)
+local plan
+local function onAnyPurchase(kind, id, extra, o)
+  if o and o.from == "list" then return end -- the list's own: onPurchase
+  if kind == "bought" and o then
+    local _, needs = plan()
+    if (needs[o.id] or 0) > 0 then
+      local qty = o.qty or (o.auction and o.auction.quantity) or 1
+      ns.Lists.AddReceipt(ns.db.mail, o.id, qty, o.bagBefore, time())
+    end
+  end
+  if frame and frame:IsShown() then LW.Refresh() end
+end
+On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase) end)
 
 -- Rows --------------------------------------------------------------------------------------
 local function buyButton(parent, width, label)
@@ -286,11 +306,18 @@ local function headRow(i)
   h.crafts:SetSize(40, 18); h.crafts:SetAutoFocus(false); h.crafts:SetNumeric(true); h.crafts:SetJustifyH("CENTER")
   h.crafts:SetPoint("RIGHT", h.buy, "LEFT", -8, 0)
   h.crafts:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  h.crafts:SetScript("OnEscapePressed", function(self) self:SetText(h.craftsValue or ""); self:ClearFocus() end)
+  h.crafts:SetScript("OnEscapePressed", function(self) self.recipeID = nil; self:SetText(h.craftsValue or ""); self:ClearFocus() end)
+  -- Saved for the recipe it was typed for (noted at the first key), even if a redraw moved this
+  -- row to another recipe meanwhile.
+  h.crafts:SetScript("OnTextChanged", function(self, user)
+    if user and not self.recipeID then self.recipeID, self.value = h.recipeID, h.craftsValue end
+  end)
   h.crafts:SetScript("OnEditFocusLost", function(self)
-    local n = tonumber(self:GetText())
-    if h.recipeID and n and n ~= h.craftsValue then
-      ns.Lists.SetCrafts(ns.db.lists, listName(), h.recipeID, math.max(1, n))
+    local n, rid = tonumber(self:GetText()), self.recipeID or h.recipeID
+    local was = self.recipeID and self.value or h.craftsValue
+    self.recipeID, self.value = nil, nil
+    if rid and n and n ~= was then
+      ns.Lists.SetCrafts(ns.db.lists, listName(), rid, math.max(1, n))
     end
     LW.Refresh()
   end)
@@ -327,10 +354,15 @@ local function matRow(i)
   r.qty:SetSize(COLS.qty - 6, 16); r.qty:SetAutoFocus(false); r.qty:SetNumeric(true); r.qty:SetJustifyH("RIGHT")
   r.qty:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP - 2, 0)
   r.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  r.qty:SetScript("OnEscapePressed", function(self) self:SetText(r.qtyValue or ""); self:ClearFocus() end)
+  r.qty:SetScript("OnEscapePressed", function(self) self.itemID = nil; self:SetText(r.qtyValue or ""); self:ClearFocus() end)
+  r.qty:SetScript("OnTextChanged", function(self, user)
+    if user and not self.itemID then self.itemID, self.value = r.itemID, r.qtyValue end
+  end)
   r.qty:SetScript("OnEditFocusLost", function(self)
-    local n = tonumber(self:GetText())
-    if n and n ~= r.qtyValue then ns.Lists.Set(ns.db.lists, listName(), r.itemID, math.floor(n)) end
+    local n, id = tonumber(self:GetText()), self.itemID or r.itemID
+    local was = self.itemID and self.value or r.qtyValue
+    self.itemID, self.value = nil, nil
+    if id and n and n ~= was then ns.Lists.Set(ns.db.lists, listName(), id, math.floor(n)) end
     LW.Refresh()
   end)
   -- Craft it / buy it, on materials you know how to make.
@@ -453,6 +485,7 @@ local function build()
   frame.clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
   frame.ledger = W.Button(frame, "Ledger", 70, function() ns.LedgerWindow.Toggle() end)
   frame.ledger:SetPoint("RIGHT", frame.clear, "LEFT", -W.GAP, 0)
+  frame.ledger:SetShown(ns.Modules.IsOn("ledger"))
 
   ns.LiveAH.onUpdate = function() if frame:IsShown() then LW.Refresh() end end
 end
@@ -474,7 +507,7 @@ end
 
 -- The list's plan. Owned = bags (and bank, by setting) plus purchases still in the mailbox;
 -- vendor goods are left off.
-local function plan()
+plan = function()
   local ownedMap, skipSet, mailMap = {}, {}, {}
   local now = time()
   local function note(id)
@@ -511,6 +544,13 @@ local function plan()
   local groups, needs = ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skipSet,
     { missingOnly = S().shopping.missingOnly, recipeOf = recipeOf, craftCheaper = craftCheaper })
   return groups, needs, mailMap
+end
+
+-- What is left to buy, { {id, qty} } in list order: the same rows the window shows. Hand's own
+-- "Shopping list" button reads this too (through MerchantsEyeAPI.GetShoppingNeeds).
+function LW.Remaining()
+  local groups, needs = plan()
+  return ns.Lists.Needs(groups, needs)
 end
 
 local function hasItems()
@@ -677,6 +717,8 @@ local function refresh()
     frame.status:SetText(message)
   elseif #merged == 0 then
     frame.status:SetText(#groups > 0 and "You have everything on the list" or "")
+  elseif not canBuy then
+    frame.status:SetText("Buying is switched off: turn on \"Hand: Search & Buy\" under Modules in the settings")
   elseif open then
     frame.status:SetText("Buy one material, a recipe's materials, or Buy all")
   else
@@ -694,7 +736,7 @@ end
 function LW.SearchInHand()
   if not ns.Modules.IsOn("buy") then return false end
   local items = {}
-  for _, it in ipairs(lastMerged or {}) do
+  for _, it in ipairs(LW.Remaining()) do
     items[#items + 1] = { id = it.id, qty = it.qty, name = ns.Items and ns.Items.Name(it.id) or nil }
   end
   if #items == 0 then return false end
@@ -768,9 +810,14 @@ On("AUCTION_HOUSE_SHOW", function()
     autoOpened = true
   end
 end)
+-- Closing the auction house closes the list only if it opened by itself and is still its own
+-- window: once the player closed it, or it went into the main window's tab, it is theirs.
 On("AUCTION_HOUSE_CLOSED", function()
   queue, qi = nil, 0
-  if autoOpened then LW.Hide() elseif LW.IsShown() then LW.Refresh() end
+  local auto = autoOpened
+  autoOpened = false
+  local alone = LW.IsAlone and LW.IsAlone() or (not LW.IsAlone and LW.IsShown())
+  if auto and alone then LW.Hide() elseif LW.IsShown() then LW.Refresh() end
 end)
 local pending = false
 local function soon()

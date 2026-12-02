@@ -2,6 +2,24 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-02 UI fixes from the review (part A)
+One purchase at a time, owned by the window that started it: Buy.Confirm(from) / Buy.Cancel(from)
+act only on the caller's order, so Hand's Buy can no longer pay for the list's quote and Hand's
+search boxes no longer cancel it; Buy.Watch(fn) tells every window about every purchase (Buy
+buttons grey while the other window buys; the list says so instead of doing nothing). A list
+material bought in Hand's tab is kept as a mail receipt (same MerchantsEyeDB.mail format) and
+Hand lowers its "need". Hand's "Shopping list" button reads the list window's own "left to buy"
+(ListWindow.Remaining, exposed additively as MerchantsEyeAPI.GetShoppingNeeds; GetShoppingList is
+unchanged). An AH close reports a waiting order as cancelled, and closes the shopping list only if
+it opened by itself and is still its own window. A post waiting on the game's price warning is
+not given up by the answer timer. Hand's dead "AH cut without Merchant's Eye" row is gone (the
+saved key stays). Smaller: ledger search before the 500-row cap, totals follow the search, stale
+Inventory pick dropped, the open tab redraws after a setting or a scan, buttons for switched-off
+parts hidden, typed counts saved to the row they were typed in, Hand's quantity starts at 1,
+favorites scroll. Left for a game check: docking beside a shrunk AH (U9/U10), a late purchase
+answer after the timeout (U11), refresh cost in Bags (U24), strata against the game's settings
+(U25). No saved data format change.
+
 ## 2026-12-02 Cleanup after the merge (load order, leftovers)
 Behaviour-preserving cleanup from the post-merge review, no saved data format change.
 Load/init: Hand's ReplicateItems hook (scan banner) is added through the "hand" module's events and

@@ -30,7 +30,13 @@ function SP.Entries()
     set = function(v) post().autoOpen = v end })
   add({ kind = "check", label = "Hide the game's auction house window while Hand is open",
     get = function() return S().hideGameAH end,
-    set = function(v) S().hideGameAH = v; if v then ns.Window.HideGameAH() else ns.Window.ShowGameAH() end; ns.Window.DrawGameAHButton() end })
+    set = function(v)
+      S().hideGameAH = v
+      -- only while Hand's window is up at the auction house; otherwise it applies when Hand opens
+      if not v then ns.Window.ShowGameAH()
+      elseif ns.Window.IsShown() and ns.Search.IsOpen() then ns.Window.HideGameAH() end
+      ns.Window.DrawGameAHButton()
+    end })
   add({ kind = "button", label = "Window position", button = "Reset position", run = function() ns.Window.ResetPosition() end })
 
   add({ kind = "header", label = "Selling" })
@@ -43,8 +49,6 @@ function SP.Entries()
     set = function(v) post().margin = v end })
   add({ kind = "cycle", label = "Duration", values = { 1, 2, 3 }, text = ns.HandConfig.DURATIONS,
     get = function() return post().duration end, set = function(v) post().duration = v end })
-  add({ kind = "number", label = "Auction house cut (%) without Merchant's Eye", min = 0, max = 50,
-    get = function() return post().cutBps / 100 end, set = function(v) post().cutBps = math.floor(v * 100 + 0.5) end })
   add({ kind = "number", label = "Ask before posting under % of market (0 = off)", min = 0, max = 100,
     get = function() return post().guardPct end, set = function(v) post().guardPct = math.floor(v) end })
   add({ kind = "check", label = "Ask before posting under your floor", get = function() return post().guardFloor end,
