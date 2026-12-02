@@ -103,8 +103,15 @@ local function build()
   shop.minus:SetPoint("RIGHT", shop.count, "LEFT", -6, 0)
   shop.crafts = W.Text(shop, nil, "RIGHT"); shop.crafts:SetText("Crafts")
   shop.crafts:SetPoint("RIGHT", shop.minus, "LEFT", -4, 0)
-  shop.count:SetScript("OnEnterPressed", function(self) Panel.SetCrafts(tonumber(self:GetText()) or 1); self:ClearFocus() end)
-  shop.count:SetScript("OnEditFocusLost", function(self) Panel.SetCrafts(tonumber(self:GetText()) or 1) end)
+  -- A typed count goes to the recipe it was typed for (noted at the first key). Redraws leave the
+  -- box alone while it has focus; +/- and picking another recipe write it (see SetCrafts, Select).
+  shop.count:SetScript("OnTextChanged", function(self, user) if user and not self.recipeID then self.recipeID = state.recipeID end end)
+  shop.count:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  shop.count:SetScript("OnEditFocusLost", function(self)
+    local rid = self.recipeID
+    self.recipeID = nil
+    if rid then Panel.SetCrafts(tonumber(self:GetText()) or 1, rid) else Panel.Refresh() end
+  end)
   shop.missing = W.Check(shop, "Missing only", function(self) S().shopping.missingOnly = self:GetChecked() and true or false; Panel.Refresh() end)
   shop.missing:SetPoint("TOPLEFT", shop, "TOPLEFT", -3, -28)
   shop.vendor = W.Check(shop, "No vendor goods", function(self) S().shopping.excludeVendor = self:GetChecked() and true or false; Panel.Refresh() end)
@@ -213,9 +220,13 @@ end
 
 function Panel.Crafts() return state.crafts[state.recipeID] or 1 end
 
-function Panel.SetCrafts(n)
+-- recipeID: the recipe a typed count was for (default: the one shown). The box is rewritten even
+-- while it has focus, so +/- show the real count and a later focus loss cannot undo them.
+function Panel.SetCrafts(n, recipeID)
   n = math.max(1, math.min(MAX_CRAFTS, math.floor(tonumber(n) or 1)))
-  if state.recipeID then state.crafts[state.recipeID] = n end
+  recipeID = recipeID or state.recipeID
+  if recipeID then state.crafts[recipeID] = n end
+  if frame then frame.shop.count.recipeID = nil; frame.shop.count:SetText(tostring(Panel.Crafts())) end
   Panel.Refresh()
 end
 
@@ -408,6 +419,9 @@ function Panel.AddToList()
 end
 
 function Panel.Select(recipeID)
+  -- a count being typed is saved for its own recipe first, and the box then shows the new one's
+  -- (only when the recipe changes: the game can re-init the same recipe while a count is typed)
+  if frame and recipeID ~= state.recipeID and frame.shop.count:HasFocus() then frame.shop.count:ClearFocus() end
   state.recipeID = recipeID
   Panel.Refresh()
 end

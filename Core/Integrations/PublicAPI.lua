@@ -1,7 +1,10 @@
 -- MerchantsEyeAPI: the public, read-only face of Merchant's Eye for other addons; Hand's part of
--- this addon reads it as ns.PublicAPI (Hand/Integrations/Eye.lua). Versioned like AHledgerAPI: a caller checks MerchantsEyeAPI.VERSION and treats an
--- unknown version as missing. Everything returned is a fresh copy, so a caller can never change
--- Eye's saved data through it. Every function is safe to call before login (returns nil / {}).
+-- this addon reads it as ns.PublicAPI (Hand/Integrations/Eye.lua). Versioned like AHledgerAPI: a
+-- caller checks MerchantsEyeAPI.VERSION and treats an unknown version as missing. VERSION changes
+-- only when something a caller relies on changes; a function added later (GetModules,
+-- GetVersionPrice, GetShoppingNeeds) is additive under VERSION 1, so check that it exists before
+-- calling it. Everything returned is a fresh copy, so a caller can never change Eye's saved data
+-- through it. Every function is safe to call before login (returns nil / {}).
 local _, ns = ...
 local API = { VERSION = 1 }
 
@@ -83,6 +86,8 @@ end
 -- What is left to buy on the shopping list, as its window shows it: what you own (bags, the bank
 -- when that setting is on, purchases still in the mailbox) taken off, vendor goods left off, and
 -- materials you chose to craft replaced by their own materials. { {id, qty} } in list order.
+-- (Working it out drops mailbox receipts whose items have arrived or are 30 days old, as the list
+-- window does; nothing a caller could see changes.)
 function API.GetShoppingNeeds()
   if not (db() and db().lists and ns.Modules.IsOn("shopping") and ns.ListWindow) then return {} end
   local out = {}

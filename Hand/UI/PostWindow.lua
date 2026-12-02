@@ -482,8 +482,21 @@ function Win.UsePrice(unit)
   Win.UpdateTotals()
 end
 
+-- A post waiting on the game's price warning is confirmed only as it was sent: changing the
+-- price, the quantity or the duration gives it up, and the button is a fresh Post again, so
+-- Confirm never posts values that are no longer on screen.
+local function dropChangedWarning()
+  local p = ns.Poster.Warned() and ns.Poster.pending
+  if not (p and sel) then return end
+  if C.Parse(f.price:GetText()) ~= p.unitPrice or tonumber(f.qty:GetText()) ~= p.qty or S().post.duration ~= p.duration then
+    ns.Poster.Abandon()
+    status = "Changed since the warning: click Post to post the new price"
+  end
+end
+
 function Win.UpdateTotals()
   if not f then return end
+  dropChangedWarning()
   local d = S().post.duration
   f.durations.Refresh(d)
   for _, v in ipairs(f.sum) do v:SetText("") end

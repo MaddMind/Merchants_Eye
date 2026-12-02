@@ -259,6 +259,12 @@ do
   chat = {}
   SlashCmdList.MERCHANTSHAND("")
   check(chat[1] and chat[1]:find("old Merchant's Hand", 1, true), "old Hand installed: /mhand says why: " .. tostring(chat[1]))
+  -- the list does not tell you to turn on a switch that is already on
+  ns.Lists.Add(ns.db.lists, nil, { { id = 2589, buy = 5 } }, 1)
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local st = _G.MerchantsEyeList.status._text
+  check(st:find("old Merchant's Hand", 1, true) and not st:find("turn on", 1, true), "old Hand installed: the list says why it cannot buy: " .. st)
+  ns.MainWindow.Hide()
   check(not ns.Modules.ReloadPending(), "old Hand installed: no reload asked for")
 end
 
@@ -438,6 +444,185 @@ do
   check(#ns.Diagnostics.Errors() == 0, "Hand purchases: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- A non-commodity bought in Hand: a buyout buys ONE item, even when the auction house groups
+-- several identical auctions at that price. The list and Hand count one, not the group.
+local INSIGNIA = 15002
+local function leftText(ns)
+  local t = {}
+  for _, it in ipairs(ns.ListWindow.Remaining()) do t[#t + 1] = it.id .. "x" .. it.qty end
+  return table.concat(t, " ")
+end
+do
+  local ns, _, _, M = run({})
+  local ah = auctionHouse({})
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 900, outputID = 5002, crafts = 5, reagents = { { id = INSIGNIA, qty = 1 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  check(ns.ListWindow.SearchInHand() and ns.SearchPanel.Need(INSIGNIA) == 5, "item: Hand asked for 5")
+  local key = { itemID = INSIGNIA }
+  local row = { id = INSIGNIA, commodity = false, key = key, name = "Insignia", price = 450000 }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  ns.Browse.listings[ns.Results.KeyString(key)] = { { auctionID = 11, quantity = 4, buyout = 450000, unit = 450000 } }
+  local hf = _G.MerchantsHandSearch
+  M.Type(hf.qty, "1"); hf.qty:ClearFocus()
+  ns.SearchPanel.Buy(); ns.SearchPanel.Buy() -- arm, confirm
+  M.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11); M.Settle()
+  check(#ah.bids == 1, "item: one buyout placed")
+  check(ns.db.mail[INSIGNIA] and ns.db.mail[INSIGNIA].qty == 1, "item: the receipt counts one, not the group of 4: " .. tostring(ns.db.mail[INSIGNIA] and ns.db.mail[INSIGNIA].qty))
+  check(ns.SearchPanel.Need(INSIGNIA) == 4, "item: Hand still needs 4: " .. tostring(ns.SearchPanel.Need(INSIGNIA)))
+  check(leftText(ns) == INSIGNIA .. "x4", "item: the list has 4 left to buy: " .. leftText(ns))
+  check(#ns.Diagnostics.Errors() == 0, "item buy: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
+-- The list and Hand keep one count of what is left: whichever window buys, the other asks for
+-- less (R4-R6, R8 of the phase 4 review).
+local function handBuy(ns, M, id, qty, unit)
+  ns.Window.Show("search")
+  local row = { id = id, commodity = true, key = { itemID = id }, name = "Item " .. id, price = unit }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id); M.Settle()
+  local hf = _G.MerchantsHandSearch
+  if qty then M.Type(hf.qty, qty); hf.qty:ClearFocus() end
+  hf.buy:Click()
+  AH.quoteLeft = 10; M.FireEvent("COMMODITY_PRICE_UPDATED", unit, unit * tonumber(hf.qty:GetText()))
+  hf.buy:Click() -- Confirm
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); AH.quoteLeft = 0; M.Settle()
+end
+-- R4: what the list buys itself lowers what Hand was asked for.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.ListWindow.SearchInHand()
+  local row = { id = MAGEWEAVE, commodity = true, key = { itemID = MAGEWEAVE }, name = "Mageweave Cloth", price = 250 }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  local hf = _G.MerchantsHandSearch
+  check(ns.SearchPanel.Need(MAGEWEAVE) == 24 and hf.qty:GetText() == "24", "sync: Hand asked for 24")
+  listQuote(ns, M)
+  _G.MerchantsEyeBuyPopup.primary:Click() -- the list's Confirm
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); AH.quoteLeft = 0; M.Settle()
+  check(ns.db.mail[MAGEWEAVE] and ns.db.mail[MAGEWEAVE].qty == 24, "sync: the list's purchase is a receipt")
+  check(ns.SearchPanel.Need(MAGEWEAVE) == nil and hf.qty:GetText() == "", "sync: the list's purchase lowers Hand's need: "
+    .. tostring(ns.SearchPanel.Need(MAGEWEAVE)) .. " / " .. hf.qty:GetText())
+  check(#ns.Diagnostics.Errors() == 0, "sync R4: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+-- R5: an "Other items" row bought in Hand comes off the row (no receipt: loose rows never count
+-- what you own, so a receipt there would be ignored and outlive the row).
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.Add(ns.db.lists, nil, { { id = MAGEWEAVE, buy = 24 } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.ListWindow.SearchInHand()
+  handBuy(ns, M, MAGEWEAVE, "10", 250)
+  check(ns.db.mail[MAGEWEAVE] == nil, "sync: a loose item leaves no receipt")
+  check(leftText(ns) == MAGEWEAVE .. "x14" and ns.SearchPanel.Need(MAGEWEAVE) == 14,
+    "sync: 10 of a loose 24 bought in Hand: 14 left on the list and in Hand: " .. leftText(ns) .. " / " .. tostring(ns.SearchPanel.Need(MAGEWEAVE)))
+  handBuy(ns, M, MAGEWEAVE, nil, 250) -- the box holds the 14 left
+  check(leftText(ns) == "" and ns.SearchPanel.Need(MAGEWEAVE) == nil and #ns.Lists.Items(ns.db.lists, nil) == 0,
+    "sync: the rest bought: the row is gone and Hand asks for nothing: " .. leftText(ns))
+  check(#ns.Diagnostics.Errors() == 0, "sync R5: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+-- R6: a material set to Craft but bought finished in Hand counts: its own materials come off.
+do
+  local ns, _, _, M = run({})
+  local BOLT, RUNE = 14048, 14047
+  auctionHouse({ [BOLT] = { { unitPrice = 41000, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 40, reagents = { { id = BOLT, qty = 4 } } }, 1)
+  ns.Lists.SetCraft(ns.db.lists, nil, 78, BOLT, true)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  check(leftText(ns):find(RUNE .. "x", 1, true) and not leftText(ns):find(BOLT .. "x", 1, true), "sync: crafting bolts puts runecloth on the list: " .. leftText(ns))
+  handBuy(ns, M, BOLT, "160", 41000)
+  check(ns.db.mail[BOLT] and ns.db.mail[BOLT].qty == 160, "sync: finished bolts bought in Hand are a receipt")
+  check(not leftText(ns):find(RUNE .. "x", 1, true), "sync: their runecloth is off the list: " .. leftText(ns))
+  check(#ns.Diagnostics.Errors() == 0, "sync R6: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+-- R8: the list's buy popup is on a material that Hand then buys: the popup moves on, not "0 x".
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.ListWindow.BuyItems({ MAGEWEAVE })
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", MAGEWEAVE); M.Settle()
+  local pop = _G.MerchantsEyeBuyPopup
+  check(pop:IsShown() and pop.primary:GetText() == "Buy", "sync: the list offers to buy")
+  handBuy(ns, M, MAGEWEAVE, "24", 250)
+  check(not pop:IsShown(), "sync: Hand bought it all: the popup is done, not left on 0 x: " .. tostring(pop.heading._text))
+  check(_G.MerchantsEyeList.buyAll:GetText() == "Buy all", "sync: the list's queue is finished")
+  check(#ns.Diagnostics.Errors() == 0, "sync R8: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
+-- The price wait (10 s from Buy) only ends a purchase still waiting for its price: one confirmed
+-- meanwhile waits for its own answer.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  listQuote(ns, M)
+  M.Advance(5)
+  _G.MerchantsEyeBuyPopup.primary:Click() -- Confirm, 5 s after Buy
+  M.Advance(6)                            -- the price wait is over, the answer wait is not
+  check(ns.Buy.Phase() == "buying", "timers: a confirmed purchase is not ended by the price wait: " .. tostring(ns.Buy.Phase())
+    .. " / " .. tostring(_G.MerchantsEyeList.status._text))
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); M.Settle()
+  check(ns.db.mail[MAGEWEAVE] and ns.db.mail[MAGEWEAVE].qty == 24, "timers: the late answer still counts")
+end
+
+-- R7: the list's purchase is confirmed, the auction house closes before it answers, and the
+-- answer wait runs out: the popup goes, not stuck on "Buying..." with no buttons.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  listQuote(ns, M)
+  local pop = _G.MerchantsEyeBuyPopup
+  pop.primary:Click() -- Confirm
+  check(ns.Buy.Phase() == "buying", "timeout: buying")
+  M.FireEvent("AUCTION_HOUSE_CLOSED"); M.Settle()
+  M.Advance(11) -- the 10 s answer wait
+  check(not ns.Buy.Busy() and not pop:IsShown(), "timeout: no purchase left and the popup is gone: " .. tostring(pop.detail._text))
+  check(_G.MerchantsEyeList.status._text:find("No answer", 1, true), "timeout: the list says so: " .. tostring(_G.MerchantsEyeList.status._text))
+  check(#ns.Diagnostics.Errors() == 0, "timeout: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
+-- R9: a price Hand's tab was showing for Confirm does not outlive Hand's window (the auction
+-- house still open): the shopping list's Buy buttons come back.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.Window.Show("search")
+  local row = { id = MAGEWEAVE, commodity = true, key = { itemID = MAGEWEAVE }, name = "Mageweave Cloth", price = 250 }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", MAGEWEAVE); M.Settle()
+  _G.MerchantsHandSearch.buy:Click()
+  AH.quoteLeft = 10; M.FireEvent("COMMODITY_PRICE_UPDATED", 250, 250); M.Settle()
+  check(ns.Buy.Owner() == "search" and ns.Buy.Phase() == "quoted", "Hand closed: Hand's price waits for Confirm")
+  check(not _G.MerchantsEyeList.buyAll:IsEnabled(), "Hand closed: meanwhile the list's Buy all is greyed")
+  -- R11: the greyed buttons cannot be clicked, so the list says why without a click
+  check(_G.MerchantsEyeList.status._text:find("Search & Buy tab is buying", 1, true), "list: says Hand is buying: " .. tostring(_G.MerchantsEyeList.status._text))
+  ns.Window.Hide(); M.Settle()
+  check(not ns.Buy.Busy() and AH.cancelled > 0, "Hand closed: its price is given up")
+  check(_G.MerchantsEyeList.buyAll:IsEnabled(), "Hand closed: the list's Buy all is back")
+  check(#ns.Diagnostics.Errors() == 0, "Hand closed: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 -- Hand's "Shopping list" button searches the same materials and amounts as the list window's
 -- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
 do
@@ -607,6 +792,74 @@ do
     for _, it in ipairs(ns.Lists.Items(ns.db.lists, nil)) do got[it.id] = it.qty end
     check(got[2589] == 9 and got[4338] == 7, "list: the typed count goes to the item it was typed for")
   end
+end
+
+-- Recipe panel: the crafts box while it has keyboard focus (a click on +/- leaves the focus in
+-- the box, as in the game). A redraw keeps what is being typed; +/- show and keep the real count;
+-- a count typed for one recipe is not given to the next one picked.
+do
+  local ns, _, _, M = run({})
+  ProfessionsFrame:Show()
+  M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
+  local P = ns.DetailPanel
+  P.SetCollapsed(false)
+  P.Select(77)
+  local panel = _G.MerchantsEyePanel
+  local box = panel.shop.count
+  P.SetCrafts(1)
+  box:SetFocus() -- clicked into, nothing typed
+  panel.shop.plus:Click(); panel.shop.plus:Click(); panel.shop.plus:Click()
+  check(P.Crafts() == 4 and box:GetText() == "4", "panel: + with the box focused shows the real count: " .. P.Crafts() .. " / " .. box:GetText())
+  box:ClearFocus()
+  check(P.Crafts() == 4, "panel: focus leaving does not undo +: " .. P.Crafts())
+  M.Type(box, "15")
+  P.Refresh()
+  check(box:GetText() == "15", "panel: a redraw keeps the count being typed: " .. box:GetText())
+  box._scripts.OnEnterPressed(box)
+  check(P.Crafts() == 15 and not box:HasFocus(), "panel: Enter saves the typed count: " .. P.Crafts())
+  M.Type(box, "20")
+  P.Select(78)
+  check(P.Crafts() == 1 and box:GetText() == "1", "panel: the next recipe keeps its own count: " .. P.Crafts() .. " / " .. box:GetText())
+  P.Select(77)
+  check(P.Crafts() == 20, "panel: the count typed for a recipe is saved for it: " .. P.Crafts())
+  check(#ns.Diagnostics.Errors() == 0, "panel focus: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
+-- R10: a box that has focus but was not typed in, whose row is moved to another item (the row
+-- above removed; another restock item picked), does not write its old number into the new item.
+do
+  local ns = run({})
+  ns.Lists.Add(ns.db.lists, nil, { { id = 2589, buy = 5 }, { id = 4338, buy = 7 }, { id = 14047, buy = 9 } }, 1)
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local rows = {}
+  for _, c in ipairs(_G.MerchantsEyeList.scroll:GetScrollChild()._children) do
+    if c.itemID and c.qty and c.qty:IsShown() then rows[c.itemID] = c end
+  end
+  local second = rows[4338]
+  second.qty:SetFocus()       -- clicked into Mageweave's box (7), nothing typed
+  rows[2589].remove:Click()   -- the row above goes: this row now shows 14047
+  second.qty:ClearFocus()
+  local got = {}
+  for _, it in ipairs(ns.Lists.Items(ns.db.lists, nil)) do got[#got + 1] = it.id .. "x" .. it.qty end
+  check(table.concat(got, " ") == "4338x7 14047x9", "list: a focused, untyped box moved to another row writes nothing: " .. table.concat(got, " "))
+
+  local D = dofile("Tests/ui/data.lua")
+  D.Ledger(ns.db.ledger, ns.Ledger)
+  ns.MainWindow.Open("restock")
+  local items = ns.RestockWindow.Refresh()
+  check(#items >= 2, "restock: two items to pick")
+  local box = _G.MerchantsEyeRestock.detail.target
+  ns.RestockWindow.Select(items[1])
+  box:SetFocus()                      -- clicked into the Keep box, nothing typed
+  ns.RestockWindow.Select(items[2])
+  box:ClearFocus()
+  check(next(ns.db.restock) == nil, "restock: a focused, untyped Keep box sets no amount on any item")
+  ns.RestockWindow.Select(items[1])
+  box:SetFocus(); box:SetText("6"); box._scripts.OnTextChanged(box, true)
+  ns.RestockWindow.Select(items[2])
+  box:ClearFocus()
+  check(ns.db.restock[items[1].key] and ns.db.restock[items[1].key].target == 6 and not (ns.db.restock[items[2].key] and ns.db.restock[items[2].key].target),
+    "restock: a typed amount goes to the item it was typed for")
 end
 
 -- Hand: picking an item the list did not ask for starts at 1, not the last item's amount; the

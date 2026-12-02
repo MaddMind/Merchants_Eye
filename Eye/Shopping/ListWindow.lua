@@ -244,39 +244,53 @@ end
 
 function LW.HidePopup() if popup then popup:Hide() end end
 
--- Hand's buyer reports the list's purchases here. A purchase arrives by mail, so it is kept as a
--- receipt (MerchantsEyeDB.mail) and counted as owned until the bags hold it. (Hand's files load
--- after this one, so the listener is added at login.)
+-- A purchase counts on the list at once, whoever made it (the list's own Buy, or Hand's Search &
+-- Buy tab after "Search in Hand"), so it is not bought twice. It arrives by mail: what a recipe
+-- needs (a material, one you chose to craft, or one of its own materials) is kept as a receipt
+-- (MerchantsEyeDB.mail) and counted as owned until the bags hold it. What is left after the
+-- recipes comes off the "Other items" row, which is bought as listed and never counts what you own.
+-- (plan is defined further down.)
+local plan
+local function record(id, qty, bagBefore)
+  local recipeNeed, onRecipe, loose = 0, false, nil
+  for _, g in ipairs((plan())) do
+    for _, r in ipairs(g.rows) do
+      if r.id == id then
+        if r.loose then loose = r
+        else onRecipe = true; recipeNeed = recipeNeed + (r.crafting and r.make or r.buy) end
+      end
+    end
+  end
+  if onRecipe then ns.Lists.AddReceipt(ns.db.mail, id, qty, bagBefore, time()) end
+  local rest = qty - recipeNeed
+  if loose and rest > 0 then ns.Lists.Set(ns.db.lists, listName(), id, loose.buy - rest) end
+end
+
+-- The list's own purchases (Hand's buyer, ns.Buy, reports them here after the watchers).
 local function onPurchase(kind, id, extra, o)
   if kind == "bought" then
-    ns.Lists.AddReceipt(ns.db.mail, o.id, o.qty, o.bagBefore, time())
     message = "Bought " .. o.qty .. " " .. itemName(id) .. ": it is in your mailbox"
-    LW.Refresh() -- the receipt lowers what is left to buy
+    LW.Refresh() -- what is left to buy is lower now
     qi = qi + 1
     step()
   elseif kind == "failed" then
     message = extra
-    step() -- searches the same material again
+    if queue then step() else LW.Refresh() end -- searches the same material again; stopped: redraws
   else
     LW.Refresh()
   end
 end
--- A purchase started in Hand's Search & Buy tab: the list's Buy buttons follow it (greyed while
--- it runs), and a material the list still needs is kept as a receipt too, so it is not offered
--- again while it waits in the mailbox. (plan is defined further down.)
-local plan
+-- Every purchase, heard before anyone else (so Hand's tab reads what is left after it): it is
+-- counted on the list, and the list's Buy buttons follow one started in Hand (greyed while it
+-- runs). A purchase in Hand moves the list's queue along when it covered the material it is on.
 local function onAnyPurchase(kind, id, extra, o)
+  if kind == "bought" and o then record(o.id, o.qty or 1, o.bagBefore) end
   if o and o.from == "list" then return end -- the list's own: onPurchase
-  if kind == "bought" and o then
-    local _, needs = plan()
-    if (needs[o.id] or 0) > 0 then
-      local qty = o.qty or (o.auction and o.auction.quantity) or 1
-      ns.Lists.AddReceipt(ns.db.mail, o.id, qty, o.bagBefore, time())
-    end
-  end
-  if frame and frame:IsShown() then LW.Refresh() end
+  if kind == "bought" and queue then LW.Refresh(); step() -- the material it is on may be done
+  elseif frame and frame:IsShown() then LW.Refresh() end
 end
-On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase) end)
+-- (Hand's files load after this one, so the listeners are added at login.)
+On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase, true) end)
 
 -- Rows --------------------------------------------------------------------------------------
 local function buyButton(parent, width, label)
@@ -307,8 +321,9 @@ local function headRow(i)
   h.crafts:SetPoint("RIGHT", h.buy, "LEFT", -8, 0)
   h.crafts:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   h.crafts:SetScript("OnEscapePressed", function(self) self.recipeID = nil; self:SetText(h.craftsValue or ""); self:ClearFocus() end)
-  -- Saved for the recipe it was typed for (noted at the first key), even if a redraw moved this
-  -- row to another recipe meanwhile.
+  -- Saved for the recipe it was typed for (noted when the box takes focus, or at the first key),
+  -- and only if the number changed, even if a redraw moved this row to another recipe meanwhile.
+  h.crafts:SetScript("OnEditFocusGained", function(self) self.recipeID, self.value = h.recipeID, h.craftsValue end)
   h.crafts:SetScript("OnTextChanged", function(self, user)
     if user and not self.recipeID then self.recipeID, self.value = h.recipeID, h.craftsValue end
   end)
@@ -355,6 +370,8 @@ local function matRow(i)
   r.qty:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP - 2, 0)
   r.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   r.qty:SetScript("OnEscapePressed", function(self) self.itemID = nil; self:SetText(r.qtyValue or ""); self:ClearFocus() end)
+  -- as the crafts box: saved for the item it was for when it took focus, and only if changed
+  r.qty:SetScript("OnEditFocusGained", function(self) self.itemID, self.value = r.itemID, r.qtyValue end)
   r.qty:SetScript("OnTextChanged", function(self, user)
     if user and not self.itemID then self.itemID, self.value = r.itemID, r.qtyValue end
   end)
@@ -735,10 +752,15 @@ local function refresh()
     -- keeps "Click Sure? to empty the list"
   elseif text then
     frame.status:SetText(message and (message .. "\n" .. text) or text)
+  elseif ns.Buy.Owner() == "search" then
+    -- the Buy buttons are greyed meanwhile, so say why here
+    frame.status:SetText("Hand's Search & Buy tab is buying: confirm or cancel it there first")
   elseif message then
     frame.status:SetText(message)
   elseif #merged == 0 then
     frame.status:SetText(#groups > 0 and "You have everything on the list" or "")
+  elseif not canBuy and ns.Modules.Blocked() then -- the switch is on, but the old addon keeps Hand off
+    frame.status:SetText("Buying is off: the old Merchant's Hand addon is still installed (see /mhand)")
   elseif not canBuy then
     frame.status:SetText("Buying is switched off: turn on \"Hand: Search & Buy\" under Modules in the settings")
   elseif open then

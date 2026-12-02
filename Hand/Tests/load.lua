@@ -206,6 +206,21 @@ check(confirmed and confirmed.price == 49 and confirmed.qty == 3, "Confirm sends
 fire("AUCTION_HOUSE_AUCTION_CREATED", 2)
 check(f.post.text:find("^Post") and not ns.Poster.Busy(), "back to Post after it went through: " .. f.post.text)
 
+-- A price changed after the warning is not confirmed at the old price: the warned post is given
+-- up and the click posts what the box says.
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+confirmed = nil
+local nPosted = #posted
+ns.PostWindow.Post()
+fire("AUCTION_HOUSE_POST_WARNING")
+check(ns.Poster.Warned() and f.post.text == "Confirm", "warned again")
+f.price.text = "5s"; f.price.scripts.OnTextChanged(f.price, true)
+check(not ns.Poster.Warned() and not f.post.text:find("Confirm", 1, true), "editing the price gives up the warned post: " .. f.post.text)
+ns.PostWindow.Post()
+check(confirmed == nil, "the old price is not confirmed")
+check(#posted == nPosted + 2 and posted[#posted].price == 500, "the click posts the edited price: " .. tostring(posted[#posted].price))
+fire("AUCTION_HOUSE_AUCTION_CREATED", 3)
+
 -- Refusals
 f.qty.text = "50"
 local okBig, whyBig = ns.PostWindow.Post()

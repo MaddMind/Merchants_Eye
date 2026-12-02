@@ -147,9 +147,16 @@ local function build()
   dd.target:SetSize(46, 20); dd.target:SetAutoFocus(false); dd.target:SetNumeric(true); dd.target:SetJustifyH("CENTER")
   dd.target:SetPoint("TOPRIGHT", db, "TOPRIGHT", -12, -78)
   dd.target:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  -- saved for the item it was typed for (noted at the first key), even if another got picked since
-  dd.target:SetScript("OnTextChanged", function(self, user) if user and not self.key then self.key = sel and sel.key end end)
-  dd.target:SetScript("OnEditFocusLost", function(self) RW.SetTarget(tonumber(self:GetText()), self.key); self.key = nil end)
+  -- Saved for the item it was for when the box took focus (or at the first key), even if another
+  -- got picked since, and only if the text changed: focus alone never turns the suggested amount
+  -- into a fixed one, or moves one item's number to another.
+  dd.target:SetScript("OnEditFocusGained", function(self) self.key, self.value = sel and sel.key, self:GetText() end)
+  dd.target:SetScript("OnTextChanged", function(self, user) if user and not self.key then self.key, self.value = sel and sel.key, nil end end)
+  dd.target:SetScript("OnEditFocusLost", function(self)
+    local key, was = self.key, self.value
+    self.key, self.value = nil, nil
+    if key and self:GetText() ~= was then RW.SetTarget(tonumber(self:GetText()), key) else RW.Refresh() end
+  end)
   dd.toggle = W.Button(db, "Stop tracking", 150, function() RW.ToggleTracked() end)
   dd.toggle:SetPoint("TOPLEFT", 12, -186); dd.toggle:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   dd.help = W.Text(db, "GameFontDisableSmall"); dd.help:SetPoint("BOTTOMLEFT", 12, 12); dd.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)

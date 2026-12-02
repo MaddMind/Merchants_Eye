@@ -14,23 +14,26 @@ ns.Buy = Buy
 local QUOTE_WAIT, QUOTE_LIFE, ANSWER_WAIT = 10, 15, 10
 Buy.RISE_WARN = 1.10 -- warn when a quote is over 10% above what the search showed
 
--- Who hears about a purchase: Buy.onUpdate (the Search & Buy tab) for its own, and the listener
--- registered for the order's from (Buy.Listen("list", fn)) for the others. fn(kind, id, info, order).
--- Watchers (Buy.Watch(fn)) hear about every purchase, whoever started it, so a window can grey
--- its Buy buttons while the other one buys, and the shopping list can count what Hand bought.
+-- Who hears about a purchase: watchers (Buy.Watch(fn)) about every purchase, whoever started it,
+-- so a window can grey its Buy buttons while the other one buys; then Buy.onUpdate (the Search &
+-- Buy tab) for its own, or the listener registered for the order's from (Buy.Listen("list", fn)).
+-- fn(kind, id, info, order). Watchers hear first, and Buy.Watch(fn, true) puts one before the
+-- others: the shopping list counts a purchase there, so everyone after it reads what is left.
 Buy.listeners, Buy.watchers = {}, {}
 function Buy.Listen(from, fn) Buy.listeners[from] = fn end
-function Buy.Watch(fn) Buy.watchers[#Buy.watchers + 1] = fn end
+function Buy.Watch(fn, first)
+  if first then table.insert(Buy.watchers, 1, fn) else Buy.watchers[#Buy.watchers + 1] = fn end
+end
 local function notify(kind, a, b, o)
+  for _, fn in ipairs(Buy.watchers) do
+    local ok, err = pcall(fn, kind, a, b, o)
+    if not ok then ns.Diagnostics.Record("Buy.Watch", err) end
+  end
   local from = o and o.from or "search"
   if from == "search" then
     if Buy.onUpdate then Buy.onUpdate(kind, a, b) end
   elseif Buy.listeners[from] then
     Buy.listeners[from](kind, a, b, o)
-  end
-  for _, fn in ipairs(Buy.watchers) do
-    local ok, err = pcall(fn, kind, a, b, o)
-    if not ok then ns.Diagnostics.Record("Buy.Watch", err) end
   end
 end
 local function nowT() return GetTime and GetTime() or time() end
@@ -57,9 +60,12 @@ local function ready()
   return true
 end
 
+-- Gives up on a step the auction house never answered: only the step it was set for (the price
+-- wait must not end a purchase that was confirmed meanwhile, with "try again").
 local function expire(o, after, msg)
+  local phase = o.phase
   C_Timer.After(after, function()
-    if Buy.order == o and (o.phase == "quoting" or o.phase == "buying") then
+    if Buy.order == o and o.phase == phase then
       Buy.order = nil
       notify("failed", o.id, msg, o)
     end
@@ -86,13 +92,15 @@ function Buy.StartCommodity(id, qty, expected, from)
   return true
 end
 
--- Item, step 1: arm one auction (from Browse.listings). Nothing is sent yet.
+-- Item, step 1: arm one auction (from Browse.listings). Nothing is sent yet. A buyout buys one
+-- item, however many identical auctions the game grouped at that price (auction.quantity), so
+-- the order's qty is 1: whoever hears "bought" counts o.qty and never guesses.
 function Buy.ArmItem(id, auction)
   local ok, why = ready()
   if not ok then return false, why end
   if not (auction and auction.auctionID and auction.buyout) then return false, "Pick an auction" end
   if auction.buyout > money() then return false, "Not enough gold" end
-  Buy.order = { kind = "item", id = id, auction = auction, total = auction.buyout, phase = "quoted", quotedAt = nowT() }
+  Buy.order = { kind = "item", id = id, qty = 1, auction = auction, total = auction.buyout, phase = "quoted", quotedAt = nowT() }
   notify("quoted", id, nil, Buy.order)
   return true
 end
