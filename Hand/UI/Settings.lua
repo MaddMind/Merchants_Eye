@@ -1,4 +1,5 @@
--- The settings page: Options > AddOns > Merchant's Hand (the game's own settings window), also
+-- The settings page: a page under Merchant's Eye in Options > AddOns (its own entry only if the
+-- client cannot nest pages), also
 -- opened with the Settings button in Hand's window or /mhand settings. Changes apply at once.
 local _, ns = ...
 local On = ns.Modules.On("hand")
@@ -150,7 +151,6 @@ local function build()
   end
   content:SetHeight(-y + 8)
   scroll:SetScrollChild(content)
-  SP.content = content
   panel:SetScript("OnShow", function() SP.Update() end)
 end
 
@@ -160,7 +160,6 @@ function SP.Update()
 end
 
 function SP.Rows() return rows or {} end
-function SP.Panel() return panel end
 
 function SP.Register()
   build()
@@ -188,7 +187,7 @@ end
 
 On("PLAYER_LOGIN", function()
   local ok, err = pcall(SP.Register)
-  if not ok then ns.RecordError("settings", err) end
+  if not ok then ns.Diagnostics.Record("settings", err) end
 end)
 
 return SP

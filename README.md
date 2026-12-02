@@ -19,14 +19,15 @@ from one source, so its age and market are consistent.
 
 ## Status
 
-Phase 1c: profit beside every recipe, and a panel docked to the profession window's right edge
-with the selected recipe's full breakdown and material shopping (craft count, owned materials,
-what to buy, cost) and a saved shopping list grouped by recipe that buys from the auction house.
-The panel collapses to a small tab. No settings window yet.
+0.5: profit beside every recipe, and a panel docked to the profession window's right edge with
+the selected recipe's full breakdown and material shopping (craft count, owned materials, what to
+buy, cost), a saved shopping list grouped by recipe that buys from the auction house, and a
+settings page under Options > AddOns. The panel collapses to a small tab. Merchant's Hand, the
+auction house window, is part of this addon since 0.5.
 
 In game:
 - One Merchant's Eye window in Merchant's Hand's style, with tabs on its top edge: Shopping,
-  Ledger, Restock, Bags and Inventory, plus a Settings button. Lists sit in boxes with their own tabs and
+  Ledger, Restock, Bags, Inventory and Watchlist, plus a Settings button. Lists sit in boxes with their own tabs and
   counts, a search box, columns you click to sort, and a detail box for the row you pick.
   Open it with the minimap button (right-click: settings; drag to move it), the game's addon menu,
   or `/meye open`. It remembers the last tab and where you dragged it. The shopping list still
@@ -122,7 +123,7 @@ In game:
   Buy buttons use Hand's buying, so they are there while Hand: Search & Buy is switched on.
 - Modules: switch off the parts you don't use under Modules in settings, or with
   `/meye modules off <name>` (`/meye modules` lists them): tooltip, crafting, vendor, ledger, bags,
-  shopping, and Hand's buy, sell, auctions. A switched-off module does nothing (no tooltip lines, markers, tabs, recording or
+  shopping, watch, and Hand's buy, sell, auctions. A switched-off module does nothing (no tooltip lines, markers, tabs, recording or
   commands) and keeps what it recorded. Switches take effect after `/reload`.
 - `/meye status` (was plain `/meye`) lists sources, the recipe column state, how the tooltip's AH
   Price line was drawn, and any errors.

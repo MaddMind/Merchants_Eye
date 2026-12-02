@@ -98,12 +98,14 @@ function W.Scroll(parent, left, top, right, bottom)
   return sf, content
 end
 
--- Hand-style pieces (the look Merchant's Hand uses, so both addons' windows match) -------------
+-- Hand-style pieces (the look of Merchant's Hand's window, so Eye's and Hand's windows match;
+-- Hand/UI/Widgets.lua uses Text, Tab, EDGE and QUALITY from here) ---------------------------------
 
 W.BG = { 0.06, 0.06, 0.08 }   -- window background
 W.BOX = { 0.09, 0.09, 0.11 }  -- a box inside a window
 local EDGE = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
   tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+W.EDGE = EDGE -- the backdrop of a box, a tab or a menu
 
 -- A bordered box, a shade lighter than the window, for a list or a detail panel.
 function W.Box(parent)
@@ -163,6 +165,11 @@ function W.Search(parent, w, hint, onChange)
   end)
   return e
 end
+
+-- Money in a list (coin icons, copper left out from 100g) and an item's icon (nil while unknown),
+-- as Eye's windows show them.
+function W.Money(c) return ns.Currency.Coins(c, { compact = 100 }) end
+function W.Icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
 
 -- Item names in their quality colour.
 W.QUALITY = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80" }

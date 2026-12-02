@@ -5,7 +5,6 @@
 local _, ns = ...
 local On = ns.Modules.On("vendor")
 local W = ns.Widgets
-local C = ns.Currency
 local RW = {}
 ns.RestockWindow = RW
 
@@ -14,8 +13,7 @@ local frame
 local show, filter, sel = "all", "", nil
 local SHOWS = { { "all", "All" }, { "due", "To buy" }, { "stocked", "Stocked" }, { "off", "Not tracked" } }
 
-local function money(c) return C.Coins(c, { compact = 100 }) end
-local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local money, icon = W.Money, W.Icon
 
 local function override(key)
   local o = ns.db.restock[key]

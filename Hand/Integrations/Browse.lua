@@ -19,7 +19,7 @@ function Browse.Listen(fn) listeners[#listeners + 1] = fn end
 local function notify(kind, a)
   for _, fn in ipairs(listeners) do
     local ok, err = pcall(fn, kind, a)
-    if not ok then ns.RecordError("Browse listener", err) end
+    if not ok then ns.Diagnostics.Record("Browse listener", err) end
   end
 end
 
@@ -195,7 +195,7 @@ nextSearch = function()
   end
   notify("searching", q.source)
   local ok, err = pcall(AH.SendBrowseQuery, Browse.BuildQuery(q))
-  if not ok then ns.RecordError("SendBrowseQuery", err); nextSearch(); return end
+  if not ok then ns.Diagnostics.Record("SendBrowseQuery", err); nextSearch(); return end
   watchdog()
 end
 

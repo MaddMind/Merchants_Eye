@@ -54,12 +54,4 @@ function Reposts.Posted(id, qty)
   if e.qty <= 0 then db()[id] = nil end
 end
 
-function Reposts.Forget(id) local d = db(); if d then d[id] = nil end end
-
-function Reposts.Count()
-  local n = 0
-  for id in pairs(db() or {}) do if Reposts.Get(id) then n = n + 1 end end
-  return n
-end
-
 return Reposts

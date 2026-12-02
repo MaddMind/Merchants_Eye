@@ -32,7 +32,7 @@ local function store()
   return s
 end
 
-local QUALITY_COLOR = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80" }
+local QUALITY_COLOR = ns.Widgets.QUALITY
 local function coloured(name, q)
   local c = QUALITY_COLOR[q or 1] or "ffffff"
   return "|cff" .. c .. name .. "|r"
@@ -595,8 +595,7 @@ local function build(parent)
   fv:SetSize(250, 404)
   fv:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0) -- beside the window, so the results stay in view
   fv:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
-  fv:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  fv:SetBackdrop(ns.Widgets.EDGE)
   fv:SetBackdropColor(0.08, 0.08, 0.1, 1)
   fv:SetBackdropBorderColor(0.6, 0.5, 0.3, 1)
   fv:EnableMouse(true)
@@ -616,7 +615,7 @@ local function build(parent)
   new:SetPoint("TOPLEFT", x0 + 115, -54)
   f.newCheck = new
   label(fv, "Rarity", x0, -84)
-  local QCOL = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
+  local QCOL = ns.Widgets.QUALITY -- Poor to Legendary, as in the menu
   for i, m in ipairs(Q.QUALITY_MENU) do
     local n = m[2]
     local c = W.Check(fv, "|cff" .. QCOL[n] .. m[1] .. "|r", function() return choice.quals[n] end,
@@ -819,7 +818,6 @@ function P.Frame() return f end
 function P.Selected() return sel end
 function P.Status() return status end
 function P.Choice() return choice end
-function P.View() return view end
 
 ns.Browse.Listen(function(kind, a)
   if kind == "stopped" and a == "closed" then setStatus("") end

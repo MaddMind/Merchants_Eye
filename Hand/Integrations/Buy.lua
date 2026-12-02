@@ -127,7 +127,7 @@ local function done(kind, msg)
   if not (o and o.phase == "buying") then return end
   Buy.order = nil
   ns.Search.Forget(o.id)
-  if ns.LiveAH and ns.LiveAH.results then ns.LiveAH.results[o.id] = nil end -- the list's live prices too
+  ns.LiveAH.Forget(o.id) -- the list's live prices too
   notify(kind, o.id, msg or o, o)
 end
 

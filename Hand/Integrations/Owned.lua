@@ -78,7 +78,7 @@ function Owned.Refresh(check, say)
   if say then report = true end
   local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Name or 1, reverseSort = false } }
   local ok, err = pcall(AH.QueryOwnedAuctions, sorts)
-  if not ok then ns.RecordError("QueryOwnedAuctions", err); return false, tostring(err) end
+  if not ok then ns.Diagnostics.Record("QueryOwnedAuctions", err); return false, tostring(err) end
   return true
 end
 

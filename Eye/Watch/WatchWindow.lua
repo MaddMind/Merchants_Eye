@@ -5,7 +5,6 @@
 local _, ns = ...
 local On = ns.Modules.On("watch")
 local W = ns.Widgets
-local C = ns.Currency
 local WW = {}
 ns.WatchWindow = WW
 
@@ -13,8 +12,7 @@ local WIDTH, HEIGHT = 860, 520
 local frame
 local sel, filter = nil, ""
 
-local function money(c) return C.Coins(c, { compact = 100 }) end
-local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local money, icon = W.Money, W.Icon
 local function dim(s) return "|cff888888" .. s .. "|r" end
 local function wday(t) return tonumber(date("%w", t)) + 1 end
 local function dayKey(t) return date("%Y-%m-%d", t) end

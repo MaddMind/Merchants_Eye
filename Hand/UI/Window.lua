@@ -51,7 +51,7 @@ local function position()
   local p = S().window
   if p.point then f:SetPoint(p.point, UIParent, p.rel or p.point, p.x or 0, p.y or 0); return end
   local aux = _G.aux_frame
-  if ns.Search.AuxShown() and aux then
+  if ns.LiveAH.AuxShown() and aux then
     f:SetPoint("TOPLEFT", aux, "TOPRIGHT", 8, 0)
   elseif AuctionHouseFrame and AuctionHouseFrame:IsShown() and not hidden then
     f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 8, 0)
@@ -106,7 +106,7 @@ local function build()
   close:SetPoint("TOPRIGHT", -2, -2)
   f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.gameAH:SetSize(104, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  f.gameAH:SetScript("OnClick", function() Window.ToggleGameAH() end)
+  f.gameAH:SetScript("OnClick", function() Window.SwitchToGameAH() end)
   f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
   f.settings:SetText("Settings")
@@ -179,7 +179,6 @@ function Window.SwitchToGameAH()
   swapping = nil
   return true
 end
-Window.ToggleGameAH = Window.SwitchToGameAH
 
 function Window.DrawGameAHButton()
   if not f then return end

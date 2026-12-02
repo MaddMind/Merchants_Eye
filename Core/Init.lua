@@ -25,14 +25,15 @@ end)
 -- window and buy and post on its own. Its retired version (a stub kept only to hand over its saved
 -- data) defines nothing. While the full one is loaded, Hand's parts here stay off this session.
 local OLD_HAND = "The old Merchant's Hand addon is still installed, so Hand stays off for now. "
-  .. "Run its update shortcut once (or delete AddOns\\MerchantsHand), then restart WoW."
+  .. "Run its update shortcut once, then restart WoW. Do not delete its folder yet: your Hand settings and "
+  .. "saved searches are copied over at the next login."
 function ns.CheckOldHand()
   if type(_G.MerchantsHandAPI) == "table" then ns.Modules.Block("Hand", OLD_HAND) end
 end
 ns.On("ADDON_LOADED", function(_, loaded) if loaded == "MerchantsHand" then ns.CheckOldHand() end end)
 
+-- The realm and faction set was already put in place at login by Core/Modules.lua, before the modules ran.
 ns.On("PLAYER_LOGIN", function()
-  if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
   ns.CheckOldHand()
   if ns.Modules.Blocked() then
     ns.Print(ns.Modules.Blocked())

@@ -22,12 +22,14 @@ local KNOWN = ITEM_SPELL_KNOWN or "Already known"
 local APPEARANCE_NEW = TRANSMOGRIFY_TOOLTIP_APPEARANCE_UNKNOWN or "You haven't collected this appearance"
 local APPEARANCE_KNOWN = TRANSMOGRIFY_TOOLTIP_APPEARANCE_KNOWN or "You've collected this appearance"
 
+-- An item's class ID (9 = recipe), or nil while the client cannot say.
 local function classOf(id)
   local get = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
   if not get then return nil end
   local _, _, _, _, _, classID = call(get, id)
   return classID
 end
+Collect.ClassOf = classOf
 
 -- What kind of collectible it is and whether you have it: kind, new (true/false), or nil when it
 -- isn't a collectible (or nothing can tell). key: the item key; lines: its tooltip, if read.

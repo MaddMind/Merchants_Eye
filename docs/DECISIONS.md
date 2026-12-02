@@ -2,6 +2,23 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-02 Cleanup after the merge (load order, leftovers)
+Behaviour-preserving cleanup from the post-merge review, no saved data format change.
+Load/init: Hand's ReplicateItems hook (scan banner) is added through the "hand" module's events and
+does nothing while Hand is off, so it never goes in with all of Hand off or blocked by the old
+addon (Tests/modules.lua checks it). The realm/faction swap at login now runs before every
+module's PLAYER_LOGIN handler (registered in Core/Modules.lua, the first file after Events.lua),
+so a gold reading can no longer land in the previous market when the faction was unknown at
+ADDON_LOADED. The old-Hand message no longer offers deleting its folder, which would skip the
+one-time import. Leftovers: "is Eye / is Hand there" guards, the RecordError/Errors aliases,
+dead definitions, LiveAH.Forget for Buy instead of writing LiveAH's table. Shared where identical:
+Hand's Text/Tab/backdrop/quality colours point at Core/UI/Widgets.lua, Eye windows use W.Money and
+W.Icon, one aux "shown" check, one item-class helper, Hand's settings use Core's fill (saved lists
+kept whole). Kept apart on purpose, since merging would change what a player sees or what Hand
+queries: Hand's Box/Button/Check/Edit/Dropdown/Toggle and settings builder, the item-name fallback,
+the commodity guess for unloaded items, the two search queues (A8), and the two chat prefixes.
+"watch" now has its default switch.
+
 ## 2026-11-30 One purchase path (step 5 of the merge)
 Eye's Integrations/Buyer.lua is gone: the shopping list's Buy and Confirm go through Hand's ns.Buy
 (Hand/Integrations/Buy.lua) with from = "list", so every call that spends gold is in Hand again,

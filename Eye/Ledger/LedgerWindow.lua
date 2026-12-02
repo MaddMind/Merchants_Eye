@@ -2,7 +2,6 @@
 -- per item (By item) or as a dated History. The period toggles sit at the top right. Opened by /meye ledger, the shopping list's Ledger button and the settings page.
 local _, ns = ...
 local W = ns.Widgets
-local C = ns.Currency
 local LG = {}
 ns.LedgerWindow = LG
 
@@ -18,8 +17,7 @@ local PERIODS = { { "1", "Today", "Today" }, { "7", "7 days", "In the last 7 day
 local function phraseOf(p) for _, d in ipairs(PERIODS) do if d[1] == p then return d[3] end end return "So far" end
 
 local function S() return ns.db.settings.ledger end
-local function money(c) return C.Coins(c, { compact = 100 }) end
-local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local money, icon = W.Money, W.Icon
 local function hex(t) local c = ns.RowFormat.COLORS[t] or ns.RowFormat.COLORS.neutral
   return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
 local function signed(v) return v and ((v >= 0 and hex("good") .. "+" or hex("bad") .. "-") .. money(math.abs(v)) .. "|r") or "|cff888888--|r" end

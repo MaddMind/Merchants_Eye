@@ -28,19 +28,9 @@ Config.DEFAULTS = {
   hideGameAH = true,       -- hide the game's auction house window while Hand is open (not with auxForever)
 }
 
-local function copy(v)
-  if type(v) ~= "table" then return v end
-  local out = {}
-  for k, x in pairs(v) do out[k] = copy(x) end
-  return out
-end
-
-local function fill(into, defaults)
-  for k, v in pairs(defaults) do
-    if into[k] == nil then into[k] = copy(v)
-    elseif type(v) == "table" and type(into[k]) == "table" then fill(into[k], v) end
-  end
-end
+-- Eye's deep copy and default fill (Core/Config.lua): a saved list is kept whole, never merged.
+local function copy(v) return ns.Config.Copy(v) end
+local function fill(into, defaults) return ns.Config.Fill(into, defaults) end
 
 function Config.Load(db)
   if type(db) ~= "table" then db = {} end

@@ -44,6 +44,14 @@ local function run(off, before)
   local targets = hookTargets()
   local before = {}
   for k, get in pairs(targets) do before[k] = get() end
+  -- Full AH scans: the core version recorder always hooks ReplicateItems; Hand's scan banner
+  -- ("hand") adds a second hook only while one of Hand's parts runs.
+  C_AuctionHouse = { ReplicateItems = function() end }
+  local replicateHooks, hook = 0, hooksecurefunc
+  hooksecurefunc = function(t, name, ...)
+    if t == C_AuctionHouse and name == "ReplicateItems" then replicateHooks = replicateHooks + 1 end
+    return hook(t, name, ...)
+  end
   local tipHooks = 0
   TooltipDataProcessor = { AddTooltipPostCall = function() tipHooks = tipHooks + 1 end,
     AddTooltipPreCall = function() end, AddLinePostCall = function() end }
@@ -70,6 +78,8 @@ local function run(off, before)
   local hooked = {}
   for k, get in pairs(targets) do hooked[k] = get() ~= before[k] end
   hooked.tooltip = tipHooks > 0
+  hooked.hand = replicateHooks > 1
+  hooksecurefunc = hook
   return ns, ran, hooked
 end
 
@@ -99,8 +109,11 @@ do
       end
     end
   end
+  local saved = ns.Config.Load({ settings = { modules = { watch = false } } }).settings.modules
+  check(saved.watch == false and saved.ledger == true, "a saved switch is kept; missing ones are filled in as on")
   check(#dup == 0, "names on ns set by two files: " .. table.concat(dup, ", "))
   for _, def in ipairs(ns.Modules.LIST) do
+    check(ns.Config.DEFAULTS.modules[def.id] == true, "module " .. def.id .. " has a default switch in Config.DEFAULTS.modules")
     if def.area == "Eye" then
     local dir = def.id:sub(1, 1):upper() .. def.id:sub(2)
     check(io.open("Eye/" .. dir .. "/" .. ({ tooltip = "Tooltip", crafting = "RecipeColumn", vendor = "VendorMarkers",
@@ -213,12 +226,34 @@ do
   check((ran.buy or 0) + (ran.sell or 0) + (ran.auctions or 0) + (ran.hand or 0) == 0, "old Hand installed: none of Hand's handlers ran")
   check(ns.Modules.IsOn("ledger") and (ran.ledger or 0) > 0, "old Hand installed: Eye still runs")
   local said = false
-  for _, m in ipairs(chat) do if m:find("old Merchant's Hand", 1, true) then said = true end end
+  for _, m in ipairs(chat) do
+    if m:find("old Merchant's Hand", 1, true) then
+      said = true
+      -- Its saved data is only read while its folder is there; deleting it first skips the import.
+      check(m:find("Do not delete its folder yet", 1, true), "old Hand installed: says to keep its folder until the import: " .. m)
+    end
+  end
   check(said, "old Hand installed: says so at login")
   chat = {}
   SlashCmdList.MERCHANTSHAND("")
   check(chat[1] and chat[1]:find("old Merchant's Hand", 1, true), "old Hand installed: /mhand says why: " .. tostring(chat[1]))
   check(not ns.Modules.ReloadPending(), "old Hand installed: no reload asked for")
+end
+
+-- Hand's scan banner hook (ReplicateItems) goes in only while one of Hand's parts runs, and a
+-- scan then does nothing in Hand.
+for _, case in ipairs({ { "all of Hand off", { "buy", "sell", "auctions" } },
+    { "old Hand installed", {}, function() MerchantsHandAPI = { VERSION = 1 } end } }) do
+  local ns, ran, hooked = run(case[2], case[3])
+  check(not ns.Modules.IsOn("hand"), case[1] .. ": hand group off")
+  check(not hooked.hand, case[1] .. ": Hand's ReplicateItems hook not added")
+  C_AuctionHouse.ReplicateItems()
+  check(ns.Scan.Running() == nil, case[1] .. ": a full scan is not noticed by Hand")
+end
+do
+  local ns = run({ "buy", "sell" })
+  C_AuctionHouse.ReplicateItems()
+  check(ns.Scan.Running() ~= nil, "one of Hand's parts on: a full scan is noticed")
 end
 
 -- The retired Merchant's Hand hands over its saved data once.
@@ -238,6 +273,31 @@ do
   for _, m in ipairs(chat) do if m:find("brought over", 1, true) then said = true end end
   check(said, "import: says so in chat")
   check(ns.HandConfig.Import(h, { settings = { post = { undercut = 99 } } }) == false and h.settings.post.undercut == 5, "import: only once")
+end
+
+-- The faction is not known yet at ADDON_LOADED: the login swap to this character's market runs
+-- before anything records, so the first gold reading lands in this market's gold log.
+do
+  local M = prelude()
+  MerchantsHandAPI, MerchantsHandDB, MerchantsEyeAPI = nil, nil, nil
+  local faction
+  UnitFactionGroup = function() return faction end
+  MerchantsEyeDB = { market = "Nightslayer/Alliance", gold = { ["Allyalt-Nightslayer"] = { { t = 1, m = 5 } } } }
+  local ns = {}
+  for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
+    if not line:match("^##") and line:match("%.lua$") then assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns) end
+  end
+  M.FireEvent("ADDON_LOADED", "MerchantsEye")
+  check(ns.db.market == "Nightslayer/Alliance", "faction unknown at load: saved market kept until login")
+  faction = "Horde"
+  M.FireEvent("PLAYER_LOGIN")
+  M.Settle()
+  local horde, ally = ns.db.gold, ns.db.byMarket["Nightslayer/Alliance"].gold
+  check(ns.db.market == "Nightslayer/Horde", "login: this character's market in place")
+  check(horde["Ajtrader-Nightslayer"] ~= nil, "login: the gold reading is in this market's log")
+  check(ally["Allyalt-Nightslayer"] ~= nil and ally["Ajtrader-Nightslayer"] == nil, "login: the other market's log is untouched")
+  check(#ns.Diagnostics.Errors() == 0, "faction at login: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+  UnitFactionGroup = nil
 end
 
 -- One purchase path: the shopping list buys through Hand's ns.Buy, and only while "buy" is on.

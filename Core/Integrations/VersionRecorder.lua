@@ -2,7 +2,7 @@
 -- used by Market.Quote when it is newer than the price source), and random-stat versions.
 -- Notes what each random-stat version of an item is listed for, from what the auction house
 -- already shows: browse results (one row per version, with its lowest price), item searches (every
--- listing of one version) and full scans (ReplicateItems, which AHledger, Hand and others run).
+-- listing of one version) and full scans (ReplicateItems, which AHledger and other addons run).
 -- Reads only; it never searches or scans by itself. Your own auctions are left out.
 local _, ns = ...
 local VR = { listeners = {} } -- listeners: f(items, now) after each full scan is read
@@ -154,7 +154,6 @@ local function hook()
 end
 hook()
 
-function VR.State() return hooked, pending end
 local quietGen = 0
 function VR.OnUpdate()
   if not open then return end

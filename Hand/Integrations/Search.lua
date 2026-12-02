@@ -16,7 +16,7 @@ function Search.Listen(fn) listeners[#listeners + 1] = fn end
 local function notify(id)
   for _, fn in ipairs(listeners) do
     local ok, err = pcall(fn, id)
-    if not ok then ns.RecordError("Search listener", err) end
+    if not ok then ns.Diagnostics.Record("Search listener", err) end
   end
 end
 
@@ -81,18 +81,6 @@ function Search.Queue(ids, first)
   end
   pump()
   return #add
-end
-
--- A result at most maxAge seconds old, or nil.
-function Search.Fresh(id, maxAge)
-  local r = Search.results[id]
-  if r and time() - r.at <= (maxAge or 120) then return r end
-end
-
--- auxForever's window (public name aux_frame) is open. Hand only reads that it is shown.
-function Search.AuxShown()
-  local a = _G.aux_frame
-  return type(a) == "table" and a.IsShown and a:IsShown() and true or false
 end
 
 function Search.Forget(id) Search.results[id] = nil end

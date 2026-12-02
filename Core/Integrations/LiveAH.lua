@@ -1,5 +1,6 @@
 -- Live auction house prices for shopping list items, read while the auction house is open.
--- Read-only: it searches and reads commodity listings; buying stays in the game's own window.
+-- Read-only: it searches and reads commodity listings; buying goes through Hand's ns.Buy
+-- (Hand/Integrations/Buy.lua).
 --   * Passive: whenever the game loads commodity listings for an item on the list (the player
 --     opened it in the auction house), the listings are walked for the list's quantity.
 --   * On request: Live.Check(items) searches each commodity item in turn, one at a time,
@@ -18,6 +19,8 @@ local function notify() if Live.onUpdate then Live.onUpdate() end end
 function Live.Want(itemID, qty) wanted[itemID] = qty end
 function Live.ClearWants() wanted = {} end
 function Live.IsOpen() return Live.open end
+-- Drops an item's live result, so the next check reads it again (after a purchase).
+function Live.Forget(id) Live.results[id] = nil end
 local function readTiers(id)
   local AH = C_AuctionHouse
   local n = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0

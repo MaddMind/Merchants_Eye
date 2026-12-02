@@ -61,8 +61,10 @@ function Modules.IsOn(id)
   return active ~= nil and active[id] == true
 end
 
--- Stops an area's modules for this session, before they do anything (the old Merchant's Hand
--- addon is still installed). reason is shown by /meye status and /mhand.
+-- Stops an area's modules for this session (the old Merchant's Hand addon is still installed).
+-- Called before Start it keeps them from ever starting; called later (the old addon loaded after
+-- this one) their handlers stop running from the next event, though a hook already added stays.
+-- reason is shown by /meye status and /mhand.
 local blocked
 function Modules.Block(area, reason)
   blocked = reason
@@ -72,8 +74,6 @@ function Modules.Block(area, reason)
   end
 end
 function Modules.Blocked() return blocked end
-
-function Modules.Started() return active ~= nil end
 
 -- Saves a switch. Returns true when a /reload is needed for it to take effect.
 function Modules.Set(id, on)
@@ -102,6 +102,14 @@ function Modules.Start()
   if blocked then Modules.Block("Hand", blocked) end
   ns.Events.Activate(Modules.IsOn)
 end
+
+-- The logged-in character's realm and faction set (Core/Faction.lua) goes in place first thing at
+-- login, before any module records into it (the ledger's gold reading, for one). ADDON_LOADED
+-- already does this when the faction is known by then. Registered here, the first file after
+-- Events.lua, because handlers for one event run in file-load order.
+ns.On("PLAYER_LOGIN", function()
+  if ns.db and ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
+end)
 
 -- The event function for one module's files: On(event, fn).
 function Modules.On(id)
