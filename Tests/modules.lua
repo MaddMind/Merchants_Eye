@@ -223,7 +223,13 @@ do
   check((ran.buy or 0) + (ran.sell or 0) + (ran.auctions or 0) + (ran.hand or 0) == 0, "old Hand installed: none of Hand's handlers ran")
   check(ns.Modules.IsOn("ledger") and (ran.ledger or 0) > 0, "old Hand installed: Eye still runs")
   local said = false
-  for _, m in ipairs(chat) do if m:find("old Merchant's Hand", 1, true) then said = true end end
+  for _, m in ipairs(chat) do
+    if m:find("old Merchant's Hand", 1, true) then
+      said = true
+      -- Its saved data is only read while its folder is there; deleting it first skips the import.
+      check(m:find("Do not delete its folder yet", 1, true), "old Hand installed: says to keep its folder until the import: " .. m)
+    end
+  end
   check(said, "old Hand installed: says so at login")
   chat = {}
   SlashCmdList.MERCHANTSHAND("")

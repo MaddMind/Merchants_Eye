@@ -25,7 +25,8 @@ end)
 -- window and buy and post on its own. Its retired version (a stub kept only to hand over its saved
 -- data) defines nothing. While the full one is loaded, Hand's parts here stay off this session.
 local OLD_HAND = "The old Merchant's Hand addon is still installed, so Hand stays off for now. "
-  .. "Run its update shortcut once (or delete AddOns\\MerchantsHand), then restart WoW."
+  .. "Run its update shortcut once, then restart WoW. Do not delete its folder yet: your Hand settings and "
+  .. "saved searches are copied over at the next login."
 function ns.CheckOldHand()
   if type(_G.MerchantsHandAPI) == "table" then ns.Modules.Block("Hand", OLD_HAND) end
 end
