@@ -166,6 +166,11 @@ function W.Search(parent, w, hint, onChange)
   return e
 end
 
+-- Money in a list (coin icons, copper left out from 100g) and an item's icon (nil while unknown),
+-- as Eye's windows show them.
+function W.Money(c) return ns.Currency.Coins(c, { compact = 100 }) end
+function W.Icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+
 -- Item names in their quality colour.
 W.QUALITY = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80" }
 function W.Quality(name, q) return "|cff" .. (W.QUALITY[q or 1] or "ffffff") .. (name or "?") .. "|r" end

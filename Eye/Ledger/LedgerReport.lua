@@ -13,7 +13,7 @@ local panel
 local chartMode = "profit" -- or "gold"
 local GREEN, RED, GOLD, GRID = { 0.25, 0.8, 0.35 }, { 0.9, 0.3, 0.25 }, { 1, 0.82, 0.1 }, { 1, 1, 1, 0.12 }
 
-local function money(c) return C.Coins(c, { compact = 100 }) end
+local money = W.Money
 local function signed(c) return (c > 0 and "+" or c < 0 and "-" or "") .. money(math.abs(c)) end -- no sign on zero
 local function short(c) return (c < 0 and "-" or "") .. C.Short(math.abs(c)) end
 

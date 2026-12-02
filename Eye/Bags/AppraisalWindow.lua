@@ -4,7 +4,6 @@
 local _, ns = ...
 local On = ns.Modules.On("bags")
 local W = ns.Widgets
-local C = ns.Currency
 local AW = {}
 ns.AppraisalWindow = AW
 
@@ -13,7 +12,7 @@ local frame
 local BAGS = { 0, 1, 2, 3, 4, 5 }
 
 local function S() return ns.db.settings.appraisal end
-local function money(c) return C.Coins(c, { compact = 100 }) end
+local money = W.Money
 
 -- Items on the shopping list (as materials) are kept.
 local function listItems()
@@ -107,7 +106,7 @@ local show, filter, sel = "all", "", nil
 
 local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
 local function groupText(k) return hex(GROUP_TONE[k]) .. GROUP_SHORT[k] .. "|r" end
-local function icon(id) return C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local icon = W.Icon
 local function each(r) return r.item.count > 0 and math.floor((r.value or 0) / r.item.count) or 0 end
 
 -- The rows shown: the "show" tab and the name search applied.

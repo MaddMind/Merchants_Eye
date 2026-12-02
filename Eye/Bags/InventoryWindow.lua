@@ -3,7 +3,6 @@
 -- and the main window's Inventory tab.
 local _, ns = ...
 local W = ns.Widgets
-local C = ns.Currency
 local IW = {}
 ns.InventoryWindow = IW
 
@@ -12,8 +11,7 @@ local frame
 local show, filter, sel = "all", "", nil
 local SHOWS = { { "all", "All" }, { "bags", "Bags" }, { "bank", "Bank" }, { "mail", "Mail" }, { "ah", "On the AH" } }
 
-local function money(c) return C.Coins(c, { compact = 100 }) end
-local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local money, icon = W.Money, W.Icon
 local function n(v) return v > 0 and tostring(v) or "|cff555555-|r" end
 
 -- What one unit is worth: the AH sale price after the cut (spikes held to the usual price), else
