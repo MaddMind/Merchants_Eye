@@ -592,6 +592,29 @@ do
   check(#ns.Diagnostics.Errors() == 0, "timeout: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- R9: a price Hand's tab was showing for Confirm does not outlive Hand's window (the auction
+-- house still open): the shopping list's Buy buttons come back.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.Window.Show("search")
+  local row = { id = MAGEWEAVE, commodity = true, key = { itemID = MAGEWEAVE }, name = "Mageweave Cloth", price = 250 }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", MAGEWEAVE); M.Settle()
+  _G.MerchantsHandSearch.buy:Click()
+  AH.quoteLeft = 10; M.FireEvent("COMMODITY_PRICE_UPDATED", 250, 250); M.Settle()
+  check(ns.Buy.Owner() == "search" and ns.Buy.Phase() == "quoted", "Hand closed: Hand's price waits for Confirm")
+  check(not _G.MerchantsEyeList.buyAll:IsEnabled(), "Hand closed: meanwhile the list's Buy all is greyed")
+  ns.Window.Hide(); M.Settle()
+  check(not ns.Buy.Busy() and AH.cancelled > 0, "Hand closed: its price is given up")
+  check(_G.MerchantsEyeList.buyAll:IsEnabled(), "Hand closed: the list's Buy all is back")
+  check(#ns.Diagnostics.Errors() == 0, "Hand closed: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 -- Hand's "Shopping list" button searches the same materials and amounts as the list window's
 -- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
 do

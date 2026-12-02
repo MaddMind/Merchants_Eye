@@ -814,9 +814,12 @@ function P.ClearChoices()
   for _, d in ipairs(f.drops) do d:Refresh() end
 end
 
--- Clears the search box, the dropdowns, the results and the pick.
+-- Clears the search box, the dropdowns, the results and the pick (when Hand's window closes). A
+-- price this tab was showing for Confirm goes too: nobody can confirm it with the window shut, and
+-- it would keep the shopping list's Buy buttons greyed.
 function P.Reset()
   if not f then return end
+  ns.Buy.Cancel("search")
   P.ClearChoices()
   f.box:SetText("")
   ns.Browse.Stop("reset")
