@@ -10,8 +10,6 @@ local R = {}
 ns.Report = R
 
 R.KINDS = { "flips", "resale", "farmed", "vendor" }
-R.KIND_TEXT = { flips = "Vendor flips (bought at a vendor, sold on the AH)", resale = "AH resales (bought and sold on the AH)",
-  farmed = "Farmed or crafted (sold, never bought)", vendor = "Sold to vendors" }
 
 local function key(name) return name and name:lower() or nil end
 function R.Day(t, tz) return math.floor((t + (tz or 0)) / 86400) end

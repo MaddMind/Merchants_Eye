@@ -150,7 +150,6 @@ local function build()
   end
   content:SetHeight(-y + 8)
   scroll:SetScrollChild(content)
-  SP.content = content
   panel:SetScript("OnShow", function() SP.Update() end)
 end
 
@@ -160,7 +159,6 @@ function SP.Update()
 end
 
 function SP.Rows() return rows or {} end
-function SP.Panel() return panel end
 
 function SP.Register()
   build()

@@ -13,8 +13,6 @@ local A = {}
 ns.Appraisal = A
 
 A.GROUPS = { "keep", "ah", "disenchant", "vendor", "none" }
-A.GROUP_TEXT = { keep = "Keep (on your shopping list)", ah = "Sell on the auction house", disenchant = "Disenchant",
-  vendor = "Sell to a vendor", none = "No sale value" }
 
 -- Returns { group, ahUnit, vendorUnit, value (total for the stack in its group), why }.
 function A.Classify(item, opts)

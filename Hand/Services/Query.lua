@@ -35,11 +35,6 @@ Query.SUBTYPES = {
   crossbow = { "Crossbow", 2, { 18 } }, thrown = { "Thrown", 2, { 16 } }, wand = { "Wand", 2, { 19 } },
 }
 Query.SUBTYPE_ALIASES = { ["one-handed"] = "1h", ["two-handed"] = "2h", ["1h axe"] = "axe", ["1h mace"] = "mace", ["1h sword"] = "sword" }
-Query.SUBTYPE_MENU = {
-  [4] = { "cloth", "leather", "mail", "plate", "shield", "relic", "misc armor" },
-  [2] = { "1h", "2h", "ranged", "axe", "2h axe", "mace", "2h mace", "sword", "2h sword", "dagger", "fist", "polearm",
-          "staff", "bow", "gun", "crossbow", "thrown", "wand" },
-}
 -- Armor slots: key -> { label, inventory types }.
 Query.SLOTS = {
   head = { "Head", { 1 } }, neck = { "Neck", { 2 } }, shoulder = { "Shoulder", { 3 } }, back = { "Back", { 16 } },
@@ -47,8 +42,6 @@ Query.SLOTS = {
   hands = { "Hands", { 10 } }, waist = { "Waist", { 6 } }, legs = { "Legs", { 7 } }, feet = { "Feet", { 8 } },
   finger = { "Finger", { 11 } }, trinket = { "Trinket", { 12 } }, ["off hand"] = { "Off Hand", { 23 } },
 }
-Query.SLOT_MENU = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
-  "finger", "trinket", "off hand", "shirt", "tabard" }
 
 -- The item class filters for the auction house: class, subtype and slot combined.
 -- Returns { {classID, subClassID, inventoryType} } (empty: any type).

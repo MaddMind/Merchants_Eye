@@ -106,7 +106,7 @@ local function build()
   close:SetPoint("TOPRIGHT", -2, -2)
   f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.gameAH:SetSize(104, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  f.gameAH:SetScript("OnClick", function() Window.ToggleGameAH() end)
+  f.gameAH:SetScript("OnClick", function() Window.SwitchToGameAH() end)
   f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
   f.settings:SetText("Settings")
@@ -179,7 +179,6 @@ function Window.SwitchToGameAH()
   swapping = nil
   return true
 end
-Window.ToggleGameAH = Window.SwitchToGameAH
 
 function Window.DrawGameAHButton()
   if not f then return end

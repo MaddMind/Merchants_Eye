@@ -73,8 +73,6 @@ function Modules.Block(area, reason)
 end
 function Modules.Blocked() return blocked end
 
-function Modules.Started() return active ~= nil end
-
 -- Saves a switch. Returns true when a /reload is needed for it to take effect.
 function Modules.Set(id, on)
   if not Modules.byId[id] then return false end

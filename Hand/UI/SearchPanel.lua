@@ -819,7 +819,6 @@ function P.Frame() return f end
 function P.Selected() return sel end
 function P.Status() return status end
 function P.Choice() return choice end
-function P.View() return view end
 
 ns.Browse.Listen(function(kind, a)
   if kind == "stopped" and a == "closed" then setStatus("") end

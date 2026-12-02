@@ -69,7 +69,6 @@ local function resultsFor(row)
   for _, a in ipairs(l) do tiers[#tiers + 1] = { unitPrice = a.unit, quantity = a.quantity } end
   return { tiers = tiers, ownQty = 0 }
 end
-Win.ResultsFor = resultsFor
 
 -- Two bag rows are the same pick: same item ID for a commodity, same bag slot for gear.
 local function same(a, b) return a and b and (a.uid or a.id) == (b.uid or b.id) end
@@ -261,7 +260,6 @@ local function build(parent)
     b:SetScript("OnClick", function(self) if self.unit then Win.UsePrice(self.unit) end end)
     f.listings[i] = b
   end
-  f.lines = {} -- kept for callers that read the old info lines
 
   f.status = text(f); f.status:SetPoint("BOTTOMLEFT", RX + 4, PAD); f.status:SetPoint("BOTTOMRIGHT", -PAD, PAD)
 end
@@ -644,9 +642,6 @@ function Win.HookGameAH()
 end
 On("AUCTION_HOUSE_SHOW", function() Win.HookGameAH() end)
 
-function Win.Show() ns.Window.Show("post") end
-function Win.Hide() ns.Window.Hide() end
-function Win.Toggle() ns.Window.Toggle("post") end
 function Win.Frame() return f end
 function Win.Selected() return sel end
 function Win.Status() return status end

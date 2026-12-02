@@ -83,12 +83,6 @@ function Search.Queue(ids, first)
   return #add
 end
 
--- A result at most maxAge seconds old, or nil.
-function Search.Fresh(id, maxAge)
-  local r = Search.results[id]
-  if r and time() - r.at <= (maxAge or 120) then return r end
-end
-
 -- auxForever's window (public name aux_frame) is open. Hand only reads that it is shown.
 function Search.AuxShown()
   local a = _G.aux_frame

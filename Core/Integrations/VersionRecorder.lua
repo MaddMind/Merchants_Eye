@@ -154,7 +154,6 @@ local function hook()
 end
 hook()
 
-function VR.State() return hooked, pending end
 local quietGen = 0
 function VR.OnUpdate()
   if not open then return end
