@@ -847,6 +847,13 @@ ns.Buy.Watch(function(kind, id, info, o)
 end)
 ns.Buy.onUpdate = function(kind, id, info)
   if kind == "bought" then
+    -- What the shopping list asked for goes down by what was bought, so it is not bought twice.
+    local got = type(info) == "table" and (info.qty or (info.auction and info.auction.quantity)) or 1
+    if needs[id] then
+      needs[id] = needs[id] - got
+      if needs[id] <= 0 then needs[id] = nil end
+      if f and sel and sel.id == id and not batch then f.qty:SetText(needs[id] and tostring(needs[id]) or "") end
+    end
     if batch and batch.id == id and info and info.kind == "item" then
       batch.left = batch.left - 1
       if batch.left > 0 then

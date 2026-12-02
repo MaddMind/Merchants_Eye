@@ -401,6 +401,37 @@ do
   check(#ns.Diagnostics.Errors() == 0, "purchase owners: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- A list material bought in Hand's Search & Buy tab (after "Search in Hand") counts on the list
+-- while it waits in the mailbox, and Hand stops asking for it: it cannot be bought twice.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 14047, qty = 5 }, { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  local before = _G.MerchantsEyeList.sub._text
+  check(ns.ListWindow.SearchInHand(), "Search in Hand sends the list")
+  local row = { id = MAGEWEAVE, commodity = true, key = { itemID = MAGEWEAVE }, name = "Mageweave Cloth", price = 250 }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", MAGEWEAVE); M.Settle()
+  local hf = _G.MerchantsHandSearch
+  check(hf.qty:GetText() == "24" and ns.SearchPanel.Need(MAGEWEAVE) == 24, "Hand: quantity filled in from the list: " .. hf.qty:GetText())
+  hf.buy:Click()
+  AH.quoteLeft = 10; M.FireEvent("COMMODITY_PRICE_UPDATED", 250, 6000)
+  hf.buy:Click() -- Confirm
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); AH.quoteLeft = 0; M.Settle()
+  check(ns.db.mail[MAGEWEAVE] and ns.db.mail[MAGEWEAVE].qty == 24, "Hand purchase of a list material: kept as a mail receipt")
+  ns.ListWindow.Refresh()
+  check(_G.MerchantsEyeList.sub._text ~= before, "list: one material fewer to buy: " .. tostring(_G.MerchantsEyeList.sub._text))
+  check(ns.SearchPanel.Need(MAGEWEAVE) == nil and hf.qty:GetText() == "", "Hand: the need is met and the quantity box emptied")
+  -- Something not on the list leaves no receipt.
+  ns.Buy.order = { kind = "commodity", id = 999, qty = 3, phase = "buying", total = 150 }
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); M.Settle()
+  check(ns.db.mail[999] == nil, "Hand purchase of something not on the list: no receipt")
+  check(#ns.Diagnostics.Errors() == 0, "Hand purchases: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

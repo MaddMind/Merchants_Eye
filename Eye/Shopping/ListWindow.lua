@@ -262,9 +262,18 @@ local function onPurchase(kind, id, extra, o)
   end
 end
 -- A purchase started in Hand's Search & Buy tab: the list's Buy buttons follow it (greyed while
--- it runs).
+-- it runs), and a material the list still needs is kept as a receipt too, so it is not offered
+-- again while it waits in the mailbox. (plan is defined further down.)
+local plan
 local function onAnyPurchase(kind, id, extra, o)
   if o and o.from == "list" then return end -- the list's own: onPurchase
+  if kind == "bought" and o then
+    local _, needs = plan()
+    if (needs[o.id] or 0) > 0 then
+      local qty = o.qty or (o.auction and o.auction.quantity) or 1
+      ns.Lists.AddReceipt(ns.db.mail, o.id, qty, o.bagBefore, time())
+    end
+  end
   if frame and frame:IsShown() then LW.Refresh() end
 end
 On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase) end)
@@ -485,7 +494,7 @@ end
 
 -- The list's plan. Owned = bags (and bank, by setting) plus purchases still in the mailbox;
 -- vendor goods are left off.
-local function plan()
+plan = function()
   local ownedMap, skipSet, mailMap = {}, {}, {}
   local now = time()
   local function note(id)
