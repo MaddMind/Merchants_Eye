@@ -180,6 +180,9 @@ for _, id in ipairs(ids) do
   local hand = COMMANDS[id]:match("^/mhand (.+)$")
   if hand then SlashCmdList.MERCHANTSHAND(hand) else SlashCmdList.MERCHANTSEYE(COMMANDS[id]) end
   check(chat[1] and chat[1]:find("switched off", 1, true), where .. COMMANDS[id] .. " says so: " .. tostring(chat[1]))
+  if hand then -- /mhand speaks as Hand, as Hand's window does for the same message
+    check(chat[1] and chat[1]:find("Merchant's Hand", 1, true), where .. "/mhand's off message has Hand's prefix: " .. tostring(chat[1]))
+  end
   if HAND_TAB[id] then
     ns.Window.Show(HAND_TAB[id])
     check(not ns.Window.IsShown(HAND_TAB[id]), where .. "Hand's " .. HAND_TAB[id] .. " tab does not open")
