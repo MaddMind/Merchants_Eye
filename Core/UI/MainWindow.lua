@@ -227,6 +227,7 @@ for _, t in ipairs(tabs) do
       mod.IsShown = function() return MW.ListIsAlone() or MW.Active() == "shopping" end
       mod.Toggle = function() if mod.IsShown() then mod.Hide() else MW.Open("shopping") end end
       mod.OpenAlone = MW.ListAlone
+      mod.IsAlone = MW.ListIsAlone
     end
   end
 end

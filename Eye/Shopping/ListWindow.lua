@@ -795,9 +795,14 @@ On("AUCTION_HOUSE_SHOW", function()
     autoOpened = true
   end
 end)
+-- Closing the auction house closes the list only if it opened by itself and is still its own
+-- window: once the player closed it, or it went into the main window's tab, it is theirs.
 On("AUCTION_HOUSE_CLOSED", function()
   queue, qi = nil, 0
-  if autoOpened then LW.Hide() elseif LW.IsShown() then LW.Refresh() end
+  local auto = autoOpened
+  autoOpened = false
+  local alone = LW.IsAlone and LW.IsAlone() or (not LW.IsAlone and LW.IsShown())
+  if auto and alone then LW.Hide() elseif LW.IsShown() then LW.Refresh() end
 end)
 local pending = false
 local function soon()

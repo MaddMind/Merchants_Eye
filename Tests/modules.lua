@@ -464,6 +464,31 @@ do
   check(next(MerchantsEyeAPI.GetShoppingNeeds()) == nil, "shopping off: GetShoppingNeeds empty")
 end
 
+-- The list that opens by itself with the auction house closes with it, but never takes the
+-- main window the player opened later with it.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({})
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  local MW = ns.MainWindow
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  check(MW.ListIsAlone(), "AH open: the list opens by itself beside it")
+  M.FireEvent("AUCTION_HOUSE_CLOSED"); M.Settle()
+  check(not ns.ListWindow.IsShown(), "AH closed: the list it opened closes")
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  _G.MerchantsEyeList.close:Click() -- the player closes it
+  M.FireEvent("AUCTION_HOUSE_CLOSED"); M.Settle()
+  MW.Open("shopping"); M.Settle()
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  M.FireEvent("AUCTION_HOUSE_CLOSED"); M.Settle()
+  check(MW.IsShown() and MW.Active() == "shopping", "AH closed: the main window the player opened stays open")
+  MW.Hide()
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  MW.Open("shopping"); M.Settle() -- the list goes into the tab
+  M.FireEvent("AUCTION_HOUSE_CLOSED"); M.Settle()
+  check(MW.IsShown(), "AH closed: a list moved into the main window is not closed with the AH")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")
