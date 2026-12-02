@@ -15,11 +15,29 @@ function Market.Quote(itemID, now)
   if type(itemID) ~= "number" then return nil end
   local at = cacheAt[itemID]
   if at and now - at < Market.CACHE_SECONDS then return cache[itemID] or nil end
-  local q = ns.Sources.Lookup(itemID, settings(), now)
+  local q = Market.WithScan(ns.Sources.Lookup(itemID, settings(), now), ns.db and ns.db.scan, itemID)
   if q then
     q.state = ns.Freshness.State({ hasPrice = true, updated = q.updated, snapshot = q.snapshot, live = q.live }, now)
   end
   cache[itemID], cacheAt[itemID] = q or false, now
+  return q
+end
+
+-- The last full auction house scan this character's game saw (any addon may have run it) beats
+-- a source that is not clearly newer for what is listed now: its count and lowest price replace the source's, and
+-- the source's own figures stay in q.sourceQuantity / q.sourceMinBuyout. Medians, history and
+-- pace stay the source's. Items the scan did not see keep the source's figures.
+Market.SCAN_LEEWAY = 60
+function Market.WithScan(q, scan, itemID)
+  local seen = scan and scan.at and scan.items and scan.items[itemID]
+  if not seen then return q end
+  -- Only a source clearly newer than the scan keeps its own counts (its own scan of the same
+  -- auctions finishes moments before Eye has read them).
+  if q and q.updated and q.updated > scan.at + Market.SCAN_LEEWAY then return q end
+  q = q or { source = "scan" }
+  q.sourceQuantity, q.sourceMinBuyout = q.quantity, q.minBuyout
+  q.quantity, q.minBuyout = seen[1], seen[2] or q.minBuyout
+  q.updated, q.fromScan, q.snapshot = scan.at, true, false
   return q
 end
 

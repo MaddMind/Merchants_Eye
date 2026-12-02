@@ -313,6 +313,7 @@ end
 local function sourceLabel(q)
   if not q or q.source == "ahledger" or not q.source then return nil end
   local src = ns.Sources.Get(q.source)
+  if q.source == "scan" then return "your last scan" end
   return src and src.label or q.source
 end
 

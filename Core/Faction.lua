@@ -7,7 +7,7 @@ local _, ns = ...
 local F = {}
 ns.Faction = F
 
-F.SPLIT = { "ledger", "gold", "versions", "mail" }
+F.SPLIT = { "ledger", "gold", "versions", "mail", "scan" }
 -- Everything saved before markets were told apart came from Alliance characters.
 F.DEFAULT = "Alliance"
 

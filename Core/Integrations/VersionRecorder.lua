@@ -1,3 +1,5 @@
+-- Reads full scans for two things: every item's count and lowest price as of the scan (db.scan,
+-- used by Market.Quote when it is newer than the price source), and random-stat versions.
 -- Notes what each random-stat version of an item is listed for, from what the auction house
 -- already shows: browse results (one row per version, with its lowest price), item searches (every
 -- listing of one version) and full scans (ReplicateItems, which AHledger, Hand and others run).
@@ -93,6 +95,7 @@ function VR.Replicate()
   local myGen, total, i = scanGen, num(a.GetNumReplicateItems()) or 0, 0
   local me = UnitName and UnitName("player")
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
+  local items = {} -- itemID -> { listed (all sellers), lowest each (others only) }
   local function step()
     if myGen ~= scanGen or not open then return end
     local t0 = clock()
@@ -101,6 +104,16 @@ function VR.Replicate()
       i = i + 1
       local ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID, hasAll = pcall(a.GetReplicateItemInfo, idx)
       buyout, count, itemID = ok and num(buyout), ok and num(count), ok and num(itemID)
+      -- Every item's count and lowest price, as this scan saw them (see Market.Quote).
+      if itemID and count and count > 0 then
+        local it = items[itemID]
+        if not it then it = { 0, nil }; items[itemID] = it end
+        it[1] = it[1] + count
+        if buyout and buyout > 0 and owner ~= me then
+          local each = math.ceil(buyout / count)
+          if not it[2] or each < it[2] then it[2] = each end
+        end
+      end
       -- Random-stat gear never stacks; skipping stacks saves asking for most links. Rows whose
       -- data has not loaded are skipped too: asking would load it and raise the event again.
       if buyout and buyout > 0 and count == 1 and itemID and owner ~= me and hasAll ~= false then
@@ -120,6 +133,10 @@ function VR.Replicate()
     local now = time()
     for _, v in pairs(low) do ns.Versions.Record(s, v.id, v.suffix, v.each, now, v.name) end
     ns.Versions.Prune(s, now)
+    if total > 0 and ns.db then
+      ns.db.scan = { at = now, rows = total, items = items }
+      if ns.Market then ns.Market.Invalidate() end
+    end
   end
   step()
 end

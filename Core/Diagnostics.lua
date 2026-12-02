@@ -49,6 +49,13 @@ function Diagnostics.Price(itemID)
   ns.Print(string.format("item %d from %s (%s, %s): median %s, lowest %s, listed %s, ~%s/day",
     itemID, q.source, q.state, ns.Freshness.Age(q.updated, time()), C.Format(q.median), C.Format(q.minBuyout),
     tostring(q.quantity or "--"), q.soldPerDay and string.format("%.0f", q.soldPerDay) or "--"))
+  if q.fromScan then
+    ns.Print(string.format("  lowest and listed from your last full scan; %s alone said lowest %s, listed %s",
+      q.source, C.Format(q.sourceMinBuyout), tostring(q.sourceQuantity or "--")))
+  end
+  local scan = ns.db and ns.db.scan
+  ns.Print(scan and scan.at and string.format("  last full scan read by Eye: %s, %d auctions", ns.Freshness.Age(scan.at, time()), scan.rows or 0)
+    or "  no full scan read by Eye yet")
 end
 
 return Diagnostics

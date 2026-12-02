@@ -776,5 +776,20 @@ do
   eq(H.Items(hd, function(who, c) return F.Of(who, c) == "Normal/Horde" end)[1].total, 5, "Horde holdings")
 end
 
+
+-- A newer full scan's count and lowest price beat the source's
+do
+  local M = ns.Market
+  local scan = { at = 1000, items = { [7] = { 212, 1400 } } }
+  local q = M.WithScan({ source = "ahledger", quantity = 37, minBuyout = 1800, median = 1800, updated = 990 }, scan, 7)
+  eq(q.quantity, 212, "scan count"); eq(q.minBuyout, 1400, "scan lowest"); eq(q.median, 1800, "median kept")
+  eq(q.sourceQuantity, 37, "source count kept aside"); eq(q.updated, 1000, "age is the scan's")
+  local newer = M.WithScan({ quantity = 5, updated = 2000 }, scan, 7)
+  eq(newer.quantity, 5, "a clearly newer source wins")
+  eq(M.WithScan({ quantity = 5, updated = 900 }, scan, 8).quantity, 5, "items the scan did not see keep the source")
+  eq(M.WithScan(nil, scan, 7).source, "scan", "scan alone prices an item")
+  eq(M.WithScan({ quantity = 4, updated = 900 }, { at = 1000, items = { [7] = { 2 } } }, 7).minBuyout, nil, "only own listings: no lowest")
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

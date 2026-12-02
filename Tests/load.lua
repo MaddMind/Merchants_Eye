@@ -813,6 +813,9 @@ do
   check(links == 0 and #timers == 20, "nothing read while the scan events keep coming: " .. links .. " " .. #timers)
   for _, fn in ipairs(timers) do fn() end
   check(links == 2, "the scan read once (2 not-own rows): " .. links)
+  check(ns.db.scan and ns.db.scan.rows == 3 and ns.db.scan.items[2589][1] == 3 and ns.db.scan.items[2589][2] == 300, "scan counts every listing, lowest of others")
+  local sq = ns.Market.Quote(2589, time() + 31)
+  check(sq and sq.fromScan and sq.quantity == 3 and sq.minBuyout == 300 and sq.sourceMinBuyout, "price uses the newer scan's count and lowest: " .. tostring(sq and sq.minBuyout))
   timers = {}
   fire("REPLICATE_ITEM_LIST_UPDATE"); for _, fn in ipairs(timers) do fn() end
   check(links == 2, "later item-data updates do not read it again")
