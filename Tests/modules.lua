@@ -80,7 +80,26 @@ local function run(off, before)
   hooked.tooltip = tipHooks > 0
   hooked.hand = replicateHooks > 1
   hooksecurefunc = hook
-  return ns, ran, hooked
+  return ns, ran, hooked, M
+end
+
+-- An auction house with commodity listings (tiers: id -> { {unitPrice, quantity} }), recording
+-- what is started and confirmed. QUOTE_LEFT: seconds the game says a price quote has left.
+local AH = {}
+local function auctionHouse(tiers)
+  AH = { started = {}, confirmed = {}, cancelled = 0, quoteLeft = 0, bids = {} }
+  C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end, SendSearchQuery = function() end,
+    IsThrottledMessageSystemReady = function() return true end,
+    GetNumCommoditySearchResults = function(id) return tiers[id] and #tiers[id] or 0 end,
+    GetCommoditySearchResultInfo = function(id, i) return tiers[id][i] end,
+    HasFullCommoditySearchResults = function() return true end,
+    GetQuoteDurationRemaining = function() return AH.quoteLeft end,
+    StartCommoditiesPurchase = function(id, q) AH.started[#AH.started + 1] = { id, q } end,
+    ConfirmCommoditiesPurchase = function(id, q) AH.confirmed[#AH.confirmed + 1] = { id, q } end,
+    CancelCommoditiesPurchase = function() AH.cancelled = AH.cancelled + 1 end,
+    PlaceBid = function(a, p) AH.bids[#AH.bids + 1] = { a, p } end,
+    SendBrowseQuery = function() end, ReplicateItems = function() end }
+  return AH
 end
 
 -- Layout: each name on ns belongs to one file, and the files in Eye/<Module>/ register their
@@ -319,6 +338,67 @@ do
   ns.ListWindow.Hide()
   check(ns.Buy.order ~= nil, "closing the list does not cancel Hand's purchase")
   ns.Buy.order = nil
+end
+
+-- The list and Hand's Search & Buy tab share one purchase at a time, and each window only
+-- confirms or cancels its own.
+local MAGEWEAVE = 4338
+local function listQuote(ns, M)
+  ns.ListWindow.Refresh()
+  ns.ListWindow.BuyItems({ MAGEWEAVE })
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", MAGEWEAVE); M.Settle()
+  _G.MerchantsEyeBuyPopup.primary:Click() -- Buy: asks for the price
+  AH.quoteLeft = 12
+  M.FireEvent("COMMODITY_PRICE_UPDATED", 250, 6000); M.Settle()
+end
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 14047, qty = 5 }, { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  local other = { id = 999, commodity = true, key = { itemID = 999 }, name = "Other Thing", price = 50 }
+  ns.Browse.rows = { other }
+  ns.SearchPanel.Select(other)
+  listQuote(ns, M)
+  local pop = _G.MerchantsEyeBuyPopup
+  check(ns.Buy.Phase() == "quoted" and ns.Buy.Owner() == "list" and pop.primary:GetText() == "Confirm", "list: price quoted, waiting for Confirm")
+  -- Hand's Buy, on another item, must not pay for the list's quote.
+  local hf = _G.MerchantsHandSearch
+  ns.SearchPanel.Draw()
+  check(not hf.buy:IsEnabled(), "Hand: Buy greyed while the list's purchase waits")
+  local ok = ns.SearchPanel.Buy()
+  check(not ok and #AH.confirmed == 0 and ns.Buy.Phase() == "quoted", "Hand: Buy does not confirm the list's quote")
+  check(ns.SearchPanel.Status():find("shopping list", 1, true), "Hand: says the list is buying: " .. ns.SearchPanel.Status())
+  check(select(1, ns.Buy.Confirm("search")) == false, "Buy.Confirm: a window cannot confirm the other's purchase")
+  -- Typing in Hand's quantity box, or searching there, leaves the list's quote alone.
+  hf.qty:SetText("5"); hf.qty._scripts.OnTextChanged(hf.qty, true)
+  ns.SearchPanel.Select(other)
+  check(ns.Buy.Owner() == "list" and ns.Buy.Phase() == "quoted", "Hand: its own cancels leave the list's quote alone")
+  -- The list's Confirm still works, and Hand's Buy comes back when it is done.
+  pop.primary:Click()
+  check(#AH.confirmed == 1 and AH.confirmed[1][1] == MAGEWEAVE, "list: Confirm pays its own quote")
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); AH.quoteLeft = 0; M.Settle()
+  check(not ns.Buy.Busy() and hf.buy:IsEnabled() and not ns.SearchPanel.Status():find("shopping list", 1, true),
+    "Hand: Buy back once the list's purchase is done: " .. ns.SearchPanel.Status())
+
+  -- Hand's own quote: the list's Buy says why it does nothing.
+  ns.SearchPanel.Select(other)
+  ns.Buy.order = { kind = "commodity", id = 999, qty = 1, phase = "quoted", total = 50, quotedAt = 0 }
+  ns.ListWindow.BuyItems({ MAGEWEAVE })
+  check(_G.MerchantsEyeList.status._text:find("Search & Buy", 1, true), "list: Buy while Hand buys says so: " .. tostring(_G.MerchantsEyeList.status._text))
+  ns.ListWindow.Stop()
+  check(ns.Buy.Owner() == "search", "list: Stop leaves Hand's purchase alone")
+  ns.Buy.Cancel("search")
+
+  -- The auction house closes while the list's price waits: the popup goes too.
+  ns.db.mail[MAGEWEAVE] = nil -- (the purchase above is in the mail: need it again)
+  listQuote(ns, M)
+  check(pop:IsShown() and ns.Buy.Phase() == "quoted", "list: quoted again")
+  AH.quoteLeft = 0
+  M.FireEvent("AUCTION_HOUSE_CLOSED"); M.Settle()
+  check(not ns.Buy.Busy() and not pop:IsShown(), "AH closed: no purchase left and the buy popup is gone")
+  check(#ns.Diagnostics.Errors() == 0, "purchase owners: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
 print(string.format("%d checks, %d failed", checks, failed))

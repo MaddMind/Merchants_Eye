@@ -81,13 +81,18 @@ local function listOrder()
   local o = ns.Buy.order
   return o and o.from == "list" and o or nil
 end
-local function cancelOurs() if listOrder() then ns.Buy.Cancel() end end
+local function cancelOurs() if listOrder() then ns.Buy.Cancel("list") end end
 
 -- Starts buying the given materials (item ids), one after another.
 function LW.BuyItems(ids)
   if not ns.LiveAH.IsOpen() then message = "Open the auction house to buy"; LW.Refresh(); return end
   if not ns.Modules.IsOn("buy") then message = ns.Modules.OffMessage("buy"); LW.Refresh(); return end
-  if ns.Buy.Busy() then return end
+  if ns.Buy.Busy() then
+    message = listOrder() and "Finish the purchase in progress first"
+      or "Hand's Search & Buy tab is buying: confirm or cancel it there first"
+    LW.Refresh()
+    return
+  end
   queue, qi, message = {}, 1, nil
   local seen = {}
   for _, id in ipairs(ids) do
@@ -117,7 +122,7 @@ local function buyState()
     if o.phase == "quoting" then
       st.price = "~" .. C.Format(o.expected)
       st.detail = "Asking the auction house for the exact price..."
-      st.secondary = { "Cancel", function() ns.Buy.Cancel() end }
+      st.secondary = { "Cancel", function() ns.Buy.Cancel("list") end }
     elseif o.phase == "quoted" then
       st.price = "Pay " .. C.Format(o.total) .. "?"
       st.cost = o.total
@@ -126,10 +131,10 @@ local function buyState()
         st.warn = "That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% more than the search showed (" .. C.Format(o.expected) .. ")."
       end
       st.primary = { "Confirm", function()
-        local ok, why = ns.Buy.Confirm()
+        local ok, why = ns.Buy.Confirm("list")
         if not ok then message = why; LW.Refresh() end
       end }
-      st.secondary = { "Cancel", function() ns.Buy.Cancel() end }
+      st.secondary = { "Cancel", function() ns.Buy.Cancel("list") end }
     else
       st.price = C.Format(o.total)
       st.detail = "Buying..."
@@ -256,7 +261,13 @@ local function onPurchase(kind, id, extra, o)
     LW.Refresh()
   end
 end
-On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase) end)
+-- A purchase started in Hand's Search & Buy tab: the list's Buy buttons follow it (greyed while
+-- it runs).
+local function onAnyPurchase(kind, id, extra, o)
+  if o and o.from == "list" then return end -- the list's own: onPurchase
+  if frame and frame:IsShown() then LW.Refresh() end
+end
+On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase) end)
 
 -- Rows --------------------------------------------------------------------------------------
 local function buyButton(parent, width, label)

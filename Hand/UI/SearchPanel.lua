@@ -82,7 +82,7 @@ function P.RunItems(items)
   P.ClearChoices() -- the list's searches ignore the dropdowns, so do not show stale ones
   f.box:SetText("")
   sel, picked, batch, offset = nil, nil, nil, 0
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   view = "results"
   setStatus("Shopping list: " .. #qs .. " items" .. (missing > 0 and (" (" .. missing .. " not loaded yet, try again)") or ""))
   P.Draw()
@@ -100,7 +100,7 @@ function P.SearchFor(id, name)
   P.ClearChoices()
   f.box:SetText(name .. "/exact")
   sel, picked, batch, offset = nil, nil, nil, 0
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   P.ShowView("results")
   return true
 end
@@ -149,7 +149,7 @@ function P.Run(text)
   if full ~= "" then Q.Remember(store().recent, full, 10) end
   needs = {}
   sel, picked, batch, offset = nil, nil, nil, 0
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   P.ShowView("results")
   return true
 end
@@ -160,7 +160,7 @@ end
 
 function P.Select(row)
   sel, picked, batch = row, nil, nil
-  ns.Buy.Cancel()
+  ns.Buy.Cancel("search")
   local max = P.MaxFor(row.id)
   f.maxEach:SetText(max and C.Format(max) or "")
   f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or (f.qty:GetText() ~= "" and f.qty:GetText() or "1"))
@@ -338,6 +338,9 @@ function P.HistoryText(id)
   return table.concat(parts, "   ")
 end
 
+-- What Buy says while the shopping list has a purchase open (one purchase at a time).
+local LIST_BUSY = "The shopping list is buying: confirm or cancel it there first"
+
 local function drawDetail()
   local d = f.detail
   for _, l in ipairs(d.listings) do l:Hide() end
@@ -387,14 +390,19 @@ local function drawDetail()
     end
   end
   local o = ns.Buy.order
-  if phase == "quoted" and o and o.id == sel.id then
+  local ours = ns.Buy.Owner() == "search"
+  if o and not ours then
+    -- the shopping list's purchase: not this tab's to confirm
+    f.buy:SetText("Buy"); f.buy:Disable()
+    setStatus(LIST_BUSY)
+  elseif phase == "quoted" and o and o.id == sel.id then
     f.buy:SetText("Confirm"); f.buy:Enable()
     if batch and batch.id == sel.id and batch.left == batch.want then
       setStatus("Confirm to buy " .. batch.want .. ", cheapest first, about " .. C.Coins(batch.estimate) .. ": then one click per item")
     else
       setStatus((ns.Buy.Rose(o) and "|cffff7755Price rose since the search: |r" or "") .. "Confirm to pay " .. C.Coins(o.total))
     end
-  elseif phase == "quoting" or phase == "buying" then
+  elseif ours and (phase == "quoting" or phase == "buying") then
     f.buy:SetText(phase == "quoting" and "Asking..." or "Buying..."); f.buy:Disable()
   elseif batch and batch.id == sel.id and batch.left > 0 then
     f.buy:SetText(picked and ("Buy next " .. C.Short(picked.buyout)) or "Loading..."); if picked then f.buy:Enable() else f.buy:Disable() end
@@ -571,13 +579,13 @@ local function build(parent)
   d.info = W.Text(rv); d.info:SetPoint("TOPLEFT", 0, dy - 18); d.info:SetWidth(LIST_W)
   d.qtyLabel = W.Text(rv); d.qtyLabel:SetPoint("TOPLEFT", 0, dy - 40); d.qtyLabel:SetText("Buy how many")
   f.qty = W.Edit(rv, 60, true); f.qty:SetPoint("TOPLEFT", 90, dy - 36)
-  f.qty:SetScript("OnTextChanged", function(_, user) if user then batch = nil end; ns.Buy.Cancel(); drawDetail() end)
+  f.qty:SetScript("OnTextChanged", function(_, user) if user then batch = nil end; ns.Buy.Cancel("search"); drawDetail() end)
   f.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   d.qty = f.qty
   d.maxLabel = W.Text(rv); d.maxLabel:SetPoint("TOPLEFT", 162, dy - 40); d.maxLabel:SetText("Max each")
   f.maxEach = W.Edit(rv, 80); f.maxEach:SetPoint("TOPLEFT", 222, dy - 36)
   f.maxEach:SetScript("OnTextChanged", function(self, user)
-    if user and sel then P.SetMax(sel.id, C.Parse(self:GetText())); batch = nil; ns.Buy.Cancel(); drawDetail() end
+    if user and sel then P.SetMax(sel.id, C.Parse(self:GetText())); batch = nil; ns.Buy.Cancel("search"); drawDetail() end
   end)
   d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 312, dy - 40); d.cost:SetWidth(330)
   d.listings = {}
@@ -709,8 +717,13 @@ end
 
 function P.Buy()
   if not sel then return false end
-  if ns.Buy.Phase() == "quoted" then
-    local ok, why = ns.Buy.Confirm()
+  local o = ns.Buy.order
+  if o and ns.Buy.Owner() ~= "search" then
+    setStatus(LIST_BUSY); P.Draw()
+    return false, LIST_BUSY
+  end
+  if ns.Buy.Phase() == "quoted" and o.id == sel.id then
+    local ok, why = ns.Buy.Confirm("search")
     if not ok then setStatus("|cffff5555" .. why .. "|r") end
     P.Draw()
     return ok, why
@@ -736,7 +749,7 @@ function P.Buy()
       return false, "above max"
     end
     ok, why = ns.Buy.ArmItem(sel.id, picked)
-    if ok then ok, why = ns.Buy.Confirm() end
+    if ok then ok, why = ns.Buy.Confirm("search") end
   else
     local w, qty = P.Estimate()
     if not w then return false, "Type how many" end
@@ -826,6 +839,11 @@ ns.Browse.Listen(function(kind, a)
 end)
 ns.Search.Listen(function(id)
   if sel and sel.commodity and (id == nil or id == sel.id) then P.Draw() end
+end)
+ns.Buy.Watch(function(kind, id, info, o)
+  if not (o and o.from) then return end -- this tab's own: onUpdate below
+  if kind ~= "quoting" and kind ~= "quoted" and kind ~= "buying" and status == LIST_BUSY then setStatus("") end
+  P.Draw()
 end)
 ns.Buy.onUpdate = function(kind, id, info)
   if kind == "bought" then
