@@ -553,6 +553,18 @@ do
   check(_G.MerchantsEyeInventory.detail.name._text:find("Pick an item", 1, true), "inventory: a picked item that is gone is dropped")
 end
 
+-- A settings change or a finished scan redraws the open tab.
+do
+  local ns = run({})
+  ns.MainWindow.Open("inventory")
+  local redrawn = 0
+  local orig = ns.InventoryWindow.Refresh
+  ns.InventoryWindow.Refresh = function(...) redrawn = redrawn + 1; return orig(...) end
+  ns.MainWindow.RefreshShown()
+  check(redrawn == 1, "settings / scan end: the open tab is redrawn")
+  ns.InventoryWindow.Refresh = orig
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

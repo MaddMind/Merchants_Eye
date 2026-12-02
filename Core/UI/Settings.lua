@@ -24,7 +24,7 @@ local function applied()
   ns.Market.Invalidate()
   if ns.RecipeColumn then ns.RecipeColumn.Refresh(true) end
   if ns.DetailPanel then pcall(ns.DetailPanel.Refresh); pcall(ns.DetailPanel.Place) end
-  if ns.ListWindow and ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
+  if ns.MainWindow then ns.MainWindow.RefreshShown() end -- the open tab and the shopping list
   if ns.VendorMarkers then pcall(ns.VendorMarkers.Update) end
 end
 

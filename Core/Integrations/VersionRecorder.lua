@@ -140,6 +140,8 @@ function VR.Replicate()
         if not lok and ns.Diagnostics then ns.Diagnostics.Record("scan listener", err) end
       end
       if ns.Market then ns.Market.Invalidate() end
+      -- the open windows' estimates come from the scan just read
+      if ns.MainWindow and ns.MainWindow.RefreshShown then ns.MainWindow.RefreshShown() end
     end
   end
   step()
