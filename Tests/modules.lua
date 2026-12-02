@@ -489,6 +489,30 @@ do
   check(MW.IsShown(), "AH closed: a list moved into the main window is not closed with the AH")
 end
 
+-- My Auctions with Search & Buy off: right-click ("see the other sellers") says why instead of
+-- failing, and sends no search.
+do
+  local ns, _, _, M = run({ "buy" })
+  auctionHouse({})
+  local browse = 0
+  C_AuctionHouse.SendBrowseQuery = function() browse = browse + 1 end
+  C_AuctionHouse.QueryOwnedAuctions = function() end
+  C_AuctionHouse.GetNumOwnedAuctions = function() return 1 end
+  C_AuctionHouse.GetOwnedAuctionInfo = function()
+    return { auctionID = 5, itemKey = { itemID = MAGEWEAVE }, quantity = 10, buyoutAmount = 300, status = 0, timeLeft = 2 }
+  end
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.Window.Show("auctions"); M.FireEvent("OWNED_AUCTIONS_UPDATED"); M.Settle()
+  local af = _G.MerchantsHandAuctions
+  local row = af and af.rows[1]
+  check(row and row.row, "buy off: My Auctions lists the auction")
+  local ok, err = pcall(function() row._scripts.OnClick(row, "RightButton") end)
+  check(ok, "buy off: right-click does not fail: " .. tostring(err))
+  check(browse == 0, "buy off: right-click sends no search")
+  check(select(1, ns.SearchPanel.SearchFor(MAGEWEAVE, "Mageweave Cloth")) == false, "buy off: SearchFor refuses")
+  check(#ns.Diagnostics.Errors() == 0, "buy off, My Auctions: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

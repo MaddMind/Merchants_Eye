@@ -64,6 +64,7 @@ end
 -- Exact searches for a list of items, { {id, qty, name} }, with each quantity filled in to buy.
 -- Called by Merchant's Eye's shopping list through ns.Hand.SearchItems.
 function P.RunItems(items)
+  if not ns.Modules.IsOn("buy") then return false, ns.Modules.OffMessage("buy") end
   if not f then ns.Window.Show("search") end
   local qs, wanted, missing = {}, {}, 0
   for _, it in ipairs(items or {}) do
@@ -93,7 +94,9 @@ end
 function P.SearchFor(id, name)
   name = name or (id and ns.Bags.ItemInfo(id))
   if not name then return false, "That item isn't loaded yet: try again" end
+  if not ns.Modules.IsOn("buy") then return false, ns.Modules.OffMessage("buy") end
   ns.Window.Show("search")
+  if not f then return false, "The Search & Buy tab is not there" end
   local ok, err = ns.Browse.Run({ { text = name, exact = true, qualities = {}, stats = {}, source = name } })
   if not ok then setStatus("|cffff5555" .. err .. "|r"); return false, err end
   needs = {}

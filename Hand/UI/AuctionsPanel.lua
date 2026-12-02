@@ -238,6 +238,11 @@ end
 -- Right-click: searches the auction's item in Search & Buy, to see who else sells it and at what.
 function P.Competition(r)
   if not (r and ns.SearchPanel and ns.SearchPanel.SearchFor) then return false end
+  if not ns.Modules.IsOn("buy") then
+    setStatus("Seeing the other sellers needs Hand: Search & Buy, which is switched off")
+    P.Draw()
+    return false, "buy off"
+  end
   local ok, why = ns.SearchPanel.SearchFor(r.id, r.name)
   if not ok then setStatus("|cffff5555" .. tostring(why) .. "|r"); P.Draw() end
   return ok, why
@@ -343,7 +348,7 @@ local function build(parent)
       if self.row and GameTooltip then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(self.row.link or ns.Browse.LinkFor(self.row.key))
-        if GameTooltip.AddLine then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
+        if GameTooltip.AddLine and ns.Modules.IsOn("buy") then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
       end
     end)
