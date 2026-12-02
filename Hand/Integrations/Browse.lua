@@ -52,10 +52,20 @@ function Browse.LinkFor(key)
   return "item:" .. key.itemID
 end
 
--- Tooltip lines for a key, or nil while the item's data is still loading.
+-- Tooltip lines for a key, or nil while the item's data is still loading. The game's own item-key
+-- tooltip is used where the client has it (it knows the key's suffix best), else the item link.
+local function tooltipData(key)
+  local T = C_TooltipInfo
+  if not T then return nil end
+  if T.GetItemKey and key.itemSuffix and key.itemSuffix ~= 0 then
+    local ok, data = pcall(T.GetItemKey, key.itemID, key.itemLevel or 0, key.itemSuffix)
+    if ok and data and data.lines and #data.lines > 0 then return true, data end
+  end
+  if not T.GetHyperlink then return nil end
+  return pcall(T.GetHyperlink, Browse.LinkFor(key))
+end
 function Browse.TooltipLines(key)
-  if not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return nil end
-  local ok, data = pcall(C_TooltipInfo.GetHyperlink, Browse.LinkFor(key))
+  local ok, data = tooltipData(key)
   if not (ok and data and data.lines and #data.lines > 0) then return nil end
   local out = {}
   for _, l in ipairs(data.lines) do
@@ -99,8 +109,12 @@ end
 local function needsLines(q) return (q.stats and #q.stats > 0) or q.tip or q.new or q.unlearned end
 
 -- The checks that need the tooltip: stats, and "not collected yet" (or unlearned recipes).
+-- A random suffix's stats can be missing from the tooltip built from an item key, so the name's
+-- suffix ("of the Monkey") counts too.
 local function linesPass(row, q, lines)
-  if q.stats and #q.stats > 0 and not ns.Query.StatsMatch(q.stats, lines) then return false end
+  if q.stats and #q.stats > 0 and not ns.Query.StatsMatch(q.stats, ns.Query.WithSuffixStats(lines, not row.unnamed and row.name or nil)) then
+    return false
+  end
   if (q.new or q.unlearned) and not ns.Collect.IsNew(row.id, row.key, lines, q.unlearned) then return false end
   return true
 end

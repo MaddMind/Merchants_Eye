@@ -45,6 +45,39 @@ local function pctText(p)
   return "|cff" .. c .. p .. "%|r"
 end
 
+-- A result's tooltip. A random-suffix item's stats come from, in order: a real auction's link (once
+-- its auctions were looked up), the game's item-key tooltip, else the item link plus a line naming
+-- what the suffix adds when the tooltip shows none of it.
+function P.ShowRowTooltip(tip, row)
+  local key = row.key
+  local listings = ns.Browse.listings and ns.Browse.listings[ns.Results.KeyString(key)]
+  local link = listings and listings[1] and listings[1].link
+  if link then tip:SetHyperlink(link); return "link" end
+  if tip.SetItemKey and key.itemSuffix and key.itemSuffix ~= 0 and pcall(tip.SetItemKey, tip, key.itemID, key.itemLevel or 0, key.itemSuffix) then
+    return "key"
+  end
+  tip:SetHyperlink(ns.Browse.LinkFor(key))
+  local stats, suffix = Q.SuffixStats(row.name)
+  if stats and tip.GetName and tip.NumLines then
+    local shown = {}
+    for i = 1, tip:NumLines() do
+      local fs = _G[tip:GetName() .. "TextLeft" .. i]
+      local t = fs and fs.GetText and fs:GetText()
+      if t then shown[#shown + 1] = t end
+    end
+    local missing = {}
+    local FILLER = { done = true, by = true, per = true, sec = true }
+    for _, s in ipairs(stats) do
+      local stat = s:gsub("^%+ ", "")
+      local words = {}
+      for w in stat:lower():gmatch("%a+") do if not FILLER[w] then words[#words + 1] = w end end
+      if not Q.StatsMatch({ words }, shown) then missing[#missing + 1] = stat end
+    end
+    if #missing > 0 then tip:AddLine("\"" .. suffix .. "\" adds " .. table.concat(missing, " and ") .. " (amount varies)", 0.1, 1, 0.1, true) end
+  end
+  return "suffix"
+end
+
 local function setStatus(t) status = t or ""; if f then f.status:SetText(status) end end
 
 -- Dropdown choices as the extra fields Query.ParseWith takes.
@@ -562,7 +595,7 @@ local function build(parent)
     b:SetScript("OnClick", function(self) if self.row then P.Select(self.row) end end)
     b:SetScript("OnEnter", function(self)
       if self.row and GameTooltip then
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(ns.Browse.LinkFor(self.row.key)); GameTooltip:Show()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); P.ShowRowTooltip(GameTooltip, self.row); GameTooltip:Show()
       end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

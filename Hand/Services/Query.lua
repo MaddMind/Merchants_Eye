@@ -175,6 +175,53 @@ function Query.StatsMatch(stats, lines)
   return true
 end
 
+-- Random-suffix items ("Honed Stiletto of the Monkey"): what each suffix adds, as tooltip-style
+-- lines. The auction house hands back an item key, and the tooltip built from it can come without
+-- the suffix's stats (seen on WoW Forever), so stat filters read the suffix from the name too.
+-- Amounts depend on the item, so only the stats are named.
+Query.SUFFIXES = {
+  ["of the bear"] = { "Strength", "Stamina" }, ["of the boar"] = { "Strength", "Spirit" },
+  ["of the eagle"] = { "Intellect", "Stamina" }, ["of the falcon"] = { "Agility", "Intellect" },
+  ["of the gorilla"] = { "Strength", "Intellect" }, ["of the monkey"] = { "Agility", "Stamina" },
+  ["of the owl"] = { "Intellect", "Spirit" }, ["of the tiger"] = { "Strength", "Agility" },
+  ["of the whale"] = { "Stamina", "Spirit" }, ["of the wolf"] = { "Agility", "Spirit" },
+  ["of agility"] = { "Agility" }, ["of strength"] = { "Strength" }, ["of stamina"] = { "Stamina" },
+  ["of intellect"] = { "Intellect" }, ["of spirit"] = { "Spirit" }, ["of defense"] = { "Defense" },
+  ["of power"] = { "Attack Power" }, ["of marksmanship"] = { "Ranged Attack Power" },
+  ["of healing"] = { "Healing done by spells" }, ["of concentration"] = { "Mana per 5 sec" },
+  ["of regeneration"] = { "Health per 5 sec" },
+  ["of arcane wrath"] = { "Damage done by Arcane spells" }, ["of fiery wrath"] = { "Damage done by Fire spells" },
+  ["of frozen wrath"] = { "Damage done by Frost spells" }, ["of nature's wrath"] = { "Damage done by Nature spells" },
+  ["of shadow wrath"] = { "Damage done by Shadow spells" }, ["of holy wrath"] = { "Damage done by Holy spells" },
+  ["of arcane resistance"] = { "Arcane Resistance" }, ["of fire resistance"] = { "Fire Resistance" },
+  ["of frost resistance"] = { "Frost Resistance" }, ["of nature resistance"] = { "Nature Resistance" },
+  ["of shadow resistance"] = { "Shadow Resistance" },
+}
+
+-- The suffix an item name ends with and the stats it adds ({ "+ Agility", ... }), or nil.
+function Query.SuffixStats(name)
+  if type(name) ~= "string" then return nil end
+  local lower = name:lower()
+  local best
+  for suffix in pairs(Query.SUFFIXES) do
+    if #lower > #suffix and lower:sub(-#suffix - 1) == " " .. suffix and (not best or #suffix > #best) then best = suffix end
+  end
+  if not best then return nil end
+  local out = {}
+  for i, s in ipairs(Query.SUFFIXES[best]) do out[i] = "+ " .. s end
+  return out, name:sub(-#best)
+end
+
+-- Tooltip lines plus what the name's suffix adds (a new table; lines may be nil).
+function Query.WithSuffixStats(lines, name)
+  local extra = Query.SuffixStats(name)
+  if not extra then return lines end
+  local out = {}
+  for _, l in ipairs(lines or {}) do out[#out + 1] = l end
+  for _, l in ipairs(extra) do out[#out + 1] = l end
+  return out
+end
+
 -- Stats offered in the search panel's dropdown, as the words a tooltip line must hold.
 Query.STATS = {
   { "Agility", { "agility" } }, { "Strength", { "strength" } }, { "Stamina", { "stamina" } },
