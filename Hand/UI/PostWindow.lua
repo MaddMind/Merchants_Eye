@@ -17,7 +17,8 @@ local function S() return ns.hand.settings end
 local W = ns.HandWidgets
 local text, button, editBox, box = W.Text, W.Button, W.Edit, W.Box
 
-local function cutBps() return ns.Eye.CutBps() or S().post.cutBps end
+-- The AH cut is Merchant's Eye's setting (Profit math); 5% if it cannot be read.
+local function cutBps() return ns.Eye.CutBps() or 500 end
 
 -- The pricing mode for an item: the one last picked for it, else the last one picked at all.
 function Win.ModeFor(id)

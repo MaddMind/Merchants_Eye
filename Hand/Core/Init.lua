@@ -29,7 +29,7 @@ local function status()
   p("parts: " .. ns.Modules.Status("Hand"))
   if ns.Modules.Blocked() then p("off this session: " .. ns.Modules.Blocked()) end
   p(string.format("undercut %s, duration %s, AH cut %d%%, opens with the AH: %s", ns.Currency.Format(s.undercut),
-    ns.HandConfig.DURATIONS[s.duration] or "?", math.floor((ns.Eye.CutBps() or s.cutBps) / 100), s.autoOpen and "yes" or "no"))
+    ns.HandConfig.DURATIONS[s.duration] or "?", math.floor((ns.Eye.CutBps() or 500) / 100), s.autoOpen and "yes" or "no"))
   local errs = ns.Diagnostics.Errors() -- one error log for the whole addon, as /meye status
   p(#errs == 0 and "no errors" or (#errs .. " errors: " .. errs[#errs]))
 end

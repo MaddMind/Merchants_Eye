@@ -43,8 +43,6 @@ function SP.Entries()
     set = function(v) post().margin = v end })
   add({ kind = "cycle", label = "Duration", values = { 1, 2, 3 }, text = ns.HandConfig.DURATIONS,
     get = function() return post().duration end, set = function(v) post().duration = v end })
-  add({ kind = "number", label = "Auction house cut (%) without Merchant's Eye", min = 0, max = 50,
-    get = function() return post().cutBps / 100 end, set = function(v) post().cutBps = math.floor(v * 100 + 0.5) end })
   add({ kind = "number", label = "Ask before posting under % of market (0 = off)", min = 0, max = 100,
     get = function() return post().guardPct end, set = function(v) post().guardPct = math.floor(v) end })
   add({ kind = "check", label = "Ask before posting under your floor", get = function() return post().guardFloor end,

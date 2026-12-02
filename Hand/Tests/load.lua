@@ -664,6 +664,9 @@ ns.HandSettings.Update()
 local byLabel = {}
 for _, r in ipairs(ns.HandSettings.Rows()) do byLabel[r.item.label] = r end
 local db = ns.hand.settings
+-- The AH cut is set on Eye's page only; Hand's old row is gone, its saved value kept.
+for label in pairs(byLabel) do check(not label:find("Auction house cut", 1, true), "no AH cut row on Hand's page: " .. label) end
+check(db.post.cutBps ~= nil, "the old saved AH cut value is kept")
 local mode = byLabel["Price new items by"]
 mode.button.scripts.OnClick(mode.button)
 check(db.post.mode == "match" and mode.button.text == "Match the lowest", "pricing cycles: " .. tostring(db.post.mode))
