@@ -261,18 +261,18 @@ function Panel.Refresh()
   if res.status == "unsupported" then
     notes[#notes + 1] = "Profit unknown: " .. tostring(res.reason) .. "."
   else
-    show("materials", "Material cost" .. per, C.Format(res.materialCost or res.partialMaterialCost))
+    show("materials", "Material cost" .. per, C.Coins(res.materialCost or res.partialMaterialCost))
     if (res.vendorMaterials or 0) > 0 then
-      show("ahMats", "   Auction materials", C.Format(res.auctionMaterials))
-      show("vendorMats", "   Vendor materials", C.Format(res.vendorMaterials))
+      show("ahMats", "   Auction materials", C.Coins(res.auctionMaterials))
+      show("vendorMats", "   Vendor materials", C.Coins(res.vendorMaterials))
     end
     if res.revenue then
-      show("sale", "Expected sale" .. (res.items > 1 and (" (" .. res.items .. " items)") or ""), C.Format(res.revenue))
-      show("fee", "AH fee " .. (S().profit.feeBps / 100) .. "%", "-" .. C.Format(res.fee))
+      show("sale", "Expected sale" .. (res.items > 1 and (" (" .. res.items .. " items)") or ""), C.Coins(res.revenue))
+      show("fee", "AH fee " .. (S().profit.feeBps / 100) .. "%", "-" .. C.Coins(res.fee))
     end
     if res.status == "ok" then
       local t = ns.RowFormat.Tone(res.roi)
-      show("profit", "Net profit" .. per, C.Format(res.netProfit), t)
+      show("profit", "Net profit" .. per, C.Coins(res.netProfit), t)
       show("roi", "Return on materials", C.Percent(res.roi), t)
       show("margin", "Profit margin", C.Percent(res.margin))
     elseif res.status == "no_sale_price" then
@@ -297,9 +297,9 @@ function Panel.Refresh()
     local cob = ns.Crafting.CraftOrBuy(res, outBuy)
     if cob then
       if cob.cheaper == "buy" then
-        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal, { compact = 1 }) .. " (saves " .. C.Format(-cob.saving, { compact = 1 }) .. ")", "warn")
+        show("buyInstead", "Buying it instead", C.Coins(cob.buyTotal, { compact = 1 }) .. " (saves " .. C.Coins(-cob.saving, { compact = 1 }) .. ")", "warn")
       else
-        show("buyInstead", "Buying it instead", C.Format(cob.buyTotal, { compact = 1 }) .. " (crafting saves " .. C.Format(cob.saving, { compact = 1 }) .. ")")
+        show("buyInstead", "Buying it instead", C.Coins(cob.buyTotal, { compact = 1 }) .. " (crafting saves " .. C.Coins(cob.saving, { compact = 1 }) .. ")")
       end
     end
     -- Skill-ups, and what levelling costs when the craft loses money.
@@ -307,7 +307,7 @@ function Panel.Refresh()
     local skillText, skillTone = ns.Crafting.SkillUp(info and info.relativeDifficulty)
     if skillText then
       if res.status == "ok" and res.netProfit < 0 and info.relativeDifficulty < 3 then
-        skillText = skillText .. ", costs " .. C.Format(math.floor(-res.netProfit / crafts + 0.5)) .. " each"
+        skillText = skillText .. ", costs " .. C.Coins(math.floor(-res.netProfit / crafts + 0.5)) .. " each"
       end
       show("skill", "Levelling", skillText, skillTone)
     end
@@ -366,14 +366,14 @@ function Panel.Refresh()
     r.name:SetText(row.vendor and ("|cff9fc5ff" .. nm .. "|r") or how == "craft" and ("|cffffd100" .. nm .. "|r") or nm)
     r.how = row.vendor and "Sold by vendors" or how == "craft" and "Cheaper to craft from its own materials: priced at that cost" or nil
     r.need:SetText(row.need); r.own:SetText(row.owned); r.buy:SetText(row.buy)
-    r.cost:SetText((how == "median" and "~" or "") .. C.Format(cost, { compact = 1 }))
+    r.cost:SetText((how == "median" and "~" or "") .. C.Coins(cost, { compact = 1 }))
     r.buy:SetTextColor(row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5, row.buy > 0 and 1 or 0.5)
     r:Show(); items[#items + 1] = r
   end
   for i = #plan + 1, #matRows do matRows[i]:Hide() end
 
-  rows.ahTotal:Set("Estimated AH cost", C.Format(ahTotal) .. (unknown and " +?" or "")); rows.ahTotal:Show()
-  rows.vendorTotal:Set("Vendor cost", C.Format(vendTotal)); rows.vendorTotal:SetShown(vendTotal > 0)
+  rows.ahTotal:Set("Estimated AH cost", C.Coins(ahTotal) .. (unknown and " +?" or "")); rows.ahTotal:Show()
+  rows.vendorTotal:Set("Vendor cost", C.Coins(vendTotal)); rows.vendorTotal:SetShown(vendTotal > 0)
   items[#items + 1] = rows.ahTotal
   if vendTotal > 0 then items[#items + 1] = rows.vendorTotal end
   if ns.Modules.IsOn("shopping") then frame.buttons:Show(); items[#items + 1] = frame.buttons else frame.buttons:Hide() end
