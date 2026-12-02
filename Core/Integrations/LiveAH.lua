@@ -1,5 +1,6 @@
 -- Live auction house prices for shopping list items, read while the auction house is open.
--- Read-only: it searches and reads commodity listings; buying stays in the game's own window.
+-- Read-only: it searches and reads commodity listings; buying goes through Hand's ns.Buy
+-- (Hand/Integrations/Buy.lua).
 --   * Passive: whenever the game loads commodity listings for an item on the list (the player
 --     opened it in the auction house), the listings are walked for the list's quantity.
 --   * On request: Live.Check(items) searches each commodity item in turn, one at a time,

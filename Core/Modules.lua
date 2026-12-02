@@ -61,8 +61,10 @@ function Modules.IsOn(id)
   return active ~= nil and active[id] == true
 end
 
--- Stops an area's modules for this session, before they do anything (the old Merchant's Hand
--- addon is still installed). reason is shown by /meye status and /mhand.
+-- Stops an area's modules for this session (the old Merchant's Hand addon is still installed).
+-- Called before Start it keeps them from ever starting; called later (the old addon loaded after
+-- this one) their handlers stop running from the next event, though a hook already added stays.
+-- reason is shown by /meye status and /mhand.
 local blocked
 function Modules.Block(area, reason)
   blocked = reason

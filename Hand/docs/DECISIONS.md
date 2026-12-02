@@ -1,5 +1,9 @@
 # Architecture decisions
 
+History from when Merchant's Hand was its own addon. Since 0.5 it is part of Merchant's Eye and
+new decisions go in ../../docs/DECISIONS.md; `MerchantsHandAPI` and "each works alone" below are
+superseded there (2026-11-30, step 4 of the merge).
+
 Newest first. Design: https://claude.ai/artifact/2cm6e6vpxNfD9XQetfpP4f
 
 ## 2026-11-26 Category tree and Filter side panel

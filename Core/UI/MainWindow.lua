@@ -1,4 +1,4 @@
--- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Bags and Inventory. Each tab is the
+-- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Bags, Inventory and Watchlist. Each tab is the
 -- existing window's frame, embedded in the host's body (its own border, title, close button and
 -- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
 -- every button, slash command and auto-open keeps working and lands on the right tab.

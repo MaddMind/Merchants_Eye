@@ -1,4 +1,5 @@
--- The settings page: Options > AddOns > Merchant's Hand (the game's own settings window), also
+-- The settings page: a page under Merchant's Eye in Options > AddOns (its own entry only if the
+-- client cannot nest pages), also
 -- opened with the Settings button in Hand's window or /mhand settings. Changes apply at once.
 local _, ns = ...
 local On = ns.Modules.On("hand")

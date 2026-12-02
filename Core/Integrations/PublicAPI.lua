@@ -1,5 +1,5 @@
--- MerchantsEyeAPI: the public, read-only face of Merchant's Eye for other addons (Merchant's Hand
--- first). Versioned like AHledgerAPI: a caller checks MerchantsEyeAPI.VERSION and treats an
+-- MerchantsEyeAPI: the public, read-only face of Merchant's Eye for other addons; Hand's part of
+-- this addon reads it as ns.PublicAPI (Hand/Integrations/Eye.lua). Versioned like AHledgerAPI: a caller checks MerchantsEyeAPI.VERSION and treats an
 -- unknown version as missing. Everything returned is a fresh copy, so a caller can never change
 -- Eye's saved data through it. Every function is safe to call before login (returns nil / {}).
 local _, ns = ...

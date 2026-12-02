@@ -446,7 +446,7 @@ local function build()
     end)()) end
   end)
   frame.buyAll:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
-  -- With Merchant's Hand installed: send every material to its Search tab instead of buying here.
+  -- While Hand's Search & Buy part is on: send every material to its Search tab instead of buying here.
   frame.toHand = W.Button(frame, "Search in Hand", 110, function() LW.SearchInHand() end)
   frame.toHand:SetPoint("LEFT", frame.buyAll, "RIGHT", W.GAP, 0)
   frame.clear = W.Button(frame, "Clear", 64, function() LW.Clear() end)

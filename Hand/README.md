@@ -5,7 +5,7 @@ The auction house part of Merchant's Eye (it was a separate addon until 0.5; see
 Its three parts (Search & Buy, Sell, My Auctions) can each be switched off under Modules in
 Merchant's Eye's settings or with `/meye modules off buy|sell|auctions`.
 
-## What it does (0.3)
+## What it does
 
 One window in place of the game's auction house window (hidden while Hand is open; **Blizzard's AH**
 swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), or beside auxForever's window when aux is loaded. Three tabs:
@@ -67,17 +67,19 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
   small and aren't counted, so Cancel next undercut skips them and the lost deposit isn't wasted.
 - Right-click an auction to search its item in Search & Buy and see the other sellers.
 
-**Settings**: Options > AddOns > Merchant's Hand, the **Settings** button in Hand's window, or
+**Settings**: a page under Merchant's Eye in Options > AddOns, the **Settings** button in Hand's window, or
 `/mhand settings`. Opening with the AH, hiding the game's AH window, window position, default
 pricing, undercut amount, percent of market, margin, duration, AH cut, the My Auctions watch, and
 clearing recent searches.
 
-Works without Merchant's Eye (live listings only, no costs, market or sales pace).
+With no price source installed and the Ledger switched off it still works, from live listings only
+(no costs, market or sales pace).
 
 ## Commands
 
-`/mhand` window · `/mhand search` · `/mhand post` · `/mhand status` · `/mhand undercut 1c` · `/mhand duration 12|24|48` ·
-`/mhand auto on|off` (open with the auction house)
+`/mhand` window · `/mhand search` · `/mhand post` · `/mhand auctions` · `/mhand settings` · `/mhand status` ·
+`/mhand undercut 1c` · `/mhand duration 12|24|48` · `/mhand auto on|off` (open with the auction house) ·
+`/mhand watch on|off|quiet` (check your auctions when the AH opens; quiet = only say when undercut)
 
 ## Install and update
 
