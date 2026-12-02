@@ -114,27 +114,20 @@ function P.SetMax(id, copper)
   ns.hand.maxPrice[id] = (copper and copper > 0) and copper or nil
 end
 
--- Merchant's Eye's shopping list, less what's already in your bags, searched here: one exact
--- search per material with the quantity filled in.
+-- Merchant's Eye's shopping list, searched here: one exact search per material with the quantity
+-- filled in. The same materials and amounts as the list's own "Search in Hand" (what you own,
+-- the mailbox, vendor goods and craft-it-yourself choices are already taken into account).
 function P.RunShoppingList()
   if not ns.Eye.Available() then setStatus("|cffff5555The shopping list is switched off (/meye modules)|r"); return false, "no list" end
-  local want, order = {}, {}
-  for _, g in ipairs(ns.Eye.ShoppingList()) do
-    for _, r in ipairs(g.rows or {}) do
-      if r.id and (r.need or 0) > 0 then
-        if not want[r.id] then order[#order + 1] = r.id; want[r.id] = 0 end
-        want[r.id] = want[r.id] + r.need
-      end
-    end
-  end
-  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
   local items = {}
-  for _, id in ipairs(order) do
-    local have = count and count(id) or 0
-    local left = want[id] - (have or 0)
-    if left > 0 then items[#items + 1] = { id = id, qty = left } end
+  for _, it in ipairs(ns.Eye.ShoppingNeeds()) do
+    if it.id and (it.qty or 0) > 0 then items[#items + 1] = { id = it.id, qty = it.qty } end
   end
-  if #items == 0 then setStatus(#order == 0 and "The shopping list is empty" or "You have everything on the shopping list"); P.Draw(); return false, "nothing" end
+  if #items == 0 then
+    setStatus(#ns.Eye.ShoppingList() == 0 and "The shopping list is empty" or "You have everything on the shopping list")
+    P.Draw()
+    return false, "nothing"
+  end
   return P.RunItems(items)
 end
 

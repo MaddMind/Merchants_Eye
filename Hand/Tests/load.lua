@@ -456,15 +456,19 @@ check(ns.SearchPanel.Need(2589) == 12 and ns.SearchPanel.Status():find("not load
 for _, r in ipairs(ns.Browse.rows) do if r.id == 2589 then ns.SearchPanel.Select(r) end end
 check(sp.qty.text == "12", "quantity filled in from the list: " .. sp.qty.text)
 
--- The Shopping list button: Eye's list, less what's in your bags
+-- The Shopping list button: what Eye's list window says is left to buy (Eye takes off what you
+-- own), nothing more is taken off here
 browseSent = {}
-EyeFeed.GetShoppingList = function() return { { rows = { { id = 2589, need = 25 } } }, { rows = { { id = 2589, need = 5 }, { id = 1200, need = 0 } } } } end
+EyeFeed.GetShoppingList = function() return { { rows = { { id = 2589, need = 25 } } } } end
+EyeFeed.GetShoppingNeeds = function() return { { id = 2589, qty = 10 }, { id = 1200, qty = 0 } } end
 GetItemCount = function(id) return id == 2589 and 20 or 0 end
 check(ns.SearchPanel.RunShoppingList() and #browseSent == 1 and ns.SearchPanel.Need(2589) == 10, "searches what's left to buy: " .. tostring(ns.SearchPanel.Need(2589)))
-GetItemCount = function() return 99 end
+EyeFeed.GetShoppingNeeds = function() return {} end
 check(not ns.SearchPanel.RunShoppingList() and ns.SearchPanel.Status():find("everything", 1, true), "nothing left to buy")
+EyeFeed.GetShoppingList = function() return {} end
+check(not ns.SearchPanel.RunShoppingList() and ns.SearchPanel.Status():find("empty", 1, true), "empty list")
 GetItemCount = nil
-EyeFeed.GetShoppingList = nil
+EyeFeed.GetShoppingList, EyeFeed.GetShoppingNeeds = nil, nil
 
 -- Closing the AH closes the window and stops searches
 fire("AUCTION_HOUSE_CLOSED")

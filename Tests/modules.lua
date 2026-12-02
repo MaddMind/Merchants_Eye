@@ -432,6 +432,38 @@ do
   check(#ns.Diagnostics.Errors() == 0, "Hand purchases: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- Hand's "Shopping list" button searches the same materials and amounts as the list window's
+-- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({})
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 14047, qty = 5 }, { id = MAGEWEAVE, qty = 2 } } }, 1)
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14048, qty = 4 }, { id = 13463, qty = 2 }, { id = 12359, qty = 2 } } }, 1)
+  ns.db.vendor[12359] = { p = 500, t = 1 }         -- Thorium Bar: a vendor sells it
+  ns.Lists.AddReceipt(ns.db.mail, 13463, 6, 0, time()) -- 6 Dreamfoil bought, in the mail
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  local sent = {}
+  local orig = ns.SearchPanel.RunItems
+  ns.SearchPanel.RunItems = function(items) sent[#sent + 1] = items; return true end
+  ns.ListWindow.Open(); ns.ListWindow.Refresh()
+  ns.ListWindow.SearchInHand()
+  ns.SearchPanel.RunShoppingList()
+  ns.SearchPanel.RunItems = orig
+  local function text(items)
+    local t = {}
+    for _, it in ipairs(items or {}) do t[#t + 1] = it.id .. "x" .. it.qty end
+    table.sort(t); return table.concat(t, " ")
+  end
+  check(sent[1] and #sent[1] > 0, "list: Search in Hand sends something")
+  check(text(sent[1]) == text(sent[2]), "both shopping-list buttons search the same: [" .. text(sent[1]) .. "] / [" .. text(sent[2]) .. "]")
+  check(not text(sent[2]):find("12359x", 1, true) and not text(sent[2]):find("13463x", 1, true), "Hand's button leaves out vendor goods and what is in the mail")
+  check(text(MerchantsEyeAPI.GetShoppingNeeds()) == text(sent[1]), "MerchantsEyeAPI.GetShoppingNeeds is the list's left to buy")
+end
+do
+  local ns = run({ "shopping" })
+  check(next(MerchantsEyeAPI.GetShoppingNeeds()) == nil, "shopping off: GetShoppingNeeds empty")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

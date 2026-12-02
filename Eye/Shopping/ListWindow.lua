@@ -533,6 +533,13 @@ plan = function()
   return groups, needs, mailMap
 end
 
+-- What is left to buy, { {id, qty} } in list order: the same rows the window shows. Hand's own
+-- "Shopping list" button reads this too (through MerchantsEyeAPI.GetShoppingNeeds).
+function LW.Remaining()
+  local groups, needs = plan()
+  return ns.Lists.Needs(groups, needs)
+end
+
 local function hasItems()
   local groups = plan()
   return #groups > 0
@@ -714,7 +721,7 @@ end
 function LW.SearchInHand()
   if not ns.Modules.IsOn("buy") then return false end
   local items = {}
-  for _, it in ipairs(lastMerged or {}) do
+  for _, it in ipairs(LW.Remaining()) do
     items[#items + 1] = { id = it.id, qty = it.qty, name = ns.Items and ns.Items.Name(it.id) or nil }
   end
   if #items == 0 then return false end
