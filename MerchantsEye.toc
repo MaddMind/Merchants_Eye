@@ -34,6 +34,7 @@ Eye\Tooltip\Crates.lua
 Core\Services\Disenchant.lua
 Eye\Bags\Holdings.lua
 Core\Services\Versions.lua
+Eye\Watch\Watch.lua
 Core\UI\RowFormat.lua
 Core\Integrations\AHledgerSource.lua
 Core\Integrations\AuctionatorSource.lua
@@ -44,6 +45,7 @@ Core\Integrations\LiveAH.lua
 Eye\Ledger\LedgerRecorder.lua
 Eye\Bags\HoldingsRecorder.lua
 Core\Integrations\VersionRecorder.lua
+Eye\Watch\WatchRecorder.lua
 Core\Integrations\PublicAPI.lua
 Eye\Crafting\RecipeColumn.lua
 Core\UI\Widgets.lua
@@ -56,6 +58,7 @@ Eye\Ledger\LedgerWindow.lua
 Eye\Bags\AppraisalWindow.lua
 Eye\Vendor\RestockWindow.lua
 Eye\Bags\InventoryWindow.lua
+Eye\Watch\WatchWindow.lua
 Core\UI\Settings.lua
 Core\UI\MainWindow.lua
 Hand\Core\Config.lua

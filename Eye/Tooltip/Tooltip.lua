@@ -585,6 +585,15 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
   -- A random-stat version's own price goes right under the header, next to the mixed price.
   local vlines = Tip.VersionDetail(itemID, suffix, now)
   for i, l in ipairs(vlines) do table.insert(lines, 1 + i, l) end
+  -- A watched item's weekday pattern, before the disenchant and credit lines.
+  if ns.Modules.IsOn("watch") and ns.Watch and ns.db.watchlist and ns.Watch.Has(ns.db.watchlist, itemID) then
+    local days, totals = ns.Watch.Pattern(ns.db.watchHist[itemID] or {}, function(t) return tonumber(date("%w", t)) + 1 end,
+      function(t) return date("%Y-%m-%d", t) end)
+    local advice = ns.Watch.Advice(ns.Watch.Peaks(days, totals))
+    local wat = (q and credits[1] and lines[#lines] and lines[#lines].left == credits[1]) and #lines or #lines + 1
+    table.insert(lines, wat, { left = "Watchlist", right = advice and advice:gsub("^Sells most on (%a+): list on (%a+) evening$", "most sold %1, list %2")
+      or ("|cff888888" .. totals.points .. " looks, " .. totals.dates .. " days|r"), r = 1, g = 0.82, b = 0 })
+  end
   local dlines = Tip.DisenchantDetail(itemID, now)
   local at = (q and credits[1] and lines[#lines] and lines[#lines].left == credits[1]) and #lines or #lines + 1
   for i, l in ipairs(dlines) do table.insert(lines, at + i - 1, l) end

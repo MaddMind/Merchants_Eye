@@ -32,6 +32,8 @@ Modules.Register({ id = "bags", area = "Eye", label = "Bags and inventory",
   desc = "Bag appraisal, account-wide inventory, Waylaid crates" })
 Modules.Register({ id = "shopping", area = "Eye", label = "Shopping list",
   desc = "Materials for listed recipes, live AH prices and buying" })
+Modules.Register({ id = "watch", area = "Eye", label = "Watchlist",
+  desc = "Price and stock of chosen items at each scan, and the weekdays they sell most" })
 Modules.Register({ id = "buy", area = "Hand", label = "Hand: Search & Buy",
   desc = "Merchant's Hand's auction house search, filters and buying" })
 Modules.Register({ id = "sell", area = "Hand", label = "Hand: Sell",

@@ -41,6 +41,12 @@ In game:
   Confirm pays it. Purchases waiting in the mailbox count as owned. A material you can craft gets a Craft tick: ticked, the list shows that
   material's own materials (indented) to buy instead. It starts ticked when crafting it is cheaper
   than buying it, and your choice is remembered per recipe. `/meye list reset` forgets where you dragged it.
+- Watchlist (`/meye watch`, or the Watchlist tab): pick items and Eye records their lowest price and
+  how many are listed at every auction house scan and every search of them. For each item it shows
+  a weekday table (lowest price, listed, sold a day from drops in stock) and, after looks on at least
+  4 different days, the day it sells most and when to list ("Sells most on Tuesday: list on Monday
+  evening"). Add an item by shift-clicking or typing it into the box under the list, or with
+  `/meye watch <item>` (again to stop). Kept eight weeks, per realm and faction.
 - Each realm and faction is kept apart (Alliance and Horde, a normal and a PvP server), since each
   has its own auction house and mail. The ledger, gold log, version prices and purchases waiting in
   the mail belong to the realm and faction you are logged in on; the others are put aside until you

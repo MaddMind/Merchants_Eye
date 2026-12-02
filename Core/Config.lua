@@ -111,6 +111,8 @@ function Config.Load(db)
   db.crafts = type(db.crafts) == "table" and db.crafts or {}
   db.holdings = type(db.holdings) == "table" and db.holdings or {}
   db.versions = type(db.versions) == "table" and db.versions or {}
+  db.watchlist = type(db.watchlist) == "table" and db.watchlist or {}
+  db.watchHist = type(db.watchHist) == "table" and db.watchHist or {}
   return db
 end
 

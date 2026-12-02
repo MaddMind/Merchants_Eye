@@ -17,6 +17,7 @@ local tabs = {
   { key = "restock", label = "Restock", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock", module = "vendor" },
   { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
   { key = "inventory", label = "Inventory", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory", module = "bags" },
+  { key = "watch", label = "Watchlist", mod = "WatchWindow", show = "Show", frame = "MerchantsEyeWatch", module = "watch" },
 }
 local byKey, original = {}, {}
 local listAlone = false -- the shopping list is up as its own window (beside the AH)

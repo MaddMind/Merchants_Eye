@@ -1,0 +1,216 @@
+-- Watchlist window: the items you watch, their price and stock as last seen, and for the picked one
+-- a weekday table (lowest price, listed, sold a day) with the day to list it. Opened by /meye watch
+-- and the main window's Watchlist tab. Add items by shift-clicking or typing a name in the box below
+-- the list, or with /meye watch <item>.
+local _, ns = ...
+local On = ns.Modules.On("watch")
+local W = ns.Widgets
+local C = ns.Currency
+local WW = {}
+ns.WatchWindow = WW
+
+local WIDTH, HEIGHT = 860, 520
+local frame
+local sel, filter = nil, ""
+
+local function money(c) return C.Coins(c, { compact = 100 }) end
+local function icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
+local function dim(s) return "|cff888888" .. s .. "|r" end
+local function wday(t) return tonumber(date("%w", t)) + 1 end
+local function dayKey(t) return date("%Y-%m-%d", t) end
+local function short(i) return i and ns.Watch.SHORT[i] or dim("--") end
+
+-- One row per watched item: { id, name, quality, last = point, days, totals, peaks }.
+function WW.Rows()
+  local out = {}
+  for id in pairs(ns.db.watchlist or {}) do
+    local pts = ns.db.watchHist[id] or {}
+    local days, totals = ns.Watch.Pattern(pts, wday, dayKey)
+    out[#out + 1] = { id = id, name = ns.Items.Label(id),
+      quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id) or nil,
+      last = pts[#pts], days = days, totals = totals, peaks = ns.Watch.Peaks(days, totals) }
+  end
+  return out
+end
+
+local COLUMNS = {
+  { key = "name", label = "Item", width = 150, text = function(r) return W.Quality(r.name, r.quality) end,
+    sort = function(r) return (r.name or ""):lower() end },
+  { key = "lowest", label = "Lowest", width = 70, justify = "RIGHT",
+    text = function(r) return r.last and r.last[3] and money(r.last[3]) or dim("--") end, sort = function(r) return r.last and r.last[3] or 0 end },
+  { key = "listed", label = "Listed", width = 50, justify = "RIGHT",
+    text = function(r) return r.last and r.last[2] or dim("--") end, sort = function(r) return r.last and r.last[2] or -1 end },
+  { key = "busiest", label = "Sells most", width = 64, justify = "CENTER",
+    text = function(r) return r.peaks.enough and short(r.peaks.busiest) or dim("--") end, sort = function(r) return r.peaks.busiest or 9 end },
+  { key = "priciest", label = "Priciest", width = 54, justify = "CENTER",
+    text = function(r) return r.peaks.enough and short(r.peaks.priciest) or dim("--") end, sort = function(r) return r.peaks.priciest or 9 end },
+  { key = "points", label = "Seen", width = 40, justify = "RIGHT", text = function(r) return r.totals.points end,
+    sort = function(r) return r.totals.points end },
+}
+
+local function drawDetail()
+  local d = frame.detail
+  d.remove:SetShown(sel ~= nil)
+  for _, row in ipairs(d.rows) do for _, c in ipairs(row) do c:SetText("") end end
+  if not sel then
+    d.icon:SetTexture(nil); d.name:SetText(dim("Pick an item")); d.state:SetText(""); d.advice:SetText("")
+    return
+  end
+  d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
+  local t = sel.totals
+  d.state:SetText(t.points == 0 and dim("Not seen on the AH yet") or (t.points .. " looks on " .. t.dates .. " days"))
+  local p = sel.peaks
+  for i, day in ipairs(sel.days) do
+    local row = d.rows[i]
+    local hot = p.enough and i == p.busiest
+    row[1]:SetText(hot and ("|cffffd100" .. ns.Watch.SHORT[i] .. "|r") or ns.Watch.SHORT[i])
+    row[2]:SetText(day.price and money(day.price) or dim("--"))
+    row[3]:SetText(day.listed and tostring(day.listed) or dim("--"))
+    row[4]:SetText(day.sold and tostring(day.sold) or dim("--"))
+  end
+  d.advice:SetText(ns.Watch.Advice(p) or dim("Needs looks on at least 4 different days to show a pattern. Each AH scan and each search of the item adds one."))
+end
+
+-- Redraws; returns the rows shown (for tests).
+function WW.Refresh()
+  if not frame then return end
+  local rows, shown, needle = WW.Rows(), {}, filter:lower()
+  for _, r in ipairs(rows) do
+    if needle == "" or (r.name or ""):lower():find(needle, 1, true) then shown[#shown + 1] = r end
+    if sel and sel.id == r.id then sel = r end
+  end
+  if sel and not ns.Watch.Has(ns.db.watchlist, sel.id) then sel = nil end
+  frame.list:SetEmpty(#rows == 0 and "Nothing watched yet: add an item below" or ("Nothing matches \"" .. filter .. "\""))
+  frame.list:SetRows(shown)
+  drawDetail()
+  return shown
+end
+
+-- The item ID in a link, a number or a name seen before, or nil.
+function WW.ParseItem(text)
+  text = (text or ""):match("^%s*(.-)%s*$")
+  if text == "" then return nil end
+  local id = tonumber(text:match("item:(%d+)") or text:match("^(%d+)$"))
+  if id then return id end
+  return ns.Items.IdByName(text:gsub("^%[", ""):gsub("%]$", ""))
+end
+
+-- Adds (or with remove, drops) an item; returns the item ID or nil and a reason.
+function WW.Add(text)
+  local id = WW.ParseItem(text)
+  if not id then return nil, "Item not found: shift-click it in, or look at it once first" end
+  ns.Watch.Add(ns.db.watchlist, id)
+  if frame then
+    for _, r in ipairs(WW.Refresh() or {}) do if r.id == id then WW.Select(r) end end
+  end
+  return id
+end
+function WW.Remove(id)
+  ns.Watch.Remove(ns.db.watchlist, ns.db.watchHist, id)
+  if sel and sel.id == id then sel = nil end
+  if frame then WW.Refresh() end
+end
+
+function WW.Select(r) sel = r; if frame then frame.list:Draw(); drawDetail() end end
+function WW.SetFilter(t) filter = t or ""; if frame then frame.list.offset = 0; WW.Refresh() end end
+
+local LIST_W = 520
+local function build()
+  frame = W.Panel("MerchantsEyeWatch", UIParent)
+  frame:SetSize(WIDTH, HEIGHT)
+  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  frame:SetFrameStrata("HIGH")
+  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+  frame:SetClampedToScreen(true)
+  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeWatch") end
+  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.title = W.Text(frame, "GameFontNormal")
+  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
+  frame.title:SetText("Watchlist")
+  frame.search = W.Search(frame, 150, "Search watchlist", function(t) WW.SetFilter(t) end)
+  frame.search:SetPoint("TOPRIGHT", frame, "TOPLEFT", W.PAD + LIST_W, -W.PAD + 2)
+
+  frame.list = W.Table(frame, { columns = COLUMNS, sort = "name",
+    icon = function(r) return icon(r.id) end, item = function(r) return r.id end,
+    onClick = function(r) WW.Select(r) end, selected = function(r) return sel ~= nil and sel.id == r.id end })
+  frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+  frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 60)
+  frame.list:SetWidth(LIST_W)
+
+  -- Add box: shift-click an item into it, or type a name you have seen.
+  frame.add = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+  frame.add:SetSize(300, 20); frame.add:SetAutoFocus(false)
+  frame.add:SetPoint("TOPLEFT", frame.list, "BOTTOMLEFT", 6, -8)
+  frame.add.hint = W.Text(frame.add, "GameFontDisableSmall"); frame.add.hint:SetPoint("LEFT", 2, 0)
+  frame.add.hint:SetText("Shift-click an item or type its name")
+  local function doAdd()
+    local id, why = WW.Add(frame.add:GetText())
+    frame.status:SetText(id and ("Watching " .. ns.Items.Label(id)) or why)
+    if id then frame.add:SetText("") end
+    frame.add:ClearFocus()
+  end
+  frame.add:SetScript("OnTextChanged", function(self) self.hint:SetShown((self:GetText() or "") == "") end)
+  frame.add:SetScript("OnEnterPressed", doAdd)
+  frame.add:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+  frame.addBtn = W.Button(frame, "Watch", 80, doAdd)
+  frame.addBtn:SetPoint("LEFT", frame.add, "RIGHT", 8, 0)
+
+  local db = W.Box(frame)
+  db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
+  db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  local d = { rows = {} }
+  frame.detail = d
+  d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
+  d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
+  -- Weekday table: Day | Lowest | Listed | Sold a day
+  local X = { { 12, "LEFT", 36 }, { 52, "RIGHT", 96 }, { 154, "RIGHT", 50 }, { 210, "RIGHT", 60 } }
+  local heads = { "Day", "Lowest", "Listed", "Sold/day" }
+  for c, x in ipairs(X) do
+    local h = W.Text(db, "GameFontNormalSmall", x[2]); h:SetPoint("TOPLEFT", x[1], -60); h:SetWidth(x[3]); h:SetText(heads[c])
+  end
+  for i = 1, 7 do
+    local row = {}
+    for c, x in ipairs(X) do
+      local fs = W.Text(db, nil, x[2]); fs:SetPoint("TOPLEFT", x[1], -60 - i * 18); fs:SetWidth(x[3])
+      row[c] = fs
+    end
+    d.rows[i] = row
+  end
+  d.advice = W.Text(db); d.advice:SetPoint("TOPLEFT", 12, -60 - 8 * 18 - 8); d.advice:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  if d.advice.SetWordWrap then d.advice:SetWordWrap(true) end
+  d.remove = W.Button(db, "Stop watching", 150, function() if sel then WW.Remove(sel.id) end end)
+  d.remove:SetPoint("BOTTOMLEFT", 12, 34); d.remove:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  d.help = W.Text(db, "GameFontDisableSmall"); d.help:SetPoint("BOTTOMLEFT", 12, 10); d.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  d.help:SetText("Sold/day: drops in stock between looks.")
+
+  frame.status = W.Text(frame, "GameFontDisableSmall")
+  frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
+  frame.status:SetPoint("RIGHT", frame.list, "RIGHT", 0, 0)
+  frame.status:SetText("Recorded at each AH scan and each search of a watched item, per realm and faction.")
+  frame:SetScript("OnShow", function() WW.Refresh() end)
+end
+
+function WW.Show()
+  if not frame then build() end
+  frame:Show()
+  local ok, err = pcall(WW.Refresh)
+  if not ok then ns.Diagnostics.Record("watchlist", err) end
+end
+function WW.Hide() if frame then frame:Hide() end end
+function WW.IsShown() return frame ~= nil and frame:IsShown() end
+function WW.Toggle() if WW.IsShown() then WW.Hide() else WW.Show() end end
+
+-- Shift-clicking an item while the add box has focus puts its link there.
+On("PLAYER_LOGIN", function()
+  if hooksecurefunc and ChatEdit_InsertLink then
+    hooksecurefunc("ChatEdit_InsertLink", function(link)
+      if frame and frame:IsShown() and frame.add:HasFocus() and type(link) == "string" then frame.add:SetText(link) end
+    end)
+  end
+end)
+
+return WW

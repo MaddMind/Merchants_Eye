@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
-  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Ledger/Report.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Core/UI/RowFormat.lua" }) do
+  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Ledger/Report.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -789,6 +789,36 @@ do
   eq(M.WithScan({ quantity = 5, updated = 900 }, scan, 8).quantity, 5, "items the scan did not see keep the source")
   eq(M.WithScan(nil, scan, 7).source, "scan", "scan alone prices an item")
   eq(M.WithScan({ quantity = 4, updated = 900 }, { at = 1000, items = { [7] = { 2 } } }, 7).minBuyout, nil, "only own listings: no lowest")
+end
+
+
+-- Watchlist: points per look, weekday pattern, advice
+do
+  local WL, list, hist = ns.Watch, {}, {}
+  eq(WL.Toggle(list, hist, 17029), true, "watch on"); eq(WL.Has(list, 17029), true, "watched")
+  local DAY = 86400
+  -- day 0 is a Sunday; stock drops most on Tuesdays (day 2, 9), price highest on Mondays
+  local t0 = 0
+  local pts = {
+    { 0, 200, 1500 }, { 1, 210, 1800 }, { 2, 60, 1600 }, { 3, 50, 1500 },
+    { 7, 220, 1500 }, { 8, 230, 1900 }, { 9, 80, 1700 }, { 10, 70, 1500 },
+  }
+  for _, p in ipairs(pts) do WL.Record(hist, 17029, t0 + p[1] * DAY, p[2], p[3]) end
+  WL.Record(hist, 17029, t0 + 10 * DAY + 60, 65, 1400)
+  eq(#hist[17029], 8, "a look minutes later merges")
+  eq(hist[17029][8][2], 65, "merged point takes the latest count"); eq(hist[17029][8][3], 1400, "and the lowest price")
+  local wday = function(t) return math.floor(t / DAY) % 7 + 1 end
+  local key = function(t) return math.floor(t / DAY) end
+  local days, totals = WL.Pattern(hist[17029], wday, key)
+  eq(totals.points, 8, "points"); eq(totals.dates, 8, "dates")
+  eq(days[3].sold, 150, "Tuesday sells 150 a day"); eq(days[2].price, 1850, "Monday average lowest")
+  local peaks = WL.Peaks(days, totals)
+  eq(peaks.busiest, 3, "busiest Tuesday"); eq(peaks.priciest, 2, "priciest Monday"); eq(peaks.enough, true, "enough days")
+  eq(WL.Advice(peaks), "Sells most on Tuesday: list on Monday evening", "advice")
+  eq(WL.Advice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))), nil, "too few days: no advice")
+  WL.Record(hist, 17029, t0 + 100 * DAY, 10, nil)
+  eq(#hist[17029], 1, "old points dropped after eight weeks")
+  WL.Remove(list, hist, 17029); eq(hist[17029], nil, "removing forgets its history")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

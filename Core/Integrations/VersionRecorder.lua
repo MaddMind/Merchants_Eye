@@ -5,7 +5,7 @@
 -- listing of one version) and full scans (ReplicateItems, which AHledger, Hand and others run).
 -- Reads only; it never searches or scans by itself. Your own auctions are left out.
 local _, ns = ...
-local VR = {}
+local VR = { listeners = {} } -- listeners: f(items, now) after each full scan is read
 ns.VersionRecorder = VR
 
 local function store() return ns.db and ns.db.versions end
@@ -135,6 +135,10 @@ function VR.Replicate()
     ns.Versions.Prune(s, now)
     if total > 0 and ns.db then
       ns.db.scan = { at = now, rows = total, items = items }
+      for _, f in ipairs(VR.listeners) do
+        local lok, err = pcall(f, items, now)
+        if not lok and ns.Diagnostics then ns.Diagnostics.Record("scan listener", err) end
+      end
       if ns.Market then ns.Market.Invalidate() end
     end
   end

@@ -82,11 +82,13 @@ local NEEDS = { list = "shopping", shopping = "shopping", ["list reset"] = "shop
 local function needs(msg)
   if NEEDS[msg] then return NEEDS[msg] end
   if msg:match("^tooltip") then return "tooltip" end
+  if msg == "watch" or msg:match("^watch%s") then return "watch" end
   if msg:match("^pace") or msg:match("^offset") or msg:match("^mode") then return "crafting" end
 end
 
 SlashCmdList.MERCHANTSEYE = function(msg)
-  msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+  local raw = (msg or ""):match("^%s*(.-)%s*$")
+  msg = raw:lower()
   local need = needs(msg)
   if need and ns.Modules.Guard(need) then return end
   if msg == "crates" and ns.Modules.Guard("shopping") then return end
@@ -116,6 +118,18 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     ns.Print(n > 0 and ("added the cheapest fill for " .. n .. " crate type(s) to the shopping list") or "no crates with a priced bundle in your bags")
   elseif msg == "inventory" or msg == "inv" then
     ns.InventoryWindow.Toggle()
+  elseif msg == "watch" then
+    ns.WatchWindow.Toggle()
+  elseif msg:match("^watch%s") then
+    local arg = raw:match("^%S+%s+(.+)$")
+    local id = ns.WatchWindow.ParseItem(arg)
+    if not id then
+      ns.Print("item not found: shift-click it in, or look at it once first")
+    else
+      local on = ns.Watch.Toggle(ns.db.watchlist, ns.db.watchHist, id)
+      ns.Print((on and "watching " or "stopped watching ") .. ns.Items.Label(id))
+      if ns.WatchWindow.IsShown() then ns.WatchWindow.Refresh() end
+    end
   elseif msg == "restock" then
     ns.RestockWindow.Toggle()
   elseif msg == "list reset" then
@@ -170,6 +184,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

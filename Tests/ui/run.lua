@@ -463,6 +463,28 @@ screen("inventory-picked", main, function()
   local rows = ns.InventoryWindow.Refresh()
   if rows and rows[1] then ns.InventoryWindow.Select(rows[1]) end
 end)
+-- Watchlist: three items, two weeks of looks for one of them (Tuesdays busy, Mondays dear).
+screen("watchlist", main, function()
+  local W = ns.Watch
+  for _, id in ipairs({ 14047, 13463, 15002 }) do W.Add(ns.db.watchlist, id) end
+  local base = D.NOW - 14 * 86400
+  for d = 0, 13 do
+    local wd = tonumber(date("%w", base + d * 86400))
+    W.Record(ns.db.watchHist, 14047, base + d * 86400, wd == 2 and 40 or 220 + d, wd == 1 and 4600 or 3900)
+  end
+  W.Record(ns.db.watchHist, 13463, D.NOW - 3600, 1250, 11200)
+  MW.Open("watch")
+end)
+screen("watchlist-picked", main, function()
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+end)
+screen("watchlist-few", main, function()
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 13463 then ns.WatchWindow.Select(r) end end
+end)
+screen("empty-watchlist", main, function()
+  for k in pairs(ns.db.watchlist) do ns.db.watchlist[k] = nil end
+  MW.Open("watch"); ns.WatchWindow.Refresh()
+end)
 screen("detail-panel", "MerchantsEyePanel", function()
   M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show()
   ProfessionsFrame.CraftingPage.SchematicForm:Init({ recipeID = 78 })

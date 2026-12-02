@@ -104,7 +104,7 @@ do
     if def.area == "Eye" then
     local dir = def.id:sub(1, 1):upper() .. def.id:sub(2)
     check(io.open("Eye/" .. dir .. "/" .. ({ tooltip = "Tooltip", crafting = "RecipeColumn", vendor = "VendorMarkers",
-      ledger = "Ledger", bags = "Appraisal", shopping = "Lists" })[def.id] .. ".lua") ~= nil, "module " .. def.id .. " has its folder Eye/" .. dir)
+      ledger = "Ledger", bags = "Appraisal", shopping = "Lists", watch = "Watch" })[def.id] .. ".lua") ~= nil, "module " .. def.id .. " has its folder Eye/" .. dir)
     end
   end
 end
@@ -119,9 +119,9 @@ end
 for k, v in pairs(hooked) do check(v, "all on: " .. k .. " hook added") end
 
 local COMMANDS = { tooltip = "tooltip", crafting = "pace on", vendor = "restock", ledger = "ledger", bags = "bags", shopping = "list",
-  buy = "/mhand search", sell = "/mhand post", auctions = "/mhand auctions" }
+  watch = "watch", buy = "/mhand search", sell = "/mhand post", auctions = "/mhand auctions" }
 local HAND_TAB = { buy = "search", sell = "post", auctions = "auctions" }
-local TAB = { vendor = "restock", ledger = "ledger", bags = "bags", shopping = "shopping" }
+local TAB = { vendor = "restock", ledger = "ledger", bags = "bags", shopping = "shopping", watch = "watch" }
 local ids = {}
 for _, def in ipairs(ns.Modules.LIST) do ids[#ids + 1] = def.id end
 
