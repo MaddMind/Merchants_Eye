@@ -759,6 +759,8 @@ local function refresh()
     frame.status:SetText(message)
   elseif #merged == 0 then
     frame.status:SetText(#groups > 0 and "You have everything on the list" or "")
+  elseif not canBuy and ns.Modules.Blocked() then -- the switch is on, but the old addon keeps Hand off
+    frame.status:SetText("Buying is off: the old Merchant's Hand addon is still installed (see /mhand)")
   elseif not canBuy then
     frame.status:SetText("Buying is switched off: turn on \"Hand: Search & Buy\" under Modules in the settings")
   elseif open then

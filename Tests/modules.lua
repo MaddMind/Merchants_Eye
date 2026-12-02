@@ -259,6 +259,12 @@ do
   chat = {}
   SlashCmdList.MERCHANTSHAND("")
   check(chat[1] and chat[1]:find("old Merchant's Hand", 1, true), "old Hand installed: /mhand says why: " .. tostring(chat[1]))
+  -- the list does not tell you to turn on a switch that is already on
+  ns.Lists.Add(ns.db.lists, nil, { { id = 2589, buy = 5 } }, 1)
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local st = _G.MerchantsEyeList.status._text
+  check(st:find("old Merchant's Hand", 1, true) and not st:find("turn on", 1, true), "old Hand installed: the list says why it cannot buy: " .. st)
+  ns.MainWindow.Hide()
   check(not ns.Modules.ReloadPending(), "old Hand installed: no reload asked for")
 end
 
