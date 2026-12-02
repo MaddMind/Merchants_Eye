@@ -19,13 +19,13 @@ Minimap = M.CreateFrame("Frame", "Minimap", UIParent); Minimap:SetSize(140, 140)
 GameTooltip = M.CreateFrame("GameTooltip", "GameTooltip", UIParent)
 function GameTooltip:AddLine() end; function GameTooltip:AddDoubleLine() end; function GameTooltip:NumLines() return 0 end
 function GameTooltip:IsOwned() return false end
-function time(t) if t then return os.time(t) end return D.NOW end
+function time(t) if t then return os.time(t) end return D.NOW + math.floor(M.clock) end
 date = os.date
-function GetTime() return 1000 end
+function GetTime() return 1000 + M.clock end
 function GetMoney() return 123456789 end
 function GetServerTime() return D.NOW end
 function IsShiftKeyDown() return false end; function IsAltKeyDown() return false end; function IsControlKeyDown() return false end
-C_Timer = { After = function(d, fn) if (d or 0) <= 0.3 then M.timers[#M.timers + 1] = fn end end,
+C_Timer = { After = function(d, fn) M.After(d, fn) end, -- long ones wait for M.Advance
   NewTicker = function() return { Cancel = function() end } end, NewTimer = function() return { Cancel = function() end } end }
 function hooksecurefunc(t, name, fn)
   if type(t) == "string" then t, name, fn = _G, t, name end

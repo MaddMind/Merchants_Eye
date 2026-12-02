@@ -233,7 +233,8 @@ function Region:HookScript(name, fn)
   local old = self._scripts[name]
   self._scripts[name] = old and function(...) old(...); fn(...) end or fn
 end
-function Region:Click(...) return fire(self, "OnClick", ...) end
+-- A disabled button ignores clicks, as in the game.
+function Region:Click(...) if self._enabled == false then return end return fire(self, "OnClick", ...) end
 function Region:GetName() return self._name end
 function Region:GetDebugName() return self._name or self._kind end
 function Region:GetParent() return self._parent end
@@ -340,7 +341,28 @@ function Region:SetMaxLines(n) self._maxLines = n; touch() end
 function Region:SetChecked(v) self._checked = v and true or false end
 function Region:GetChecked() return self._checked end
 function Region:SetAutoFocus() end
-function Region:HasFocus() return false end
+-- Keyboard focus: one edit box at a time. Clicking a button does not take it (as in the game);
+-- another box taking it, or ClearFocus, fires OnEditFocusLost.
+M.focus = nil
+function Region:SetFocus()
+  if M.focus == self then return end
+  local old = M.focus
+  M.focus = self
+  if old then fire(old, "OnEditFocusLost") end
+  fire(self, "OnEditFocusGained")
+end
+function Region:ClearFocus()
+  if M.focus ~= self then return end
+  M.focus = nil
+  fire(self, "OnEditFocusLost")
+end
+function Region:HasFocus() return M.focus == self end
+-- The player clicks into a box and types: focus, then the text as typed input.
+function M.Type(box, text)
+  box:SetFocus()
+  box._text = tostring(text); touch()
+  fire(box, "OnTextChanged", true)
+end
 function Region:SetNumber(n) self:SetText(tostring(n)) end
 function Region:GetNumber() return tonumber(self._text) or 0 end
 function Region:SetScrollChild(c) self._scrollChild = c; c._parent = self; c:ClearAllPoints(); c:SetPoint("TOPLEFT", self, "TOPLEFT", 0, 0); self._clips = true end
@@ -385,9 +407,25 @@ end
 M.UIParent = new("Frame", "UIParent")
 M.UIParent._w, M.UIParent._h = SCREEN_W, SCREEN_H
 
+-- Timers: a short one (0.3 s or less) runs at the next Settle; a longer one waits until the
+-- clock is moved past it with M.Advance(seconds). GetTime and time() follow M.clock.
+M.timers, M.later, M.clock = {}, {}, 0
+function M.After(d, fn)
+  if (d or 0) <= 0.3 then M.timers[#M.timers + 1] = fn
+  else M.later[#M.later + 1] = { at = M.clock + d, fn = fn } end
+end
+function M.Advance(seconds)
+  M.clock = M.clock + seconds
+  local due, keep = {}, {}
+  for _, t in ipairs(M.later) do if t.at <= M.clock then due[#due + 1] = t else keep[#keep + 1] = t end end
+  M.later = keep
+  table.sort(due, function(a, b) return a.at < b.at end)
+  for _, t in ipairs(due) do t.fn() end
+  M.Settle()
+end
+
 -- Runs OnSizeChanged for every frame whose size changed since last time, until nothing moves
 -- (tables redraw their rows on it), then any C_Timer callbacks that came due.
-M.timers = {}
 function M.Settle()
   for _ = 1, 6 do
     local moved = false
