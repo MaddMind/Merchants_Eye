@@ -31,7 +31,7 @@ end
 
 -- Deposits paid for what Hand posted, so cancelling one can say what deposit it loses:
 -- ns.hand.deposits["itemID:unitPrice"] = { each = deposit per unit, duration, at }.
-local KEEP = 3 * 86400 -- the longest an auction lasts (48h) plus a day
+local KEEP = 2 * 86400 -- the longest an auction lasts (24h) plus a day
 local function deposits()
   if type(ns.hand) ~= "table" then return nil end
   ns.hand.deposits = ns.hand.deposits or {}

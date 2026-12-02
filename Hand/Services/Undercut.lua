@@ -34,7 +34,7 @@ function U.Summary(rows)
 end
 
 -- Time left: exact seconds when the game gives them, else its band (0 short ... 3 very long).
-local BANDS = { [0] = "< 30m", "30m - 2h", "2h - 12h", "> 12h" }
+local BANDS = { [0] = "< 30m", "30m - 2h", "2h - 8h", "> 8h" } -- WoW Forever: auctions last 2h, 8h or 24h
 function U.TimeText(seconds, band)
   if seconds and seconds > 0 then
     local h, m = math.floor(seconds / 3600), math.floor(seconds % 3600 / 60)

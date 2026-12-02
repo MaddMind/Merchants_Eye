@@ -220,7 +220,7 @@ local urows = { { name = "A", buyout = 500, status = { state = "undercut", by = 
   { name = "C", sold = true, buyout = 100 } }
 local sum = U.Summary(urows)
 eq(sum.active, 2, "active"); eq(sum.undercut, 1, "undercut count"); eq(sum.value, 800, "value"); eq(sum.sold, 1, "sold")
-eq(U.TimeText(7500), "2h 5m", "exact time"); eq(U.TimeText(30), "1m", "under a minute"); eq(U.TimeText(nil, 3), "> 12h", "band")
+eq(U.TimeText(7500), "2h 5m", "exact time"); eq(U.TimeText(30), "1m", "under a minute"); eq(U.TimeText(nil, 3), "> 8h", "band")
 eq(U.TimeText(nil, nil), "?", "nothing known")
 local line, n = U.Report(urows, function(c) return c .. "c" end)
 eq(line, "A (by 2c)", "report"); eq(n, 1, "report count")

@@ -13,7 +13,7 @@ Config.DEFAULTS = {
     undercut = 1,          -- copper under the lowest other seller
     pct = 100,             -- percent of market for "pct"
     margin = 20,           -- percent over your cost for "margin"
-    duration = 2,          -- 1 = 12h, 2 = 24h, 3 = 48h
+    duration = 2,          -- 1 = 2h, 2 = 8h, 3 = 24h (WoW Forever's auction house)
     cutBps = 500,          -- no longer read: the AH cut is Eye's (Profit math). Kept so saved data is unchanged
     autoOpen = true,       -- open the post window with the auction house
     favorites = {},        -- [itemID] = true: listed first in the Sell tab
@@ -55,6 +55,8 @@ function Config.Import(hand, old)
   return copied
 end
 
-Config.DURATIONS = { [1] = "12h", [2] = "24h", [3] = "48h" }
+-- What the game's duration 1, 2, 3 mean on WoW Forever: 2, 8 and 24 hours (not retail's 12/24/48).
+Config.DURATIONS = { [1] = "2h", [2] = "8h", [3] = "24h" }
+Config.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 
 return Config

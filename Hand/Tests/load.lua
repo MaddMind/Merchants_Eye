@@ -595,7 +595,7 @@ ns.Window.Show("auctions")
 ns.AuctionsPanel.Select(byID[501])
 check(ap.detail.values[1].text == "3" and ap.detail.values[4].text ~= "", "detail shows the picked auction")
 local dep, exact = ns.Owned.DepositFor(byID[501])
-check(dep == 9 and not exact, "deposit worked out for a commodity from its time left: " .. tostring(dep))
+check(dep == 18 and not exact, "deposit worked out for a commodity from its time left (2h5m left = an 8h post): " .. tostring(dep))
 check(ap.detail.lose.text:find("Cancel to repost loses", 1, true) and ap.detail.lose.text:find("about", 1, true), "undercut auction shows the deposit a repost loses: " .. ap.detail.lose.text)
 ns.Poster.Remember({ id = 2589, unitPrice = 52, qty = 6, deposit = 72 })
 dep, exact = ns.Owned.DepositFor(byID[501])
@@ -693,7 +693,7 @@ pct.edit:SetText("5000"); pct.commit(pct.edit)
 check(db.post.pct == 1000, "numbers clamped")
 local dur = byLabel["Duration"]
 dur.button.scripts.OnClick(dur.button)
-check(db.post.duration == 1 and dur.button.text == ns.HandConfig.DURATIONS[1], "duration cycles back to 12h")
+check(db.post.duration == 1 and dur.button.text == ns.HandConfig.DURATIONS[1], "duration cycles back to 2h")
 local w = byLabel["Check my auctions when the auction house opens"]
 w.check.GetChecked = function() return false end
 w.check.scripts.OnClick(w.check)
