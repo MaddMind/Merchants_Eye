@@ -10,7 +10,7 @@ Config.SCHEMA = 3
 Config.DEFAULTS = {
   -- Module switches (see Core/Modules.lua); every module on unless switched off.
   modules = { tooltip = true, crafting = true, vendor = true, ledger = true, bags = true, shopping = true,
-    buy = true, sell = true, auctions = true },
+    watch = true, buy = true, sell = true, auctions = true },
   sources = {
     order = { "ahledger", "auctionator", "auxforever" },
     disabled = {},

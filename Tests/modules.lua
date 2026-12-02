@@ -109,8 +109,11 @@ do
       end
     end
   end
+  local saved = ns.Config.Load({ settings = { modules = { watch = false } } }).settings.modules
+  check(saved.watch == false and saved.ledger == true, "a saved switch is kept; missing ones are filled in as on")
   check(#dup == 0, "names on ns set by two files: " .. table.concat(dup, ", "))
   for _, def in ipairs(ns.Modules.LIST) do
+    check(ns.Config.DEFAULTS.modules[def.id] == true, "module " .. def.id .. " has a default switch in Config.DEFAULTS.modules")
     if def.area == "Eye" then
     local dir = def.id:sub(1, 1):upper() .. def.id:sub(2)
     check(io.open("Eye/" .. dir .. "/" .. ({ tooltip = "Tooltip", crafting = "RecipeColumn", vendor = "VendorMarkers",

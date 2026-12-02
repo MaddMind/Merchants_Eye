@@ -122,7 +122,7 @@ In game:
   Buy buttons use Hand's buying, so they are there while Hand: Search & Buy is switched on.
 - Modules: switch off the parts you don't use under Modules in settings, or with
   `/meye modules off <name>` (`/meye modules` lists them): tooltip, crafting, vendor, ledger, bags,
-  shopping, and Hand's buy, sell, auctions. A switched-off module does nothing (no tooltip lines, markers, tabs, recording or
+  shopping, watch, and Hand's buy, sell, auctions. A switched-off module does nothing (no tooltip lines, markers, tabs, recording or
   commands) and keeps what it recorded. Switches take effect after `/reload`.
 - `/meye status` (was plain `/meye`) lists sources, the recipe column state, how the tooltip's AH
   Price line was drawn, and any errors.
