@@ -118,7 +118,8 @@ local function entries()
   check("Open the list with the auction house", SH, "openWithAH", "Only when the list has something on it")
   check("Only list what I'm missing", SH, "missingOnly", "Subtracts what you own, and what is waiting in the mailbox")
   check("Count the bank as owned", SH, "includeBank")
-  check("Leave vendor goods off the list", SH, "excludeVendor", "Things a vendor sells, like thread and vials")
+  check("Recipe panel: leave out vendor goods", SH, "excludeVendor",
+    "Things a vendor sells, like thread and vials, in the recipe panel's materials. The shopping list always leaves them out (it says how many): buy them at a vendor")
   add({ kind = "button", label = "Shopping list window", button = "Dock beside AH", run = function() ns.ListWindow.ResetPosition() end })
 
   section("Profession window", "The profit column in the recipe list, and the panel beside the selected recipe.", "crafting")

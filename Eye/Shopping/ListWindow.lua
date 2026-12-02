@@ -543,7 +543,18 @@ plan = function()
   end
   local groups, needs = ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skipSet,
     { missingOnly = S().shopping.missingOnly, recipeOf = recipeOf, craftCheaper = craftCheaper })
-  return groups, needs, mailMap
+  -- The vendor goods left off (direct materials, and those of materials you craft), to say so.
+  local vendorLeft = {}
+  for _, g in ipairs(ns.Lists.Groups(ns.db.lists, listName())) do
+    for _, r in ipairs(g.reagents) do if skipSet[r.id] then vendorLeft[r.id] = true end end
+  end
+  for _, g in ipairs(groups) do
+    for _, row in ipairs(g.rows) do
+      local rec = row.crafting and recipeOf(row.id)
+      if rec then for _, sr in ipairs(rec.reagents) do if skipSet[sr.id] then vendorLeft[sr.id] = true end end end
+    end
+  end
+  return groups, needs, mailMap, vendorLeft
 end
 
 -- What is left to buy, { {id, qty} } in list order: the same rows the window shows. Hand's own
@@ -561,7 +572,7 @@ end
 local function refresh()
   if not frame then return end
   local now = time()
-  local groups, needs, mailMap = plan()
+  local groups, needs, mailMap, vendorLeft = plan()
   local merged = ns.Lists.Needs(groups, needs)
   lastNeeds, lastMerged = needs, merged
   for _, it in ipairs(merged) do ns.LiveAH.Want(it.id, it.qty) end
@@ -688,8 +699,11 @@ local function refresh()
   end
 
   local recipes = #ns.Lists.Groups(ns.db.lists, listName())
+  local vendorGoods = 0
+  for _ in pairs(vendorLeft) do vendorGoods = vendorGoods + 1 end
   frame.sub:SetText(#groups == 0 and "Empty: use \"Add to list\" in a recipe's panel"
-    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"))
+    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"
+      .. (vendorGoods > 0 and ("; " .. vendorGoods .. (vendorGoods == 1 and " vendor good" or " vendor goods") .. " left off: buy at a vendor") or "")))
   frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Format(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)
   local gold = GetMoney and GetMoney() or 0

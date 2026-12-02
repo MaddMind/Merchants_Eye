@@ -629,6 +629,16 @@ do
   check(not ns.Window.GameAHHidden(), "Hand closed: ticking Hide the game AH does not hide the game's window")
 end
 
+-- The list says how many vendor goods it left off (they are never on it).
+do
+  local ns = run({})
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14048, qty = 4 }, { id = 12359, qty = 2 } } }, 1)
+  ns.db.vendor[12359] = { p = 500, t = 1 }
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local sub = _G.MerchantsEyeList.sub._text
+  check(sub:find("1 vendor good left off", 1, true), "list: says a vendor good was left off: " .. sub)
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")
