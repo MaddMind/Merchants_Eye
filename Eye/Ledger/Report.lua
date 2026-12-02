@@ -3,30 +3,45 @@
 -- Pure: works on the ledger and gold log tables it is handed.
 --
 -- Realised profit is counted when an item is sold: sale - AH cut - the item's average purchase
--- cost (over all time) x units sold. Items never bought (farmed, crafted, looted) count their
--- net sale as profit. Days are local days: tz is the offset in seconds added to unix time.
+-- cost (over all time) x units sold. An item never bought but made by a recipe you know
+-- (opts.craftCost, see LedgerCraftCost) is charged its materials' cost instead ("crafted").
+-- Other items never bought (farmed, looted, unknown recipe) count their net sale as profit.
+-- Days are local days: tz is the offset in seconds added to unix time.
+--
+-- Not cash flow: buying is "spent", never profit, so charging a crafted item its materials does
+-- not count them twice. Materials used by crafted items that sold leave "bought, not sold yet".
 local _, ns = ...
 local R = {}
 ns.Report = R
 
-R.KINDS = { "flips", "resale", "farmed", "vendor" }
+R.KINDS = { "flips", "resale", "crafted", "farmed", "vendor" }
 
 local function key(name) return name and name:lower() or nil end
 function R.Day(t, tz) return math.floor((t + (tz or 0)) / 86400) end
 
--- Per item, over all time: average cost and where it was bought.
-local function costs(entries)
+-- Per item, over all time: average cost and where it was bought. A sold item never bought is
+-- costed from its materials when craftCost knows its recipe (c.crafted, c.materials).
+local function costs(entries, craftCost)
   local by = {}
   for _, e in ipairs(entries) do
     local k = key(e.name)
     local c = by[k]
-    if not c then c = { bought = 0, spent = 0, vendor = false, ah = false }; by[k] = c end
+    if not c then c = { bought = 0, spent = 0, sold = 0, vendor = false, ah = false, name = e.name }; by[k] = c end
+    c.id = c.id or e.id
     if e.kind == "buy" then
       c.bought, c.spent = c.bought + e.qty, c.spent + e.total
       if e.src == "vendor" then c.vendor = true else c.ah = true end
+    else
+      c.sold = c.sold + e.qty
     end
   end
-  for _, c in pairs(by) do c.avg = c.bought > 0 and c.spent / c.bought or nil end
+  for _, c in pairs(by) do
+    c.avg = c.bought > 0 and c.spent / c.bought or nil
+    if not c.avg and c.sold > 0 and craftCost then
+      local unit, detail = craftCost(c.id, c.name)
+      if unit then c.avg, c.crafted, c.materials, c.outputQty = unit, true, detail and detail.materials, detail and detail.outputQty end
+    end
+  end
   return by
 end
 
@@ -34,15 +49,16 @@ local function kindOf(e, c)
   if e.src == "vendor" then return "vendor" end
   if c and c.vendor then return "flips" end
   if c and c.ah then return "resale" end
+  if c and c.crafted then return "crafted" end
   return "farmed"
 end
 
--- opts: { from, to (unix seconds; from nil = first entry), tz, top (default 5) }
+-- opts: { from, to (unix seconds; from nil = first entry), tz, top (default 5), craftCost }
 function R.Build(ledger, opts)
   opts = opts or {}
   local entries = ledger.entries or {}
   local tz, now = opts.tz or 0, opts.to or (time and time()) or (os and os.time())
-  local c = costs(entries)
+  local c = costs(entries, opts.craftCost)
   local first = opts.from
   if not first then
     for _, e in ipairs(entries) do if not first or e.t < first then first = e.t end end
@@ -68,7 +84,7 @@ function R.Build(ledger, opts)
       local row = byDay[R.Day(e.t, tz)]
       local k = key(e.name)
       local it = items[k]
-      if not it then it = { name = e.name, profit = 0, income = 0, sold = 0 }; items[k] = it end
+      if not it then it = { name = e.name, profit = 0, income = 0, sold = 0, costFrom = c[k] and c[k].crafted and "materials" or nil }; items[k] = it end
       it.id = it.id or e.id
       if e.kind == "buy" then
         t.spent, t.buys = t.spent + e.total, t.buys + 1
@@ -106,8 +122,16 @@ function R.Build(ledger, opts)
   for i = 1, math.min(n, #list) do if list[i].profit > 0 then top[#top + 1] = list[i] end end
   for i = #list, math.max(1, #list - n + 1), -1 do if list[i].profit < 0 then worst[#worst + 1] = list[i] end end
   -- Unsold stock at cost (all time): bought minus sold, at the average cost.
+  -- Materials that went into crafted items you sold are used up, not still on hand.
   local sold = {}
   for _, e in ipairs(entries) do if e.kind == "sell" then local k = key(e.name); sold[k] = (sold[k] or 0) + e.qty end end
+  for _, ci in pairs(c) do
+    if ci.crafted then
+      for _, m in ipairs(ci.materials or {}) do
+        if m.key then sold[m.key] = (sold[m.key] or 0) + ci.sold * m.qty / (ci.outputQty or 1) end
+      end
+    end
+  end
   local stock = 0
   for k, ci in pairs(c) do
     local left = ci.bought - (sold[k] or 0)

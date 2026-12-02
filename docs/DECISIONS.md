@@ -2,6 +2,30 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-02 Crafted items are costed from their materials in the ledger
+Aj sold Azure gloves crafted from Heavy Leather bought on the AH, and the ledger showed the whole
+sale as profit: it never links materials to the item made from them. Now a sold item with no
+purchase of its own (at any time) that Eye knows a recipe for (MerchantsEyeDB.crafts, learned from
+the profession window and saved, so it works with the window closed) costs, per item, the sum of
+material qty x unit cost / the recipe's average yield ((min + max) / 2). A material's unit cost is
+your average paid price from the ledger's own buys, all time (AH or vendor; by ID, else by name),
+else the recipe panel's price (Crafting.ReagentPrice over Market.CraftPrices: lowest listing,
+median, vendor price, or your craft cost). One material with no price at all means no cost: the
+item stays as before. Market prices are today's, not the day of the sale.
+Ledger.lua stays pure: the resolver (Eye/Ledger/CraftCost.lua, ns.LedgerCraftCost) is handed in
+as opts.craftCost to Ledger.Summary / ForItem and Report.Build. costKnown still means "you bought
+it"; the new costFrom is "paid", "materials" or nil, with costEach and the materials detail. The
+By item list marks such profit with * (~ stays "nothing bought, whole sale"), the detail box says
+"Cost: made from materials, X each" and lists each material with where its price came from, the
+tooltip says "Your profit, less materials", MerchantsEyeAPI.GetTrades adds costFrom and costEach,
+and the Summary's "where the profit came from" has its own "Crafted, less materials" row.
+No double count: the report's profit is realised profit per sale, not cash flow; buying is only
+ever "spent". Charging the materials to the crafted item moves them into "what the sold items
+cost you", and materials used by crafted items that sold come out of "bought, not sold yet".
+No saved data changes and no new setting (on by default). Not verified in game: that
+C_TradeSkillUI.GetRecipeSchematic answers with the profession window closed on Forever (the
+recipe panel's intermediate pricing already relies on it; if it fails the item is left as before).
+
 ## 2026-12-02 Fixes from the independent review of parts A and B
 One count of what is left to buy: the list counts every purchase, its own or Hand's, in its
 Buy.Watch, which runs first (Buy now tells watchers before the window that started the purchase).

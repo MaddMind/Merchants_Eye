@@ -47,13 +47,16 @@ function API.GetAuctionCutBps()
 end
 
 -- What the ledger knows about an item (nil while the Ledger module is off) (by ID, or by name for items only seen in sale mail):
--- { avgCost, bought, spent, sold, avgSale, profit } or nil. avgCost is nil when nothing was bought.
+-- { avgCost, bought, spent, sold, avgSale, profit, costFrom, costEach } or nil. avgCost is nil when
+-- nothing was bought. costFrom: "paid" (you bought it, costEach = avgCost), "materials" (never
+-- bought, made by a recipe you know: costEach is its materials' cost and profit has it taken off)
+-- or nil (no cost known, profit is the net sales).
 function API.GetTrades(itemID, name)
   if not (db() and db().ledger and ns.Modules.IsOn("ledger")) then return nil end
-  local s = ns.Ledger.ForItem(db().ledger, itemID, name)
+  local s = ns.Ledger.ForItem(db().ledger, itemID, name, { craftCost = ns.LedgerCraftCost.ForGame(db().ledger, now()) })
   if not s then return nil end
   return { avgCost = s.avgCost, bought = s.bought, spent = s.spent, sold = s.sold,
-    avgSale = s.avgSale, profit = s.profit }
+    avgSale = s.avgSale, profit = s.profit, costFrom = s.costFrom, costEach = s.costEach }
 end
 
 -- Average price paid per unit, or nil.
