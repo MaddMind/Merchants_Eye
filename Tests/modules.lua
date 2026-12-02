@@ -469,6 +469,75 @@ do
   check(#ns.Diagnostics.Errors() == 0, "item buy: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- The list and Hand keep one count of what is left: whichever window buys, the other asks for
+-- less (R4-R6, R8 of the phase 4 review).
+local function handBuy(ns, M, id, qty, unit)
+  ns.Window.Show("search")
+  local row = { id = id, commodity = true, key = { itemID = id }, name = "Item " .. id, price = unit }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id); M.Settle()
+  local hf = _G.MerchantsHandSearch
+  if qty then M.Type(hf.qty, qty); hf.qty:ClearFocus() end
+  hf.buy:Click()
+  AH.quoteLeft = 10; M.FireEvent("COMMODITY_PRICE_UPDATED", unit, unit * tonumber(hf.qty:GetText()))
+  hf.buy:Click() -- Confirm
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); AH.quoteLeft = 0; M.Settle()
+end
+-- R4: what the list buys itself lowers what Hand was asked for.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.ListWindow.SearchInHand()
+  local row = { id = MAGEWEAVE, commodity = true, key = { itemID = MAGEWEAVE }, name = "Mageweave Cloth", price = 250 }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  local hf = _G.MerchantsHandSearch
+  check(ns.SearchPanel.Need(MAGEWEAVE) == 24 and hf.qty:GetText() == "24", "sync: Hand asked for 24")
+  listQuote(ns, M)
+  _G.MerchantsEyeBuyPopup.primary:Click() -- the list's Confirm
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); AH.quoteLeft = 0; M.Settle()
+  check(ns.db.mail[MAGEWEAVE] and ns.db.mail[MAGEWEAVE].qty == 24, "sync: the list's purchase is a receipt")
+  check(ns.SearchPanel.Need(MAGEWEAVE) == nil and hf.qty:GetText() == "", "sync: the list's purchase lowers Hand's need: "
+    .. tostring(ns.SearchPanel.Need(MAGEWEAVE)) .. " / " .. hf.qty:GetText())
+  check(#ns.Diagnostics.Errors() == 0, "sync R4: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+-- R5: an "Other items" row bought in Hand comes off the row (no receipt: loose rows never count
+-- what you own, so a receipt there would be ignored and outlive the row).
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.Add(ns.db.lists, nil, { { id = MAGEWEAVE, buy = 24 } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  ns.ListWindow.SearchInHand()
+  handBuy(ns, M, MAGEWEAVE, "10", 250)
+  check(ns.db.mail[MAGEWEAVE] == nil, "sync: a loose item leaves no receipt")
+  check(leftText(ns) == MAGEWEAVE .. "x14" and ns.SearchPanel.Need(MAGEWEAVE) == 14,
+    "sync: 10 of a loose 24 bought in Hand: 14 left on the list and in Hand: " .. leftText(ns) .. " / " .. tostring(ns.SearchPanel.Need(MAGEWEAVE)))
+  handBuy(ns, M, MAGEWEAVE, nil, 250) -- the box holds the 14 left
+  check(leftText(ns) == "" and ns.SearchPanel.Need(MAGEWEAVE) == nil and #ns.Lists.Items(ns.db.lists, nil) == 0,
+    "sync: the rest bought: the row is gone and Hand asks for nothing: " .. leftText(ns))
+  check(#ns.Diagnostics.Errors() == 0, "sync R5: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+-- R6: a material set to Craft but bought finished in Hand counts: its own materials come off.
+do
+  local ns, _, _, M = run({})
+  local BOLT, RUNE = 14048, 14047
+  auctionHouse({ [BOLT] = { { unitPrice = 41000, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 40, reagents = { { id = BOLT, qty = 4 } } }, 1)
+  ns.Lists.SetCraft(ns.db.lists, nil, 78, BOLT, true)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  check(leftText(ns):find(RUNE .. "x", 1, true) and not leftText(ns):find(BOLT .. "x", 1, true), "sync: crafting bolts puts runecloth on the list: " .. leftText(ns))
+  handBuy(ns, M, BOLT, "160", 41000)
+  check(ns.db.mail[BOLT] and ns.db.mail[BOLT].qty == 160, "sync: finished bolts bought in Hand are a receipt")
+  check(not leftText(ns):find(RUNE .. "x", 1, true), "sync: their runecloth is off the list: " .. leftText(ns))
+  check(#ns.Diagnostics.Errors() == 0, "sync R6: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
 -- Hand's "Shopping list" button searches the same materials and amounts as the list window's
 -- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
 do

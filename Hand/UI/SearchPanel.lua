@@ -841,20 +841,34 @@ end)
 ns.Search.Listen(function(id)
   if sel and sel.commodity and (id == nil or id == sel.id) then P.Draw() end
 end)
+-- What the shopping list asked for goes down after every purchase of it, Hand's or the list's own,
+-- so it is not bought twice: by what was bought, and never above what the list itself still has
+-- left to buy (it counts the purchase before this runs: Buy.Watch). Crafted materials bought
+-- finished lower their own materials' amounts the same way.
+local function lowerNeeds(id, got)
+  if not next(needs) then return end
+  local before = sel and needs[sel.id]
+  if needs[id] then needs[id] = needs[id] - got end
+  local left = {}
+  for _, it in ipairs(ns.Eye.ShoppingNeeds()) do left[it.id] = it.qty end
+  for nid, n in pairs(needs) do
+    n = math.min(n, left[nid] or 0)
+    needs[nid] = n > 0 and n or nil
+  end
+  if f and before and not batch and needs[sel.id] ~= before then
+    f.qty:SetText(needs[sel.id] and tostring(needs[sel.id]) or "")
+  end
+end
+
 ns.Buy.Watch(function(kind, id, info, o)
+  if kind == "bought" and o then lowerNeeds(o.id, o.qty or 1) end
   if not (o and o.from) then return end -- this tab's own: onUpdate below
   if kind ~= "quoting" and kind ~= "quoted" and kind ~= "buying" and status == LIST_BUSY then setStatus("") end
   P.Draw()
 end)
 ns.Buy.onUpdate = function(kind, id, info)
   if kind == "bought" then
-    -- What the shopping list asked for goes down by what was bought, so it is not bought twice.
-    local got = type(info) == "table" and info.qty or 1
-    if needs[id] then
-      needs[id] = needs[id] - got
-      if needs[id] <= 0 then needs[id] = nil end
-      if f and sel and sel.id == id and not batch then f.qty:SetText(needs[id] and tostring(needs[id]) or "") end
-    end
+    -- (what the shopping list asked for is lowered in the watcher above, before this)
     if batch and batch.id == id and info and info.kind == "item" then
       batch.left = batch.left - 1
       if batch.left > 0 then

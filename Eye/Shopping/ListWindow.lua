@@ -244,14 +244,33 @@ end
 
 function LW.HidePopup() if popup then popup:Hide() end end
 
--- Hand's buyer reports the list's purchases here. A purchase arrives by mail, so it is kept as a
--- receipt (MerchantsEyeDB.mail) and counted as owned until the bags hold it. (Hand's files load
--- after this one, so the listener is added at login.)
+-- A purchase counts on the list at once, whoever made it (the list's own Buy, or Hand's Search &
+-- Buy tab after "Search in Hand"), so it is not bought twice. It arrives by mail: what a recipe
+-- needs (a material, one you chose to craft, or one of its own materials) is kept as a receipt
+-- (MerchantsEyeDB.mail) and counted as owned until the bags hold it. What is left after the
+-- recipes comes off the "Other items" row, which is bought as listed and never counts what you own.
+-- (plan is defined further down.)
+local plan
+local function record(id, qty, bagBefore)
+  local recipeNeed, onRecipe, loose = 0, false, nil
+  for _, g in ipairs((plan())) do
+    for _, r in ipairs(g.rows) do
+      if r.id == id then
+        if r.loose then loose = r
+        else onRecipe = true; recipeNeed = recipeNeed + (r.crafting and r.make or r.buy) end
+      end
+    end
+  end
+  if onRecipe then ns.Lists.AddReceipt(ns.db.mail, id, qty, bagBefore, time()) end
+  local rest = qty - recipeNeed
+  if loose and rest > 0 then ns.Lists.Set(ns.db.lists, listName(), id, loose.buy - rest) end
+end
+
+-- The list's own purchases (Hand's buyer, ns.Buy, reports them here after the watchers).
 local function onPurchase(kind, id, extra, o)
   if kind == "bought" then
-    ns.Lists.AddReceipt(ns.db.mail, o.id, o.qty, o.bagBefore, time())
     message = "Bought " .. o.qty .. " " .. itemName(id) .. ": it is in your mailbox"
-    LW.Refresh() -- the receipt lowers what is left to buy
+    LW.Refresh() -- what is left to buy is lower now
     qi = qi + 1
     step()
   elseif kind == "failed" then
@@ -261,21 +280,16 @@ local function onPurchase(kind, id, extra, o)
     LW.Refresh()
   end
 end
--- A purchase started in Hand's Search & Buy tab: the list's Buy buttons follow it (greyed while
--- it runs), and a material the list still needs is kept as a receipt too, so it is not offered
--- again while it waits in the mailbox. (plan is defined further down.)
-local plan
+-- Every purchase, heard before anyone else (so Hand's tab reads what is left after it): it is
+-- counted on the list, and the list's Buy buttons follow one started in Hand (greyed while it
+-- runs).
 local function onAnyPurchase(kind, id, extra, o)
+  if kind == "bought" and o then record(o.id, o.qty or 1, o.bagBefore) end
   if o and o.from == "list" then return end -- the list's own: onPurchase
-  if kind == "bought" and o then
-    local _, needs = plan()
-    if (needs[o.id] or 0) > 0 then
-      ns.Lists.AddReceipt(ns.db.mail, o.id, o.qty or 1, o.bagBefore, time())
-    end
-  end
   if frame and frame:IsShown() then LW.Refresh() end
 end
-On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase) end)
+-- (Hand's files load after this one, so the listeners are added at login.)
+On("PLAYER_LOGIN", function() ns.Buy.Listen("list", onPurchase); ns.Buy.Watch(onAnyPurchase, true) end)
 
 -- Rows --------------------------------------------------------------------------------------
 local function buyButton(parent, width, label)
