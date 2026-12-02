@@ -44,6 +44,14 @@ local function run(off, before)
   local targets = hookTargets()
   local before = {}
   for k, get in pairs(targets) do before[k] = get() end
+  -- Full AH scans: the core version recorder always hooks ReplicateItems; Hand's scan banner
+  -- ("hand") adds a second hook only while one of Hand's parts runs.
+  C_AuctionHouse = { ReplicateItems = function() end }
+  local replicateHooks, hook = 0, hooksecurefunc
+  hooksecurefunc = function(t, name, ...)
+    if t == C_AuctionHouse and name == "ReplicateItems" then replicateHooks = replicateHooks + 1 end
+    return hook(t, name, ...)
+  end
   local tipHooks = 0
   TooltipDataProcessor = { AddTooltipPostCall = function() tipHooks = tipHooks + 1 end,
     AddTooltipPreCall = function() end, AddLinePostCall = function() end }
@@ -70,6 +78,8 @@ local function run(off, before)
   local hooked = {}
   for k, get in pairs(targets) do hooked[k] = get() ~= before[k] end
   hooked.tooltip = tipHooks > 0
+  hooked.hand = replicateHooks > 1
+  hooksecurefunc = hook
   return ns, ran, hooked
 end
 
@@ -219,6 +229,22 @@ do
   SlashCmdList.MERCHANTSHAND("")
   check(chat[1] and chat[1]:find("old Merchant's Hand", 1, true), "old Hand installed: /mhand says why: " .. tostring(chat[1]))
   check(not ns.Modules.ReloadPending(), "old Hand installed: no reload asked for")
+end
+
+-- Hand's scan banner hook (ReplicateItems) goes in only while one of Hand's parts runs, and a
+-- scan then does nothing in Hand.
+for _, case in ipairs({ { "all of Hand off", { "buy", "sell", "auctions" } },
+    { "old Hand installed", {}, function() MerchantsHandAPI = { VERSION = 1 } end } }) do
+  local ns, ran, hooked = run(case[2], case[3])
+  check(not ns.Modules.IsOn("hand"), case[1] .. ": hand group off")
+  check(not hooked.hand, case[1] .. ": Hand's ReplicateItems hook not added")
+  C_AuctionHouse.ReplicateItems()
+  check(ns.Scan.Running() == nil, case[1] .. ": a full scan is not noticed by Hand")
+end
+do
+  local ns = run({ "buy", "sell" })
+  C_AuctionHouse.ReplicateItems()
+  check(ns.Scan.Running() ~= nil, "one of Hand's parts on: a full scan is noticed")
 end
 
 -- The retired Merchant's Hand hands over its saved data once.
