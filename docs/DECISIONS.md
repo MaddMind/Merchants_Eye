@@ -2,6 +2,19 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-02 Small UX wins from the review (part B)
+Plain fixes with no product trade-off; owner decisions (docking and strata at the AH, naming
+"Hand" in Eye's text, one window, slash command habits, confirm-flow rule) stay recommendations.
+Sell tab: the picked duration and pricing are green, as Hand's toggles are when on. The list says
+buying is off (and the buy module's description names the list's Buy buttons). The vendor-goods
+setting says it is the recipe panel's; the list always leaves vendor goods off and now says how
+many. The settings' reload row follows Modules.ReloadPending(). Money is coin-coloured in the
+list, its buy popup and the recipe panel too; "AH cut" everywhere. "Stop watching" takes two
+clicks since the price history goes with it. An empty list says how to fill it. /mhand's
+switched-off line carries Hand's prefix (Modules.Guard takes a printer). New harness screens for
+the hand-off states: list buy popup (quote and Confirm), list while buying, list with buying off,
+empty list, and Hand's Search & Buy while the list's purchase waits. No saved data change.
+
 ## 2026-12-02 UI fixes from the review (part A)
 One purchase at a time, owned by the window that started it: Buy.Confirm(from) / Buy.Cancel(from)
 act only on the caller's order, so Hand's Buy can no longer pay for the list's quote and Hand's
