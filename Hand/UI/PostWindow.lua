@@ -135,12 +135,7 @@ local function segmented(parent, items, w, onPick)
   return out
 end
 
-local function classOf(id)
-  local get = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
-  if not get then return nil end
-  local ok, _, _, _, _, _, classID = pcall(get, id)
-  return ok and classID or nil
-end
+local function classOf(id) return ns.Collect.ClassOf(id) end
 
 local function build(parent)
   f = CreateFrame("Frame", "MerchantsHandPost", parent)

@@ -83,12 +83,6 @@ function Search.Queue(ids, first)
   return #add
 end
 
--- auxForever's window (public name aux_frame) is open. Hand only reads that it is shown.
-function Search.AuxShown()
-  local a = _G.aux_frame
-  return type(a) == "table" and a.IsShown and a:IsShown() and true or false
-end
-
 function Search.Forget(id) Search.results[id] = nil end
 
 On("AUCTION_HOUSE_SHOW", function() Search.open = true; notify(nil) end)

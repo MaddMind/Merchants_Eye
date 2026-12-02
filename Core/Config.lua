@@ -68,6 +68,7 @@ local function fill(into, defaults)
     end
   end
 end
+Config.Copy, Config.Fill = copy, fill -- also for Hand's settings (Hand/Core/Config.lua)
 
 -- Migrations from schema N to N + 1, run in order. Each takes and returns the db.
 Config.MIGRATIONS = {
