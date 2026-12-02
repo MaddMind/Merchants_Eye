@@ -321,8 +321,9 @@ local function headRow(i)
   h.crafts:SetPoint("RIGHT", h.buy, "LEFT", -8, 0)
   h.crafts:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   h.crafts:SetScript("OnEscapePressed", function(self) self.recipeID = nil; self:SetText(h.craftsValue or ""); self:ClearFocus() end)
-  -- Saved for the recipe it was typed for (noted at the first key), even if a redraw moved this
-  -- row to another recipe meanwhile.
+  -- Saved for the recipe it was typed for (noted when the box takes focus, or at the first key),
+  -- and only if the number changed, even if a redraw moved this row to another recipe meanwhile.
+  h.crafts:SetScript("OnEditFocusGained", function(self) self.recipeID, self.value = h.recipeID, h.craftsValue end)
   h.crafts:SetScript("OnTextChanged", function(self, user)
     if user and not self.recipeID then self.recipeID, self.value = h.recipeID, h.craftsValue end
   end)
@@ -369,6 +370,8 @@ local function matRow(i)
   r.qty:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP - 2, 0)
   r.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   r.qty:SetScript("OnEscapePressed", function(self) self.itemID = nil; self:SetText(r.qtyValue or ""); self:ClearFocus() end)
+  -- as the crafts box: saved for the item it was for when it took focus, and only if changed
+  r.qty:SetScript("OnEditFocusGained", function(self) self.itemID, self.value = r.itemID, r.qtyValue end)
   r.qty:SetScript("OnTextChanged", function(self, user)
     if user and not self.itemID then self.itemID, self.value = r.itemID, r.qtyValue end
   end)

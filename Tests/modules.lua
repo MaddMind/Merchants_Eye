@@ -817,6 +817,43 @@ do
   check(#ns.Diagnostics.Errors() == 0, "panel focus: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- R10: a box that has focus but was not typed in, whose row is moved to another item (the row
+-- above removed; another restock item picked), does not write its old number into the new item.
+do
+  local ns = run({})
+  ns.Lists.Add(ns.db.lists, nil, { { id = 2589, buy = 5 }, { id = 4338, buy = 7 }, { id = 14047, buy = 9 } }, 1)
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local rows = {}
+  for _, c in ipairs(_G.MerchantsEyeList.scroll:GetScrollChild()._children) do
+    if c.itemID and c.qty and c.qty:IsShown() then rows[c.itemID] = c end
+  end
+  local second = rows[4338]
+  second.qty:SetFocus()       -- clicked into Mageweave's box (7), nothing typed
+  rows[2589].remove:Click()   -- the row above goes: this row now shows 14047
+  second.qty:ClearFocus()
+  local got = {}
+  for _, it in ipairs(ns.Lists.Items(ns.db.lists, nil)) do got[#got + 1] = it.id .. "x" .. it.qty end
+  check(table.concat(got, " ") == "4338x7 14047x9", "list: a focused, untyped box moved to another row writes nothing: " .. table.concat(got, " "))
+
+  local D = dofile("Tests/ui/data.lua")
+  D.Ledger(ns.db.ledger, ns.Ledger)
+  ns.MainWindow.Open("restock")
+  local items = ns.RestockWindow.Refresh()
+  check(#items >= 2, "restock: two items to pick")
+  local box = _G.MerchantsEyeRestock.detail.target
+  ns.RestockWindow.Select(items[1])
+  box:SetFocus()                      -- clicked into the Keep box, nothing typed
+  ns.RestockWindow.Select(items[2])
+  box:ClearFocus()
+  check(next(ns.db.restock) == nil, "restock: a focused, untyped Keep box sets no amount on any item")
+  ns.RestockWindow.Select(items[1])
+  box:SetFocus(); box:SetText("6"); box._scripts.OnTextChanged(box, true)
+  ns.RestockWindow.Select(items[2])
+  box:ClearFocus()
+  check(ns.db.restock[items[1].key] and ns.db.restock[items[1].key].target == 6 and not (ns.db.restock[items[2].key] and ns.db.restock[items[2].key].target),
+    "restock: a typed amount goes to the item it was typed for")
+end
+
 -- Hand: picking an item the list did not ask for starts at 1, not the last item's amount; the
 -- "hide the game AH" switch leaves the game's window alone while Hand is closed.
 do
