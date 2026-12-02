@@ -609,6 +609,8 @@ do
   AH.quoteLeft = 10; M.FireEvent("COMMODITY_PRICE_UPDATED", 250, 250); M.Settle()
   check(ns.Buy.Owner() == "search" and ns.Buy.Phase() == "quoted", "Hand closed: Hand's price waits for Confirm")
   check(not _G.MerchantsEyeList.buyAll:IsEnabled(), "Hand closed: meanwhile the list's Buy all is greyed")
+  -- R11: the greyed buttons cannot be clicked, so the list says why without a click
+  check(_G.MerchantsEyeList.status._text:find("Search & Buy tab is buying", 1, true), "list: says Hand is buying: " .. tostring(_G.MerchantsEyeList.status._text))
   ns.Window.Hide(); M.Settle()
   check(not ns.Buy.Busy() and AH.cancelled > 0, "Hand closed: its price is given up")
   check(_G.MerchantsEyeList.buyAll:IsEnabled(), "Hand closed: the list's Buy all is back")

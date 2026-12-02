@@ -752,6 +752,9 @@ local function refresh()
     -- keeps "Click Sure? to empty the list"
   elseif text then
     frame.status:SetText(message and (message .. "\n" .. text) or text)
+  elseif ns.Buy.Owner() == "search" then
+    -- the Buy buttons are greyed meanwhile, so say why here
+    frame.status:SetText("Hand's Search & Buy tab is buying: confirm or cancel it there first")
   elseif message then
     frame.status:SetText(message)
   elseif #merged == 0 then
