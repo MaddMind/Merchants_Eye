@@ -24,6 +24,7 @@ local choice = freshChoice()
 local open = {}         -- tree nodes opened
 local treeOffset = 0
 local view = "results"  -- results, favorites
+local favOffset = 0     -- favorites scrolled by (up to 25 kept, 22 rows shown)
 
 local function S() return ns.hand.settings end
 local function store()
@@ -159,7 +160,8 @@ function P.Select(row)
   ns.Buy.Cancel("search")
   local max = P.MaxFor(row.id)
   f.maxEach:SetText(max and C.Format(max) or "")
-  f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or (f.qty:GetText() ~= "" and f.qty:GetText() or "1"))
+  -- what the shopping list asked for, else 1: never the last item's amount, which may be dear here
+  f.qty:SetText(needs[row.id] and tostring(needs[row.id]) or "1")
   if row.commodity then
     ns.Search.Queue({ row.id }, true)
   else
@@ -222,8 +224,9 @@ local function drawFavorites()
   local items = {}
   for _, t in ipairs(st.saved) do items[#items + 1] = { text = t, saved = true } end
   for _, t in ipairs(st.recent) do items[#items + 1] = { text = t } end
+  favOffset = math.max(0, math.min(favOffset, #items - #f.favRows))
   for i, b in ipairs(f.favRows) do
-    local it = items[i]
+    local it = items[i + favOffset]
     b.item = it
     if it then
       b.text:SetText((it.saved and "|cffffd100*|r  " or "    ") .. it.text)
@@ -692,6 +695,8 @@ local function build(parent)
   label(sv, "|cffffd100*|r Favorites, then recent searches. Click to run; right-click to remove.", 0, 0, "GameFontHighlightSmall")
   f.favEmpty = label(sv, "Nothing yet: run a search, or Save to favorites.", 0, -22, "GameFontDisableSmall")
   f.favRows = {}
+  sv:EnableMouseWheel(true)
+  sv:SetScript("OnMouseWheel", function(_, delta) favOffset = math.max(0, favOffset - delta * 3); drawFavorites() end)
   for i = 1, 22 do
     local b = CreateFrame("Button", nil, sv)
     b:SetSize(LIST_W, 16); b:SetPoint("TOPLEFT", 0, -20 - (i - 1) * 17)

@@ -606,6 +606,29 @@ do
   end
 end
 
+-- Hand: picking an item the list did not ask for starts at 1, not the last item's amount; the
+-- "hide the game AH" switch leaves the game's window alone while Hand is closed.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({})
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.Window.Show("search")
+  local a = { id = 999, commodity = true, key = { itemID = 999 }, name = "A", price = 50 }
+  local b = { id = 998, commodity = true, key = { itemID = 998 }, name = "B", price = 5000 }
+  ns.Browse.rows = { a, b }
+  ns.SearchPanel.Select(a)
+  local hf = _G.MerchantsHandSearch
+  hf.qty:SetText("24")
+  ns.SearchPanel.Select(b)
+  check(hf.qty:GetText() == "1", "Hand: a newly picked item starts at 1: " .. hf.qty:GetText())
+  ns.Window.SwitchToGameAH()
+  ns.hand.settings.hideGameAH = false
+  for _, e in ipairs(ns.HandSettings.Entries()) do
+    if e.label and e.label:find("Hide the game", 1, true) then e.set(true) end
+  end
+  check(not ns.Window.GameAHHidden(), "Hand closed: ticking Hide the game AH does not hide the game's window")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

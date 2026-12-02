@@ -30,7 +30,13 @@ function SP.Entries()
     set = function(v) post().autoOpen = v end })
   add({ kind = "check", label = "Hide the game's auction house window while Hand is open",
     get = function() return S().hideGameAH end,
-    set = function(v) S().hideGameAH = v; if v then ns.Window.HideGameAH() else ns.Window.ShowGameAH() end; ns.Window.DrawGameAHButton() end })
+    set = function(v)
+      S().hideGameAH = v
+      -- only while Hand's window is up at the auction house; otherwise it applies when Hand opens
+      if not v then ns.Window.ShowGameAH()
+      elseif ns.Window.IsShown() and ns.Search.IsOpen() then ns.Window.HideGameAH() end
+      ns.Window.DrawGameAHButton()
+    end })
   add({ kind = "button", label = "Window position", button = "Reset position", run = function() ns.Window.ResetPosition() end })
 
   add({ kind = "header", label = "Selling" })
