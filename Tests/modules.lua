@@ -555,6 +555,24 @@ do
   check(#ns.Diagnostics.Errors() == 0, "sync R8: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- The price wait (10 s from Buy) only ends a purchase still waiting for its price: one confirmed
+-- meanwhile waits for its own answer.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  listQuote(ns, M)
+  M.Advance(5)
+  _G.MerchantsEyeBuyPopup.primary:Click() -- Confirm, 5 s after Buy
+  M.Advance(6)                            -- the price wait is over, the answer wait is not
+  check(ns.Buy.Phase() == "buying", "timers: a confirmed purchase is not ended by the price wait: " .. tostring(ns.Buy.Phase())
+    .. " / " .. tostring(_G.MerchantsEyeList.status._text))
+  M.FireEvent("COMMODITY_PURCHASE_SUCCEEDED"); M.Settle()
+  check(ns.db.mail[MAGEWEAVE] and ns.db.mail[MAGEWEAVE].qty == 24, "timers: the late answer still counts")
+end
+
 -- Hand's "Shopping list" button searches the same materials and amounts as the list window's
 -- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
 do

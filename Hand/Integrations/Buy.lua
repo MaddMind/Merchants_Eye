@@ -60,9 +60,12 @@ local function ready()
   return true
 end
 
+-- Gives up on a step the auction house never answered: only the step it was set for (the price
+-- wait must not end a purchase that was confirmed meanwhile, with "try again").
 local function expire(o, after, msg)
+  local phase = o.phase
   C_Timer.After(after, function()
-    if Buy.order == o and (o.phase == "quoting" or o.phase == "buying") then
+    if Buy.order == o and o.phase == phase then
       Buy.order = nil
       notify("failed", o.id, msg, o)
     end
