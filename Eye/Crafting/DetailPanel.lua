@@ -268,7 +268,7 @@ function Panel.Refresh()
     end
     if res.revenue then
       show("sale", "Expected sale" .. (res.items > 1 and (" (" .. res.items .. " items)") or ""), C.Coins(res.revenue))
-      show("fee", "AH fee " .. (S().profit.feeBps / 100) .. "%", "-" .. C.Coins(res.fee))
+      show("fee", "AH cut " .. (S().profit.feeBps / 100) .. "%", "-" .. C.Coins(res.fee))
     end
     if res.status == "ok" then
       local t = ns.RowFormat.Tone(res.roi)

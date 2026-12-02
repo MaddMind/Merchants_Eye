@@ -153,7 +153,7 @@ function Column.TooltipLines(frame)
   else
     GameTooltip:AddDoubleLine("Materials", C.Coins(res.materialCost), 1, 1, 1, 1, 1, 1)
     GameTooltip:AddDoubleLine("Expected sale" .. (res.outputQty > 1 and (" x" .. res.outputQty) or ""), C.Coins(res.revenue), 1, 1, 1, 1, 1, 1)
-    GameTooltip:AddDoubleLine("AH fee", "-" .. C.Coins(res.fee), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("AH cut", "-" .. C.Coins(res.fee), 1, 1, 1, 1, 1, 1)
     GameTooltip:AddDoubleLine("Net profit", C.Coins(res.netProfit), 1, 1, 1, 1, 1, 1)
     GameTooltip:AddDoubleLine("Return / margin", C.Percent(res.roi) .. " / " .. C.Percent(res.margin), 1, 1, 1, 1, 1, 1)
     if res.estimated then GameTooltip:AddLine("~ some materials priced at median, not a listing", 0.6, 0.6, 0.6) end

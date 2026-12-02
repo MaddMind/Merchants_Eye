@@ -172,6 +172,7 @@ ns.DetailPanel.SetCrafts(5)
 -- recipe needs 2 x item 2589 per craft, 3 owned: need 10, buy 7 at 1s each
 -- Money is coin-coloured on screen; the checks read it as plain text.
 local function plain(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+check(ns.DetailPanel._rows().fee and tostring(ns.DetailPanel._rows().fee.label.text):find("^AH cut"), "recipe panel says AH cut, as everywhere else: " .. tostring(ns.DetailPanel._rows().fee and ns.DetailPanel._rows().fee.label.text))
 local prow = ns.DetailPanel._rows()
 check(prow.buyInstead.shown and plain(prow.buyInstead.value.text) == "25s 00c (crafting saves 15s 00c)", "craft or buy row: " .. tostring(prow.buyInstead.value.text))
 check(prow.skill.shown and prow.skill.value.text == "Skill-up likely (yellow)", "skill-up row: " .. tostring(prow.skill.value.text))
