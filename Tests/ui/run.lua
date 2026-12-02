@@ -481,6 +481,11 @@ end)
 screen("watchlist-few", main, function()
   for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 13463 then ns.WatchWindow.Select(r) end end
 end)
+-- Stop watching asks first: its recorded prices go too.
+screen("watchlist-stop-sure", main, function()
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+  ns.WatchWindow.AskRemove()
+end)
 screen("empty-watchlist", main, function()
   for k in pairs(ns.db.watchlist) do ns.db.watchlist[k] = nil end
   MW.Open("watch"); ns.WatchWindow.Refresh()

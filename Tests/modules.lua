@@ -655,6 +655,21 @@ do
   check(not reload.button:IsEnabled(), "settings: switched back, nothing waiting")
 end
 
+-- Watchlist: Stop watching takes two clicks, since the item's recorded prices go with it.
+do
+  local ns = run({})
+  ns.Watch.Add(ns.db.watchlist, 14047)
+  ns.Watch.Record(ns.db.watchHist, 14047, time() - 3600, 40, 3900)
+  ns.MainWindow.Open("watch")
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+  local btn = _G.MerchantsEyeWatch.detail.remove
+  btn:Click()
+  check(ns.Watch.Has(ns.db.watchlist, 14047) and ns.db.watchHist[14047] ~= nil, "watchlist: one click does not delete")
+  check(btn:GetText():find("Sure?", 1, true), "watchlist: the button asks Sure?: " .. tostring(btn:GetText()))
+  btn:Click()
+  check(not ns.Watch.Has(ns.db.watchlist, 14047) and ns.db.watchHist[14047] == nil, "watchlist: the second click stops watching and drops its prices")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")
