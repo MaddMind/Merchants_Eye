@@ -704,6 +704,8 @@ local function refresh()
     frame.status:SetText(message)
   elseif #merged == 0 then
     frame.status:SetText(#groups > 0 and "You have everything on the list" or "")
+  elseif not canBuy then
+    frame.status:SetText("Buying is switched off: turn on \"Hand: Search & Buy\" under Modules in the settings")
   elseif open then
     frame.status:SetText("Buy one material, a recipe's materials, or Buy all")
   else

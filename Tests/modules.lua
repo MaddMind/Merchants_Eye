@@ -327,6 +327,9 @@ do
   ns.ListWindow.Open(); ns.ListWindow.Refresh()
   local lw = _G.MerchantsEyeList
   check(lw and lw:IsShown() and not lw.buyAll:IsShown(), "buy off: the list has no Buy all")
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 4338, qty = 2 } } }, 1)
+  ns.ListWindow.Refresh()
+  check(lw.status._text:find("switched off", 1, true), "buy off: the list says buying is off, not to buy: " .. tostring(lw.status._text))
   ns.ListWindow.Hide()
 end
 do

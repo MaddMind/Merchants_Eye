@@ -35,7 +35,7 @@ Modules.Register({ id = "shopping", area = "Eye", label = "Shopping list",
 Modules.Register({ id = "watch", area = "Eye", label = "Watchlist",
   desc = "Price and stock of chosen items at each scan, and the weekdays they sell most" })
 Modules.Register({ id = "buy", area = "Hand", label = "Hand: Search & Buy",
-  desc = "Merchant's Hand's auction house search, filters and buying" })
+  desc = "Merchant's Hand's auction house search, filters and buying, and the shopping list's Buy buttons" })
 Modules.Register({ id = "sell", area = "Hand", label = "Hand: Sell",
   desc = "Posting with suggested prices, floors from your cost, cancel to repost" })
 Modules.Register({ id = "auctions", area = "Hand", label = "Hand: My Auctions",
