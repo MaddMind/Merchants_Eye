@@ -207,11 +207,11 @@ function Owned.Undercut()
   return out
 end
 
--- The shortest posting duration (1 = 12h, 2 = 24h, 3 = 48h) that fits the time an auction has left.
+-- The shortest posting duration (1 = 2h, 2 = 8h, 3 = 24h) that fits the time an auction has left.
 local function durationFor(r)
   local s = r.timeLeftSeconds
-  if s then return s > 24 * 3600 and 3 or (s > 12 * 3600 and 2 or 1) end
-  return (r.timeLeft == 3) and 2 or 1
+  if s then return s > 8 * 3600 and 3 or (s > 2 * 3600 and 2 or 1) end
+  return (r.timeLeft == 3) and 3 or ((r.timeLeft == 2) and 2 or 1)
 end
 
 -- The deposit you lose by cancelling an auction (the game keeps it): amount, exact.
