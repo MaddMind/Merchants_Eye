@@ -180,6 +180,9 @@ for _, id in ipairs(ids) do
   local hand = COMMANDS[id]:match("^/mhand (.+)$")
   if hand then SlashCmdList.MERCHANTSHAND(hand) else SlashCmdList.MERCHANTSEYE(COMMANDS[id]) end
   check(chat[1] and chat[1]:find("switched off", 1, true), where .. COMMANDS[id] .. " says so: " .. tostring(chat[1]))
+  if hand then -- /mhand speaks as Hand, as Hand's window does for the same message
+    check(chat[1] and chat[1]:find("Merchant's Hand", 1, true), where .. "/mhand's off message has Hand's prefix: " .. tostring(chat[1]))
+  end
   if HAND_TAB[id] then
     ns.Window.Show(HAND_TAB[id])
     check(not ns.Window.IsShown(HAND_TAB[id]), where .. "Hand's " .. HAND_TAB[id] .. " tab does not open")
@@ -627,6 +630,58 @@ do
     if e.label and e.label:find("Hide the game", 1, true) then e.set(true) end
   end
   check(not ns.Window.GameAHHidden(), "Hand closed: ticking Hide the game AH does not hide the game's window")
+end
+
+-- The list says how many vendor goods it left off (they are never on it).
+do
+  local ns = run({})
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14048, qty = 4 }, { id = 12359, qty = 2 } } }, 1)
+  ns.db.vendor[12359] = { p = 500, t = 1 }
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local sub = _G.MerchantsEyeList.sub._text
+  check(sub:find("1 vendor good left off", 1, true), "list: says a vendor good was left off: " .. sub)
+end
+
+-- Settings: the reload row says whether a reload is waiting.
+do
+  local ns = run({})
+  ns.SettingsPanel.Open(); ns.SettingsPanel.Update()
+  local reload, ledger
+  for _, r in ipairs(ns.SettingsPanel._rows()) do
+    if r.item.state then reload = r end
+    if r.item.kind == "check" and r.item.label == "Ledger" then ledger = r end
+  end
+  check(reload and reload.label._text:find("No module changes", 1, true) and not reload.button:IsEnabled(), "settings: nothing waiting, Reload greyed")
+  ledger.check:SetChecked(false); ledger.check._scripts.OnClick(ledger.check)
+  check(reload.label._text:find("Reload to apply", 1, true) and reload.button:IsEnabled(), "settings: a module switched, Reload lit: " .. reload.label._text)
+  ledger.check:SetChecked(true); ledger.check._scripts.OnClick(ledger.check)
+  check(not reload.button:IsEnabled(), "settings: switched back, nothing waiting")
+end
+
+-- Watchlist: Stop watching takes two clicks, since the item's recorded prices go with it.
+do
+  local ns = run({})
+  ns.Watch.Add(ns.db.watchlist, 14047)
+  ns.Watch.Record(ns.db.watchHist, 14047, time() - 3600, 40, 3900)
+  ns.MainWindow.Open("watch")
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+  local btn = _G.MerchantsEyeWatch.detail.remove
+  btn:Click()
+  check(ns.Watch.Has(ns.db.watchlist, 14047) and ns.db.watchHist[14047] ~= nil, "watchlist: one click does not delete")
+  check(btn:GetText():find("Sure?", 1, true), "watchlist: the button asks Sure?: " .. tostring(btn:GetText()))
+  btn:Click()
+  check(not ns.Watch.Has(ns.db.watchlist, 14047) and ns.db.watchHist[14047] == nil, "watchlist: the second click stops watching and drops its prices")
+end
+
+-- An empty shopping list says how to fill it, in the box.
+do
+  local ns = run({})
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local lw = _G.MerchantsEyeList
+  check(lw.empty:IsShown() and lw.empty._text:find("Add to list", 1, true), "empty list: says how to fill it")
+  ns.Lists.Add(ns.db.lists, nil, { { id = 2589, buy = 5 } }, 1)
+  ns.ListWindow.Refresh()
+  check(not lw.empty:IsShown(), "list with something on it: no empty text")
 end
 
 print(string.format("%d checks, %d failed", checks, failed))

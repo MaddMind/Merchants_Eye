@@ -11,6 +11,7 @@ ns.WatchWindow = WW
 local WIDTH, HEIGHT = 860, 520
 local frame
 local sel, filter = nil, ""
+local removeArmed -- the item the next "Sure?" click stops watching
 
 local money, icon = W.Money, W.Icon
 local function dim(s) return "|cff888888" .. s .. "|r" end
@@ -49,6 +50,7 @@ local COLUMNS = {
 local function drawDetail()
   local d = frame.detail
   d.remove:SetShown(sel ~= nil)
+  d.remove:SetText(sel and removeArmed == sel.id and "Sure? Its recorded prices go too" or "Stop watching")
   for _, row in ipairs(d.rows) do for _, c in ipairs(row) do c:SetText("") end end
   if not sel then
     d.icon:SetTexture(nil); d.name:SetText(dim("Pick an item")); d.state:SetText(""); d.advice:SetText("")
@@ -107,6 +109,24 @@ function WW.Remove(id)
   ns.Watch.Remove(ns.db.watchlist, ns.db.watchHist, id)
   if sel and sel.id == id then sel = nil end
   if frame then WW.Refresh() end
+end
+
+-- Stop watching in two clicks, as Clear and Reset are: it also deletes the item's recorded
+-- prices, weeks of them. The first click arms it for a few seconds.
+function WW.AskRemove()
+  if not sel then return false end
+  local id = sel.id
+  if removeArmed ~= id then
+    removeArmed = id
+    if frame then drawDetail() end
+    C_Timer.After(4, function()
+      if removeArmed == id then removeArmed = nil; if frame then drawDetail() end end
+    end)
+    return false
+  end
+  removeArmed = nil
+  WW.Remove(id)
+  return true
 end
 
 function WW.Select(r) sel = r; if frame then frame.list:Draw(); drawDetail() end end
@@ -180,7 +200,7 @@ local function build()
   end
   d.advice = W.Text(db); d.advice:SetPoint("TOPLEFT", 12, -60 - 8 * 18 - 8); d.advice:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if d.advice.SetWordWrap then d.advice:SetWordWrap(true) end
-  d.remove = W.Button(db, "Stop watching", 150, function() if sel then WW.Remove(sel.id) end end)
+  d.remove = W.Button(db, "Stop watching", 150, function() WW.AskRemove() end)
   d.remove:SetPoint("BOTTOMLEFT", 12, 34); d.remove:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   d.help = W.Text(db, "GameFontDisableSmall"); d.help:SetPoint("BOTTOMLEFT", 12, 10); d.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   d.help:SetText("Sold/day: drops in stock between looks.")

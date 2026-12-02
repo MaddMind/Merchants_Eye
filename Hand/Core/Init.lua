@@ -44,8 +44,8 @@ SlashCmdList.MERCHANTSHAND = function(msg)
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   if ns.Modules.Blocked() and msg ~= "status" then return ns.HandPrint(ns.Modules.Blocked()) end
   local need = NEEDS[msg]
-  if need and ns.Modules.Guard(need) then return end
-  if msg == "" and not ns.Modules.IsOn("hand") then return ns.Modules.Guard("buy") end
+  if need and ns.Modules.Guard(need, ns.HandPrint) then return end
+  if msg == "" and not ns.Modules.IsOn("hand") then return ns.Modules.Guard("buy", ns.HandPrint) end
   local s = ns.hand.settings.post
   if msg == "" then
     ns.Window.Toggle()

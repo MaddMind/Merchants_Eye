@@ -148,13 +148,13 @@ function Column.TooltipLines(frame)
   if res.status == "unsupported" then
     GameTooltip:AddLine("Profit unknown: " .. tostring(res.reason), 0.6, 0.6, 0.6)
   elseif res.status ~= "ok" then
-    GameTooltip:AddDoubleLine("Materials", C.Format(res.materialCost or res.partialMaterialCost), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Materials", C.Coins(res.materialCost or res.partialMaterialCost), 1, 1, 1, 1, 1, 1)
     GameTooltip:AddLine(res.status == "no_sale_price" and "No sale price for the result" or "Some materials have no price", 0.6, 0.6, 0.6)
   else
-    GameTooltip:AddDoubleLine("Materials", C.Format(res.materialCost), 1, 1, 1, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Expected sale" .. (res.outputQty > 1 and (" x" .. res.outputQty) or ""), C.Format(res.revenue), 1, 1, 1, 1, 1, 1)
-    GameTooltip:AddDoubleLine("AH fee", "-" .. C.Format(res.fee), 1, 1, 1, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Net profit", C.Format(res.netProfit), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Materials", C.Coins(res.materialCost), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Expected sale" .. (res.outputQty > 1 and (" x" .. res.outputQty) or ""), C.Coins(res.revenue), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("AH cut", "-" .. C.Coins(res.fee), 1, 1, 1, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Net profit", C.Coins(res.netProfit), 1, 1, 1, 1, 1, 1)
     GameTooltip:AddDoubleLine("Return / margin", C.Percent(res.roi) .. " / " .. C.Percent(res.margin), 1, 1, 1, 1, 1, 1)
     if res.estimated then GameTooltip:AddLine("~ some materials priced at median, not a listing", 0.6, 0.6, 0.6) end
     if res.variableYield then GameTooltip:AddLine("Variable yield: costed at the guaranteed amount", 0.6, 0.6, 0.6) end

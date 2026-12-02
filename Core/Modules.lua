@@ -123,9 +123,12 @@ function Modules.OffMessage(id)
 end
 
 -- Prints the off message and returns true when the module is off; for slash commands.
-function Modules.Guard(id)
+-- printer: whose chat prefix to use (default Eye's ns.Print; /mhand passes ns.HandPrint, so the
+-- message looks the same as when Hand's window refuses a tab).
+function Modules.Guard(id, printer)
   if Modules.IsOn(id) then return false end
-  ns.Print(Modules.OffMessage(id))
+  local say = printer or ns.Print
+  say(Modules.OffMessage(id))
   return true
 end
 

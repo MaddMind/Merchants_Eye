@@ -120,15 +120,15 @@ local function buyState()
   if o then
     local st = { id = o.id, heading = o.qty .. " x " .. itemName(o.id) }
     if o.phase == "quoting" then
-      st.price = "~" .. C.Format(o.expected)
+      st.price = "~" .. C.Coins(o.expected)
       st.detail = "Asking the auction house for the exact price..."
       st.secondary = { "Cancel", function() ns.Buy.Cancel("list") end }
     elseif o.phase == "quoted" then
-      st.price = "Pay " .. C.Format(o.total) .. "?"
+      st.price = "Pay " .. C.Coins(o.total) .. "?"
       st.cost = o.total
-      st.detail = C.Format(math.ceil(o.total / o.qty)) .. " each. Gold is only spent when you click Confirm."
+      st.detail = C.Coins(math.ceil(o.total / o.qty)) .. " each. Gold is only spent when you click Confirm."
       if ns.Buy.Rose(o) then
-        st.warn = "That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% more than the search showed (" .. C.Format(o.expected) .. ")."
+        st.warn = "That is " .. math.floor((o.total / o.expected - 1) * 100 + 0.5) .. "% more than the search showed (" .. C.Coins(o.expected) .. ")."
       end
       st.primary = { "Confirm", function()
         local ok, why = ns.Buy.Confirm("list")
@@ -136,7 +136,7 @@ local function buyState()
       end }
       st.secondary = { "Cancel", function() ns.Buy.Cancel("list") end }
     else
-      st.price = C.Format(o.total)
+      st.price = C.Coins(o.total)
       st.detail = "Buying..."
     end
     return st
@@ -155,9 +155,9 @@ local function buyState()
     return st
   end
   st.heading = w.bought .. " x " .. itemName(id)
-  st.price = C.Format(w.total)
+  st.price = C.Coins(w.total)
   st.cost = w.total
-  st.detail = "From the cheapest listings, about " .. C.Format(math.ceil(w.total / w.bought)) .. " each."
+  st.detail = "From the cheapest listings, about " .. C.Coins(math.ceil(w.total / w.bought)) .. " each."
   if w.bought < need then
     st.warn = "Only " .. w.bought .. " of the " .. need .. " you need are " .. (w.partial and "loaded" or "listed") .. "."
   end
@@ -233,7 +233,7 @@ local function drawPopup(st)
   popup.warn:SetText(st.warn or "")
   popup.last:SetText(message or "")
   local gold = GetMoney and GetMoney() or 0
-  popup.gold:SetText("You have " .. C.Format(gold, { compact = 1 }) .. (st.cost and st.cost > gold and "  |cffff5555(not enough)|r" or ""))
+  popup.gold:SetText("You have " .. C.Coins(gold, { compact = 1 }) .. (st.cost and st.cost > gold and "  |cffff5555(not enough)|r" or ""))
   popup.primary:SetShown(st.primary ~= nil)
   if st.primary then popup.primary:SetText(st.primary[1]); popup.primary.run = st.primary[2] end
   popup.secondary:SetShown(st.secondary ~= nil)
@@ -445,6 +445,12 @@ local function build()
   local sf
   sf, content = W.Scroll(box, 8, 28, 30, 6)
   frame.scroll = sf
+  -- An empty list says how to fill it, in the box, as the other tabs' empty lists do.
+  frame.empty = W.Text(box, "GameFontDisable", "CENTER")
+  frame.empty:SetPoint("TOP", box, "TOP", 0, -80)
+  frame.empty:SetPoint("LEFT", box, "LEFT", 20, 0); frame.empty:SetPoint("RIGHT", box, "RIGHT", -20, 0)
+  if frame.empty.SetWordWrap then frame.empty:SetWordWrap(true) end
+  frame.empty:SetText("Nothing on the list yet. Open a profession, pick a recipe and click Add to list.")
 
   local sum = W.Box(frame)
   sum:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
@@ -543,7 +549,18 @@ plan = function()
   end
   local groups, needs = ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skipSet,
     { missingOnly = S().shopping.missingOnly, recipeOf = recipeOf, craftCheaper = craftCheaper })
-  return groups, needs, mailMap
+  -- The vendor goods left off (direct materials, and those of materials you craft), to say so.
+  local vendorLeft = {}
+  for _, g in ipairs(ns.Lists.Groups(ns.db.lists, listName())) do
+    for _, r in ipairs(g.reagents) do if skipSet[r.id] then vendorLeft[r.id] = true end end
+  end
+  for _, g in ipairs(groups) do
+    for _, row in ipairs(g.rows) do
+      local rec = row.crafting and recipeOf(row.id)
+      if rec then for _, sr in ipairs(rec.reagents) do if skipSet[sr.id] then vendorLeft[sr.id] = true end end end
+    end
+  end
+  return groups, needs, mailMap, vendorLeft
 end
 
 -- What is left to buy, { {id, qty} } in list order: the same rows the window shows. Hand's own
@@ -561,7 +578,7 @@ end
 local function refresh()
   if not frame then return end
   local now = time()
-  local groups, needs, mailMap = plan()
+  local groups, needs, mailMap, vendorLeft = plan()
   local merged = ns.Lists.Needs(groups, needs)
   lastNeeds, lastMerged = needs, merged
   for _, it in ipairs(merged) do ns.LiveAH.Want(it.id, it.qty) end
@@ -648,7 +665,7 @@ local function refresh()
         notes[#notes + 1] = "Nothing to buy"
       elseif c.cost then
         total = total + c.cost
-        r.cost:SetText((c.how == "median" and "~" or "") .. C.Format(c.cost, { compact = 1 }))
+        r.cost:SetText((c.how == "median" and "~" or "") .. C.Coins(c.cost, { compact = 1 }))
         if c.how == "live" and c.short then
           r.cost:SetTextColor(1, 0.5, 0.1)
           notes[#notes + 1] = c.partial and "Only the first listings loaded" or ("The auction house is " .. c.short .. " short")
@@ -688,17 +705,22 @@ local function refresh()
   end
 
   local recipes = #ns.Lists.Groups(ns.db.lists, listName())
-  frame.sub:SetText(#groups == 0 and "Empty: use \"Add to list\" in a recipe's panel"
-    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"))
-  frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Format(total) .. (unknown > 0 and " +?" or ""))
+  local vendorGoods = 0
+  for _ in pairs(vendorLeft) do vendorGoods = vendorGoods + 1 end
+  frame.empty:SetShown(#groups == 0)
+  frame.head:SetShown(#groups > 0)
+  frame.sub:SetText(#groups == 0 and "Empty"
+    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"
+      .. (vendorGoods > 0 and ("; " .. vendorGoods .. (vendorGoods == 1 and " vendor good" or " vendor goods") .. " left off: buy at a vendor") or "")))
+  frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Coins(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)
   local gold = GetMoney and GetMoney() or 0
-  frame.gold:Set("Your gold", C.Format(gold, { compact = 1 }))
+  frame.gold:Set("Your gold", C.Coins(gold, { compact = 1 }))
   local after = gold - total
   if after >= 0 then
-    frame.left:Set("Left after buying", C.Format(after, { compact = 1 }) .. (unknown > 0 and " or less" or ""), 0.25, 0.85, 0.35)
+    frame.left:Set("Left after buying", C.Coins(after, { compact = 1 }) .. (unknown > 0 and " or less" or ""), 0.25, 0.85, 0.35)
   else
-    frame.left:Set("Short by", C.Format(-after, { compact = 1 }), 1, 0.35, 0.3)
+    frame.left:Set("Short by", C.Coins(-after, { compact = 1 }), 1, 0.35, 0.3)
   end
   frame.left:SetShown(#merged > 0)
 

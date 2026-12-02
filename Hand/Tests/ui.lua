@@ -343,6 +343,15 @@ if pick(2589) then ns.SearchPanel.Select(pick(2589)); fire("COMMODITY_SEARCH_RES
 check("search-commodity-picked", main)
 if pick(1200) then ns.SearchPanel.Select(pick(1200)); fire("ITEM_SEARCH_RESULTS_UPDATED", pick(1200).key) end
 check("search-item-picked", main)
+-- Merchant's Eye's shopping list has a price waiting for its Confirm: this tab's Buy is greyed
+-- and says where the purchase is.
+if pick(2589) then
+  ns.SearchPanel.Select(pick(2589)); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  ns.Buy.order = { kind = "commodity", id = 22457, qty = 6, phase = "quoted", total = 9000, quotedAt = now, from = "list" }
+  ns.SearchPanel.Draw()
+  check("search-while-list-buys", main)
+  ns.Buy.order = nil
+end
 ns.SearchPanel.ToggleFilters(true)
 check("search-filters", main)
 ns.SearchPanel.ToggleFilters(false)

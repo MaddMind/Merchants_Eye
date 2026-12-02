@@ -129,8 +129,10 @@ local function segmented(parent, items, w, onPick)
     b.value = it[1]
     out[i] = b
   end
+  -- The picked one is green, as Hand's on/off toggles are when on; the others keep the button's
+  -- own gold, so the pick stands out.
   function out.Refresh(cur)
-    for _, b in ipairs(out) do b:SetText(b.value == cur and ("|cffffd100" .. b.label .. "|r") or b.label) end
+    for _, b in ipairs(out) do b:SetText(b.value == cur and ("|cff55ff55" .. b.label .. "|r") or b.label) end
   end
   for i, it in ipairs(items) do out[i].label = it[2] end
   return out
