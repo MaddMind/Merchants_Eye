@@ -51,6 +51,19 @@ function Poster.Remembered(id, unitPrice)
   return db and unitPrice and db[id .. ":" .. unitPrice] or nil
 end
 
+-- Gives up on a post the auction house never answered. Only the latest wait counts (a Confirm
+-- starts a new one), and never while the game's price warning waits for the player's Confirm.
+local function waitForAnswer(p)
+  p.waits = (p.waits or 0) + 1
+  local n = p.waits
+  C_Timer.After(WAIT, function()
+    if Poster.pending == p and p.waits == n and not p.warned then
+      Poster.pending = nil
+      notify("failed", p.id, "No answer from the auction house: check your auctions before posting again")
+    end
+  end)
+end
+
 -- row: a Bags row. Returns true, or false and why.
 function Poster.Post(row, qty, unitPrice, duration)
   local AH = C_AuctionHouse
@@ -76,12 +89,7 @@ function Poster.Post(row, qty, unitPrice, duration)
   else
     AH.PostCommodity(loc, duration, qty, unitPrice)
   end
-  C_Timer.After(WAIT, function()
-    if Poster.pending == p then
-      Poster.pending = nil
-      notify("failed", p.id, "No answer from the auction house: check your auctions before posting again")
-    end
-  end)
+  waitForAnswer(p)
   notify("posting", p.id)
   return true
 end
@@ -101,12 +109,7 @@ function Poster.Confirm()
     if not AH.ConfirmPostCommodity then return false, "This client cannot confirm posts" end
     AH.ConfirmPostCommodity(p.loc, p.duration, p.qty, p.unitPrice)
   end
-  C_Timer.After(WAIT, function()
-    if Poster.pending == p then
-      Poster.pending = nil
-      notify("failed", p.id, "No answer from the auction house: check your auctions before posting again")
-    end
-  end)
+  waitForAnswer(p)
   notify("posting", p.id)
   return true
 end

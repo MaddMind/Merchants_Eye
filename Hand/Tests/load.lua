@@ -199,6 +199,8 @@ local w1, w2 = ns.PostWindow.Post()
 check(w1, "post before the warning: " .. tostring(w2))
 fire("AUCTION_HOUSE_POST_WARNING")
 check(f.post.text == "Confirm" and ns.Poster.Warned(), "warning turns Post into Confirm")
+runTimers() -- the player reads the warning longer than the answer wait
+check(ns.Poster.Warned() and ns.Poster.Busy() and f.post.text == "Confirm", "a post waiting on the warning's Confirm is not given up")
 ns.PostWindow.Post()
 check(confirmed and confirmed.price == 49 and confirmed.qty == 3, "Confirm sends the same post")
 fire("AUCTION_HOUSE_AUCTION_CREATED", 2)
