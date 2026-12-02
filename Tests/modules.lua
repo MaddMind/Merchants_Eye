@@ -585,6 +585,27 @@ do
   check(af and not af.repostAll:IsShown(), "sell off: no Cancel to repost buttons")
 end
 
+-- Shopping list: a count typed into a row is saved for the item it was typed for, even if a
+-- redraw moved the row to another item before the box lost focus.
+do
+  local ns = run({})
+  ns.Lists.Add(ns.db.lists, nil, { { id = 2589, buy = 5 }, { id = 4338, buy = 7 } }, 1)
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local qtyRow
+  for _, c in ipairs(_G.MerchantsEyeList.scroll:GetScrollChild()._children) do
+    if c.itemID == 2589 and c.qty and c.qty:IsShown() then qtyRow = c end
+  end
+  check(qtyRow ~= nil, "list: a loose item has a quantity box")
+  if qtyRow then
+    qtyRow.qty:SetText("9"); qtyRow.qty._scripts.OnTextChanged(qtyRow.qty, true)
+    qtyRow.itemID = 4338 -- a redraw moved the row to another item meanwhile
+    qtyRow.qty._scripts.OnEditFocusLost(qtyRow.qty)
+    local got = {}
+    for _, it in ipairs(ns.Lists.Items(ns.db.lists, nil)) do got[it.id] = it.qty end
+    check(got[2589] == 9 and got[4338] == 7, "list: the typed count goes to the item it was typed for")
+  end
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

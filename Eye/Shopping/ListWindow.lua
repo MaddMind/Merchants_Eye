@@ -306,11 +306,18 @@ local function headRow(i)
   h.crafts:SetSize(40, 18); h.crafts:SetAutoFocus(false); h.crafts:SetNumeric(true); h.crafts:SetJustifyH("CENTER")
   h.crafts:SetPoint("RIGHT", h.buy, "LEFT", -8, 0)
   h.crafts:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  h.crafts:SetScript("OnEscapePressed", function(self) self:SetText(h.craftsValue or ""); self:ClearFocus() end)
+  h.crafts:SetScript("OnEscapePressed", function(self) self.recipeID = nil; self:SetText(h.craftsValue or ""); self:ClearFocus() end)
+  -- Saved for the recipe it was typed for (noted at the first key), even if a redraw moved this
+  -- row to another recipe meanwhile.
+  h.crafts:SetScript("OnTextChanged", function(self, user)
+    if user and not self.recipeID then self.recipeID, self.value = h.recipeID, h.craftsValue end
+  end)
   h.crafts:SetScript("OnEditFocusLost", function(self)
-    local n = tonumber(self:GetText())
-    if h.recipeID and n and n ~= h.craftsValue then
-      ns.Lists.SetCrafts(ns.db.lists, listName(), h.recipeID, math.max(1, n))
+    local n, rid = tonumber(self:GetText()), self.recipeID or h.recipeID
+    local was = self.recipeID and self.value or h.craftsValue
+    self.recipeID, self.value = nil, nil
+    if rid and n and n ~= was then
+      ns.Lists.SetCrafts(ns.db.lists, listName(), rid, math.max(1, n))
     end
     LW.Refresh()
   end)
@@ -347,10 +354,15 @@ local function matRow(i)
   r.qty:SetSize(COLS.qty - 6, 16); r.qty:SetAutoFocus(false); r.qty:SetNumeric(true); r.qty:SetJustifyH("RIGHT")
   r.qty:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP - 2, 0)
   r.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  r.qty:SetScript("OnEscapePressed", function(self) self:SetText(r.qtyValue or ""); self:ClearFocus() end)
+  r.qty:SetScript("OnEscapePressed", function(self) self.itemID = nil; self:SetText(r.qtyValue or ""); self:ClearFocus() end)
+  r.qty:SetScript("OnTextChanged", function(self, user)
+    if user and not self.itemID then self.itemID, self.value = r.itemID, r.qtyValue end
+  end)
   r.qty:SetScript("OnEditFocusLost", function(self)
-    local n = tonumber(self:GetText())
-    if n and n ~= r.qtyValue then ns.Lists.Set(ns.db.lists, listName(), r.itemID, math.floor(n)) end
+    local n, id = tonumber(self:GetText()), self.itemID or r.itemID
+    local was = self.itemID and self.value or r.qtyValue
+    self.itemID, self.value = nil, nil
+    if id and n and n ~= was then ns.Lists.Set(ns.db.lists, listName(), id, math.floor(n)) end
     LW.Refresh()
   end)
   -- Craft it / buy it, on materials you know how to make.
