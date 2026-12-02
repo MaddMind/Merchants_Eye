@@ -798,8 +798,26 @@ do
     local own = i == 1 and UnitName("player") or "Someone"
     return "Item2589 of the Monkey", nil, 1, 2, true, 15, 0, 0, 0, i == 2 and 900 or 300, 0, false, nil, own, nil, 0, 2589, true
   end
-  AH.GetReplicateItemLink = function() return "|Hitem:2589::::::7:1:15|h[Item2589 of the Monkey]|h" end
+  local links = 0
+  AH.GetReplicateItemLink = function() links = links + 1; return "|Hitem:2589::::::7:1:15|h[Item2589 of the Monkey]|h" end
+  -- a scan raises the update event many times; it is read once, after the events go quiet
+  local timers, oldAfter = {}, C_Timer.After
+  C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+  AH.ReplicateItems = function() end
+  fire("AUCTION_HOUSE_SHOW")
+  timers = {}
   fire("REPLICATE_ITEM_LIST_UPDATE")
+  check(#timers == 0 and links == 0, "no read without a scan being asked for: " .. #timers .. " " .. links)
+  AH.ReplicateItems()
+  for _ = 1, 20 do fire("REPLICATE_ITEM_LIST_UPDATE") end
+  check(links == 0 and #timers == 20, "nothing read while the scan events keep coming: " .. links .. " " .. #timers)
+  for _, fn in ipairs(timers) do fn() end
+  check(links == 2, "the scan read once (2 not-own rows): " .. links)
+  timers = {}
+  fire("REPLICATE_ITEM_LIST_UPDATE"); for _, fn in ipairs(timers) do fn() end
+  check(links == 2, "later item-data updates do not read it again")
+  fire("AUCTION_HOUSE_CLOSED")
+  C_Timer.After = oldAfter
   local m = ns.Versions.Get(ns.db.versions, 2589, 7)
   check(m and m.p == 300, "full scan: lowest not-own listing per version: " .. tostring(m and m.p))
   check(select(1, MerchantsEyeAPI.GetVersionPrice(L)) == 4200, "API gives a version's price")

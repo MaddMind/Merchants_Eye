@@ -74,26 +74,36 @@ function VR.ItemSearch(key)
   for sfx, v in pairs(low) do ns.Versions.Record(s, id, sfx, v.each, now, v.name or keyName(key)) end
 end
 
--- A full scan can hold tens of thousands of auctions, so it is read a slice at a time.
-VR.SLICE = 400
-local scanGen = 0
+-- A full scan holds tens of thousands of auctions. The game raises REPLICATE_ITEM_LIST_UPDATE
+-- when the scan arrives and again each time more of its item data loads, so reading on every
+-- event would start over and over (and asking for links loads more data, which raises it again).
+-- So: one read per scan, a moment after its events go quiet, a few milliseconds per frame, only
+-- rows whose data is already loaded, and never while the auction house is closed.
+VR.FRAME_MS = 4       -- reading time per frame
+VR.QUIET = 2          -- seconds without a new update before reading
+VR.MIN_GAP = 600      -- without the ReplicateItems hook: at most one read this often
+local scanGen, pending, lastRead, open, hooked = 0, false, nil, false, false
+local function clock() return debugprofilestop and debugprofilestop() or (os and os.clock and os.clock() * 1000) or 0 end
+
 function VR.Replicate()
   local a, s = AH(), store()
   if not (a and s and a.GetNumReplicateItems and a.GetReplicateItemInfo and a.GetReplicateItemLink) then return end
   scanGen = scanGen + 1
+  pending, lastRead = false, time()
   local myGen, total, i = scanGen, num(a.GetNumReplicateItems()) or 0, 0
   local me = UnitName and UnitName("player")
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
   local function step()
-    if myGen ~= scanGen then return end
-    local stop = math.min(total, i + VR.SLICE)
-    while i < stop do
+    if myGen ~= scanGen or not open then return end
+    local t0 = clock()
+    while i < total do
       local idx = i
       i = i + 1
-      local ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID = pcall(a.GetReplicateItemInfo, idx)
+      local ok, name, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID, hasAll = pcall(a.GetReplicateItemInfo, idx)
       buyout, count, itemID = ok and num(buyout), ok and num(count), ok and num(itemID)
-      -- Random-stat gear never stacks; skipping stacks saves asking for most links.
-      if buyout and buyout > 0 and count == 1 and itemID and owner ~= me then
+      -- Random-stat gear never stacks; skipping stacks saves asking for most links. Rows whose
+      -- data has not loaded are skipped too: asking would load it and raise the event again.
+      if buyout and buyout > 0 and count == 1 and itemID and owner ~= me and hasAll ~= false then
         local lok, link = pcall(a.GetReplicateItemLink, idx)
         local id, suffix = ns.Versions.FromLink(lok and type(link) == "string" and link or nil)
         if id == itemID and suffix then
@@ -104,6 +114,7 @@ function VR.Replicate()
           end
         end
       end
+      if i % 100 == 0 and clock() - t0 > VR.FRAME_MS then break end
     end
     if i < total then C_Timer.After(0, step); return end
     local now = time()
@@ -111,6 +122,32 @@ function VR.Replicate()
     ns.Versions.Prune(s, now)
   end
   step()
+end
+
+-- A scan was asked for (by any addon): read its result once it has arrived.
+local function hook()
+  local a = AH()
+  if hooked or not (hooksecurefunc and a and a.ReplicateItems) then return end
+  hooked = true
+  hooksecurefunc(a, "ReplicateItems", function() pending = true end)
+end
+hook()
+
+function VR.State() return hooked, pending end
+local quietGen = 0
+function VR.OnUpdate()
+  if not open then return end
+  -- Without the hook nothing says a new scan started, so only re-read after a long gap.
+  if not pending and (hooked or (lastRead and time() - lastRead < VR.MIN_GAP)) then return end
+  pending = true
+  quietGen = quietGen + 1
+  local my = quietGen
+  C_Timer.After(VR.QUIET, function()
+    if my == quietGen and pending and open then
+      local ok, err = pcall(VR.Replicate)
+      if not ok and ns.Diagnostics then ns.Diagnostics.Record("versions", err) end
+    end
+  end)
 end
 
 local function safe(f, ...)
@@ -121,6 +158,8 @@ end
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() safe(VR.Browse) end)
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(_, added) safe(browse, added) end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, key) safe(VR.ItemSearch, key) end)
-ns.On("REPLICATE_ITEM_LIST_UPDATE", function() safe(VR.Replicate) end)
+ns.On("REPLICATE_ITEM_LIST_UPDATE", function() safe(VR.OnUpdate) end)
+ns.On("AUCTION_HOUSE_SHOW", function() open = true; hook() end)
+ns.On("AUCTION_HOUSE_CLOSED", function() open, pending = false, false; scanGen = scanGen + 1 end)
 
 return VR
