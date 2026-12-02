@@ -683,27 +683,22 @@ local function refresh()
     frame.status:SetText("Open the auction house to buy")
   end
   frame.clear:SetEnabled(#groups > 0 and not busy)
-  frame.toHand:SetShown(LW.HandAPI() ~= nil)
+  frame.toHand:SetShown(ns.Modules.IsOn("buy"))
   frame.toHand:SetEnabled(open and not busy and #merged > 0)
   frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
 end
 
--- Merchant's Hand's search (ns.Hand, Hand/Core/Init.lua), or nil while its Search & Buy part is off.
-function LW.HandAPI()
-  if ns.Hand and ns.Modules.IsOn("buy") then return ns.Hand end
-end
-
--- Sends what is left to buy to Hand's Search tab: one exact search per material, with the
--- quantity filled in. Buying then happens in Hand's window.
+-- Sends what is left to buy to Hand's Search tab (ns.Hand.SearchItems, Hand/Core/Init.lua): one
+-- exact search per material, with the quantity filled in. Buying then happens in Hand's window.
+-- Nothing while Hand's Search & Buy part is off.
 function LW.SearchInHand()
-  local h = LW.HandAPI()
-  if not h then return false end
+  if not ns.Modules.IsOn("buy") then return false end
   local items = {}
   for _, it in ipairs(lastMerged or {}) do
     items[#items + 1] = { id = it.id, qty = it.qty, name = ns.Items and ns.Items.Name(it.id) or nil }
   end
   if #items == 0 then return false end
-  local ok, res, why = pcall(h.SearchItems, items)
+  local ok, res, why = pcall(ns.Hand.SearchItems, items)
   if not ok then ns.Diagnostics.Record("Hand.SearchItems", res); message = "Merchant's Hand could not search: /meye status"
   elseif not res then message = why or "Merchant's Hand could not search"
   else message = "Sent " .. #items .. " materials to Merchant's Hand" end

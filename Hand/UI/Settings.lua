@@ -188,7 +188,7 @@ end
 
 On("PLAYER_LOGIN", function()
   local ok, err = pcall(SP.Register)
-  if not ok then ns.RecordError("settings", err) end
+  if not ok then ns.Diagnostics.Record("settings", err) end
 end)
 
 return SP

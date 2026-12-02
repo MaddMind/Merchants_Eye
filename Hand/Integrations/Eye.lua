@@ -7,11 +7,9 @@ local Eye = {}
 ns.Eye = Eye
 
 local function call(name, ...)
-  local f = ns.PublicAPI and ns.PublicAPI[name]
-  if type(f) ~= "function" then return nil end
-  local ok, v = pcall(f, ...)
+  local ok, v = pcall(ns.PublicAPI[name], ...)
   if ok then return v end
-  ns.RecordError("Eye." .. name, v)
+  ns.Diagnostics.Record("Eye." .. name, v)
 end
 
 -- Whether Eye's shopping list is there to search (its module is on).

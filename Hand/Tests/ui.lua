@@ -161,7 +161,7 @@ for line in toc:gmatch("[^\r\n]+") do
 end
 local function fire(e, ...) handler(nil, e, ...) end
 local function runTimers(times) for _ = 1, times or 3 do local t = timers; timers = {}; for _, fn in ipairs(t) do pcall(fn) end end end
-ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] end })
+ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] or function() end end })
 fire("ADDON_LOADED", "MerchantsEye")
 fire("PLAYER_LOGIN")
 
@@ -383,7 +383,7 @@ check("settings", sp)
 
 -- Report and dump -----------------------------------------------------------------------------
 
-for _, e in ipairs(ns.Errors()) do problems[#problems + 1] = "error: " .. e end
+for _, e in ipairs(ns.Diagnostics.Errors()) do problems[#problems + 1] = "error: " .. e end
 local seenNote = {}
 for _, nt in ipairs(notes) do local k = nt:gsub("^[^:]*: ", ""); if not seenNote[k] then seenNote[k] = true; print("note  " .. k) end end
 for _, p in ipairs(problems) do print(p) end

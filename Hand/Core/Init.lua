@@ -10,10 +10,6 @@ function ns.HandPrint(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cff6fb7d4" .. ns.handTitle .. "|r: " .. tostring(msg))
 end
 
--- One error log for the whole addon (/meye status and /mhand status read the same list).
-function ns.RecordError(where, err) ns.Diagnostics.Record(where, err) end
-function ns.Errors() return ns.Diagnostics.Errors() end
-
 On("AUCTION_HOUSE_SHOW", function()
   if ns.hand.settings.post.autoOpen then ns.Window.Show() end
 end)
@@ -34,7 +30,7 @@ local function status()
   if ns.Modules.Blocked() then p("off this session: " .. ns.Modules.Blocked()) end
   p(string.format("undercut %s, duration %s, AH cut %d%%, opens with the AH: %s", ns.Currency.Format(s.undercut),
     ns.HandConfig.DURATIONS[s.duration] or "?", math.floor((ns.Eye.CutBps() or s.cutBps) / 100), s.autoOpen and "yes" or "no"))
-  local errs = ns.Errors()
+  local errs = ns.Diagnostics.Errors() -- one error log for the whole addon, as /meye status
   p(#errs == 0 and "no errors" or (#errs .. " errors: " .. errs[#errs]))
 end
 

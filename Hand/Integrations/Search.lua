@@ -16,7 +16,7 @@ function Search.Listen(fn) listeners[#listeners + 1] = fn end
 local function notify(id)
   for _, fn in ipairs(listeners) do
     local ok, err = pcall(fn, id)
-    if not ok then ns.RecordError("Search listener", err) end
+    if not ok then ns.Diagnostics.Record("Search listener", err) end
   end
 end
 

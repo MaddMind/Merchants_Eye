@@ -107,8 +107,9 @@ local function fire(e, ...) handler(nil, e, ...) end
 local ok = true
 local function check(cond, msg) if not cond then ok = false; print("FAIL " .. msg) end end
 
--- Hand reads Eye through ns.PublicAPI; here it reads the stand-in.
-ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] end })
+-- Hand reads Eye through ns.PublicAPI; here it reads the stand-in. A function the stand-in
+-- leaves out answers nil, as the real one does for an item it knows nothing about.
+ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] or function() end end })
 fire("ADDON_LOADED", "MerchantsEye")
 check(ns.hand and ns.hand.settings.post.undercut == 1, "settings loaded with defaults")
 check(ns.Hand and ns.Hand.SearchItems, "ns.Hand.SearchItems for Eye's shopping list")
@@ -208,11 +209,11 @@ f.qty.text = "50"
 local okBig, whyBig = ns.PostWindow.Post()
 check(not okBig and whyBig:find("only have"), "cannot post more than you have")
 
--- Without Merchant's Eye: live listings only, pace unknown -> everything
+-- No price data from Eye's side: live listings only, pace unknown -> everything
 local eye = EyeFeed; EyeFeed = nil
 fire("AUCTION_HOUSE_SHOW"); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 local s2 = ns.PostWindow.SuggestFor(rows[1])
-check(s2.price == 49 and s2.qty == 20 and s2.floor == 14, "works without Eye: " .. tostring(s2.qty) .. " " .. tostring(s2.floor))
+check(s2.price == 49 and s2.qty == 20 and s2.floor == 14, "works without Eye's data: " .. tostring(s2.qty) .. " " .. tostring(s2.floor))
 EyeFeed = eye
 
 -- Slash commands
@@ -880,7 +881,7 @@ do
   check(ns.Scan.Running() == nil, "a scan that never finishes is forgotten")
   hooksecurefunc = nil
 end
-check(#ns.Errors() == 0, "no errors: " .. tostring(ns.Errors()[1]))
+check(#ns.Diagnostics.Errors() == 0, "no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 for _, m in ipairs(chat) do print("  chat: " .. m) end
 -- Sell tab: gear posts too, one piece at a time, priced from its own auctions
 do
