@@ -1027,5 +1027,31 @@ do
   check(not b.smallFont and b.font == "GameFontNormal", "short label: normal font again")
 end
 
+-- A random-suffix result's tooltip: the auction's own link when known, else the item-key
+-- tooltip, else the item link plus a line naming what the suffix adds.
+do
+  local function fakeTip(withKey)
+    local tip = { lines = {}, name = "FakeSuffixTip" }
+    function tip:SetHyperlink(l) self.link = l; self.lines = { "Honed Stiletto", "Dagger" } end
+    function tip:AddLine(t) self.lines[#self.lines + 1] = t end
+    function tip:GetName() return self.name end
+    function tip:NumLines() return #self.lines end
+    if withKey then function tip:SetItemKey(id, lvl, sfx) self.key = { id, lvl, sfx } end end
+    return tip
+  end
+  for i = 1, 4 do _G["FakeSuffixTipTextLeft" .. i] = { GetText = function() local t = _G.__fakeTip; return t and t.lines[i] end } end
+  local row = { key = { itemID = 15242, itemLevel = 25, itemSuffix = 590 }, name = "Honed Stiletto of the Monkey" }
+  local tip = fakeTip(false); _G.__fakeTip = tip
+  check(ns.SearchPanel.ShowRowTooltip(tip, row) == "suffix", "no item-key tooltip: item link plus suffix line")
+  check(tip.lines[3] and tip.lines[3]:find("Agility and Stamina", 1, true), "suffix line names agility and stamina: " .. tostring(tip.lines[3]))
+  tip = fakeTip(true); _G.__fakeTip = tip
+  check(ns.SearchPanel.ShowRowTooltip(tip, row) == "key" and tip.key[3] == 590, "the game's item-key tooltip is used when there is one")
+  ns.Browse.listings[ns.Results.KeyString(row.key)] = { { link = "item:15242::::::590:12345" } }
+  tip = fakeTip(true); _G.__fakeTip = tip
+  check(ns.SearchPanel.ShowRowTooltip(tip, row) == "link" and tip.link == "item:15242::::::590:12345", "a real auction's link comes first")
+  ns.Browse.listings[ns.Results.KeyString(row.key)] = nil
+  _G.__fakeTip = nil
+end
+
 print(ok and "load test passed" or "load test FAILED")
 os.exit(ok and 0 or 1)

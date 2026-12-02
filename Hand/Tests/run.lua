@@ -103,6 +103,18 @@ eq(Q.StatsMatch(qs[1].stats, { "+5 Agility", "+7 Shadow Resistance" }), false, "
 eq(Q.StatsMatch(Q.Parse("/+shadow spell damage")[1].stats, { "+7 Shadow Spell Damage" }), true, "suffix wording")
 eq(Q.StatsMatch(Q.Parse("/+agi")[1].stats, { "+5 Agility" }), true, "word starts match")
 eq(Q.StatsMatch(Q.Parse("/+int")[1].stats, { "Requires Level 20, Paint" }), false, "no match inside a word")
+-- random suffixes: the name counts when the item-key tooltip lacks the suffix's stats
+local sfx, sname = Q.SuffixStats("Honed Stiletto of the Monkey")
+eq(sfx and table.concat(sfx, ","), "+ Agility,+ Stamina", "of the Monkey adds agility and stamina")
+eq(sname, "of the Monkey", "suffix as written")
+eq(Q.SuffixStats("Monkey Wrench"), nil, "no suffix")
+eq(Q.SuffixStats("Bracers of Fire Resistance") and Q.SuffixStats("Bracers of Fire Resistance")[1], "+ Fire Resistance", "single-stat suffix")
+local bare = { "Honed Stiletto", "One-Hand", "Dagger", "15 - 29 Damage" }
+eq(Q.StatsMatch(Q.Parse("/+agility")[1].stats, bare), false, "bare tooltip has no agility")
+eq(Q.StatsMatch(Q.Parse("/+agility")[1].stats, Q.WithSuffixStats(bare, "Honed Stiletto of the Monkey")), true, "suffix name supplies agility")
+eq(Q.StatsMatch(Q.Parse("/+intellect")[1].stats, Q.WithSuffixStats(bare, "Honed Stiletto of the Monkey")), false, "but not intellect")
+eq(#Q.WithSuffixStats(bare, "Honed Stiletto"), 4, "no suffix: lines unchanged")
+eq(Q.StatsMatch(Q.Parse("/+spell damage")[1].stats, Q.WithSuffixStats({}, "Robe of Shadow Wrath")), true, "wrath suffix is spell damage")
 eq(Q.StatsMatch({}, {}), true, "no stat filters keep everything")
 local recent = { "Wool", "Silk" }
 Q.Remember(recent, "silk"); eq(recent[1], "silk", "recent moves to front"); eq(#recent, 2, "no repeat")
