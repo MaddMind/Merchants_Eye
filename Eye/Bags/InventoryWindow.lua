@@ -83,6 +83,7 @@ function IW.Refresh()
   local mine = ns.Faction.CurrentKey()
   local items = ns.Holdings.Items(ns.db.holdings, function(who, c) return not mine or ns.Faction.Of(who, c) == mine end)
   local counts, shown, needle, totalValue = { all = #items, bags = 0, bank = 0, mail = 0, ah = 0 }, {}, filter:lower(), 0
+  local picked = nil
   for _, it in ipairs(items) do
     it.name = ns.Items.Label(it.id)
     it.quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(it.id) or nil
@@ -91,8 +92,9 @@ function IW.Refresh()
     totalValue = totalValue + (it.value or 0)
     for _, place in ipairs(ns.Holdings.PLACES) do if it[place] > 0 then counts[place] = counts[place] + 1 end end
     if (show == "all" or it[show] > 0) and (needle == "" or (it.name or ""):lower():find(needle, 1, true)) then shown[#shown + 1] = it end
-    if sel and sel.id == it.id then sel = it end
+    if sel and sel.id == it.id then picked = it end
   end
+  sel = picked -- the picked item with today's counts, or nothing when it is gone
   for _, t in ipairs(SHOWS) do frame.shows:Label(t[1], t[2] .. (counts[t[1]] > 0 and (" (" .. counts[t[1]] .. ")") or "")) end
   frame.shows:Select(show)
   frame.list:SetEmpty(#items == 0 and "Nothing seen yet: log in each character and open its bank and mailbox once"

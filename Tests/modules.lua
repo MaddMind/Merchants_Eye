@@ -540,6 +540,19 @@ do
   check(_G.MerchantsEyeLedger.histList.offset == 0, "ledger: a new search starts at the top")
 end
 
+-- Inventory: a picked item that is gone is dropped from the detail box.
+do
+  local ns = run({})
+  ns.Holdings.Set(ns.db.holdings, "Ajtrader-Nightslayer", "bags", { [2589] = 5 }, time())
+  ns.MainWindow.Open("inventory")
+  local rows = ns.InventoryWindow.Refresh()
+  if rows and rows[1] then ns.InventoryWindow.Select(rows[1]) end
+  check(not _G.MerchantsEyeInventory.detail.name._text:find("Pick an item", 1, true), "inventory: an item is picked")
+  for k in pairs(ns.db.holdings) do ns.db.holdings[k] = nil end
+  ns.InventoryWindow.Refresh()
+  check(_G.MerchantsEyeInventory.detail.name._text:find("Pick an item", 1, true), "inventory: a picked item that is gone is dropped")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")
