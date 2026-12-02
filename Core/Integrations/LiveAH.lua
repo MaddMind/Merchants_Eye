@@ -18,6 +18,8 @@ local function notify() if Live.onUpdate then Live.onUpdate() end end
 function Live.Want(itemID, qty) wanted[itemID] = qty end
 function Live.ClearWants() wanted = {} end
 function Live.IsOpen() return Live.open end
+-- Drops an item's live result, so the next check reads it again (after a purchase).
+function Live.Forget(id) Live.results[id] = nil end
 local function readTiers(id)
   local AH = C_AuctionHouse
   local n = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0
