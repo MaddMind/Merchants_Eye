@@ -36,8 +36,9 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
 - **Favorites**: **Save to favorites** keeps the whole search (category and filters included);
   recent searches are listed too. Click to run, right-click to remove. Closing the window clears the
   search.
-- Merchant's Eye's shopping list can send its materials here (**Search in Hand**), with how many
-  you need filled in.
+- Merchant's Eye's shopping list can send its materials here (**Search in Hand**, or the
+  **Shopping list** button here: both send the same), with how many you need filled in. A list
+  material bought here counts on the list while it waits in the mailbox.
 
 **Sell**
 - Your bags on the left (grouped by kind, with icons and the suggested price); the picked item on
@@ -69,8 +70,8 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
 
 **Settings**: a page under Merchant's Eye in Options > AddOns, the **Settings** button in Hand's window, or
 `/mhand settings`. Opening with the AH, hiding the game's AH window, window position, default
-pricing, undercut amount, percent of market, margin, duration, AH cut, the My Auctions watch, and
-clearing recent searches.
+pricing, undercut amount, percent of market, margin, duration, the My Auctions watch, and
+clearing recent searches. The AH cut is set on Merchant's Eye's page (Profit math).
 
 With no price source installed and the Ledger switched off it still works, from live listings only
 (no costs, market or sales pace).
