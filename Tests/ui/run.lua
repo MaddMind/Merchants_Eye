@@ -509,6 +509,40 @@ screen("list-at-ah", "MerchantsEyeList", function()
     HasFullCommoditySearchResults = function() return true end, GetQuoteDurationRemaining = function() return 0 end }
   M.FireEvent("AUCTION_HOUSE_SHOW")
 end)
+-- Where the list and Hand meet: buying from the list (its popup, before and after the price
+-- quote, and the list meanwhile) and the list with buying off. (Hand's side of it is in
+-- Hand/Tests/ui.lua: search-while-list-buys.)
+local quoteLeft = 0
+local function buyingAH()
+  local tiers = { [4338] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } }
+  C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end, SendSearchQuery = function() end,
+    IsThrottledMessageSystemReady = function() return true end,
+    GetNumCommoditySearchResults = function(id) return tiers[id] and #tiers[id] or 0 end,
+    GetCommoditySearchResultInfo = function(id, i) return tiers[id][i] end,
+    HasFullCommoditySearchResults = function() return true end, GetQuoteDurationRemaining = function() return quoteLeft end,
+    StartCommoditiesPurchase = function() quoteLeft = 12 end, ConfirmCommoditiesPurchase = function() end,
+    CancelCommoditiesPurchase = function() end, SendBrowseQuery = function() end }
+end
+screen("list-buy-popup", "MerchantsEyeBuyPopup", function()
+  buyingAH()
+  ns.ListWindow.BuyItems({ 4338 })
+  M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
+end)
+screen("list-buy-confirm", "MerchantsEyeBuyPopup", function()
+  _G.MerchantsEyeBuyPopup.primary:Click()
+  M.FireEvent("COMMODITY_PRICE_UPDATED", 250, 6000)
+end)
+screen("list-while-buying", "MerchantsEyeList")
+screen("list-buy-off", "MerchantsEyeList", function()
+  _G.MerchantsEyeBuyPopup.secondary:Click() -- cancel the list's purchase
+  ns.ListWindow.Stop(); quoteLeft = 0
+  local isOn = ns.Modules.IsOn
+  ns.Modules.IsOn = function(id) if id == "buy" then return false end return isOn(id) end
+  ns.ListWindow.Refresh()
+  M.Settle()
+  ns.Modules.IsOn = isOn
+end)
+
 -- Empty states: a fresh character with nothing recorded.
 screen("empty-ledger", main, function()
   M.FireEvent("AUCTION_HOUSE_CLOSED")
@@ -517,6 +551,7 @@ screen("empty-ledger", main, function()
 end)
 screen("empty-inventory", main, function() for k in pairs(ns.db.holdings) do ns.db.holdings[k] = nil end; MW.Open("inventory") end)
 screen("empty-restock", main, function() MW.Open("restock") end)
+screen("empty-shopping", main, function() ns.Lists.Clear(ns.db.lists, nil); MW.Open("shopping") end)
 
 -- Report ---------------------------------------------------------------------------------------
 local errs = ns.Diagnostics.Errors()

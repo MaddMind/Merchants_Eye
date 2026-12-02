@@ -670,6 +670,17 @@ do
   check(not ns.Watch.Has(ns.db.watchlist, 14047) and ns.db.watchHist[14047] == nil, "watchlist: the second click stops watching and drops its prices")
 end
 
+-- An empty shopping list says how to fill it, in the box.
+do
+  local ns = run({})
+  ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
+  local lw = _G.MerchantsEyeList
+  check(lw.empty:IsShown() and lw.empty._text:find("Add to list", 1, true), "empty list: says how to fill it")
+  ns.Lists.Add(ns.db.lists, nil, { { id = 2589, buy = 5 } }, 1)
+  ns.ListWindow.Refresh()
+  check(not lw.empty:IsShown(), "list with something on it: no empty text")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

@@ -445,6 +445,12 @@ local function build()
   local sf
   sf, content = W.Scroll(box, 8, 28, 30, 6)
   frame.scroll = sf
+  -- An empty list says how to fill it, in the box, as the other tabs' empty lists do.
+  frame.empty = W.Text(box, "GameFontDisable", "CENTER")
+  frame.empty:SetPoint("TOP", box, "TOP", 0, -80)
+  frame.empty:SetPoint("LEFT", box, "LEFT", 20, 0); frame.empty:SetPoint("RIGHT", box, "RIGHT", -20, 0)
+  if frame.empty.SetWordWrap then frame.empty:SetWordWrap(true) end
+  frame.empty:SetText("Nothing on the list yet. Open a profession, pick a recipe and click Add to list.")
 
   local sum = W.Box(frame)
   sum:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
@@ -701,7 +707,9 @@ local function refresh()
   local recipes = #ns.Lists.Groups(ns.db.lists, listName())
   local vendorGoods = 0
   for _ in pairs(vendorLeft) do vendorGoods = vendorGoods + 1 end
-  frame.sub:SetText(#groups == 0 and "Empty: use \"Add to list\" in a recipe's panel"
+  frame.empty:SetShown(#groups == 0)
+  frame.head:SetShown(#groups > 0)
+  frame.sub:SetText(#groups == 0 and "Empty"
     or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"
       .. (vendorGoods > 0 and ("; " .. vendorGoods .. (vendorGoods == 1 and " vendor good" or " vendor goods") .. " left off: buy at a vendor") or "")))
   frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Coins(total) .. (unknown > 0 and " +?" or ""))
