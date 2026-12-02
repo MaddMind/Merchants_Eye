@@ -15,6 +15,8 @@ local GREEN, RED, GOLD, GRID = { 0.25, 0.8, 0.35 }, { 0.9, 0.3, 0.25 }, { 1, 0.8
 
 local money = W.Money
 local function signed(c) return (c > 0 and "+" or c < 0 and "-" or "") .. money(math.abs(c)) end -- no sign on zero
+-- Marks a profit whose cost came from a recipe's materials (an item you crafted, never bought).
+local MATERIALS_MARK = "|cffaaaaaa*|r"
 local function short(c) return (c < 0 and "-" or "") .. C.Short(math.abs(c)) end
 
 local function tzOffset(now)
@@ -184,7 +186,8 @@ local function rowsWithIcons(t, onItem)
       { key = "sold", label = "Sold", width = 50, justify = "RIGHT", text = function(it) return tostring(it.sold) end, sort = function(it) return it.sold end },
       { key = "income", label = "Earned", width = 100, justify = "RIGHT", text = function(it) return money(it.income) end, sort = function(it) return it.income end },
       { key = "profit", label = "Profit", width = 100, justify = "RIGHT",
-        text = function(it) local c = it.profit >= 0 and "|cff40cc59" or "|cffe64d40"; return c .. signed(it.profit) .. "|r" end,
+        text = function(it) local c = it.profit >= 0 and "|cff40cc59" or "|cffe64d40"
+          return (it.costFrom == "materials" and MATERIALS_MARK or "") .. c .. signed(it.profit) .. "|r" end,
         sort = function(it) return it.profit end },
     },
     sort = "profit", desc = true,
@@ -230,17 +233,17 @@ function RP.Build(parent, onItem)
   p.leftTitle = W.Text(side, "GameFontNormal"); p.leftTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -10)
   p.leftTitle:SetText("Where the profit came from")
   p.left = {}
-  for i = 1, 4 do
+  for i = 1, #ns.Report.KINDS do
     local l = W.ValueRow(side)
     l:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -12 - i * 17); l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
     p.left[i] = l
   end
-  p.moreTitle = W.Text(side, "GameFontNormal"); p.moreTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -112)
+  p.moreTitle = W.Text(side, "GameFontNormal"); p.moreTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -124)
   p.moreTitle:SetText("More numbers")
   p.more = {}
   for i = 1, 10 do
     local l = W.ValueRow(side)
-    l:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -114 - i * 17); l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+    l:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -126 - i * 17); l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
     l:EnableMouse(true)
     l:SetScript("OnEnter", function(self)
       if not self.tip then return end
@@ -275,7 +278,8 @@ function RP.Build(parent, onItem)
   return p
 end
 
-local KIND_SHORT = { flips = "Vendor flips", resale = "AH resales", farmed = "Farmed or crafted", vendor = "Sold to vendors" }
+local KIND_SHORT = { flips = "Vendor flips", resale = "AH resales", crafted = "Crafted, less materials", farmed = "Farmed or no known cost",
+  vendor = "Sold to vendors" }
 
 -- The one-line answer at the top of Summary. phrase: "Today", "In the last 7 days", ...
 function RP.Sentence(rep, phrase)
@@ -363,7 +367,8 @@ local function drawSummary(rep)
   local per1g = t.margin and math.floor(t.margin * 100 + 0.5) or nil -- profit per 1g (10000c) spent
   local rows = {
     { "Profit per 1g spent", per1g and signed(per1g) or "--", "For every 1g the sold items cost you, this much came back as profit." },
-    { "What the sold items cost you", money(t.costOfSold), "What you paid for the items you sold, at their average buying price." },
+    { "What the sold items cost you", money(t.costOfSold),
+      "What you paid for the items you sold, at their average buying price. Items you crafted count their materials (marked * in the list)." },
     { "Bought, not sold yet", money(rep.stock), "Items you bought and still hold, at what you paid. All time, not just this period." },
     { "AH cut paid", money(t.fees), "The auction house's share of your sales." },
     { t.bestDay and ("Best day, " .. dayText(t.bestDay.start)) or "Profit per day", t.bestDay and signed(t.bestDay.profit) or signed(t.avgDaily),
@@ -396,7 +401,8 @@ function RP.Refresh(since, phrase, mode)
   panel.since, panel.phrase, panel.mode, panel.drawnOnce = since, phrase or panel.phrase, mode, true
   local now = time()
   local tz = tzOffset(now)
-  local rep = ns.Report.Build(ns.db.ledger, { from = since, to = now, tz = tz })
+  local craftCost = ns.LedgerCraftCost and ns.LedgerCraftCost.ForGame(ns.db.ledger, now) or nil
+  local rep = ns.Report.Build(ns.db.ledger, { from = since, to = now, tz = tz, craftCost = craftCost })
   panel.summary:SetShown(mode == "summary")
   panel.chartPanel:SetShown(mode == "chart")
   if mode == "chart" then rep.drawn = drawChart(rep, now, tz) else drawSummary(rep) end

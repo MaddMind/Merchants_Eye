@@ -111,7 +111,8 @@ function T.Build(q, ctx)
       if tr.sold > 0 then parts[#parts + 1] = gray((#parts > 0 and "sold " or "You sold ") .. T.Count(tr.sold) .. " at ") .. money(tr.avgSale) end
       add(table.concat(parts, gray(", ")))
       if tr.profit then
-        local label = tr.costKnown and "Your profit on them: " or "Your sales after the cut: "
+        local label = tr.costKnown and "Your profit on them: "
+          or tr.costFrom == "materials" and "Your profit, less materials: " or "Your sales after the cut: "
         local sign = tr.profit >= 0 and "+" or "-"
         add(gray(label) .. sign .. money(math.abs(tr.profit)), nil, tone(tr.profit >= 0 and "good" or "bad"))
       end
@@ -200,7 +201,8 @@ function T.BuildTable(q, ctx)
       if tr.bought > 0 then row("You bought", T.Count(tr.bought) .. " at " .. money(tr.avgCost)) end
       if tr.sold > 0 then row("You sold", T.Count(tr.sold) .. " at " .. money(tr.avgSale)) end
       if tr.profit then
-        row(tr.costKnown and "Your profit" or "Your sales after cut", (tr.profit >= 0 and "+" or "-") .. money(math.abs(tr.profit)),
+        row(tr.costKnown and "Your profit" or tr.costFrom == "materials" and "Your profit, less materials" or "Your sales after cut",
+          (tr.profit >= 0 and "+" or "-") .. money(math.abs(tr.profit)),
           tone(tr.profit >= 0 and "good" or "bad"))
       end
     end

@@ -35,6 +35,20 @@ end
 
 local function when(t) return date and date("%b %d %H:%M", t) or tostring(t) end
 
+-- Profit marks: none when you bought the item (cost known), * when the cost came from the
+-- materials of a recipe you know (you crafted it), ~ when there is no cost at all (the whole sale).
+local MATERIALS_MARK = "|cffaaaaaa*|r"
+local function profitText(s)
+  if not s.profit then return "|cff888888--|r" end
+  return (s.costKnown and "" or s.costFrom == "materials" and MATERIALS_MARK or "~") .. signed(s.profit)
+end
+local SUB_TEXT = "Auction house trades are read from their mail when you open the mailbox."
+local SUB_ITEMS = "Profit marks: " .. MATERIALS_MARK .. " cost from the materials of a recipe you know,  ~ nothing bought, so the whole sale."
+-- The ledger summary with crafted items costed from their materials (one resolver per redraw).
+local function summary(from)
+  return ns.Ledger.Summary(ns.db.ledger, from, { craftCost = ns.LedgerCraftCost.ForGame(ns.db.ledger) })
+end
+
 local ITEM_COLS = {
   { key = "name", label = "Item", width = 190, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
   { key = "bought", label = "Bought", width = 110, justify = "RIGHT",
@@ -43,7 +57,7 @@ local ITEM_COLS = {
     text = function(s) return s.sold > 0 and (s.sold .. " for " .. money(s.revenue - s.fees)) or "|cff888888--|r" end,
     sort = function(s) return (s.revenue or 0) - (s.fees or 0) end },
   { key = "profit", label = "Profit", width = 90, justify = "RIGHT",
-    text = function(s) return s.profit and ((s.costKnown and "" or "~") .. signed(s.profit)) or "|cff888888--|r" end,
+    text = profitText,
     sort = function(s) return s.profit or -math.huge end },
 }
 -- Resales: items you both bought and sold, to see which flips actually pay.
@@ -78,9 +92,32 @@ local HIST_COLS = {
 local function keyOf(r) return r and ((r.kind and (r.t .. ":" .. r.kind .. ":" .. (r.reason or "") .. ":" .. (r.name or ""))) or ("item:" .. (r.name or ""))) end
 local function matches(name) return filter == "" or (name or ""):lower():find(filter:lower(), 1, true) end
 
+-- The picked item's cost in plain words: what it was made from and where each price came from.
+local function costNote(s)
+  if s.costFrom == "materials" then
+    local out = { "|cffffd100Cost:|r made from materials, " .. money(s.costEach) .. " each" }
+    for _, m in ipairs(s.materials or {}) do
+      out[#out + 1] = "|cffaaaaaa" .. m.qty .. " x|r " .. (m.name or ("item " .. m.id)) .. " at " .. money(m.unit)
+        .. " |cffaaaaaa(" .. ns.LedgerCraftCost.HowText(m.how) .. ")|r"
+    end
+    local q = s.outputQty
+    if q and q ~= 1 then
+      out[#out + 1] = "|cffaaaaaaOne craft makes " .. (q == math.floor(q) and q or string.format("%.1f", q))
+        .. " on average, so the materials are split between them.|r"
+    end
+    return table.concat(out, "\n")
+  end
+  if (s.sold or 0) > 0 and (s.bought or 0) == 0 then
+    return "|cffaaaaaaNothing bought and no recipe known for it, so its whole sale counts as profit (~). "
+      .. "If you craft it, open your profession window once so Eye learns the recipe.|r"
+  end
+  return ""
+end
+
 local function drawDetail(totals)
   local d = frame.detail
   local labels, vals = {}, {}
+  d.note:SetText("")
   if sel and (view == "items" or view == "resales") then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(sel.last and ("Last trade " .. when(sel.last)) or "")
@@ -90,6 +127,8 @@ local function drawDetail(totals)
       money(sel.fees or 0), sel.profit and signed(sel.profit) or "--",
       sel.saleRate and (sel.ahSales .. " of " .. (sel.ahSales + sel.failed) .. " (" .. math.floor(sel.saleRate * 100 + 0.5) .. "%)") or "--",
       (sel.failed or 0) > 0 and ((sel.expired or 0) .. " expired, " .. (sel.cancelled or 0) .. " cancelled") or "--" }
+    if sel.costFrom == "materials" then labels[2], vals[2] = "Cost (materials)", money(sel.costEach) end
+    d.note:SetText(costNote(sel))
   elseif sel and view == "history" and sel.kind == "fail" then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(when(sel.t))
@@ -122,14 +161,15 @@ function LG.Refresh()
   frame.reportBox:SetShown(isReport)
   frame.search:SetShown(not isReport)
   for _, f in ipairs({ frame.itemList, frame.resaleList, frame.histList, frame.side }) do f:SetShown(false) end
-  if isReport then return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
+  if isReport then frame.sub:SetText(SUB_TEXT); return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
   local list = view == "items" and frame.itemList or view == "resales" and frame.resaleList or frame.histList
   list:Show(); frame.side:Show()
+  frame.sub:SetText(view == "items" and SUB_ITEMS or SUB_TEXT)
   local data = {}
   if view == "items" then
-    for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do if matches(s.name) then data[#data + 1] = s end end
+    for _, s in ipairs(summary(from)) do if matches(s.name) then data[#data + 1] = s end end
   elseif view == "resales" then
-    for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do
+    for _, s in ipairs(summary(from)) do
       if s.bought > 0 and s.sold > 0 and matches(s.name) then data[#data + 1] = s end
     end
   else
@@ -150,8 +190,8 @@ function LG.Refresh()
     or view == "resales" and "Nothing both bought and sold in this period" or "Nothing recorded yet")
   list:SetRows(data)
   -- The totals add up what the search shows (everything when there is no search).
-  local sums = {}
-  for _, s in ipairs(ns.Ledger.Summary(ns.db.ledger, from)) do if matches(s.name) then sums[#sums + 1] = s end end
+  local sums = view == "items" and data or {}
+  if view ~= "items" then for _, s in ipairs(summary(from)) do if matches(s.name) then sums[#sums + 1] = s end end end
   drawDetail(ns.Ledger.Totals(sums))
   return #data
 end
@@ -231,6 +271,11 @@ local function build()
     d.labels[i] = W.Text(side); d.labels[i]:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20)
     d.values[i] = W.Text(side, nil, "RIGHT"); d.values[i]:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); d.values[i]:SetWidth(150)
   end
+  -- Below the rows: how the picked item's cost was worked out (a crafted item's materials).
+  d.note = W.Text(side, "GameFontHighlightSmall", "LEFT")
+  if d.note.SetWordWrap then d.note:SetWordWrap(true) end
+  d.note:SetPoint("TOPLEFT", side, "TOPLEFT", 12, -60 - 8 * 20 - 6); d.note:SetPoint("RIGHT", side, "RIGHT", -12, 0)
+  if d.note.SetSpacing then d.note:SetSpacing(3) end
   local div = side:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
   div:SetPoint("BOTTOMLEFT", 10, 70); div:SetPoint("BOTTOMRIGHT", -10, 70); div:SetHeight(1)
   frame.totals = {}
@@ -276,7 +321,7 @@ local function build()
   frame.sub = W.Text(frame, "GameFontDisableSmall")
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
   frame.sub:SetPoint("RIGHT", frame.reset, "LEFT", -W.GAP, 0)
-  frame.sub:SetText("Auction house trades are read from their mail when you open the mailbox.")
+  frame.sub:SetText(SUB_TEXT)
   frame:SetScript("OnShow", function() LG.Refresh() end)
 end
 

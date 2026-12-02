@@ -571,7 +571,8 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
   local lines = ns.TooltipLines.Build(q, {
     level = lvl, lines = s.lines, now = now, owned = owned, vendorSell = sell, layout = s.layout,
     vendorBuy = ns.Vendor and ns.Vendor.Price(itemID) or nil,
-    trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID)) or nil,
+    trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID),
+      { craftCost = ns.LedgerCraftCost.ForGame(ns.db.ledger, now) }) or nil,
     sourceLabel = sourceLabel(q),
     hints = s.hints and { detail = KEY_LABEL[s.detailKey], history = KEY_LABEL[s.historyKey] } or nil,
     credit = q and credits[1] or nil,

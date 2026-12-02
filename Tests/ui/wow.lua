@@ -48,18 +48,22 @@ end
 
 -- Greedy word wrap, as the game wraps a bounded font string: returns the lines (raw text, with
 -- any colour carried onto the next line).
+-- Wraps at spaces; a "\n" in the text starts a new line, as in the game.
 function M.WrapLines(text, size, width)
-  local lines, cur, colour = {}, "", nil
-  for word in tostring(text or ""):gmatch("%S+") do
-    local try = cur == "" and word or (cur .. " " .. word)
-    if cur ~= "" and M.TextWidth(try, size) > width then
-      lines[#lines + 1] = cur
-      cur = (colour and ("|c" .. colour) or "") .. word
-    else cur = try end
-    for c in word:gmatch("|c(%x%x%x%x%x%x%x%x)") do colour = c end
-    if word:find("|r", 1, true) and not word:match("|c%x+[^|]*$") then colour = nil end
+  local lines, colour = {}, nil
+  for para in (tostring(text or "") .. "\n"):gmatch("([^\n]*)\n") do
+    local cur = ""
+    for word in para:gmatch("%S+") do
+      local try = cur == "" and word or (cur .. " " .. word)
+      if cur ~= "" and M.TextWidth(try, size) > width then
+        lines[#lines + 1] = cur
+        cur = (colour and ("|c" .. colour) or "") .. word
+      else cur = try end
+      for c in word:gmatch("|c(%x%x%x%x%x%x%x%x)") do colour = c end
+      if word:find("|r", 1, true) and not word:match("|c%x+[^|]*$") then colour = nil end
+    end
+    if cur ~= "" then lines[#lines + 1] = cur end
   end
-  if cur ~= "" then lines[#lines + 1] = cur end
   return lines
 end
 
