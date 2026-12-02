@@ -2,6 +2,25 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-02 Fixes from the independent review of parts A and B
+One count of what is left to buy: the list counts every purchase, its own or Hand's, in its
+Buy.Watch, which runs first (Buy now tells watchers before the window that started the purchase).
+A recipe material (including one set to Craft, bought finished) becomes a mail receipt, same
+MerchantsEyeDB.mail format; the rest comes off the "Other items" row, which never counted
+receipts. Hand lowers what the list asked for by what was bought, capped at the list's own "left
+to buy", after every purchase. A non-commodity buyout counts 1 (the order carries qty), not the
+group of identical auctions. Receipts are not dropped by Clear: they are mail still on its way.
+Stuck states: a warned post is given up when its price, quantity or duration changes (Confirm
+never posts values no longer shown); the popup redraws when a stopped purchase fails and moves on
+when Hand bought its material; Hand's waiting price goes with Hand's window; Buy's price timer no
+longer ends a purchase confirmed meanwhile (found by the new timer mock); the list's status says
+when Hand is buying or the old Hand addon blocks it. Edit boxes note their row on focus and save
+only a changed number; the recipe panel keeps a count being typed but +/- always rewrite it and
+another recipe picked saves the typed count for its own recipe first. MerchantsEyeAPI stays
+VERSION 1: additions are additive, callers check that a function exists. The test mock now has
+real focus, ignores clicks on disabled buttons and runs long timers (M.Advance). Not changed: the
+scan banner hook stays at login (module gating; only the banner is at stake).
+
 ## 2026-12-02 Small UX wins from the review (part B)
 Plain fixes with no product trade-off; owner decisions (docking and strata at the AH, naming
 "Hand" in Eye's text, one window, slash command habits, confirm-flow rule) stay recommendations.
