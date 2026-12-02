@@ -275,7 +275,7 @@ local function onPurchase(kind, id, extra, o)
     step()
   elseif kind == "failed" then
     message = extra
-    step() -- searches the same material again
+    if queue then step() else LW.Refresh() end -- searches the same material again; stopped: redraws
   else
     LW.Refresh()
   end

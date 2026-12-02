@@ -573,6 +573,25 @@ do
   check(ns.db.mail[MAGEWEAVE] and ns.db.mail[MAGEWEAVE].qty == 24, "timers: the late answer still counts")
 end
 
+-- R7: the list's purchase is confirmed, the auction house closes before it answers, and the
+-- answer wait runs out: the popup goes, not stuck on "Buying..." with no buttons.
+do
+  local ns, _, _, M = run({})
+  auctionHouse({ [MAGEWEAVE] = { { unitPrice = 250, quantity = 500, numOwnerItems = 0 } } })
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = MAGEWEAVE, qty = 2 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  listQuote(ns, M)
+  local pop = _G.MerchantsEyeBuyPopup
+  pop.primary:Click() -- Confirm
+  check(ns.Buy.Phase() == "buying", "timeout: buying")
+  M.FireEvent("AUCTION_HOUSE_CLOSED"); M.Settle()
+  M.Advance(11) -- the 10 s answer wait
+  check(not ns.Buy.Busy() and not pop:IsShown(), "timeout: no purchase left and the popup is gone: " .. tostring(pop.detail._text))
+  check(_G.MerchantsEyeList.status._text:find("No answer", 1, true), "timeout: the list says so: " .. tostring(_G.MerchantsEyeList.status._text))
+  check(#ns.Diagnostics.Errors() == 0, "timeout: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 -- Hand's "Shopping list" button searches the same materials and amounts as the list window's
 -- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
 do
