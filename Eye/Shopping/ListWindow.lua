@@ -270,8 +270,7 @@ local function onAnyPurchase(kind, id, extra, o)
   if kind == "bought" and o then
     local _, needs = plan()
     if (needs[o.id] or 0) > 0 then
-      local qty = o.qty or (o.auction and o.auction.quantity) or 1
-      ns.Lists.AddReceipt(ns.db.mail, o.id, qty, o.bagBefore, time())
+      ns.Lists.AddReceipt(ns.db.mail, o.id, o.qty or 1, o.bagBefore, time())
     end
   end
   if frame and frame:IsShown() then LW.Refresh() end

@@ -849,7 +849,7 @@ end)
 ns.Buy.onUpdate = function(kind, id, info)
   if kind == "bought" then
     -- What the shopping list asked for goes down by what was bought, so it is not bought twice.
-    local got = type(info) == "table" and (info.qty or (info.auction and info.auction.quantity)) or 1
+    local got = type(info) == "table" and info.qty or 1
     if needs[id] then
       needs[id] = needs[id] - got
       if needs[id] <= 0 then needs[id] = nil end

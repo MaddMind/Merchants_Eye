@@ -86,13 +86,15 @@ function Buy.StartCommodity(id, qty, expected, from)
   return true
 end
 
--- Item, step 1: arm one auction (from Browse.listings). Nothing is sent yet.
+-- Item, step 1: arm one auction (from Browse.listings). Nothing is sent yet. A buyout buys one
+-- item, however many identical auctions the game grouped at that price (auction.quantity), so
+-- the order's qty is 1: whoever hears "bought" counts o.qty and never guesses.
 function Buy.ArmItem(id, auction)
   local ok, why = ready()
   if not ok then return false, why end
   if not (auction and auction.auctionID and auction.buyout) then return false, "Pick an auction" end
   if auction.buyout > money() then return false, "Not enough gold" end
-  Buy.order = { kind = "item", id = id, auction = auction, total = auction.buyout, phase = "quoted", quotedAt = nowT() }
+  Buy.order = { kind = "item", id = id, qty = 1, auction = auction, total = auction.buyout, phase = "quoted", quotedAt = nowT() }
   notify("quoted", id, nil, Buy.order)
   return true
 end

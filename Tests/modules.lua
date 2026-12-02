@@ -438,6 +438,37 @@ do
   check(#ns.Diagnostics.Errors() == 0, "Hand purchases: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- A non-commodity bought in Hand: a buyout buys ONE item, even when the auction house groups
+-- several identical auctions at that price. The list and Hand count one, not the group.
+local INSIGNIA = 15002
+local function leftText(ns)
+  local t = {}
+  for _, it in ipairs(ns.ListWindow.Remaining()) do t[#t + 1] = it.id .. "x" .. it.qty end
+  return table.concat(t, " ")
+end
+do
+  local ns, _, _, M = run({})
+  local ah = auctionHouse({})
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 900, outputID = 5002, crafts = 5, reagents = { { id = INSIGNIA, qty = 1 } } }, 1)
+  M.FireEvent("AUCTION_HOUSE_SHOW"); M.Settle()
+  ns.MainWindow.Open("shopping"); M.Settle()
+  check(ns.ListWindow.SearchInHand() and ns.SearchPanel.Need(INSIGNIA) == 5, "item: Hand asked for 5")
+  local key = { itemID = INSIGNIA }
+  local row = { id = INSIGNIA, commodity = false, key = key, name = "Insignia", price = 450000 }
+  ns.Browse.rows = { row }
+  ns.SearchPanel.Select(row)
+  ns.Browse.listings[ns.Results.KeyString(key)] = { { auctionID = 11, quantity = 4, buyout = 450000, unit = 450000 } }
+  local hf = _G.MerchantsHandSearch
+  M.Type(hf.qty, "1"); hf.qty:ClearFocus()
+  ns.SearchPanel.Buy(); ns.SearchPanel.Buy() -- arm, confirm
+  M.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11); M.Settle()
+  check(#ah.bids == 1, "item: one buyout placed")
+  check(ns.db.mail[INSIGNIA] and ns.db.mail[INSIGNIA].qty == 1, "item: the receipt counts one, not the group of 4: " .. tostring(ns.db.mail[INSIGNIA] and ns.db.mail[INSIGNIA].qty))
+  check(ns.SearchPanel.Need(INSIGNIA) == 4, "item: Hand still needs 4: " .. tostring(ns.SearchPanel.Need(INSIGNIA)))
+  check(leftText(ns) == INSIGNIA .. "x4", "item: the list has 4 left to buy: " .. leftText(ns))
+  check(#ns.Diagnostics.Errors() == 0, "item buy: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+
 -- Hand's "Shopping list" button searches the same materials and amounts as the list window's
 -- "Search in Hand": bank, mailbox, vendor goods and craft-it-yourself choices included.
 do
