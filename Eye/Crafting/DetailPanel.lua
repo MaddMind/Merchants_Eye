@@ -420,7 +420,8 @@ end
 
 function Panel.Select(recipeID)
   -- a count being typed is saved for its own recipe first, and the box then shows the new one's
-  if frame and frame.shop.count:HasFocus() then frame.shop.count:ClearFocus() end
+  -- (only when the recipe changes: the game can re-init the same recipe while a count is typed)
+  if frame and recipeID ~= state.recipeID and frame.shop.count:HasFocus() then frame.shop.count:ClearFocus() end
   state.recipeID = recipeID
   Panel.Refresh()
 end

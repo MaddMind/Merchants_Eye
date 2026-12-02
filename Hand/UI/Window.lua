@@ -173,6 +173,9 @@ function Window.BackTab() return backTab end
 function Window.SwitchToGameAH()
   if not (AuctionHouseFrame and ns.Search.IsOpen()) then return false end
   ensureBackTab()
+  -- a price waiting for Confirm in the Search tab can't be confirmed from the game's window, and
+  -- would keep the shopping list's Buy buttons greyed, so it is given up here
+  if ns.Buy then ns.Buy.Cancel("search") end
   Window.ShowGameAH()
   swapping = true
   if f then f:Hide() end
