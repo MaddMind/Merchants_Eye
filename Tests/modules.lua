@@ -639,6 +639,22 @@ do
   check(sub:find("1 vendor good left off", 1, true), "list: says a vendor good was left off: " .. sub)
 end
 
+-- Settings: the reload row says whether a reload is waiting.
+do
+  local ns = run({})
+  ns.SettingsPanel.Open(); ns.SettingsPanel.Update()
+  local reload, ledger
+  for _, r in ipairs(ns.SettingsPanel._rows()) do
+    if r.item.state then reload = r end
+    if r.item.kind == "check" and r.item.label == "Ledger" then ledger = r end
+  end
+  check(reload and reload.label._text:find("No module changes", 1, true) and not reload.button:IsEnabled(), "settings: nothing waiting, Reload greyed")
+  ledger.check:SetChecked(false); ledger.check._scripts.OnClick(ledger.check)
+  check(reload.label._text:find("Reload to apply", 1, true) and reload.button:IsEnabled(), "settings: a module switched, Reload lit: " .. reload.label._text)
+  ledger.check:SetChecked(true); ledger.check._scripts.OnClick(ledger.check)
+  check(not reload.button:IsEnabled(), "settings: switched back, nothing waiting")
+end
+
 print(string.format("%d checks, %d failed", checks, failed))
 if failed > 0 then os.exit(1) end
 print("module test passed")

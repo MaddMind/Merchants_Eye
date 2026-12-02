@@ -73,10 +73,15 @@ local function entries()
   for _, def in ipairs(ns.Modules.LIST) do
     add({ kind = "check", label = def.label, tip = def.desc,
       get = function() return ns.Modules.Wanted(def.id) end,
-      set = function(v) ns.Modules.Set(def.id, v) end })
+      set = function(v) ns.Modules.Set(def.id, v); SP.Update() end })
   end
+  -- Says whether a reload is waiting: lit with the button on when one is, greyed when not.
   add({ kind = "button", label = "Module changes apply after a reload", button = "Reload now",
-    run = function() if ReloadUI then ReloadUI() end end })
+    run = function() if ReloadUI then ReloadUI() end end,
+    state = function()
+      if ns.Modules.ReloadPending() then return "|cffffd100Reload to apply your module changes|r", true end
+      return "|cff888888No module changes waiting|r", false
+    end })
 
   section("Tooltips", "Item tooltips get an AH Price line under the game's Sell Price. Hold a key to see everything Merchant's Eye knows about the item.", "tooltip")
   check("Show the AH price in item tooltips", T, "enabled", "Turns all of Merchant's Eye's tooltip lines on or off")
@@ -239,7 +244,12 @@ local function newRow(parent, item)
     r.button = W.Button(r, item.button, 180, function() item.run() end)
     r.button:SetPoint("LEFT", r, "LEFT", CONTROL_X, 0)
     tip(r.button, item.tip)
-    r.Update = function() end
+    r.Update = function()
+      if not item.state then return end
+      local label, enabled = item.state()
+      r.label:SetText(label)
+      r.button:SetEnabled(enabled and true or false)
+    end
   elseif item.kind == "sources" then
     -- One line per source: on/off, available or not, and up/down to change the order.
     r.lines = {}
