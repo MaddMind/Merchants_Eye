@@ -841,6 +841,83 @@ do
   check(#dl == 3 and dl[2].left:find("of the Monkey", 1, true) and dl[3].left:find("of the Eagle", 1, true), "detail: this version and the spread: " .. tostring(dl[2] and dl[2].left))
   check(table.concat(ut.lines, " | "):find("not seen at the AH yet", 1, true), "unseen version says so: " .. table.concat(ut.lines, " | "))
 end
+-- Merchants: the open merchant is saved with its gold offers, its NPC ID and where it stands, per
+-- faction; the Vendor Flips tab lists its profitable items.
+do
+  local stock = { [1] = { 5000, 20, 1, -1 }, [2] = { 2589, 99, 1, 4 }, [3] = { 6000, 50, 1, -1, true } }
+  local oldNum, oldID, oldInfo, oldName = GetMerchantNumItems, GetMerchantItemID, GetMerchantItemInfo, UnitName
+  GetMerchantNumItems = function() return 3 end
+  GetMerchantItemID = function(i) return stock[i][1] end
+  GetMerchantItemInfo = function(i) local s = stock[i]; return "x", nil, s[2], s[3], s[4], true, true, s[5] or false end
+  local npc = { name = "Innkeeper Farley", guid = "Creature-0-4372-0-15-295-0000ABCDEF" }
+  UnitName = function(u) if u == "npc" then return npc.name end return "Thrag" end
+  UnitGUID = function(u) return u == "npc" and npc.guid or nil end
+  UnitFactionGroup = function() return "Alliance" end
+  local mapCalls = 0
+  C_Map = {
+    -- standing in a building inside Elwynn Forest: its own map, the zone above it
+    GetBestMapForUnit = function() mapCalls = mapCalls + 1; return 1500 end,
+    GetMapInfo = function(id) return ({ [1500] = { name = "Lion's Pride Inn", mapType = 5, parentMapID = 1429 },
+      [1429] = { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 } })[id] end,
+    GetPlayerMapPosition = function(id) if id == 1429 then return { GetXY = function() return 0.43781, 0.65623 end } end end,
+  }
+  fire("MERCHANT_SHOW")
+  local A = ns.db.merchants.Alliance
+  local m = A and A["295"]
+  check(m and m.name == "Innkeeper Farley" and m.npc == 295, "merchant saved by its NPC ID: " .. tostring(m and m.npc))
+  check(m and m.zone == "Elwynn Forest" and m.map == 1429 and m.x == 0.4378 and m.y == 0.6562 and m.t == time(),
+    "merchant's zone (not the building) and coordinates: " .. tostring(m and m.zone) .. " " .. tostring(m and m.x))
+  check(m and m.offers[5000].p == 20 and not m.offers[5000].limited and m.offers[2589].limited and m.offers[2589].n == 4,
+    "offers with limited stock and how many are left")
+  check(m and m.offers[6000] == nil, "offers for something other than gold left out")
+  check(ns.db.vendor[5000] and ns.db.vendor[5000].who == "Innkeeper Farley", "old vendor rows still saved")
+  -- A second merchant selling the same item; this client has no map functions: name only.
+  npc.name, npc.guid = "Brother Danil", "Creature-0-4372-0-15-1351-0000ABCDEF"
+  local map = C_Map
+  C_Map = nil
+  stock[1][2] = 18
+  fire("MERCHANT_SHOW")
+  local d = A["1351"]
+  check(A["295"] and d and d.name == "Brother Danil" and d.offers[5000].p == 18 and d.zone == nil and d.x == nil,
+    "two merchants selling one item are both kept; no map, name only")
+  -- Map functions that fail are contained, and a merchant seen before keeps its place.
+  npc.name, npc.guid = "Innkeeper Farley", "Creature-0-4372-0-15-295-0000ABCDEF"
+  C_Map = { GetBestMapForUnit = function() error("no map here") end }
+  fire("MERCHANT_UPDATE")
+  check(A["295"].zone == "Elwynn Forest" and A["295"].x == 0.4378 and A["295"].offers[5000].p == 18, "a visit without a place keeps the place saved before")
+  check(#ns.Diagnostics.Errors() == 0, "map errors contained: " .. tostring(ns.Diagnostics.Errors()[1]))
+  -- No GUID: keyed by name and place.
+  npc.name, npc.guid = "Wandering Trader", nil
+  C_Map = map
+  fire("MERCHANT_SHOW")
+  check(A["Wandering Trader@1429"] ~= nil and A["Wandering Trader@1429"].npc == nil, "a merchant without a GUID keyed by name and zone")
+  -- Horde characters keep their own merchants.
+  UnitFactionGroup = function() return "Horde" end
+  npc.name, npc.guid = "Innkeeper Gryshka", "Creature-0-4372-1-1637-6929-0000ABCDEF"
+  fire("MERCHANT_SHOW")
+  check(ns.db.merchants.Horde and ns.db.merchants.Horde["6929"] and not A["6929"], "merchants kept per faction")
+  check(ns.Merchants.NpcID("Player-4372-00ABCDEF") == nil and ns.Merchants.NpcID("Vehicle-0-1-2-3-4-5-6") == 4, "NPC ID only from creatures")
+  UnitFactionGroup = function() return "Alliance" end
+  fire("MERCHANT_CLOSED")
+  -- The Vendor Flips tab: Farley's item 5000 (18c, sells for 4s 80c, 5 a day) is a flip in this zone.
+  SlashCmdList.MERCHANTSEYE("flips")
+  check(_G.MerchantsEyeFlips and _G.MerchantsEyeFlips.shown and ns.MainWindow.Active() == "flips", "/meye flips opens the Vendor Flips tab")
+  local rows = ns.FlipsWindow.Refresh()
+  local here = {}
+  for _, r in ipairs(rows) do here[#here + 1] = r.merchant .. ":" .. r.id end
+  table.sort(here)
+  check(table.concat(here, ",") == "Innkeeper Farley:5000,Wandering Trader:5000", "this zone lists Farley's flip and the trader's: " .. table.concat(here, ","))
+  ns.FlipsWindow.ShowGroup("all")
+  check(#ns.FlipsWindow.Refresh() == 3, "All adds Danil's (no place saved), not the Horde merchant's: " .. #ns.FlipsWindow.Refresh())
+  ns.FlipsWindow.Select(rows[1])
+  local before = mapCalls
+  fire("ZONE_CHANGED_NEW_AREA")
+  check(mapCalls > before, "a new zone redraws the tab")
+  ns.MainWindow.Hide()
+  GetMerchantNumItems, GetMerchantItemID, GetMerchantItemInfo, UnitName = oldNum, oldID, oldInfo, oldName
+  UnitGUID, UnitFactionGroup, C_Map = nil, nil, nil
+  check(#ns.Diagnostics.Errors() == 0, "no errors after merchants: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
 -- Markets: a Horde login (or another realm) gets its own ledger; this one's comes back after
 do
   local before = #ns.db.ledger.entries

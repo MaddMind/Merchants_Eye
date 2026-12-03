@@ -25,7 +25,7 @@ Modules.Register({ id = "tooltip", area = "Eye", label = "Item tooltips",
 Modules.Register({ id = "crafting", area = "Eye", label = "Profession window",
   desc = "Profit column in the recipe list, recipe panel, craft or buy" })
 Modules.Register({ id = "vendor", area = "Eye", label = "Vendor flips and restock",
-  desc = "Profit markers at merchants and the restock list" })
+  desc = "Profit markers at merchants, the Vendor Flips tab and the restock list" })
 Modules.Register({ id = "ledger", area = "Eye", label = "Ledger",
   desc = "Records what you buy and sell; profit report and gold history" })
 Modules.Register({ id = "bags", area = "Eye", label = "Bags and inventory",

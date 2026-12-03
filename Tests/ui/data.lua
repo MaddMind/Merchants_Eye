@@ -54,6 +54,25 @@ D.HOLDINGS = {
   ["Ajthealtwithalongername-Nightslayer"] = { bags = { [2592] = 200 }, mail = { [8831] = 18 }, ah = { [5002] = 1 } },
 }
 
+-- Merchants seen while questing (saved per faction): two in Elwynn Forest that both sell Wool Cloth,
+-- a quartermaster with a long name and limited stock, one with no coordinates and one with only a
+-- name. Linen Cloth makes under the 1s minimum, so it never shows.
+function D.Merchants()
+  local seen = D.NOW - 2 * 86400
+  return {
+    ["295"] = { name = "Innkeeper Farley", npc = 295, zone = "Elwynn Forest", map = 1429, x = 0.4378, y = 0.6562, t = D.NOW - 3600,
+      offers = { [2589] = { p = 10 }, [2592] = { p = 50 }, [4306] = { p = 200 } } },
+    ["1351"] = { name = "Brother Danil", npc = 1351, zone = "Elwynn Forest", map = 1429, x = 0.4712, y = 0.4166, t = seen,
+      offers = { [2592] = { p = 45 }, [6001] = { p = 900, limited = true, n = 4 } } },
+    ["11536"] = { name = "Quartermaster Miranda Breechlock of the Argent Dawn", npc = 11536, zone = "Eastern Plaguelands", map = 1423,
+      x = 0.7558, y = 0.5394, t = D.NOW - 9 * 86400,
+      offers = { [13444] = { p = 40000, limited = true, n = 3 }, [13461] = { p = 60000, limited = true, n = 0 } } },
+    ["1257"] = { name = "Keldric Boucher", npc = 1257, zone = "Stormwind City", map = 1453, t = seen,
+      offers = { [8831] = { p = 2000 } } },
+    ["Wandering Trader@"] = { name = "Wandering Trader", t = seen, offers = { [13463] = { p = 5000 } } },
+  }
+end
+
 -- 40 days of trading: buys from vendors and the AH, sales on the AH and to vendors.
 function D.Ledger(ledger, L)
   local day = 86400

@@ -27,7 +27,7 @@ auction house window, is part of this addon since 0.5.
 
 In game:
 - One Merchant's Eye window in Merchant's Hand's style, with tabs on its top edge: Shopping,
-  Ledger, Restock, Bags, Inventory and Watchlist, plus a Settings button. Lists sit in boxes with their own tabs and
+  Ledger, Restock, Vendor Flips, Bags, Inventory and Watchlist, plus a Settings button. Lists sit in boxes with their own tabs and
   counts, a search box, columns you click to sort, and a detail box for the row you pick.
   Open it with the minimap button (right-click: settings; drag to move it), the game's addon menu,
   or `/meye open`. It remembers the last tab and where you dragged it. The shopping list still
@@ -106,6 +106,14 @@ In game:
   that sells one you are short of marks it "buy N" and names it under its window, and the tooltip
   says how many to buy. Its tabs are To buy, Stocked and Not tracked; pick an item to set how many
   to keep or to stop tracking it.
+- `/meye flips` (the Vendor Flips tab) lists items that merchants you have visited sell for less
+  than they make on the AH after the cut, by the same rules as the merchant markers, so while
+  questing you can see which merchants in this zone are worth a stop. "This zone" (the default)
+  or "All"; each row has the item, merchant, zone, profit each, sales a day and limited stock.
+  The detail box has the merchant, its zone and coordinates ("Elwynn Forest 41.8, 65.6"), the
+  prices, profit for the suggested amount, warnings, when you were last there and, where the
+  game allows one, a "Set map pin" button. Merchants are saved (per faction) when you open their
+  window; nothing is shipped with the addon.
 - `/meye ledger` opens on a Summary of the period you pick at the top right (Today, 7 days,
   30 days, 90 days or All; it starts on 7 days): one sentence ("In the last 7 days, you made
   +12g 40s from 9 sales. Best item: ..."), profit, sales after the cut and what you spent, the

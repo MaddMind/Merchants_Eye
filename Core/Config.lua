@@ -99,6 +99,7 @@ function Config.Load(db)
   fill(db.settings, Config.DEFAULTS)
   db.lists = type(db.lists) == "table" and db.lists or {}
   db.vendor = type(db.vendor) == "table" and db.vendor or {}
+  db.merchants = type(db.merchants) == "table" and db.merchants or {} -- faction -> merchant key -> merchant
   db.mail = type(db.mail) == "table" and db.mail or {}
   db.restock = type(db.restock) == "table" and db.restock or {}
   db.gold = type(db.gold) == "table" and db.gold or {}

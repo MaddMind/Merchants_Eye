@@ -2,6 +2,28 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-03 Vendor Flips tab: merchants you have visited
+Aj asked to see, while questing, which vendors in the current zone sell something that flips at
+a profit on the AH. Opening a merchant now also saves the merchant itself in
+MerchantsEyeDB.merchants[faction][key] (key: NPC ID from UnitGUID("npc"), else "name@map"):
+name, npc, zone, map (uiMapID), x, y (0-1), t, and its gold offers { [itemID] = { p, limited, n } }
+(n = stock left when limited). Additive: db.vendor rows are unchanged, no migration. Keyed per
+faction, not per realm/faction market like the ledger (Core/Faction.lua's SPLIT): db.vendor is
+account-wide, and merchants are the same world on every realm but differ by faction (faction
+unknown is saved as "Neutral"). The place is the player's own position while the window is open;
+a cave or building map (mapType above Zone) is climbed to its zone, so "This zone" and the
+coordinates use the map people know. Every map call is guarded (missing function or error: the
+part is left out, the merchant keeps the place saved before, or is kept by name only).
+Flips are worked out when the tab draws (Eye/Vendor/Flips.lua, pure) with VendorDeals.Evaluate on
+today's quotes and the vendor settings' minimums, one row per merchant and item; sorted by profit
+each x how many to list (about a day's sales, at most the stock left when limited, one when sold
+out). Part of the vendor module: nothing is saved and the tab is gone while it is off. Main window
+tabs are 112 wide so seven fit. W.Fit cuts long names in table cells and the detail box with
+"...", as the game does by itself, so the UI test sees the same cut.
+Not verified in game: C_Map.GetBestMapForUnit / GetMapInfo / GetPlayerMapPosition and
+C_Map.SetUserWaypoint + UiMapPoint + C_SuperTrack on Forever (no button without them), the GUID
+format for merchants, and that ZONE_CHANGED_NEW_AREA fires on Forever.
+
 ## 2026-12-02 Crafted items are costed from their materials in the ledger
 Aj sold Azure gloves crafted from Heavy Leather bought on the AH, and the ledger showed the whole
 sale as profit: it never links materials to the item made from them. Now a sold item with no

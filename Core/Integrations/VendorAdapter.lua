@@ -6,13 +6,17 @@ ns.Vendor = Vendor
 
 local function store() return ns.db and ns.db.vendor end
 
--- The open merchant's gold prices, per unit, by item and by merchant slot. Empty when closed.
-local current, slots = {}, {}
+-- The open merchant's gold prices, per unit, by item and by merchant slot, and its offers with
+-- their stock. Empty when closed.
+local current, slots, offers = {}, {}, {}
 
 -- Unit price at the merchant that is open now, or nil.
 function Vendor.Current(itemID) return itemID and current[itemID] or nil end
 -- itemID, unit price for a merchant slot index on the open merchant.
 function Vendor.Slot(index) local s = slots[index]; if s then return s.id, s.p, s.stack end end
+-- The open merchant's gold offers: itemID -> { p = unit price, limited = true or nil, n = how many
+-- it has left when its stock is limited }. The cheapest slot when it sells an item twice.
+function Vendor.Offers() return offers end
 
 -- The merchant that last sold it (name), or nil.
 function Vendor.Where(itemID)
@@ -30,7 +34,7 @@ end
 local function record()
   local v = store()
   if not v or not GetMerchantNumItems then return end
-  current, slots = {}, {}
+  current, slots, offers = {}, {}, {}
   local who = UnitName and UnitName("npc") or nil
   for i = 1, GetMerchantNumItems() do
     local id = GetMerchantItemID and GetMerchantItemID(i)
@@ -45,8 +49,12 @@ local function record()
     -- Gold-only offers with a stack size: the per-unit price, rounded up to whole copper.
     if id and price and price > 0 and not extendedCost then
       local unit = math.ceil(price / math.max(1, quantity or 1))
-      v[id] = { p = unit, t = time(), limited = numAvailable and numAvailable >= 0 or nil, who = who }
-      if not current[id] or unit < current[id] then current[id] = unit end
+      local limited = numAvailable and numAvailable >= 0 or nil
+      v[id] = { p = unit, t = time(), limited = limited, who = who }
+      if not current[id] or unit < current[id] then
+        current[id] = unit
+        offers[id] = { p = unit, limited = limited, n = limited and numAvailable or nil }
+      end
       slots[i] = { id = id, p = unit, stack = math.max(1, quantity or 1) }
     end
   end
@@ -54,6 +62,6 @@ end
 
 ns.On("MERCHANT_SHOW", record)
 ns.On("MERCHANT_UPDATE", record)
-ns.On("MERCHANT_CLOSED", function() current, slots = {}, {} end)
+ns.On("MERCHANT_CLOSED", function() current, slots, offers = {}, {}, {} end)
 
 return Vendor
