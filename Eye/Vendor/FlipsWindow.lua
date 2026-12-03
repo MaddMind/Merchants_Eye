@@ -106,6 +106,7 @@ local HINTS = {
   missing = " Installing ForeverDB adds merchants you haven't visited.",
   disabled = " Turn on ForeverDB in the AddOns list to add merchants you haven't visited.",
   failed = " ForeverDB is installed but did not load.",
+  companion = " Your ForeverDB (ForeverDB.net Companion) doesn't share its vendor lists with other addons.",
 }
 
 -- Redraws; returns the rows shown (for tests).

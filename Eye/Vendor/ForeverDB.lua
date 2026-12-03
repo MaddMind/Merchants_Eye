@@ -138,8 +138,11 @@ local tried, failed -- a load was attempted this session; why it did not work
 
 -- "loaded", "available" (installed and switched on, not loaded yet), "disabled", "failed" or
 -- "missing".
+-- "companion": the ForeverDB installed is ForeverDB.net's Companion addon (same folder name), which
+-- keeps its data to itself (only ForeverDB_Companion, without vendor lists, is shared).
 function FM.Status()
   if type(_G.ForeverDB) == "table" and type(_G.ForeverDB.vend) == "table" then return "loaded" end
+  if type(_G.ForeverDB_Companion) == "table" then return "companion" end
   if failed then return "failed" end
   local A = C_AddOns or {}
   if type(A.DoesAddOnExist) == "function" then
