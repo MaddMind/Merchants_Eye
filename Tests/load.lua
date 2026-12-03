@@ -918,6 +918,13 @@ do
   check(ns.ForeverMerchants.Status() == "missing" and fw.sub.text:find("Installing ForeverDB adds merchants you haven't visited", 1, true),
     "ForeverDB missing: the tab says what installing it adds: " .. tostring(fw.sub.text))
   ns.MainWindow.Hide()
+  -- ForeverDB.net's Companion (same folder name) shares no vendor lists: says so, never loads anything.
+  ForeverDB_Companion = { version = "0.81.1" }
+  SlashCmdList.MERCHANTSEYE("flips")
+  check(ns.ForeverMerchants.Status() == "companion" and ns.ForeverMerchants.Load() == nil
+    and fw.sub.text:find("doesn't share its vendor lists", 1, true), "ForeverDB Companion: explained, nothing loaded: " .. tostring(fw.sub.text))
+  ForeverDB_Companion = nil
+  ns.MainWindow.Hide()
   -- Installed but switched off: says so, does not load it.
   local loads = 0
   local reason = "DISABLED"
