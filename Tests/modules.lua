@@ -199,6 +199,42 @@ for _, id in ipairs(ids) do
   check(#ns.Diagnostics.Errors() == 0, where .. "no errors after commands: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 
+-- Vendor off: no merchants saved, and the Vendor Flips tab and command say it is off.
+do
+  local function merchant()
+    GetMerchantNumItems = function() return 1 end
+    GetMerchantItemID = function() return 5000 end
+    GetMerchantItemInfo = function() return "x", nil, 20, 1, -1, true, true, false end
+    UnitName = function(u) return u == "npc" and "Innkeeper Farley" or "Ajtrader" end
+  end
+  -- ForeverDB installed: loaded only when the Vendor Flips tab opens, never at login.
+  local loads = 0
+  local function withForeverDB()
+    merchant()
+    C_AddOns.GetAddOnInfo = function(n) if n == "ForeverDB" then return n, n, "", false, "DEMAND_LOADED" end end
+    C_AddOns.LoadAddOn = function() loads = loads + 1; ForeverDB = { vend = {} }; return true end
+  end
+  local on = run({}, withForeverDB)
+  check(next(on.db.merchants) ~= nil, "vendor on: the merchant is saved")
+  check(loads == 0 and ForeverDB == nil, "vendor on: ForeverDB not loaded at login")
+  on.MainWindow.Open("flips")
+  check(loads == 1 and ForeverDB ~= nil, "vendor on: ForeverDB loaded when the tab opens")
+  on.MainWindow.Hide()
+  ForeverDB, loads = nil, 0
+  local ns = run({ "vendor" }, withForeverDB)
+  check(next(ns.db.merchants) == nil, "vendor off: no merchant saved")
+  check(ns.MainWindow.Open("flips") == nil, "vendor off: the Vendor Flips tab does not open")
+  check(not ns.Events.IsRegistered("ZONE_CHANGED_NEW_AREA"), "vendor off: zone changes not listened to")
+  local chat = {}
+  DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) chat[#chat + 1] = m end }
+  SlashCmdList.MERCHANTSEYE("flips")
+  check(chat[1] and chat[1]:find("switched off", 1, true), "vendor off: /meye flips says so: " .. tostring(chat[1]))
+  check(loads == 0 and ForeverDB == nil, "vendor off: ForeverDB never loaded")
+  C_AddOns.GetAddOnInfo, C_AddOns.LoadAddOn = nil, nil
+  GetMerchantNumItems, GetMerchantItemID, GetMerchantItemInfo = nil, nil, nil
+  UnitName = function() return "Ajtrader" end
+end
+
 -- The public API leaves out a switched-off module's data.
 do
   local ns = run({ "ledger", "shopping" })

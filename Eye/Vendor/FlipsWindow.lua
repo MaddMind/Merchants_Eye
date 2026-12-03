@@ -1,0 +1,251 @@
+-- Vendor Flips window: items that merchants you have visited sell for less than they make on the
+-- auction house, so while questing you can see which merchants in this zone are worth a stop.
+-- "This zone" (the default) or "All"; the picked flip's merchant, place, prices and warnings at
+-- the right, with a map pin where the game allows one. Merchants are saved when their window
+-- opens (Eye/Vendor/Merchants.lua); flips are worked out from today's prices (Eye/Vendor/Flips.lua).
+-- With ForeverDB installed (optional; Eye/Vendor/ForeverDB.lua) merchants you have not visited
+-- are added, marked as from ForeverDB. Opened by /meye flips and the main window's Vendor Flips tab.
+local _, ns = ...
+local On = ns.Modules.On("vendor")
+local W = ns.Widgets
+local FW = {}
+ns.FlipsWindow = FW
+
+local WIDTH, HEIGHT = 860, 520
+local frame
+local show, filter, sel = "here", "", nil
+local SHOWS = { { "here", "This zone" }, { "all", "All" } }
+
+local money, icon = W.Money, W.Icon
+local function dim(s) return "|cff888888" .. s .. "|r" end
+local function tint(s, c) return string.format("|cff%02x%02x%02x%s|r", c[1] * 255, c[2] * 255, c[3] * 255, s) end
+local C = ns.RowFormat.COLORS
+
+local function name(r) return ns.Items.Label(r.id) end
+local function quality(id) return C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id) or nil end
+local function pace(n)
+  if not n then return dim("?") end
+  if n >= 10 then return ns.TooltipLines.Count(math.floor(n + 0.5)) end
+  return (string.format("%.1f", n):gsub("%.0$", ""))
+end
+local function plus(c) return (c >= 0 and "+" or "-") .. money(math.abs(c)) end
+local function stockText(r)
+  if not r.limited then return "" end
+  if r.stock == 0 then return tint("sold out", C.bad) end
+  if r.stock then return tint(r.stock .. " left", C.warn) end
+  return tint("limited", C.warn)
+end
+
+-- The game has a map pin it can point the way to (C_Map.SetUserWaypoint, newer clients).
+function FW.CanPin()
+  return C_Map ~= nil and type(C_Map.SetUserWaypoint) == "function" and type(UiMapPoint) == "table"
+    and type(UiMapPoint.CreateFromCoordinates) == "function"
+end
+
+local COLUMNS = {
+  { key = "name", label = "Item", width = 140, fit = true, text = function(r) return W.Quality(name(r), quality(r.id)) end,
+    sort = function(r) return name(r):lower() end },
+  { key = "merchant", label = "Merchant", width = 100, fit = true,
+    text = function(r) return r.seen and (r.merchant or "?") or ("|cffaaaaaa" .. (r.merchant or "?") .. "|r") end,
+    sort = function(r) return (r.merchant or ""):lower() end },
+  { key = "zone", label = "Zone", width = 90, fit = true, text = function(r) return r.zone and ("|cffaaaaaa" .. r.zone .. "|r") or dim("unknown") end,
+    sort = function(r) return (r.zone or "~"):lower() end },
+  { key = "profit", label = "Profit each", width = 70, justify = "RIGHT", text = function(r) return tint("+", C.good) .. money(r.profit) end,
+    sort = function(r) return r.profit end },
+  { key = "pace", label = "Sells/day", width = 50, justify = "RIGHT", text = function(r) return pace(r.perDay) end,
+    sort = function(r) return r.perDay or -1 end },
+  { key = "stock", label = "Stock", width = 50, text = stockText, sort = function(r) return r.limited and (r.stock or 1) or 1e9 end },
+}
+
+local function drawDetail()
+  local dd = frame.detail
+  local r = sel
+  for _, v in ipairs(dd.values) do v:SetText("") end
+  for _, l in ipairs(dd.labels) do l:SetShown(r ~= nil) end
+  if dd.pin then dd.pin:SetShown(r ~= nil and r.map ~= nil and r.x ~= nil) end
+  if not r then
+    dd.icon:SetTexture(nil); dd.name:SetText(dim("Pick a flip")); dd.merchant:SetText(""); dd.where:SetText(""); dd.warn:SetText("")
+    return
+  end
+  dd.icon:SetTexture(icon(r.id))
+  W.Fit(dd.name, W.Quality(name(r), quality(r.id)))
+  W.Fit(dd.merchant, r.merchant or "?")
+  W.Fit(dd.where, ns.VendorFlips.Place(r) or dim("Place not known"))
+  dd.labels[5]:SetText("Profit for " .. r.qty)
+  local vals = { money(r.vendor), money(r.sale), money(r.fee), tint(plus(r.profit), C.good), tint(plus(r.value), C.good),
+    r.perDay and pace(r.perDay) or dim("not known"), r.seen and ns.Freshness.Age(r.seen, time()) or dim("not visited") }
+  for i, v in ipairs(dd.values) do v:SetText(vals[i] or "") end
+  local warns = ns.VendorFlips.Warnings(r, money)
+  for i, w in ipairs(warns) do warns[i] = tint(w, C.warn) end
+  if r.fdb then
+    table.insert(warns, 1, dim(r.seen and "Item and price from ForeverDB: you did not see it at this merchant."
+      or "From ForeverDB (not visited): its price and place, not seen by you."))
+  end
+  dd.warn:SetText(table.concat(warns, "\n"))
+end
+
+-- The zone the player is in: { map, zone }, either may be nil.
+function FW.Here() return ns.Merchants.Where() end
+
+-- ForeverDB's merchants for this faction, worked out again only when the zone, the faction or the
+-- prices you have recorded change (a merchant visit clears it).
+local fdbCache
+local function foreverMerchants(here)
+  local D = ns.ForeverMerchants.Data()
+  if not D then return nil end
+  local key = ns.Merchants.Faction() .. ":" .. tostring(here.map)
+  if fdbCache and fdbCache.key == key and fdbCache.D == D then return fdbCache.list end
+  local list = ns.ForeverMerchants.Merchants(D, { faction = ns.Merchants.Faction(), here = here,
+    price = function(id) return ns.Vendor.Price(id) end, mapName = ns.ForeverMerchants.MapName,
+    worldToMap = ns.ForeverMerchants.WorldToMap })
+  fdbCache = { key = key, D = D, list = list }
+  return list
+end
+
+local HINTS = {
+  missing = " Installing ForeverDB adds merchants you haven't visited.",
+  disabled = " Turn on ForeverDB in the AddOns list to add merchants you haven't visited.",
+  failed = " ForeverDB is installed but did not load.",
+}
+
+-- Redraws; returns the rows shown (for tests).
+function FW.Refresh()
+  if not frame then return end
+  local s, now = ns.db.settings, time()
+  local here = FW.Here()
+  local fdb = foreverMerchants(here)
+  local merchants = fdb and ns.ForeverMerchants.Merge(ns.Merchants.Known(), fdb) or ns.Merchants.Known()
+  local all = ns.VendorFlips.List(merchants, {
+    quote = function(id) return ns.Market.Quote(id, now) end,
+    stack = function(id) return C_Item and C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(id)) or nil end,
+    feeBps = s.profit.feeBps, minProfit = s.vendor.minProfit, minPerDay = s.vendor.minPerDay })
+  local n, shown, needle = { here = 0, all = #all }, {}, filter:lower()
+  local found = false
+  for _, r in ipairs(all) do
+    local inZone = ns.VendorFlips.InZone(r, here)
+    if inZone then n.here = n.here + 1 end
+    if (show == "all" or inZone) and (needle == "" or name(r):lower():find(needle, 1, true)
+      or (r.merchant or ""):lower():find(needle, 1, true) or (r.zone or ""):lower():find(needle, 1, true)) then
+      shown[#shown + 1] = r
+    end
+    if sel and sel.key == r.key then sel, found = r, true end
+  end
+  if not found then sel = nil end
+  for _, t in ipairs(SHOWS) do frame.shows:Label(t[1], t[2] .. (n[t[1]] > 0 and (" (" .. n[t[1]] .. ")") or "")) end
+  frame.shows:Select(show)
+  local empty
+  if next(merchants) == nil then empty = "No merchants visited yet: open a merchant's window to add it"
+  elseif #all == 0 then empty = "No profitable flips at the merchants you have visited"
+  elseif filter ~= "" and #shown == 0 then empty = "Nothing matches \"" .. filter .. "\""
+  elseif show == "here" then empty = "None in " .. (here.zone or "this zone") .. ": see All for other zones"
+  else empty = "None here" end
+  frame.list:SetEmpty(empty)
+  frame.list:SetRows(shown)
+  local hint = HINTS[ns.ForeverMerchants.Status()]
+  frame.sub:SetText((fdb and "Flips at merchants you have visited and from ForeverDB, at today's AH prices."
+    or "Flips at merchants you have visited, at today's AH prices.") .. (hint or (here.zone and (" You are in " .. here.zone .. ".") or "")))
+  drawDetail()
+  return shown
+end
+
+function FW.Select(r) sel = r; if frame then frame.list:Draw(); drawDetail() end end
+function FW.ShowGroup(k) show = k or "here"; if frame then frame.list.offset = 0; FW.Refresh() end end
+function FW.SetFilter(t) filter = t or ""; if frame then frame.list.offset = 0; FW.Refresh() end end
+
+-- Puts a map pin on the picked flip's merchant and has the game point the way. Returns true when
+-- the game took it.
+function FW.Pin(r)
+  r = r or sel
+  if not (r and r.map and r.x and r.y and FW.CanPin()) then return false end
+  local ok = pcall(function()
+    if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(r.map) then error("no pins on this map") end
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(r.map, r.x, r.y))
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+  end)
+  if ok then ns.Print("map pin set at " .. (r.merchant or "the merchant") .. ", " .. ns.VendorFlips.Place(r))
+  else ns.Print("the game would not put a pin on that map") end
+  return ok
+end
+
+local LIST_W = 580
+local function build()
+  frame = W.Panel("MerchantsEyeFlips", UIParent)
+  frame:SetSize(WIDTH, HEIGHT)
+  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  frame:SetFrameStrata("HIGH")
+  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+  frame:SetClampedToScreen(true)
+  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeFlips") end
+  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.title = W.Text(frame, "GameFontNormal")
+  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
+  frame.title:SetText("Vendor Flips")
+
+  frame.list = W.Table(frame, { columns = COLUMNS,
+    icon = function(r) return icon(r.id) end, item = function(r) return r.id end,
+    onClick = function(r) FW.Select(r) end, selected = function(r) return sel ~= nil and sel.key == r.key end })
+  frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
+  frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
+  frame.list:SetWidth(LIST_W)
+  frame.shows = W.BoxTabs(frame.list, SHOWS, 60, function(k) FW.ShowGroup(k) end)
+  frame.search = W.Search(frame, 150, "Search flips", function(t) FW.SetFilter(t) end)
+  frame.shows:SetSearch(frame.search)
+
+  local db = W.Box(frame)
+  db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
+  db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  local dd = { values = {}, labels = {} }
+  frame.detail = dd
+  dd.icon = db:CreateTexture(nil, "ARTWORK"); dd.icon:SetSize(36, 36); dd.icon:SetPoint("TOPLEFT", 10, -10)
+  dd.name = W.Text(db, "GameFontNormalLarge"); dd.name:SetPoint("TOPLEFT", 52, -12); dd.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  dd.merchant = W.Text(db, "GameFontHighlight"); dd.merchant:SetPoint("TOPLEFT", 12, -56); dd.merchant:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  dd.where = W.Text(db, "GameFontDisableSmall"); dd.where:SetPoint("TOPLEFT", 12, -74); dd.where:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  for i, l in ipairs({ "Vendor price", "Sells on the AH for", "AH cut", "Profit each", "Profit for 1", "Sells a day", "Last visited" }) do
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -98 - (i - 1) * 20); a:SetText(l)
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -98 - (i - 1) * 20); v:SetWidth(110)
+    dd.labels[i], dd.values[i] = a, v
+  end
+  dd.warn = W.Text(db); dd.warn:SetPoint("TOPLEFT", 12, -246); dd.warn:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  if dd.warn.SetWordWrap then dd.warn:SetWordWrap(true) end
+  dd.warn:SetJustifyV("TOP")
+  if FW.CanPin() then
+    dd.pin = W.Button(db, "Set map pin", 150, function() FW.Pin() end)
+    dd.pin:SetPoint("BOTTOMLEFT", 12, 12); dd.pin:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  end
+  dd.help = W.Text(db, "GameFontDisableSmall"); dd.help:SetPoint("BOTTOMLEFT", 12, dd.pin and 44 or 12); dd.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  if dd.help.SetWordWrap then dd.help:SetWordWrap(true) end
+  dd.help:SetText("Merchants show up here once you have visited them: open a merchant's window and Eye saves what it sells and where it stands.")
+
+  frame.sub = W.Text(frame, "GameFontDisableSmall")
+  frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
+  frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+  frame:SetScript("OnShow", function() FW.Refresh() end)
+end
+
+function FW.Show()
+  -- ForeverDB (optional, large) is loaded the first time the tab opens, never at login.
+  local ok, err = pcall(ns.ForeverMerchants.Load)
+  if not ok then ns.Diagnostics.Record("flips", err) end
+  if not frame then build() end
+  frame:Show()
+  ok, err = pcall(FW.Refresh)
+  if not ok then ns.Diagnostics.Record("flips", err) end
+end
+function FW.Hide() if frame then frame:Hide() end end
+function FW.IsShown() return frame ~= nil and frame:IsShown() end
+function FW.Toggle() if FW.IsShown() then FW.Hide() else FW.Show() end end
+
+local function refresh()
+  if not FW.IsShown() then return end
+  local ok, err = pcall(FW.Refresh)
+  if not ok then ns.Diagnostics.Record("flips", err) end
+end
+-- A new zone changes what "This zone" holds; a merchant just visited (saved by Merchants.lua,
+-- which loads first) may add flips.
+On("ZONE_CHANGED_NEW_AREA", refresh)
+On("MERCHANT_SHOW", function() fdbCache = nil; refresh() end)
+
+return FW

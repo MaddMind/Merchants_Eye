@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
-  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua" }) do
+  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -398,6 +398,138 @@ do
   eq(up.warn, "spike", "spike with plenty listed still warned"); eq(up.sale, 600, "held to the usual")
 end
 
+-- Vendor flips at merchants you have visited (Vendor Flips tab)
+do
+  local VF = ns.VendorFlips
+  -- id -> quote: wool sells 30 a day, silk 25, linen makes under 1s, the bandage barely sells
+  local quotes = {
+    [2592] = { minBuyout = 240, median = 250, soldPerDay = 30, quantity = 100 },
+    [4306] = { minBuyout = 610, median = 640, soldPerDay = 25, quantity = 300 },
+    [2589] = { minBuyout = 95, median = 100, soldPerDay = 40, quantity = 900 },
+    [6001] = { minBuyout = 3500, median = 3600, soldPerDay = 0.5, quantity = 20 },
+    [13444] = { minBuyout = 68500, median = 70000, soldPerDay = 7, quantity = 40 },
+  }
+  local merchants = {
+    farley = { name = "Innkeeper Farley", zone = "Elwynn Forest", map = 1429, x = 0.4378, y = 0.6562, t = 100,
+      offers = { [2589] = { p = 10 }, [2592] = { p = 50 }, [4306] = { p = 200 }, [9999] = { p = 5 } } },
+    danil = { name = "Brother Danil", zone = "Elwynn Forest", map = 1429, x = 0.47, y = 0.41,
+      offers = { [2592] = { p = 45 }, [6001] = { p = 900 } } },
+    qm = { name = "Quartermaster", zone = "Eastern Plaguelands", map = 1423,
+      offers = { [13444] = { p = 40000, limited = true, n = 3 } } },
+    soldout = { name = "Sold Out", zone = "Eastern Plaguelands",
+      offers = { [13444] = { p = 41000, limited = true, n = 0 } } },
+    nowhere = { name = "Wandering Trader", offers = { [4306] = { p = 300 } } },
+    broken = { name = "Old row" },
+  }
+  local opts = { quote = function(id) return quotes[id] end, feeBps = 500, minProfit = 100, minPerDay = 1,
+    stack = function(id) return id == 13444 and 5 or 200 end }
+  local rows = VF.List(merchants, opts)
+  eq(#rows, 6, "flips: every merchant's passing offers, nothing for linen, the slow bandage or unpriced items")
+  local function find(list, who, id) for _, r in ipairs(list) do if r.merchant == who and r.id == id then return r end end end
+  eq(find(rows, "Innkeeper Farley", 2589), nil, "flips: under the minimum profit left out")
+  eq(find(rows, "Brother Danil", 6001), nil, "flips: a slow seller left out")
+  local w1, w2 = find(rows, "Innkeeper Farley", 2592), find(rows, "Brother Danil", 2592)
+  eq(w1 ~= nil and w2 ~= nil, true, "flips: two merchants selling wool are two rows")
+  eq(w1.profit, 240 - 12 - 50, "flips: profit after the cut at Farley"); eq(w2.profit, 240 - 12 - 45, "flips: cheaper at Danil")
+  eq(w1.qty, 30, "flips: list a day's sales"); eq(w1.value, (240 - 12 - 50) * 30, "flips: a day's worth")
+  eq(w1.key ~= w2.key, true, "flips: each merchant's row has its own key")
+  eq(rows[1].merchant, "Quartermaster", "flips: biggest day's worth first")
+  local qm = find(rows, "Quartermaster", 13444)
+  eq(qm.limited, true, "flips: limited stock kept"); eq(qm.stock, 3, "flips: stock left")
+  eq(qm.qty, 3, "flips: no more than the merchant had (5 a day, 3 in stock)")
+  local so = find(rows, "Sold Out", 13444)
+  eq(so.stock, 0, "flips: sold out still listed"); eq(so.qty, 1, "flips: sold out counts one")
+  for i = 2, #rows do
+    if rows[i - 1].value < rows[i].value then eq(false, true, "flips: sorted by a day's worth") end
+  end
+  -- This zone
+  local here = VF.List(merchants, { quote = opts.quote, feeBps = 500, minProfit = 100, minPerDay = 1, here = { map = 1429, zone = "Elwynn Forest" } })
+  eq(#here, 3, "flips: this zone only (Farley's wool and silk, Danil's wool)")
+  eq(VF.InZone(merchants.soldout, { map = 1423, zone = "eastern plaguelands" }), true, "flips: no map saved, zone name decides")
+  eq(VF.InZone(merchants.qm, { map = 1429, zone = "Eastern Plaguelands" }), false, "flips: map IDs decide when both have one")
+  eq(VF.InZone(merchants.nowhere, { map = 1429, zone = "Elwynn Forest" }), false, "flips: a merchant with no place is in no zone")
+  eq(VF.InZone(merchants.farley, {}), false, "flips: the player's zone unknown")
+  eq(#VF.List(merchants, { quote = opts.quote, here = { zone = "Nowhere" } }), 0, "flips: nothing in another zone")
+  eq(#VF.List({}, opts), 0, "flips: no merchants, no rows")
+  -- Places and warnings
+  eq(VF.Place(w1), "Elwynn Forest 43.8, 65.6", "flips: zone and coordinates")
+  eq(VF.Place(so), "Eastern Plaguelands", "flips: no coordinates, the zone alone")
+  eq(VF.Place(find(rows, "Wandering Trader", 4306)), nil, "flips: no place at all")
+  local m = function(c) return C.Format(c) end
+  eq(table.concat(VF.Warnings(qm, m), "|"), "Limited stock: 3 left when you were there.", "flips: stock warning")
+  eq(VF.Warnings(so, m)[1], "Limited stock: sold out when you were there. It comes back over time.", "flips: sold out warning")
+  eq(#VF.Warnings(w1, m), 0, "flips: nothing to warn about")
+  local spiky = VF.List({ s = { name = "S", offers = { [1] = { p = 100 } } } },
+    { quote = function() return { minBuyout = 5000, median = 5200, median7d = 900, quantity = 2, soldPerDay = 6 } end, feeBps = 500 })[1]
+  eq(VF.Warnings(spiky, m)[1], "Price spike: listed at 50s 00c, usually 9s 00c. Profit is counted at the usual price.", "flips: spike warning")
+  local unknown = VF.List({ u = { name = "U", offers = { [1] = { p = 100 } } } },
+    { quote = function() return { minBuyout = 5000 } end, feeBps = 500, minPerDay = 0 })[1]
+  eq(unknown.qty, 1, "flips: unknown pace lists one"); eq(VF.Warnings(unknown, m)[1], "Sales pace unknown: list one and see.", "flips: unknown pace warning")
+end
+-- ForeverDB as a source of merchants not visited yet (hand-written fixture in its table shapes)
+do
+  local FM, VF = ns.ForeverMerchants, ns.VendorFlips
+  local D = {
+    vend = { [2592] = { 295, 1351, 3000 }, [4306] = { 295, 4000 }, [8831] = { 295 }, [999] = { 1351 } },
+    vp = { [295] = { [2592] = { 100, 2 } } },                      -- 1s for 2: 50c each
+    vendx = { [1351] = { [2592] = { p = 9, s = 200 } }, [5000] = { [4306] = { p = 150, s = 1 } } },
+    npc = { [295] = { "Innkeeper Farley", "Innkeeper", 30, 30, 0 }, [1351] = { "Brother Danil" }, [3000] = { "Horde Trader" },
+      [4000] = { "Wanderer" }, [5000] = { "Far Trader" } },
+    nfac = { [295] = "A", [1351] = "AH", [3000] = "H", [4000] = "AH", [5000] = "A" },
+    spm = { c295 = { [1453] = { 100, 200 }, [1429] = { 438, 656, 440, 660 } }, c1351 = { [1453] = { 500, 500 } } },
+    spw = { c4000 = { { 0, -9000, 400 } } },
+    umap = { [1429] = { "Elwynn Forest", 1415, 3 }, [1453] = { "Stormwind City", 1415, 3 }, [77] = { "Converted", 1415, 3 } },
+  }
+  local recorded = { [4306] = 210 }
+  local opts = { faction = "Alliance", price = function(id) return recorded[id] end, here = { map = 1429 } }
+  local fm = FM.Merchants(D, opts)
+  local keys = {}
+  for k in pairs(fm) do keys[#keys + 1] = k end
+  table.sort(keys)
+  eq(table.concat(keys, ","), "1351,295,4000,5000", "fdb: merchants friendly to the faction only")
+  eq(fm["295"].name, "Innkeeper Farley", "fdb: name"); eq(fm["295"].npc, 295, "fdb: npc id")
+  eq(fm["295"].offers[2592].p, 50, "fdb: vp price per unit"); eq(fm["1351"].offers[2592].p, 1, "fdb: vendx price per unit, rounded up")
+  eq(fm["295"].offers[4306].p, 210, "fdb: no listed price: the one you recorded elsewhere")
+  eq(fm["295"].offers[8831], nil, "fdb: no price anywhere: left out")
+  eq(fm["1351"].offers[999], nil, "fdb: unpriced item left out")
+  eq(fm["5000"].offers[4306].p, 150, "fdb: a vendx merchant missing from vend still counts")
+  eq(fm["295"].offers[2592].src, "foreverdb", "fdb: offers marked")
+  eq(fm["295"].map, 1429, "fdb: the spot in this zone first"); eq(fm["295"].x, 0.438, "fdb: 0-1000 scale"); eq(fm["295"].y, 0.656, "fdb: y")
+  eq(fm["295"].zone, "Elwynn Forest", "fdb: zone name from its map table")
+  eq(fm["1351"].map, 1453, "fdb: else its only map"); eq(fm["4000"].map, nil, "fdb: world spot without the game's converter: no place")
+  eq(fm["4000"].t, nil, "fdb: never visited")
+  local far = FM.Merchants(D, { faction = "Alliance", price = opts.price, here = { map = 1 },
+    mapName = function(m) return m == 77 and "Converted Zone" or nil end,
+    worldToMap = function(c, x, y) if c == 0 and x == -9000 then return 77, 0.25, 0.75 end end })
+  eq(far["295"].map, 1429, "fdb: elsewhere, the lowest-numbered map")
+  eq(far["4000"].map, 77, "fdb: world spot converted"); eq(far["4000"].zone, "Converted Zone", "fdb: the game's map name first")
+  eq(far["4000"].x, 0.25, "fdb: converted x")
+  eq(next(FM.Merchants(D, { faction = "Neutral" })), nil, "fdb: no faction, nothing")
+  eq(next(FM.Merchants(nil, opts)), nil, "fdb: no table, nothing")
+  eq(FM.Merchants(D, { faction = "Horde", price = function() return 40 end })["3000"] ~= nil, true, "fdb: Horde sees the Horde trader")
+  -- Merging with what you recorded: your offers win item by item, ForeverDB's others stay.
+  local visited = {
+    ["295"] = { name = "Innkeeper Farley", npc = 295, t = 100, offers = { [2592] = { p = 60 }, [13444] = { p = 40000, limited = true, n = 2 } } },
+    ["Brother Danil@1453"] = { name = "Brother Danil", zone = "Stormwind City", map = 1453, t = 200, offers = { [2592] = { p = 3 } } },
+    ["777"] = { name = "Elsewhere", npc = 777, t = 300, offers = { [1] = { p = 1 } } },
+  }
+  local all = FM.Merge(visited, fm)
+  local f = all["295"]
+  eq(f.offers[2592].p, 60, "merge: your price wins"); eq(f.offers[2592].src, nil, "merge: and is yours")
+  eq(f.offers[4306].src, "foreverdb", "merge: ForeverDB's other items stay"); eq(f.offers[13444].limited, true, "merge: your stock kept")
+  eq(f.t, 100, "merge: visited"); eq(f.map, 1429, "merge: no place of yours: ForeverDB's")
+  eq(all["1351"], nil, "merge: matched by name and zone, ForeverDB's copy dropped")
+  eq(all["Brother Danil@1453"].offers[2592].p, 3, "merge: by name, your price"); eq(all["Brother Danil@1453"].npc, 1351, "merge: gains the NPC ID")
+  eq(all["777"].name, "Elsewhere", "merge: merchants only you know stay"); eq(all["4000"].name, "Wanderer", "merge: ForeverDB-only merchants stay")
+  eq(fm["295"].offers[13444], nil, "merge: ForeverDB's table untouched")
+  local rows = VF.List(all, { quote = function(id) return ({ [2592] = { minBuyout = 240, soldPerDay = 30, quantity = 100 },
+    [4306] = { minBuyout = 610, soldPerDay = 25, quantity = 100 } })[id] end, feeBps = 500 })
+  local marks = {}
+  for _, r in ipairs(rows) do marks[#marks + 1] = r.merchant .. ":" .. r.id .. (r.fdb and "*" or "") end
+  table.sort(marks)
+  eq(table.concat(marks, ","), "Brother Danil:2592,Far Trader:4306*,Innkeeper Farley:2592,Innkeeper Farley:4306*,Wanderer:4306*",
+    "flips: rows from ForeverDB marked")
+end
 
 -- Ledger: two axes bought at a vendor for 1s each and sold on the AH for 19s 80c (98c cut)
 do

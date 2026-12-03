@@ -1,4 +1,4 @@
--- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Bags, Inventory and Watchlist. Each tab is the
+-- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Vendor Flips, Bags, Inventory and Watchlist. Each tab is the
 -- existing window's frame, embedded in the host's body (its own border, title, close button and
 -- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
 -- every button, slash command and auto-open keeps working and lands on the right tab.
@@ -10,11 +10,13 @@ ns.MainWindow = MW
 
 local WIDTH, HEIGHT = 860, 560 -- Merchant's Hand's size, so the two sit alike
 local TOP = 40 -- the title row (the tabs sit on the window's top edge)
+local TAB_W = 112 -- seven tabs fit along the window's width
 local host, active
 local tabs = {
   { key = "shopping", label = "Shopping", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
   { key = "ledger", label = "Ledger", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger", module = "ledger" },
   { key = "restock", label = "Restock", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock", module = "vendor" },
+  { key = "flips", label = "Vendor Flips", mod = "FlipsWindow", show = "Show", frame = "MerchantsEyeFlips", module = "vendor" },
   { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
   { key = "inventory", label = "Inventory", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory", module = "bags" },
   { key = "watch", label = "Watchlist", mod = "WatchWindow", show = "Show", frame = "MerchantsEyeWatch", module = "watch" },
@@ -88,10 +90,10 @@ local function build()
   local x = 14
   for _, t in ipairs(tabs) do
     if usable(t.key) then
-      local b = W.Tab(host, t.label, 120, function() MW.Open(t.key) end)
+      local b = W.Tab(host, t.label, TAB_W, function() MW.Open(t.key) end)
       b:SetPoint("BOTTOMLEFT", host, "TOPLEFT", x, -3)
       host.tabs[t.key] = b
-      x = x + 122
+      x = x + TAB_W + 2
     end
   end
 

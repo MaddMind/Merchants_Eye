@@ -2,6 +2,49 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-03 Vendor Flips: ForeverDB as an optional source of unvisited merchants
+The owner chose to add merchants not visited yet from ForeverDB (a separate LoadOnDemand data
+addon, ~12 MB, global ForeverDB, plain tables, no API). Never a dependency: not in ## Dependencies
+or ## OptionalDeps (OptionalDeps would load it at login). Eye/Vendor/ForeverDB.lua loads it with
+C_AddOns.LoadAddOn (or LoadAddOn) the first time the Vendor Flips tab opens, once per session, and
+only when C_AddOns.GetAddOnInfo lists it and it is not disabled; if another addon already loaded
+it, its table is used as is. Missing or switched off: the footer says what installing / turning
+it on adds. Nothing of ForeverDB is copied into the repo or saved; tests use a few hand-written
+entries in its shapes.
+Read: vend (item -> NPCs), vp / vendx (price for a stack), npc (name), nfac (only NPCs friendly to
+the player's faction), spm (map spots 0-1000, the current zone's first, else the lowest map ID),
+else spw (world spots, through C_Map.GetMapPosFromWorldPos when the game has it, else no place),
+umap (map name when the game has none). Price per unit: ForeverDB's own, else the price Eye
+recorded for the item at any merchant (db.vendor), else the item is left out (never guessed from
+the sell price). No stock data. Merge: a visited merchant matches by NPC ID, else by name in the
+same zone; what you recorded there wins item by item, ForeverDB's other items stay, marked, and
+its place fills in a missing one. Rows from it: grey merchant name, "not visited", and a line in
+the detail box. Built per faction and zone, cached until a merchant visit.
+Not verified in game: that ForeverDB loads on demand on Forever with GetAddOnInfo's reason for a
+LoadOnDemand addon, the frame hitch of loading 12 MB, and GetMapPosFromWorldPos's argument order.
+
+## 2026-12-03 Vendor Flips tab: merchants you have visited
+Aj asked to see, while questing, which vendors in the current zone sell something that flips at
+a profit on the AH. Opening a merchant now also saves the merchant itself in
+MerchantsEyeDB.merchants[faction][key] (key: NPC ID from UnitGUID("npc"), else "name@map"):
+name, npc, zone, map (uiMapID), x, y (0-1), t, and its gold offers { [itemID] = { p, limited, n } }
+(n = stock left when limited). Additive: db.vendor rows are unchanged, no migration. Keyed per
+faction, not per realm/faction market like the ledger (Core/Faction.lua's SPLIT): db.vendor is
+account-wide, and merchants are the same world on every realm but differ by faction (faction
+unknown is saved as "Neutral"). The place is the player's own position while the window is open;
+a cave or building map (mapType above Zone) is climbed to its zone, so "This zone" and the
+coordinates use the map people know. Every map call is guarded (missing function or error: the
+part is left out, the merchant keeps the place saved before, or is kept by name only).
+Flips are worked out when the tab draws (Eye/Vendor/Flips.lua, pure) with VendorDeals.Evaluate on
+today's quotes and the vendor settings' minimums, one row per merchant and item; sorted by profit
+each x how many to list (about a day's sales, at most the stock left when limited, one when sold
+out). Part of the vendor module: nothing is saved and the tab is gone while it is off. Main window
+tabs are 112 wide so seven fit. W.Fit cuts long names in table cells and the detail box with
+"...", as the game does by itself, so the UI test sees the same cut.
+Not verified in game: C_Map.GetBestMapForUnit / GetMapInfo / GetPlayerMapPosition and
+C_Map.SetUserWaypoint + UiMapPoint + C_SuperTrack on Forever (no button without them), the GUID
+format for merchants, and that ZONE_CHANGED_NEW_AREA fires on Forever.
+
 ## 2026-12-02 Crafted items are costed from their materials in the ledger
 Aj sold Azure gloves crafted from Heavy Leather bought on the AH, and the ledger showed the whole
 sale as profit: it never links materials to the item made from them. Now a sold item with no

@@ -499,6 +499,62 @@ screen("empty-watchlist", main, function()
   for k in pairs(ns.db.watchlist) do ns.db.watchlist[k] = nil end
   MW.Open("watch"); ns.WatchWindow.Refresh()
 end)
+-- Vendor Flips: merchants you have visited, standing in Elwynn Forest, with a map that takes pins.
+local pins = {}
+local zoneNow = { 1429, "Elwynn Forest" }
+C_Map = {
+  GetBestMapForUnit = function() return zoneNow[1] end,
+  GetMapInfo = function(id) return ({ [1429] = { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 },
+    [1446] = { name = "Tanaris", mapType = 3, parentMapID = 1414 } })[id] end,
+  GetPlayerMapPosition = function() return { GetXY = function() return 0.42, 0.65 end } end,
+  SetUserWaypoint = function(p) pins[#pins + 1] = p end,
+}
+UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { uiMapID = map, x = x, y = y } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) pins.tracked = v end }
+screen("flips", main, function()
+  ns.db.merchants[ns.Merchants.Faction()] = D.Merchants()
+  MW.Open("flips")
+  local rows = ns.FlipsWindow.Refresh() or {}
+  if #rows ~= 4 then problems[#problems + 1] = { screen = "flips", msg = "this zone should list 4 flips, got " .. #rows } end
+end)
+screen("flips-picked", main, function()
+  local rows = ns.FlipsWindow.Refresh() or {}
+  ns.FlipsWindow.Select(rows[1])
+  local where = _G.MerchantsEyeFlips.detail.where:GetText() or ""
+  if where ~= "Elwynn Forest 43.8, 65.6" and where ~= "Elwynn Forest 47.1, 41.7" then
+    problems[#problems + 1] = { screen = "flips-picked", msg = "place: " .. where }
+  end
+  _G.MerchantsEyeFlips.detail.pin:Click()
+  if not (pins[1] and pins[1].uiMapID == 1429 and pins.tracked) then problems[#problems + 1] = { screen = "flips-picked", msg = "map pin not set" } end
+end)
+screen("flips-all-long", main, function()
+  ns.FlipsWindow.ShowGroup("all")
+  for _, r in ipairs(ns.FlipsWindow.Refresh() or {}) do if r.id == 13461 then ns.FlipsWindow.Select(r) end end
+end)
+screen("flips-no-place", main, function()
+  for _, r in ipairs(ns.FlipsWindow.Refresh() or {}) do if r.id == 13463 then ns.FlipsWindow.Select(r) end end
+  if _G.MerchantsEyeFlips.detail.pin:IsShown() then problems[#problems + 1] = { screen = "flips-no-place", msg = "pin offered without a place" } end
+end)
+screen("flips-other-zone", main, function()
+  zoneNow[1] = 1446
+  M.FireEvent("ZONE_CHANGED_NEW_AREA")
+  ns.FlipsWindow.ShowGroup("here")
+  zoneNow[1] = 1429
+end)
+-- ForeverDB installed (a few hand-written entries in its shapes): a merchant in Elwynn you have
+-- not visited, and Innkeeper Farley's Runecloth, which you never saw there.
+screen("flips-foreverdb", main, function()
+  ForeverDB = { vend = { [14047] = { 295, 9001 }, [13463] = { 9001 } },
+    vp = { [9001] = { [14047] = { 1500, 1 }, [13463] = { 6000, 1 } } }, vendx = { [295] = { [14047] = { p = 1400, s = 1 } } },
+    npc = { [9001] = { "Barkeep Dobbins" }, [295] = { "Innkeeper Farley" } }, nfac = { [9001] = "A", [295] = "AH" },
+    spm = { c9001 = { [1429] = { 415, 655 } }, c295 = { [1429] = { 438, 656 } } }, umap = { [1429] = { "Elwynn Forest", 1415, 3 } } }
+  UnitFactionGroup = function() return "Alliance" end -- ForeverDB lists who is friendly to which faction
+  ns.db.merchants.Alliance = D.Merchants()
+  ns.FlipsWindow.ShowGroup("here")
+  for _, r in ipairs(ns.FlipsWindow.Refresh() or {}) do if r.merchant == "Barkeep Dobbins" and r.id == 14047 then ns.FlipsWindow.Select(r) end end
+  local warn = _G.MerchantsEyeFlips.detail.warn:GetText() or ""
+  if not warn:find("From ForeverDB (not visited)", 1, true) then problems[#problems + 1] = { screen = "flips-foreverdb", msg = "not marked: " .. warn } end
+end)
 screen("detail-panel", "MerchantsEyePanel", function()
   M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show()
   ProfessionsFrame.CraftingPage.SchematicForm:Init({ recipeID = 78 })
@@ -560,6 +616,7 @@ screen("empty-ledger", main, function()
 end)
 screen("empty-inventory", main, function() for k in pairs(ns.db.holdings) do ns.db.holdings[k] = nil end; MW.Open("inventory") end)
 screen("empty-restock", main, function() MW.Open("restock") end)
+screen("empty-flips", main, function() ForeverDB, UnitFactionGroup = nil, nil; ns.db.merchants = {}; MW.Open("flips"); ns.FlipsWindow.ShowGroup("all") end)
 screen("empty-shopping", main, function() ns.Lists.Clear(ns.db.lists, nil); MW.Open("shopping") end)
 
 -- Report ---------------------------------------------------------------------------------------

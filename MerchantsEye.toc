@@ -29,6 +29,8 @@ Core\Services\VendorDeals.lua
 Eye\Ledger\Ledger.lua
 Eye\Bags\Appraisal.lua
 Eye\Vendor\Restock.lua
+Eye\Vendor\Flips.lua
+Eye\Vendor\ForeverDB.lua
 Eye\Ledger\Report.lua
 Eye\Ledger\CraftCost.lua
 Eye\Tooltip\Crates.lua
@@ -42,6 +44,7 @@ Core\Integrations\AuctionatorSource.lua
 Core\Integrations\AuxForeverSource.lua
 Core\Integrations\ProfessionAdapter.lua
 Core\Integrations\VendorAdapter.lua
+Eye\Vendor\Merchants.lua
 Core\Integrations\LiveAH.lua
 Eye\Ledger\LedgerRecorder.lua
 Eye\Bags\HoldingsRecorder.lua
@@ -58,6 +61,7 @@ Eye\Ledger\LedgerReport.lua
 Eye\Ledger\LedgerWindow.lua
 Eye\Bags\AppraisalWindow.lua
 Eye\Vendor\RestockWindow.lua
+Eye\Vendor\FlipsWindow.lua
 Eye\Bags\InventoryWindow.lua
 Eye\Watch\WatchWindow.lua
 Core\UI\Settings.lua

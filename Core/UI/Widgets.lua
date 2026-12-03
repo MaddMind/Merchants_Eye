@@ -171,13 +171,36 @@ end
 function W.Money(c) return ns.Currency.Coins(c, { compact = 100 }) end
 function W.Icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
 
+-- Cuts one line of text to its fontstring's width, ending it with "...", as the game does by
+-- itself, so a long name is cut the same way everywhere (and the UI test sees it). A colour that
+-- wraps the whole text is kept. Does nothing while the fontstring has no width yet.
+function W.Fit(fs, text)
+  if text ~= nil then fs:SetText(text) end
+  local width = fs:GetWidth() or 0
+  local function wide() return (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0) end
+  if width <= 0 or wide() <= width then return end
+  local s = fs:GetText() or ""
+  local pre, body, post = s:match("^(|c%x%x%x%x%x%x%x%x)(.-)(|r)$")
+  if not pre then pre, body, post = "", s, "" end
+  local chars = {}
+  for ch in body:gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = ch end
+  local function cut(n) return pre .. (table.concat(chars, "", 1, n):gsub("%s+$", "")) .. "..." .. post end
+  local lo, hi = 0, #chars
+  while lo < hi do
+    local mid = math.ceil((lo + hi) / 2)
+    fs:SetText(cut(mid))
+    if wide() <= width then lo = mid else hi = mid - 1 end
+  end
+  fs:SetText(cut(lo))
+end
+
 -- Item names in their quality colour.
 W.QUALITY = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80" }
 function W.Quality(name, q) return "|cff" .. (W.QUALITY[q or 1] or "ffffff") .. (name or "?") .. "|r" end
 
 -- A list in its own box: sortable column headers (click to sort, again to reverse), striped rows
 -- with an item icon, the picked row lit, mouse-wheel scrolling and the item's tooltip on hover.
--- opts = { columns = { { key, label, width, justify, text = fn(row), sort = fn(row) } },
+-- opts = { columns = { { key, label, width, justify, text = fn(row), sort = fn(row), fit = cut long text } },
 --   icon = fn(row), item = fn(row) -> itemID, onClick = fn(row), selected = fn(row) -> bool,
 --   sort = key, desc = bool, empty = text, rowHeight }
 -- Size the returned box with anchors; call :SetRows(rows) then :Draw().
@@ -276,7 +299,11 @@ function W.Table(parent, opts)
       b.row = r
       if r then
         b.icon:SetTexture(opts.icon and opts.icon(r) or nil)
-        for _, c in ipairs(opts.columns) do b.cells[c.key]:SetText(c.text and c.text(r) or "") end
+        for _, c in ipairs(opts.columns) do
+          local fs = b.cells[c.key]
+          fs:SetText(c.text and c.text(r) or "")
+          if c.fit then W.Fit(fs) end
+        end
         b.hl:SetShown(opts.selected and opts.selected(r) and true or false)
         b.stripe:SetShown(i % 2 == 0)
         b:Show()
