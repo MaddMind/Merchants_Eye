@@ -113,7 +113,9 @@ In game:
   The detail box has the merchant, its zone and coordinates ("Elwynn Forest 41.8, 65.6"), the
   prices, profit for the suggested amount, warnings, when you were last there and, where the
   game allows one, a "Set map pin" button. Merchants are saved (per faction) when you open their
-  window; nothing is shipped with the addon.
+  window; nothing is shipped with the addon. With the separate ForeverDB addon installed, merchants
+  you haven't visited are added too (marked "from ForeverDB (not visited)"); it is optional and is
+  only loaded the first time you open the tab.
 - `/meye ledger` opens on a Summary of the period you pick at the top right (Today, 7 days,
   30 days, 90 days or All; it starts on 7 days): one sentence ("In the last 7 days, you made
   +12g 40s from 9 sales. Best item: ..."), profit, sales after the cut and what you spent, the

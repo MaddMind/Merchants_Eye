@@ -30,6 +30,7 @@ Eye\Ledger\Ledger.lua
 Eye\Bags\Appraisal.lua
 Eye\Vendor\Restock.lua
 Eye\Vendor\Flips.lua
+Eye\Vendor\ForeverDB.lua
 Eye\Ledger\Report.lua
 Eye\Ledger\CraftCost.lua
 Eye\Tooltip\Crates.lua

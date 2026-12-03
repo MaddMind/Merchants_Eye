@@ -22,7 +22,8 @@ end
 -- opts: quote(itemID) -> market quote or nil, feeBps, minProfit, minPerDay, stack(itemID) -> max
 -- stack (optional), here = { map, zone } to keep one zone only (optional).
 -- Returns rows { id, key, mkey, merchant, npc, zone, map, x, y, seen, vendor, sale, fee, profit,
--- perDay, listed, warn, usual, listedPrice, crowded, suggest, limited, stock, qty, value, flip }.
+-- perDay, listed, warn, usual, listedPrice, crowded, suggest, limited, stock, qty, value, flip,
+-- fdb = true when the offer comes from ForeverDB (Eye/Vendor/ForeverDB.lua), not a visit }.
 function VF.List(merchants, opts)
   opts = opts or {}
   local out = {}
@@ -43,7 +44,8 @@ function VF.List(merchants, opts)
             merchant = m.name, npc = m.npc, zone = m.zone, map = m.map, x = m.x, y = m.y, seen = m.t,
             vendor = unit, sale = r.sale, fee = r.fee, profit = r.profit, perDay = r.perDay, listed = r.listed,
             warn = r.warn, usual = r.usual, listedPrice = r.listedPrice, crowded = r.crowded, suggest = r.suggest,
-            limited = limited, stock = stock, qty = qty, value = r.profit * qty, flip = r }
+            limited = limited, stock = stock, qty = qty, value = r.profit * qty, flip = r,
+            fdb = o.src == "foreverdb" or nil }
         end
       end
     end

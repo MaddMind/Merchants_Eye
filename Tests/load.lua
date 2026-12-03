@@ -913,7 +913,45 @@ do
   local before = mapCalls
   fire("ZONE_CHANGED_NEW_AREA")
   check(mapCalls > before, "a new zone redraws the tab")
+  -- ForeverDB not installed: a one-line hint, nothing loaded.
+  local fw = _G.MerchantsEyeFlips
+  check(ns.ForeverMerchants.Status() == "missing" and fw.sub.text:find("Installing ForeverDB adds merchants you haven't visited", 1, true),
+    "ForeverDB missing: the tab says what installing it adds: " .. tostring(fw.sub.text))
   ns.MainWindow.Hide()
+  -- Installed but switched off: says so, does not load it.
+  local loads = 0
+  local reason = "DISABLED"
+  C_AddOns.GetAddOnInfo = function(n) if n == "ForeverDB" then return "ForeverDB", "ForeverDB", "", reason ~= "DISABLED", reason end end
+  C_AddOns.LoadAddOn = function(n)
+    loads = loads + 1
+    -- a few hand-written entries in ForeverDB's shapes: Barkeep Dobbins in Elwynn sells item 5000
+    ForeverDB = { vend = { [5000] = { 9001, 9002 } }, vp = { [9001] = { [2589] = { 50, 1 } } },
+      npc = { [9001] = { "Barkeep Dobbins" }, [9002] = { "Horde Only" } }, nfac = { [9001] = "AH", [9002] = "H" },
+      spm = { c9001 = { [1429] = { 415, 655 } } }, umap = { [1429] = { "Elwynn Forest", 1415, 3 } } }
+    return true
+  end
+  SlashCmdList.MERCHANTSEYE("flips")
+  check(loads == 0 and ForeverDB == nil and fw.sub.text:find("Turn on ForeverDB", 1, true), "ForeverDB switched off: not loaded, says how: " .. tostring(fw.sub.text))
+  ns.MainWindow.Hide()
+  -- Installed and on: loaded the first time the tab opens, once.
+  reason = "DEMAND_LOADED"
+  fire("ZONE_CHANGED_NEW_AREA"); fire("MERCHANT_SHOW"); fire("MERCHANT_CLOSED")
+  check(loads == 0 and ForeverDB == nil, "ForeverDB not loaded before the tab opens")
+  SlashCmdList.MERCHANTSEYE("flips")
+  check(loads == 1 and ns.ForeverMerchants.Status() == "loaded", "ForeverDB loaded when the tab opens: " .. loads)
+  ns.FlipsWindow.ShowGroup("here")
+  local fdbRow
+  for _, r in ipairs(ns.FlipsWindow.Refresh()) do if r.merchant == "Barkeep Dobbins" then fdbRow = r end end
+  check(fdbRow and fdbRow.fdb and fdbRow.id == 5000 and fdbRow.vendor == 18 and fdbRow.x == 0.415,
+    "ForeverDB's merchant in this zone, priced from what you recorded elsewhere")
+  ns.FlipsWindow.Select(fdbRow)
+  check(fw.detail.warn.text:find("From ForeverDB (not visited)", 1, true) and fw.detail.values[7].text:find("not visited", 1, true),
+    "detail marks it as from ForeverDB, not visited: " .. tostring(fw.detail.warn.text))
+  check(fw.sub.text:find("and from ForeverDB", 1, true), "footer names ForeverDB: " .. tostring(fw.sub.text))
+  ns.MainWindow.Hide(); SlashCmdList.MERCHANTSEYE("flips")
+  check(loads == 1, "ForeverDB loaded only once")
+  ns.MainWindow.Hide()
+  ForeverDB, C_AddOns.GetAddOnInfo, C_AddOns.LoadAddOn = nil, nil, nil
   GetMerchantNumItems, GetMerchantItemID, GetMerchantItemInfo, UnitName = oldNum, oldID, oldInfo, oldName
   UnitGUID, UnitFactionGroup, C_Map = nil, nil, nil
   check(#ns.Diagnostics.Errors() == 0, "no errors after merchants: " .. tostring(ns.Diagnostics.Errors()[1]))

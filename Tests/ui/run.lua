@@ -541,6 +541,20 @@ screen("flips-other-zone", main, function()
   ns.FlipsWindow.ShowGroup("here")
   zoneNow[1] = 1429
 end)
+-- ForeverDB installed (a few hand-written entries in its shapes): a merchant in Elwynn you have
+-- not visited, and Innkeeper Farley's Runecloth, which you never saw there.
+screen("flips-foreverdb", main, function()
+  ForeverDB = { vend = { [14047] = { 295, 9001 }, [13463] = { 9001 } },
+    vp = { [9001] = { [14047] = { 1500, 1 }, [13463] = { 6000, 1 } } }, vendx = { [295] = { [14047] = { p = 1400, s = 1 } } },
+    npc = { [9001] = { "Barkeep Dobbins" }, [295] = { "Innkeeper Farley" } }, nfac = { [9001] = "A", [295] = "AH" },
+    spm = { c9001 = { [1429] = { 415, 655 } }, c295 = { [1429] = { 438, 656 } } }, umap = { [1429] = { "Elwynn Forest", 1415, 3 } } }
+  UnitFactionGroup = function() return "Alliance" end -- ForeverDB lists who is friendly to which faction
+  ns.db.merchants.Alliance = D.Merchants()
+  ns.FlipsWindow.ShowGroup("here")
+  for _, r in ipairs(ns.FlipsWindow.Refresh() or {}) do if r.merchant == "Barkeep Dobbins" and r.id == 14047 then ns.FlipsWindow.Select(r) end end
+  local warn = _G.MerchantsEyeFlips.detail.warn:GetText() or ""
+  if not warn:find("From ForeverDB (not visited)", 1, true) then problems[#problems + 1] = { screen = "flips-foreverdb", msg = "not marked: " .. warn } end
+end)
 screen("detail-panel", "MerchantsEyePanel", function()
   M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show()
   ProfessionsFrame.CraftingPage.SchematicForm:Init({ recipeID = 78 })
@@ -602,7 +616,7 @@ screen("empty-ledger", main, function()
 end)
 screen("empty-inventory", main, function() for k in pairs(ns.db.holdings) do ns.db.holdings[k] = nil end; MW.Open("inventory") end)
 screen("empty-restock", main, function() MW.Open("restock") end)
-screen("empty-flips", main, function() ns.db.merchants = {}; MW.Open("flips"); ns.FlipsWindow.ShowGroup("all") end)
+screen("empty-flips", main, function() ForeverDB, UnitFactionGroup = nil, nil; ns.db.merchants = {}; MW.Open("flips"); ns.FlipsWindow.ShowGroup("all") end)
 screen("empty-shopping", main, function() ns.Lists.Clear(ns.db.lists, nil); MW.Open("shopping") end)
 
 -- Report ---------------------------------------------------------------------------------------

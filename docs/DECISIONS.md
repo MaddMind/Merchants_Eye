@@ -2,6 +2,27 @@
 
 Newest first. Discovery report: https://claude.ai/artifact/6AeNecHgrh61B7JssJoZcd
 
+## 2026-12-03 Vendor Flips: ForeverDB as an optional source of unvisited merchants
+The owner chose to add merchants not visited yet from ForeverDB (a separate LoadOnDemand data
+addon, ~12 MB, global ForeverDB, plain tables, no API). Never a dependency: not in ## Dependencies
+or ## OptionalDeps (OptionalDeps would load it at login). Eye/Vendor/ForeverDB.lua loads it with
+C_AddOns.LoadAddOn (or LoadAddOn) the first time the Vendor Flips tab opens, once per session, and
+only when C_AddOns.GetAddOnInfo lists it and it is not disabled; if another addon already loaded
+it, its table is used as is. Missing or switched off: the footer says what installing / turning
+it on adds. Nothing of ForeverDB is copied into the repo or saved; tests use a few hand-written
+entries in its shapes.
+Read: vend (item -> NPCs), vp / vendx (price for a stack), npc (name), nfac (only NPCs friendly to
+the player's faction), spm (map spots 0-1000, the current zone's first, else the lowest map ID),
+else spw (world spots, through C_Map.GetMapPosFromWorldPos when the game has it, else no place),
+umap (map name when the game has none). Price per unit: ForeverDB's own, else the price Eye
+recorded for the item at any merchant (db.vendor), else the item is left out (never guessed from
+the sell price). No stock data. Merge: a visited merchant matches by NPC ID, else by name in the
+same zone; what you recorded there wins item by item, ForeverDB's other items stay, marked, and
+its place fills in a missing one. Rows from it: grey merchant name, "not visited", and a line in
+the detail box. Built per faction and zone, cached until a merchant visit.
+Not verified in game: that ForeverDB loads on demand on Forever with GetAddOnInfo's reason for a
+LoadOnDemand addon, the frame hitch of loading 12 MB, and GetMapPosFromWorldPos's argument order.
+
 ## 2026-12-03 Vendor Flips tab: merchants you have visited
 Aj asked to see, while questing, which vendors in the current zone sell something that flips at
 a profit on the AH. Opening a merchant now also saves the merchant itself in

@@ -3,7 +3,8 @@
 -- "This zone" (the default) or "All"; the picked flip's merchant, place, prices and warnings at
 -- the right, with a map pin where the game allows one. Merchants are saved when their window
 -- opens (Eye/Vendor/Merchants.lua); flips are worked out from today's prices (Eye/Vendor/Flips.lua).
--- Opened by /meye flips and the main window's Vendor Flips tab.
+-- With ForeverDB installed (optional; Eye/Vendor/ForeverDB.lua) merchants you have not visited
+-- are added, marked as from ForeverDB. Opened by /meye flips and the main window's Vendor Flips tab.
 local _, ns = ...
 local On = ns.Modules.On("vendor")
 local W = ns.Widgets
@@ -44,7 +45,8 @@ end
 local COLUMNS = {
   { key = "name", label = "Item", width = 140, fit = true, text = function(r) return W.Quality(name(r), quality(r.id)) end,
     sort = function(r) return name(r):lower() end },
-  { key = "merchant", label = "Merchant", width = 100, fit = true, text = function(r) return r.merchant or "?" end,
+  { key = "merchant", label = "Merchant", width = 100, fit = true,
+    text = function(r) return r.seen and (r.merchant or "?") or ("|cffaaaaaa" .. (r.merchant or "?") .. "|r") end,
     sort = function(r) return (r.merchant or ""):lower() end },
   { key = "zone", label = "Zone", width = 90, fit = true, text = function(r) return r.zone and ("|cffaaaaaa" .. r.zone .. "|r") or dim("unknown") end,
     sort = function(r) return (r.zone or "~"):lower() end },
@@ -71,26 +73,52 @@ local function drawDetail()
   W.Fit(dd.where, ns.VendorFlips.Place(r) or dim("Place not known"))
   dd.labels[5]:SetText("Profit for " .. r.qty)
   local vals = { money(r.vendor), money(r.sale), money(r.fee), tint(plus(r.profit), C.good), tint(plus(r.value), C.good),
-    r.perDay and pace(r.perDay) or dim("not known"), r.seen and ns.Freshness.Age(r.seen, time()) or dim("not known") }
+    r.perDay and pace(r.perDay) or dim("not known"), r.seen and ns.Freshness.Age(r.seen, time()) or dim("not visited") }
   for i, v in ipairs(dd.values) do v:SetText(vals[i] or "") end
   local warns = ns.VendorFlips.Warnings(r, money)
   for i, w in ipairs(warns) do warns[i] = tint(w, C.warn) end
+  if r.fdb then
+    table.insert(warns, 1, dim(r.seen and "Item and price from ForeverDB: you did not see it at this merchant."
+      or "From ForeverDB (not visited): its price and place, not seen by you."))
+  end
   dd.warn:SetText(table.concat(warns, "\n"))
 end
 
 -- The zone the player is in: { map, zone }, either may be nil.
 function FW.Here() return ns.Merchants.Where() end
 
+-- ForeverDB's merchants for this faction, worked out again only when the zone, the faction or the
+-- prices you have recorded change (a merchant visit clears it).
+local fdbCache
+local function foreverMerchants(here)
+  local D = ns.ForeverMerchants.Data()
+  if not D then return nil end
+  local key = ns.Merchants.Faction() .. ":" .. tostring(here.map)
+  if fdbCache and fdbCache.key == key and fdbCache.D == D then return fdbCache.list end
+  local list = ns.ForeverMerchants.Merchants(D, { faction = ns.Merchants.Faction(), here = here,
+    price = function(id) return ns.Vendor.Price(id) end, mapName = ns.ForeverMerchants.MapName,
+    worldToMap = ns.ForeverMerchants.WorldToMap })
+  fdbCache = { key = key, D = D, list = list }
+  return list
+end
+
+local HINTS = {
+  missing = " Installing ForeverDB adds merchants you haven't visited.",
+  disabled = " Turn on ForeverDB in the AddOns list to add merchants you haven't visited.",
+  failed = " ForeverDB is installed but did not load.",
+}
+
 -- Redraws; returns the rows shown (for tests).
 function FW.Refresh()
   if not frame then return end
   local s, now = ns.db.settings, time()
-  local merchants = ns.Merchants.Known()
+  local here = FW.Here()
+  local fdb = foreverMerchants(here)
+  local merchants = fdb and ns.ForeverMerchants.Merge(ns.Merchants.Known(), fdb) or ns.Merchants.Known()
   local all = ns.VendorFlips.List(merchants, {
     quote = function(id) return ns.Market.Quote(id, now) end,
     stack = function(id) return C_Item and C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(id)) or nil end,
     feeBps = s.profit.feeBps, minProfit = s.vendor.minProfit, minPerDay = s.vendor.minPerDay })
-  local here = FW.Here()
   local n, shown, needle = { here = 0, all = #all }, {}, filter:lower()
   local found = false
   for _, r in ipairs(all) do
@@ -113,7 +141,9 @@ function FW.Refresh()
   else empty = "None here" end
   frame.list:SetEmpty(empty)
   frame.list:SetRows(shown)
-  frame.sub:SetText("Flips at merchants you have visited, at today's AH prices." .. (here.zone and (" You are in " .. here.zone .. ".") or ""))
+  local hint = HINTS[ns.ForeverMerchants.Status()]
+  frame.sub:SetText((fdb and "Flips at merchants you have visited and from ForeverDB, at today's AH prices."
+    or "Flips at merchants you have visited, at today's AH prices.") .. (hint or (here.zone and (" You are in " .. here.zone .. ".") or "")))
   drawDetail()
   return shown
 end
@@ -196,9 +226,12 @@ local function build()
 end
 
 function FW.Show()
+  -- ForeverDB (optional, large) is loaded the first time the tab opens, never at login.
+  local ok, err = pcall(ns.ForeverMerchants.Load)
+  if not ok then ns.Diagnostics.Record("flips", err) end
   if not frame then build() end
   frame:Show()
-  local ok, err = pcall(FW.Refresh)
+  ok, err = pcall(FW.Refresh)
   if not ok then ns.Diagnostics.Record("flips", err) end
 end
 function FW.Hide() if frame then frame:Hide() end end
@@ -213,6 +246,6 @@ end
 -- A new zone changes what "This zone" holds; a merchant just visited (saved by Merchants.lua,
 -- which loads first) may add flips.
 On("ZONE_CHANGED_NEW_AREA", refresh)
-On("MERCHANT_SHOW", refresh)
+On("MERCHANT_SHOW", function() fdbCache = nil; refresh() end)
 
 return FW
