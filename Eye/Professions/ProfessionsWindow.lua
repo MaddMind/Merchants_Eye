@@ -15,6 +15,7 @@ local SIDE_W = 150
 local DETAIL_W = 240
 local frame
 local page, group, filter, sel = "overview", "skillup", "", nil
+local planning = false -- the profession page shows the skill-up plan instead of the recipe list
 local GROUPS = { { "skillup", "Skill-up" }, { "known", "Known" }, { "unlearned", "Not learned" }, { "all", "All" } }
 
 local PI = function() return ns.ProfessionInfo end
@@ -54,6 +55,7 @@ local function context(prof)
     merchants = ns.Merchants.Known(),
     patternPrice = function(id) return ns.Market.BuyPrice(ns.Market.Quote(id, now)) end,
     owned = function(id) return owned[id] end,
+    where = ns.Merchants.Where(),
   }
 end
 
@@ -325,6 +327,10 @@ local function drawProfession()
   if #also > 0 then bits[#bits + 1] = "Also: " .. table.concat(also, ", ") end
   W.Fit(p.sub, table.concat(bits, "  |  "))
 
+  p.mode:SetText(planning and "Recipe list" or "Skill-up plan")
+  p.list:SetShown(not planning); p.detailBox:SetShown(not planning); p.search:SetShown(not planning); p.plan:SetShown(planning)
+  if planning then return ns.PlanView.Draw(page, frame.ctx, mine) end
+
   local rows = ns.ProfessionView.Rows(recipes, frame.ctx)
   local shown, counts, picked = {}, {}, nil
   local needle = filter:lower()
@@ -373,7 +379,14 @@ local function buildProfession(parent)
   p.list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -(DETAIL_W + 8), 0)
   p.groups = W.BoxTabs(p.list, GROUPS, 50, function(k) PW.Group(k) end)
 
+  p.mode = W.Button(p, "Skill-up plan", 100, function() PW.Plan(not planning) end)
+  p.mode:SetPoint("RIGHT", p.search, "LEFT", -10, 0)
+  p.sub:SetPoint("RIGHT", p.mode, "LEFT", -10, 0)
+  p.plan = ns.PlanView.Build(p, 40, DETAIL_W, function() PW.Refresh() end)
+  p.plan:Hide()
+
   local db = W.Box(p)
+  p.detailBox = db
   db:SetPoint("TOPLEFT", p.list, "TOPRIGHT", 8, 0)
   db:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
   local d = { rows = {} }
@@ -428,6 +441,8 @@ function PW.Page(key)
   if frame then frame.prof.list.offset = 0; PW.Refresh() end
 end
 function PW.Current() return page end
+-- Shows the skill-up plan (on = true) or the recipe list on the profession page.
+function PW.Plan(on) planning = on and true or false; if frame then PW.Refresh() end end
 function PW.Select(row) sel = row; if frame then frame.prof.list:Draw(); drawDetail() end end
 function PW.Group(k) group = k or "all"; if frame then frame.prof.list.offset = 0; PW.Refresh() end end
 function PW.SetFilter(t) filter = t or ""; if frame and page ~= "overview" then frame.prof.list.offset = 0; PW.Refresh() end end

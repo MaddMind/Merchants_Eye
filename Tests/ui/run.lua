@@ -735,7 +735,15 @@ end)
 screen("professions-pattern", main, function()
   for _, r in ipairs(ns.ProfessionsWindow.Refresh() or {}) do if r.recipe.spellID == 9002 then ns.ProfessionsWindow.Select(r) end end
 end)
-screen("professions-not-learned", main, function() ns.ProfessionsWindow.Page("Alchemy") end)
+screen("professions-plan", main, function()
+  ns.ProfessionsWindow.Page("Tailoring"); ns.ProfessionsWindow.Plan(true)
+  local plan = ns.PlanView.Current()
+  if not (plan and #plan.steps > 0) then problems[#problems + 1] = { screen = "professions-plan", msg = "no plan for Tailoring 268 to 300" } end
+  if ns.PlanView.AddAll() ~= #plan.steps then problems[#problems + 1] = { screen = "professions-plan", msg = "Add all to list did not add every step" } end
+end)
+screen("professions-plan-net", main, function() ns.PlanView.SetNet(true); ns.PlanView.SetTarget(280); ns.ProfessionsWindow.Refresh() end)
+screen("professions-plan-not-learned", main, function() ns.ProfessionsWindow.Page("Alchemy") end)
+screen("professions-not-learned", main, function() ns.ProfessionsWindow.Plan(false) end)
 
 -- Empty states: a fresh character with nothing recorded.
 screen("empty-ledger", main, function()

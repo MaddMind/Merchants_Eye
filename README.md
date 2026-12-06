@@ -59,6 +59,13 @@ In game:
   API while OneForAll is on (WoW: Forever's own client data, read live, nothing copied); without it,
   from the recipes your own profession windows have listed. Skills are read at each login; known
   recipes when a profession window opens; trainer fees when a trainer's window opens.
+  **Skill-up plan** (button on a profession's page): from your skill to a target (your cap by
+  default), the recipe that costs least per skill point at each step at today's prices: a craft's
+  cost over its chance of a point, plus a recipe's learning cost spread over the points it can still
+  give. Steps show the skill range, crafts, cost and what to learn (trainer fee, vendor or AH
+  pattern); the side shows totals, what the crafts sell for, what to buy after what you own, and the
+  nearest place you know to learn each recipe. "Count what the crafts sell for" picks crafts that
+  sell back for their cost as free points. "Add all to list" puts every step on the shopping list.
 - Watchlist (`/meye watch`, or the Watchlist tab): pick items and Eye records their lowest price and
   how many are listed at every auction house scan and every search of them. For each item it shows
   a weekday table (lowest price, listed, sold a day from drops in stock) and, after looks on at least

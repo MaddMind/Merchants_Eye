@@ -43,6 +43,7 @@ Eye\Professions\ProfessionInfo.lua
 Eye\Professions\RecipeBook.lua
 Eye\Professions\Skills.lua
 Eye\Professions\ProfessionView.lua
+Eye\Professions\Planner.lua
 Core\UI\RowFormat.lua
 Core\Integrations\AHledgerSource.lua
 Core\Integrations\AuctionatorSource.lua
@@ -72,6 +73,7 @@ Eye\Vendor\RestockWindow.lua
 Eye\Vendor\FlipsWindow.lua
 Eye\Bags\InventoryWindow.lua
 Eye\Watch\WatchWindow.lua
+Eye\Professions\PlanView.lua
 Eye\Professions\ProfessionsWindow.lua
 Core\UI\Settings.lua
 Core\UI\MainWindow.lua
