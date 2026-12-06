@@ -79,7 +79,7 @@ end
 -- The module each command belongs to; a switched-off module's commands say so instead.
 local NEEDS = { list = "shopping", shopping = "shopping", ["list reset"] = "shopping",
   ledger = "ledger", ["ledger reset"] = "ledger", bags = "bags", appraise = "bags", crates = "bags",
-  inventory = "bags", inv = "bags", restock = "vendor", flips = "vendor" }
+  inventory = "bags", inv = "bags", restock = "vendor", flips = "vendor", professions = "professions", profs = "professions" }
 local function needs(msg)
   if NEEDS[msg] then return NEEDS[msg] end
   if msg:match("^tooltip") then return "tooltip" end
@@ -135,6 +135,8 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     ns.RestockWindow.Toggle()
   elseif msg == "flips" then
     ns.FlipsWindow.Toggle()
+  elseif msg == "professions" or msg == "profs" then
+    ns.ProfessionsWindow.Toggle()
   elseif msg == "list reset" then
     ns.ListWindow.ResetPosition()
     ns.Print("shopping list window will dock beside the auction house again")
@@ -187,6 +189,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

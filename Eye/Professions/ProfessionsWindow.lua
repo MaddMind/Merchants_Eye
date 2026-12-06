@@ -1,0 +1,488 @@
+-- Professions tab: every profession, your characters' skill in each, and per profession the full
+-- recipe list with each recipe's colour at your skill, what a craft costs and makes at today's AH
+-- prices, and how it is learned (trainer fee, vendors that sell the pattern, the pattern's AH price).
+-- A sidebar picks the page: Overview (your professions, all professions, nearest trainers you have
+-- visited) or one profession. Recipes come from Eye/Professions/RecipeBook.lua, skills from
+-- Eye/Professions/Skills.lua, trainers from Eye/Professions/Trainers.lua.
+-- Opened by /meye professions and the main window's Professions tab.
+local _, ns = ...
+local W = ns.Widgets
+local PW = {}
+ns.ProfessionsWindow = PW
+
+local WIDTH, HEIGHT = 860, 520
+local SIDE_W = 150
+local DETAIL_W = 240
+local frame
+local page, group, filter, sel = "overview", "skillup", "", nil
+local GROUPS = { { "skillup", "Skill-up" }, { "known", "Known" }, { "unlearned", "Not learned" }, { "all", "All" } }
+
+local PI = function() return ns.ProfessionInfo end
+local money = W.Money
+local function dim(s) return "|cff888888" .. s .. "|r" end
+local function rgb(c, s) return string.format("|cff%02x%02x%02x%s|r", c[1] * 255, c[2] * 255, c[3] * 255, s) end
+local C = ns.RowFormat and ns.RowFormat.COLORS or { good = { 0.3, 0.9, 0.3 }, bad = { 1, 0.3, 0.3 }, warn = { 1, 0.7, 0.2 } }
+local function signed(c) if not c then return dim("?") end; return rgb(c >= 0 and C.good or C.bad, (c >= 0 and "+" or "-") .. money(math.abs(c))) end
+
+local function me() return ns.LedgerRecorder and ns.LedgerRecorder.Who() or nil end
+local function market() return ns.Faction.CurrentKey() end
+local function faction() return ns.Faction.Current() or "Neutral" end
+-- Characters whose holdings and skills count here: the ones on this market (all while unknown).
+local function sameMarket(_, c)
+  local m = market()
+  return not m or type(c) ~= "table" or not c.market or c.market == m
+end
+
+local function myProf(prof) return ns.Skills.Get(ns.db.profs, me(), prof) end
+
+-- The pricing and learning context for the profession views.
+local function context(prof)
+  local now = time()
+  local s = ns.db.settings.profit
+  local mine = myProf(prof)
+  local owned = {}
+  for _, it in ipairs(ns.Holdings.Items(ns.db.holdings, function(who, c) return ns.Faction.Of(who, c) == market() or not market() end)) do
+    owned[it.id] = it.bags + it.bank + it.mail
+  end
+  return {
+    skill = mine and mine.skill or nil,
+    known = mine and mine.known or nil,
+    colours = mine and mine.colours or nil,
+    prices = ns.Market.CraftPrices(now, s.saleBasis, ns.Vendor.Price),
+    feeBps = s.feeBps,
+    trainers = ns.Trainers.Known(ns.db, faction()),
+    merchants = ns.Merchants.Known(),
+    patternPrice = function(id) return ns.Market.BuyPrice(ns.Market.Quote(id, now)) end,
+    owned = function(id) return owned[id] end,
+  }
+end
+
+-- Map pins: the same opt-in pin as the Vendor Flips tab; nothing points the way unless clicked.
+local function canPin() return ns.FlipsWindow and ns.FlipsWindow.CanPin and ns.FlipsWindow.CanPin() end
+local function pin(place, who)
+  if not (place and place.map and place.x and place.y and canPin()) then return false end
+  local ok = pcall(function()
+    if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(place.map) then error("no pins on this map") end
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(place.map, place.x, place.y))
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+  end)
+  ns.Print(ok and ("map pin set at " .. (who or "there") .. (place.zone and (", " .. place.zone) or "")) or "the game would not put a pin on that map")
+  return ok
+end
+
+-- Pieces ------------------------------------------------------------------------------------------
+
+-- A gold section title with a thin line under it (the main window's W.Heading when it has one).
+local function heading(parent, text)
+  if W.Heading then return W.Heading(parent, text) end
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetHeight(20)
+  f.text = W.Text(f, "GameFontNormal"); f.text:SetPoint("LEFT", 2, 0); f.text:SetText(text)
+  f.line = f:CreateTexture(nil, "ARTWORK"); f.line:SetColorTexture(0.8, 0.65, 0.3, 0.35)
+  f.line:SetPoint("BOTTOMLEFT", 0, 0); f.line:SetPoint("BOTTOMRIGHT", 0, 0); f.line:SetHeight(1)
+  function f:SetText(t) self.text:SetText(t) end
+  return f
+end
+
+-- A tile: icon, title and a grey line under it; click does onClick.
+local function card(parent, w, h, onClick)
+  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  b:SetSize(w, h)
+  if b.SetBackdrop then
+    b:SetBackdrop(W.EDGE); b:SetBackdropColor(W.BOX[1], W.BOX[2], W.BOX[3], 1); b:SetBackdropBorderColor(0.35, 0.35, 0.4, 1)
+  end
+  b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 3, -3); b.hl:SetPoint("BOTTOMRIGHT", -3, 3)
+  b.hl:SetColorTexture(1, 0.82, 0, 0.08)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(h - 12, h - 12); b.icon:SetPoint("LEFT", 6, 0)
+  b.title = W.Text(b, "GameFontNormal"); b.title:SetPoint("TOPLEFT", h, -6); b.title:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+  b.sub = W.Text(b, "GameFontHighlightSmall"); b.sub:SetPoint("TOPLEFT", h, -22); b.sub:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+  b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
+  function b:Set(icon, title, sub)
+    self.icon:SetTexture(icon); W.Fit(self.title, title); W.Fit(self.sub, sub or "")
+  end
+  return b
+end
+
+-- The sidebar: Overview, then each profession; the picked one is lit.
+local function navButton(parent, i, key, label, icon)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetHeight(22)
+  b:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -8 - (i - 1) * 24)
+  b:SetPoint("RIGHT", parent, "RIGHT", -6, 0)
+  b.sel = b:CreateTexture(nil, "BACKGROUND"); b.sel:SetAllPoints(); b.sel:SetColorTexture(1, 0.82, 0, 0.15); b.sel:Hide()
+  b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.08)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 3, 0); b.icon:SetTexture(icon)
+  b.text = W.Text(b, "GameFontHighlightSmall"); b.text:SetPoint("LEFT", 26, 0); b.text:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+  b.text:SetText(label)
+  b.key = key
+  b:SetScript("OnClick", function() PW.Page(key) end)
+  return b
+end
+
+-- The Overview page --------------------------------------------------------------------------------
+
+local CARD_W, CARD_H, PER_ROW = 160, 40, 4
+local function drawOverview()
+  local o = frame.overview
+  local who = me()
+  local mine = {}
+  local c = who and ns.db.profs[who]
+  for name, p in pairs(c and c.list or {}) do mine[#mine + 1] = { name = name, p = p } end
+  table.sort(mine, function(a, b)
+    local x, y = PI().Get(a.name), PI().Get(b.name)
+    return (x and x.order or 99) < (y and y.order or 99)
+  end)
+  o.mineHead:SetText(who and ("Your professions: " .. ns.Skills.Name(who)) or "Your professions")
+  for i, b in ipairs(o.mine) do
+    local m = mine[i]
+    if m then
+      local info = PI().Get(m.name)
+      local n, k = ns.ProfessionView.Count(ns.RecipeBook.Recipes(m.name), m.p.known)
+      local sub = "Skill " .. (m.p.skill or "?") .. "/" .. (m.p.max or "?")
+      if info and info.kind ~= "gather" and m.p.known then sub = sub .. "  |  " .. k .. " known" end
+      b:Set(info and info.icon, m.name, sub); b.key = m.name; b:Show()
+    else b:Hide() end
+  end
+  o.none:SetShown(#mine == 0)
+  local rows = math.max(1, math.ceil(#mine / PER_ROW))
+  o.allHead:ClearAllPoints()
+  o.allHead:SetPoint("TOPLEFT", o, "TOPLEFT", 0, -(28 + rows * (CARD_H + 6) + 8))
+  o.allHead:SetPoint("RIGHT", o, "RIGHT", 0, 0)
+  for i, b in ipairs(o.all) do
+    local info = PI().LIST[i]
+    local n = #ns.RecipeBook.Recipes(info.name)
+    local best = ns.Skills.Who(ns.db.profs, info.name, sameMarket)[1]
+    local bits = {}
+    if n > 0 then bits[#bits + 1] = n .. (n == 1 and " recipe" or " recipes") end
+    if best then bits[#bits + 1] = ns.Skills.Name(best.who) .. " " .. (best.skill or "?") end
+    if #bits == 0 then bits[1] = info.kind == "gather" and "Gathering" or "No recipes yet" end
+    b:Set(info.icon, info.name, table.concat(bits, "  |  ")); b.key = info.name
+  end
+  -- Trainers you have visited, nearest first.
+  local near = ns.Trainers.Nearest(ns.Trainers.Known(ns.db, faction()), nil, ns.Merchants.Where())
+  for i, r in ipairs(o.trainers) do
+    local t = near[i] and near[i].trainer
+    if t then
+      local info = PI().Get(t.prof)
+      r.icon:SetTexture(info and info.icon)
+      W.Fit(r.text, (t.prof or "?") .. "  " .. dim((t.name or "?") .. (t.zone and (", " .. t.zone) or "")))
+      r.place = t; r:Show()
+    else r:Hide() end
+  end
+  o.noTrainers:SetShown(#near == 0)
+end
+
+local function buildOverview(parent)
+  local o = CreateFrame("Frame", nil, parent)
+  o:SetAllPoints()
+  o.mineHead = heading(o, "Your professions")
+  o.mineHead:SetPoint("TOPLEFT", o, "TOPLEFT", 0, 0); o.mineHead:SetPoint("RIGHT", o, "RIGHT", 0, 0)
+  o.mine = {}
+  for i = 1, 8 do
+    local b = card(o, CARD_W, CARD_H, function(self) PW.Page(self.key) end)
+    b:SetPoint("TOPLEFT", o, "TOPLEFT", ((i - 1) % PER_ROW) * (CARD_W + 6), -28 - math.floor((i - 1) / PER_ROW) * (CARD_H + 6))
+    o.mine[i] = b
+  end
+  o.none = W.Text(o, "GameFontDisableSmall"); o.none:SetPoint("TOPLEFT", o, "TOPLEFT", 4, -40)
+  o.none:SetText("No professions seen on this character yet: they are read at login.")
+  o.allHead = heading(o, "All professions")
+  o.all = {}
+  for i = 1, #ns.ProfessionInfo.LIST do
+    local b = card(o, CARD_W, CARD_H, function(self) PW.Page(self.key) end)
+    b:SetPoint("TOPLEFT", o.allHead, "BOTTOMLEFT", ((i - 1) % PER_ROW) * (CARD_W + 6), -8 - math.floor((i - 1) / PER_ROW) * (CARD_H + 6))
+    o.all[i] = b
+  end
+  o.trainHead = heading(o, "Nearest trainers you have visited")
+  o.trainHead:SetPoint("TOPLEFT", o.allHead, "BOTTOMLEFT", 0, -(8 + 3 * (CARD_H + 6) + 6))
+  o.trainHead:SetPoint("RIGHT", o, "RIGHT", 0, 0)
+  o.trainers = {}
+  local half = math.floor((PER_ROW * (CARD_W + 6) - 6) / 2)
+  for i = 1, 6 do
+    local r = CreateFrame("Button", nil, o)
+    r:SetSize(half - 4, 18)
+    r:SetPoint("TOPLEFT", o.trainHead, "BOTTOMLEFT", ((i - 1) % 2) * half, -6 - math.floor((i - 1) / 2) * 20)
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 1, 1, 0.08)
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(16, 16); r.icon:SetPoint("LEFT", 2, 0)
+    r.text = W.Text(r, "GameFontHighlightSmall"); r.text:SetPoint("LEFT", 22, 0); r.text:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r:SetScript("OnClick", function(self) pin(self.place, self.place and self.place.name) end)
+    r:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.place and self.place.name or "?")
+      if canPin() and self.place and self.place.x then GameTooltip:AddLine("Click: put a map pin here", 1, 1, 1) end
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    o.trainers[i] = r
+  end
+  o.noTrainers = W.Text(o, "GameFontDisableSmall")
+  o.noTrainers:SetPoint("TOPLEFT", o.trainHead, "BOTTOMLEFT", 4, -8)
+  o.noTrainers:SetText("None yet: open a profession trainer's window and Eye notes what it teaches and for how much.")
+  return o
+end
+
+-- A profession page -------------------------------------------------------------------------------
+
+local function recipeName(row)
+  local r = row.recipe
+  local c = row.colour and ns.ProfessionInfo.COLOURS[row.colour]
+  local name = r.name or (r.itemID and ns.Items.Label(r.itemID)) or ("Recipe " .. r.spellID)
+  if c then return rgb(c, name) end
+  return name
+end
+
+local COLUMNS = {
+  { key = "name", label = "Recipe", width = 110, fit = true, text = recipeName, sort = function(row) return (row.recipe.name or ""):lower() end },
+  { key = "learn", label = "Lvl", width = 28, justify = "RIGHT", text = function(row) return row.recipe.learnedAt and tostring(row.recipe.learnedAt) or dim("?") end,
+    sort = function(row) return row.recipe.learnedAt or 1e9 end },
+  { key = "cost", label = "Cost", width = 66, justify = "RIGHT", text = function(row) return row.cost and money(row.cost) or dim("?") end,
+    sort = function(row) return row.cost or 1e12 end },
+  { key = "profit", label = "Profit", width = 72, justify = "RIGHT", text = function(row) return row.profit and signed(row.profit) or dim("--") end,
+    sort = function(row) return row.profit or -1e12 end },
+}
+
+local function drawDetail()
+  local d = frame.detail
+  local row = sel
+  for _, r in ipairs(d.rows) do r:Hide() end
+  d.add:SetShown(row ~= nil and #(row and row.recipe.reagents or {}) > 0)
+  d.pin:Hide()
+  if not row then
+    d.icon:SetTexture(nil); d.name:SetText(dim("Pick a recipe")); d.colours:SetText(""); d.status:SetText("")
+    return
+  end
+  local r = row.recipe
+  d.icon:SetTexture(r.itemID and W.Icon(r.itemID) or PI().Get(r.prof) and PI().Get(r.prof).icon)
+  W.Fit(d.name, recipeName(row))
+  local th = ns.ProfessionView.Thresholds(r)
+  W.Fit(d.colours, th and ("Skill colours: " .. th) or dim("Skill colours not known"))
+  local lines = {}
+  local _, mats = ns.ProfessionView.Materials(r, frame.ctx)
+  for _, m in ipairs(mats) do
+    local nm = ns.Items.Label(m.id) or m.name or ("Item " .. m.id)
+    local have = m.have and m.have > 0 and dim(" (" .. m.have .. ")") or ""
+    lines[#lines + 1] = { m.qty .. "x " .. nm .. have, m.unit and money(m.unit * m.qty) or dim("?") }
+  end
+  if #mats == 0 then lines[#lines + 1] = { dim("Materials not known"), "" } end
+  lines[#lines + 1] = { "Materials", row.cost and money(row.cost) or dim("?") }
+  if r.itemID then lines[#lines + 1] = { "Sells for, after the cut", row.value and money(row.value) or dim("no price") } end
+  if row.profit then lines[#lines + 1] = { "Profit a craft", signed(row.profit) } end
+  local l = row.learn
+  if l.kind == "known" then
+    lines[#lines + 1] = { "Learned", "yes" }
+  elseif l.kind == "start" then
+    lines[#lines + 1] = { "Learned", "from the start" }
+  elseif l.kind == "trainer" then
+    lines[#lines + 1] = { "Trainer fee", l.cost and money(l.cost) or dim("visit a trainer") }
+    if l.trainer then lines[#lines + 1] = { "At", (l.trainer.name or "?") .. (l.trainer.zone and (", " .. l.trainer.zone) or "") } end
+  else
+    if l.vendors and l.vendors[1] then
+      local v = l.vendors[1]
+      lines[#lines + 1] = { "Pattern at " .. (v.merchant.name or "?"), money(v.price) }
+      if v.merchant.zone then lines[#lines + 1] = { "In", v.merchant.zone } end
+    end
+    lines[#lines + 1] = { "Pattern on the AH", l.ah and money(l.ah) or dim("none seen") }
+  end
+  local others = {}
+  for _, w in ipairs(ns.Skills.Who(ns.db.profs, r.prof, sameMarket)) do
+    local p = ns.Skills.Get(ns.db.profs, w.who, r.prof)
+    if w.who ~= me() and p and p.known and p.known[r.spellID] then others[#others + 1] = ns.Skills.Name(w.who) end
+  end
+  if #others > 0 then lines[#lines + 1] = { "Also known by", table.concat(others, ", ") } end
+  for i, x in ipairs(lines) do
+    local vr = d.rows[i]
+    if vr then vr:Set(x[1], x[2]); vr:Show() end
+  end
+  -- A map pin to where it is learned, when that place is known (opt-in, on click).
+  local place = (l.kind == "trainer" and l.trainer) or (l.vendors and l.vendors[1] and l.vendors[1].merchant) or nil
+  if place and place.map and place.x and canPin() then
+    d.pin.place = place; d.pin:Show()
+  end
+  d.status:SetText("")
+end
+
+local function drawProfession()
+  local p = frame.prof
+  local info = PI().Get(page)
+  local mine = myProf(page)
+  frame.ctx = context(page)
+  p.icon:SetTexture(info and info.icon)
+  p.name:SetText(page)
+  local recipes = ns.RecipeBook.Recipes(page)
+  local n, k = ns.ProfessionView.Count(recipes, mine and mine.known)
+  local bits = {}
+  if mine then
+    local rank = ns.ProfessionInfo.RankFor(mine.max)
+    bits[#bits + 1] = "Skill " .. (mine.skill or "?") .. "/" .. (mine.max or "?") .. (rank and (" (" .. rank.name .. ")") or "")
+  else
+    bits[#bits + 1] = "Not learned on this character"
+  end
+  if n > 0 then bits[#bits + 1] = (mine and mine.known and (k .. " of ") or "") .. n .. " recipes" end
+  local also = {}
+  for _, w in ipairs(ns.Skills.Who(ns.db.profs, page, sameMarket)) do
+    if w.who ~= me() then also[#also + 1] = ns.Skills.Name(w.who) .. " " .. (w.skill or "?") end
+  end
+  if #also > 0 then bits[#bits + 1] = "Also: " .. table.concat(also, ", ") end
+  W.Fit(p.sub, table.concat(bits, "  |  "))
+
+  local rows = ns.ProfessionView.Rows(recipes, frame.ctx)
+  local shown, counts, picked = {}, {}, nil
+  local needle = filter:lower()
+  for _, g in ipairs(GROUPS) do counts[g[1]] = 0 end
+  for _, row in ipairs(rows) do
+    for _, g in ipairs(GROUPS) do if ns.ProfessionView.InGroup(row, g[1], frame.ctx.skill) then counts[g[1]] = counts[g[1]] + 1 end end
+    if ns.ProfessionView.InGroup(row, group, frame.ctx.skill)
+      and (needle == "" or (row.recipe.name or ""):lower():find(needle, 1, true)) then shown[#shown + 1] = row end
+    if sel and sel.recipe.spellID == row.recipe.spellID then picked = row end
+  end
+  sel = picked
+  for _, g in ipairs(GROUPS) do p.groups:Label(g[1], g[2] .. " (" .. counts[g[1]] .. ")") end
+  p.groups:Select(group)
+  local empty
+  if #rows == 0 then
+    empty = ns.RecipeBook.HasOneForAll() and "No recipes for this profession"
+      or "No recipes seen yet: open its window once"
+  elseif group == "skillup" and not mine then
+    empty = "Not learned on this character"
+  elseif filter ~= "" then
+    empty = "Nothing matches \"" .. filter .. "\""
+  else
+    empty = "None here"
+  end
+  p.list:SetEmpty(empty)
+  p.list:SetRows(shown)
+  drawDetail()
+  return shown
+end
+
+local function buildProfession(parent)
+  local p = CreateFrame("Frame", nil, parent)
+  p:SetAllPoints()
+  p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(30, 30); p.icon:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
+  p.name = W.Text(p, "GameFontNormalLarge"); p.name:SetPoint("TOPLEFT", p, "TOPLEFT", 38, 0)
+  p.search = W.Search(p, 130, "Search recipes", function(t) PW.SetFilter(t) end)
+  p.search:SetPoint("TOPRIGHT", p, "TOPRIGHT", -4, -2)
+  p.sub = W.Text(p, "GameFontHighlightSmall"); p.sub:SetPoint("TOPLEFT", p, "TOPLEFT", 38, -18); p.sub:SetPoint("RIGHT", p.search, "LEFT", -10, 0)
+
+  p.list = W.Table(p, { columns = COLUMNS, sort = "learn",
+    icon = function(row) return row.recipe.itemID and W.Icon(row.recipe.itemID) or nil end,
+    item = function(row) return row.recipe.itemID end,
+    onClick = function(row) PW.Select(row) end,
+    selected = function(row) return sel ~= nil and sel.recipe.spellID == row.recipe.spellID end })
+  p.list:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -62)
+  p.list:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -(DETAIL_W + 8), 0)
+  p.groups = W.BoxTabs(p.list, GROUPS, 50, function(k) PW.Group(k) end)
+
+  local db = W.Box(p)
+  db:SetPoint("TOPLEFT", p.list, "TOPRIGHT", 8, 0)
+  db:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
+  local d = { rows = {} }
+  frame.detail = d
+  d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(30, 30); d.icon:SetPoint("TOPLEFT", 10, -10)
+  d.name = W.Text(db, "GameFontNormal"); d.name:SetPoint("TOPLEFT", 46, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  d.colours = W.Text(db, "GameFontHighlightSmall"); d.colours:SetPoint("TOPLEFT", 46, -28); d.colours:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  for i = 1, 14 do
+    local r = W.ValueRow(db)
+    r:SetPoint("TOPLEFT", db, "TOPLEFT", 10, -50 - (i - 1) * 17); r:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+    r:Hide(); d.rows[i] = r
+  end
+  d.add = W.Button(db, "Add to list", 100, function() PW.AddToList() end)
+  d.add:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 10, 10)
+  d.pin = W.Button(db, "Map pin", 80, function(self) pin(self.place, self.place and self.place.name) end)
+  d.pin:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", -10, 10)
+  d.status = W.Text(db, "GameFontHighlightSmall"); d.status:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 36)
+  d.status:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  return p
+end
+
+-- Puts the picked recipe's materials for one craft on the shopping list.
+function PW.AddToList()
+  local row = sel
+  if not (row and frame) then return end
+  local r = row.recipe
+  local name, crafts = ns.Lists.AddRecipe(ns.db.lists, ns.Lists.DEFAULT, { recipeID = r.spellID, outputID = r.itemID, crafts = 1,
+    reagents = r.reagents }, time())
+  frame.detail.status:SetText(crafts .. (crafts == 1 and " craft" or " crafts") .. " on \"" .. name .. "\"")
+  if ns.ListWindow and ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
+end
+
+-- Window ------------------------------------------------------------------------------------------
+
+function PW.Refresh()
+  if not frame then return end
+  for _, b in ipairs(frame.nav) do b.sel:SetShown(b.key == page) end
+  local overview = page == "overview"
+  frame.overview:SetShown(overview)
+  frame.prof:SetShown(not overview)
+  if overview then return drawOverview() end
+  return drawProfession()
+end
+
+function PW.Page(key)
+  key = key or "overview"
+  if key ~= "overview" and not PI().Get(key) then key = "overview" end
+  if key ~= page then sel, filter = nil, ""; if frame then frame.prof.search:SetText("") end end
+  page = key
+  -- A profession you have opens on its skill-up recipes; one you don't on all of them.
+  if key ~= "overview" then group = myProf(key) and "skillup" or "all" end
+  if frame then frame.prof.list.offset = 0; PW.Refresh() end
+end
+function PW.Current() return page end
+function PW.Select(row) sel = row; if frame then frame.prof.list:Draw(); drawDetail() end end
+function PW.Group(k) group = k or "all"; if frame then frame.prof.list.offset = 0; PW.Refresh() end end
+function PW.SetFilter(t) filter = t or ""; if frame and page ~= "overview" then frame.prof.list.offset = 0; PW.Refresh() end end
+
+local function build()
+  frame = W.Panel("MerchantsEyeProfessions", UIParent)
+  frame:SetSize(WIDTH, HEIGHT)
+  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  frame:SetFrameStrata("HIGH")
+  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+  frame:SetClampedToScreen(true)
+  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeProfessions") end
+  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.title = W.Text(frame, "GameFontNormal")
+  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
+  frame.title:SetText("Professions")
+
+  local side = W.Box(frame)
+  side:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -14)
+  side:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
+  side:SetWidth(SIDE_W)
+  frame.nav = { navButton(side, 1, "overview", "Overview", "Interface\\Icons\\INV_Misc_Book_09") }
+  for i, p in ipairs(ns.ProfessionInfo.LIST) do frame.nav[#frame.nav + 1] = navButton(side, i + 1, p.name, p.name, p.icon) end
+
+  local body = CreateFrame("Frame", nil, frame)
+  body:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
+  body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
+  frame.overview = buildOverview(body)
+  frame.prof = buildProfession(body)
+
+  frame.sub = W.Text(frame, "GameFontDisableSmall")
+  frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
+  frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+  frame:SetScript("OnShow", function() PW.Refresh() end)
+end
+
+local function footer()
+  if not frame then return end
+  local src = ns.RecipeBook.HasOneForAll() and "Recipes and skill colours from OneForAll (WoW: Forever's own data)"
+    or "Recipes from your profession windows (turn on OneForAll for every recipe and its skill colours)"
+  frame.sub:SetText(src .. ". Costs at today's AH prices.")
+end
+
+function PW.Show()
+  if not frame then build() end
+  footer()
+  frame:Show()
+  local ok, err = pcall(PW.Refresh)
+  if not ok then ns.Diagnostics.Record("professions", err) end
+end
+function PW.Hide() if frame then frame:Hide() end end
+function PW.IsShown() return frame ~= nil and frame:IsShown() end
+function PW.Toggle() if PW.IsShown() then PW.Hide() else PW.Show() end end
+
+return PW

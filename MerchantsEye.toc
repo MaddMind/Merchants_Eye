@@ -39,6 +39,10 @@ Core\Services\Disenchant.lua
 Eye\Bags\Holdings.lua
 Core\Services\Versions.lua
 Eye\Watch\Watch.lua
+Eye\Professions\ProfessionInfo.lua
+Eye\Professions\RecipeBook.lua
+Eye\Professions\Skills.lua
+Eye\Professions\ProfessionView.lua
 Core\UI\RowFormat.lua
 Core\Integrations\AHledgerSource.lua
 Core\Integrations\AuctionatorSource.lua
@@ -51,6 +55,8 @@ Eye\Ledger\LedgerRecorder.lua
 Eye\Bags\HoldingsRecorder.lua
 Core\Integrations\VersionRecorder.lua
 Eye\Watch\WatchRecorder.lua
+Eye\Professions\Trainers.lua
+Eye\Professions\ProfessionRecorder.lua
 Core\Integrations\PublicAPI.lua
 Core\Integrations\TSMStandIn.lua
 Eye\Crafting\RecipeColumn.lua
@@ -66,6 +72,7 @@ Eye\Vendor\RestockWindow.lua
 Eye\Vendor\FlipsWindow.lua
 Eye\Bags\InventoryWindow.lua
 Eye\Watch\WatchWindow.lua
+Eye\Professions\ProfessionsWindow.lua
 Core\UI\Settings.lua
 Core\UI\MainWindow.lua
 Hand\Core\Config.lua

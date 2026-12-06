@@ -34,7 +34,7 @@ auction house window, is part of this addon since 0.5.
 
 In game:
 - One Merchant's Eye window in Merchant's Hand's style, with tabs on its top edge: Shopping,
-  Ledger, Restock, Vendor Flips, Bags, Inventory and Watchlist, plus a Settings button. Lists sit in boxes with their own tabs and
+  Ledger, Restock, Vendor Flips, Bags, Inventory, Watchlist and Professions, plus a Settings button. Lists sit in boxes with their own tabs and
   counts, a search box, columns you click to sort, and a detail box for the row you pick.
   Open it with the minimap button (right-click: settings; drag to move it), the game's addon menu,
   or `/meye open`. It remembers the last tab and where you dragged it. The shopping list still
@@ -49,6 +49,16 @@ In game:
   Confirm pays it. Purchases waiting in the mailbox count as owned. A material you can craft gets a Craft tick: ticked, the list shows that
   material's own materials (indented) to buy instead. It starts ticked when crafting it is cheaper
   than buying it, and your choice is remembered per recipe. `/meye list reset` forgets where you dragged it.
+- Professions (`/meye professions`, or the Professions tab): a sidebar with an Overview and every
+  profession. The Overview shows this character's professions (skill and recipes known), every
+  profession with its recipe count and your best character in it, and the profession trainers you
+  have visited, nearest first (click one for a map pin). A profession's page lists its recipes in
+  your skill colour (Skill-up, Known, Not learned, All), with the materials' cost at today's prices,
+  the profit a craft makes, and how it is learned: the trainer fee and trainer, or the vendors that
+  sell the pattern and its AH price. Recipes and their skill thresholds come from OneForAll's public
+  API while OneForAll is on (WoW: Forever's own client data, read live, nothing copied); without it,
+  from the recipes your own profession windows have listed. Skills are read at each login; known
+  recipes when a profession window opens; trainer fees when a trainer's window opens.
 - Watchlist (`/meye watch`, or the Watchlist tab): pick items and Eye records their lowest price and
   how many are listed at every auction house scan and every search of them. For each item it shows
   a weekday table (lowest price, listed, sold a day from drops in stock) and, after looks on at least

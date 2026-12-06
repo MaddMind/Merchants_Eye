@@ -10,7 +10,7 @@ Config.SCHEMA = 3
 Config.DEFAULTS = {
   -- Module switches (see Core/Modules.lua); every module on unless switched off.
   modules = { tooltip = true, crafting = true, vendor = true, ledger = true, bags = true, shopping = true,
-    watch = true, buy = true, sell = true, auctions = true },
+    watch = true, professions = true, buy = true, sell = true, auctions = true },
   sources = {
     order = { "ahledger", "auctionator", "auxforever" },
     disabled = {},
@@ -117,6 +117,9 @@ function Config.Load(db)
   db.versions = type(db.versions) == "table" and db.versions or {}
   db.watchlist = type(db.watchlist) == "table" and db.watchlist or {}
   db.watchHist = type(db.watchHist) == "table" and db.watchHist or {}
+  db.profs = type(db.profs) == "table" and db.profs or {}       -- character -> professions (Eye/Professions/Skills.lua)
+  db.recipes = type(db.recipes) == "table" and db.recipes or {} -- recipes seen in profession windows
+  db.trainers = type(db.trainers) == "table" and db.trainers or {} -- faction -> trainer key -> trainer
   return db
 end
 

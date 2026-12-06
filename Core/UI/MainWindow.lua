@@ -1,4 +1,4 @@
--- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Vendor Flips, Bags, Inventory and Watchlist. Each tab is the
+-- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Vendor Flips, Bags, Inventory, Watchlist and Professions. Each tab is the
 -- existing window's frame, embedded in the host's body (its own border, title, close button and
 -- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
 -- every button, slash command and auto-open keeps working and lands on the right tab.
@@ -11,7 +11,6 @@ ns.MainWindow = MW
 local WIDTH, HEIGHT = 860, 584 -- as wide as Merchant's Hand; taller by the banner
 local HEADER = 58 -- the banner with the emblem, title and market (the tabs sit on the window's top edge)
 local TOP = HEADER + 8 -- where a tab's frame starts (its own title row, hidden, keeps room for a search box)
-local TAB_W = 112 -- seven tabs fit along the window's width
 local host, active
 local tabs = {
   { key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Note_01", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
@@ -21,7 +20,9 @@ local tabs = {
   { key = "bags", label = "Bags", icon = "Interface\\Icons\\INV_Misc_Bag_08", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
   { key = "inventory", label = "Inventory", icon = "Interface\\Icons\\INV_Box_01", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory", module = "bags" },
   { key = "watch", label = "Watchlist", icon = "Interface\\Icons\\INV_Misc_Spyglass_02", mod = "WatchWindow", show = "Show", frame = "MerchantsEyeWatch", module = "watch" },
+  { key = "professions", label = "Professions", icon = "Interface\\Icons\\Trade_Alchemy", mod = "ProfessionsWindow", show = "Show", frame = "MerchantsEyeProfessions", module = "professions" },
 }
+local TAB_W = math.floor((WIDTH - 28) / #tabs) - 2 -- every tab fits along the window's width
 local byKey, original = {}, {}
 local listAlone = false -- the shopping list is up as its own window (beside the AH)
 for _, t in ipairs(tabs) do byKey[t.key] = t end

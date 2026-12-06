@@ -34,6 +34,8 @@ Modules.Register({ id = "shopping", area = "Eye", label = "Shopping list",
   desc = "Materials for listed recipes, live AH prices and buying" })
 Modules.Register({ id = "watch", area = "Eye", label = "Watchlist",
   desc = "Price and stock of chosen items at each scan, and the weekdays they sell most" })
+Modules.Register({ id = "professions", area = "Eye", label = "Professions",
+  desc = "Each character's professions, recipes and trainers, and a skill-up plan priced from the AH" })
 Modules.Register({ id = "buy", area = "Hand", label = "Hand: Search & Buy",
   desc = "Merchant's Hand's auction house search, filters and buying, and the shopping list's Buy buttons" })
 Modules.Register({ id = "sell", area = "Hand", label = "Hand: Sell",
