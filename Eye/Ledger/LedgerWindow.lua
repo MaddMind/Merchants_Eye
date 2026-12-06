@@ -222,8 +222,8 @@ local function build()
   frame:SetClampedToScreen(true)
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeLedger") end
 
-  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.close = W.CloseButton(frame)
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Ledger")

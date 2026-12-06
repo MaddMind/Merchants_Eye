@@ -37,6 +37,12 @@ local COLUMNS = {
 }
 
 -- Latest gold per character, from the ledger's gold log.
+-- The overview's cards: where, how it reads, icon.
+local PLACE_CARDS = {
+  { "bags", "in bags", "Interface\\Icons\\INV_Misc_Bag_08" }, { "bank", "in the bank", "Interface\\Icons\\INV_Box_02" },
+  { "mail", "in the mail", "Interface\\Icons\\INV_Letter_15" }, { "ah", "on the AH", "Interface\\Icons\\INV_Misc_Coin_02" },
+}
+
 local function goldByChar()
   local out, total = {}, 0
   for who, list in pairs(ns.db.gold or {}) do
@@ -53,8 +59,26 @@ local function drawDetail(totalValue, gold)
   frame.totals[2]:Set("Gold, " .. (ns.Faction.Current() or ns.Faction.DEFAULT) .. " characters", money(gold))
   frame.totals[3]:Set("Net worth", money(totalValue + gold), 1, 0.82, 0)
   for _, r in ipairs(d.rows) do r:Hide() end
+  frame.overview:SetShown(sel == nil)
   if not sel then
-    d.icon:SetTexture(nil); d.name:SetText("|cff888888Pick an item|r"); d.state:SetText("")
+    d.icon:SetTexture(nil); d.name:SetText(""); d.state:SetText("")
+    local byPlace = { bags = 0, bank = 0, mail = 0, ah = 0 }
+    local items = frame.items or {}
+    for _, it in ipairs(items) do
+      for place in pairs(byPlace) do byPlace[place] = byPlace[place] + (it.unit or 0) * (it[place] or 0) end
+    end
+    local cards = {}
+    for _, pl in ipairs(PLACE_CARDS) do
+      local n = frame.counts and frame.counts[pl[1]] or 0
+      cards[#cards + 1] = { pl[3], money(byPlace[pl[1]]), n .. (n == 1 and " item " or " items ") .. pl[2] }
+    end
+    local sorted = {}
+    for _, it in ipairs(items) do if it.value then sorted[#sorted + 1] = it end end
+    table.sort(sorted, function(a, b) return a.value > b.value end)
+    local top = {}
+    for i = 1, math.min(5, #sorted) do top[i] = { icon(sorted[i].id), W.Quality(sorted[i].name, sorted[i].quality), money(sorted[i].value) } end
+    frame.overview:Set({ title = "Where your worth sits", cards = cards, topTitle = "Worth the most", top = top,
+      hint = "Pick an item to see which character holds it, and where." })
     return
   end
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
@@ -95,6 +119,7 @@ function IW.Refresh()
     if sel and sel.id == it.id then picked = it end
   end
   sel = picked -- the picked item with today's counts, or nothing when it is gone
+  frame.items, frame.counts = items, counts
   for _, t in ipairs(SHOWS) do frame.shows:Label(t[1], t[2] .. (counts[t[1]] > 0 and (" (" .. counts[t[1]] .. ")") or "")) end
   frame.shows:Select(show)
   frame.list:SetEmpty(#items == 0 and "Nothing seen yet: log in each character and open its bank and mailbox once"
@@ -120,8 +145,8 @@ local function build()
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:SetClampedToScreen(true)
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeInventory") end
-  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.close = W.CloseButton(frame)
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Inventory")
@@ -149,8 +174,9 @@ local function build()
     r:SetPoint("TOPLEFT", db, "TOPLEFT", 12, -60 - (i - 1) * 18); r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
     r:Hide(); d.rows[i] = r
   end
-  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
-  div:SetPoint("BOTTOMLEFT", 10, 70); div:SetPoint("BOTTOMRIGHT", -10, 70); div:SetHeight(1)
+  frame.overview = W.Overview(db, 78, 4, 5)
+  local div = W.Divider(db)
+  div:SetPoint("BOTTOMLEFT", 10, 70); div:SetPoint("BOTTOMRIGHT", -10, 70)
   frame.totals = {}
   for i = 1, 3 do
     local r = W.ValueRow(db)

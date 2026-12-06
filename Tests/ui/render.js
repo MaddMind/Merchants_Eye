@@ -14,8 +14,13 @@ const path = require('path');
     const svg = fs.readFileSync(path.join(dir, f), 'utf8');
     const m = svg.match(/width="(\d+)" height="(\d+)"/);
     await page.setViewportSize({ width: +m[1], height: +m[2] });
-    await page.setContent(`<html><body style="margin:0;background:#2b2f36">${svg}</body></html>`);
+    // Loaded from a file beside the SVG, so the art it links (file:// PNGs) can load.
+    const html = path.join(dir, f.replace(/\.svg$/, '.html'));
+    fs.writeFileSync(html, `<html><body style="margin:0;background:#2b2f36">${svg}</body></html>`);
+    await page.goto('file://' + html);
+    await page.waitForLoadState('load');
     await page.screenshot({ path: path.join(dir, f.replace(/\.svg$/, '.png')) });
+    fs.unlinkSync(html);
   }
   await browser.close();
   console.log(`rendered ${files.length} screens to ${dir}`);
