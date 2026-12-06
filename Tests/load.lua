@@ -979,6 +979,70 @@ do
   UnitGUID, UnitFactionGroup, C_Map = nil, nil, nil
   check(#ns.Diagnostics.Errors() == 0, "no errors after merchants: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
+-- Professions: skills read at login, the profession window's recipes and a trainer's fees saved.
+do
+  local oldName = UnitName
+  UnitName = function(u) if u == "npc" then return "Georgio Bolero" end return "Thrag" end
+  UnitFactionGroup = function() return "Alliance" end
+  GetProfessions = function() return 1, nil, 3 end
+  GetProfessionInfo = function(i)
+    if i == 1 then return "Alchemy", 0, 120, 150, 0, 0, 171 end
+    if i == 3 then return "Cooking", 0, 40, 75, 0, 0, 185 end
+  end
+  fire("SKILL_LINES_CHANGED")
+  local me = ns.LedgerRecorder.Who()
+  check(ns.Skills.Get(ns.db.profs, me, "Alchemy") and ns.Skills.Get(ns.db.profs, me, "Alchemy").skill == 120
+    and ns.Skills.Get(ns.db.profs, me, "Cooking").max == 75, "skills read from the profession list: " .. tostring(me))
+  -- The profession window: two recipes listed, one learned.
+  local T = C_TradeSkillUI
+  local oldAll, oldInfo, oldSchem, oldBase = T.GetAllRecipeIDs, T.GetRecipeInfo, T.GetRecipeSchematic, T.GetBaseProfessionInfo
+  T.GetAllRecipeIDs = function() return { 501, 502 } end
+  T.GetRecipeInfo = function(id) return { recipeID = id, learned = id == 501, relativeDifficulty = 1, name = id == 501 and "Minor Healing Potion" or "Swiftness Potion" } end
+  T.GetRecipeSchematic = function(id) return { outputItemID = 118 + id - 501, quantityMin = 1, reagentSlotSchematics = {
+    { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 765 } } } } } end
+  T.GetBaseProfessionInfo = function() return { professionName = "Alchemy", skillLevel = 121, maxSkillLevel = 150 } end
+  ns.Professions.Invalidate()
+  fire("TRADE_SKILL_SHOW"); fire("TRADE_SKILL_LIST_UPDATE")
+  local alc = ns.Skills.Get(ns.db.profs, me, "Alchemy")
+  check(alc.skill == 121 and alc.known and alc.known[501] and not alc.known[502], "known recipes saved from the window")
+  check(ns.db.recipes[502] and ns.db.recipes[502].p == "Alchemy" and ns.db.recipes[502].r[1][1] == 765, "unlearned recipe saved with its materials")
+  check(#ns.RecipeBook.Recipes("Alchemy") == 2, "recipe book lists the window's recipes")
+  T.IsTradeSkillLinked = function() return true end
+  T.GetAllRecipeIDs = function() return { 503 } end
+  fire("TRADE_SKILL_SHOW"); fire("TRADE_SKILL_LIST_UPDATE")
+  check(ns.Skills.Get(ns.db.profs, me, "Alchemy").known[501] and not ns.db.recipes[503], "someone else's linked profession is not saved as yours")
+  T.IsTradeSkillLinked = nil
+  T.GetAllRecipeIDs, T.GetRecipeInfo, T.GetRecipeSchematic, T.GetBaseProfessionInfo = oldAll, oldInfo, oldSchem, oldBase
+  -- A trainer: two services with fees; a class trainer is not saved.
+  local services = { { "Swiftness Potion", 1500, "Alchemy", 60 }, { "Journeyman Alchemy", 5000, "Alchemy", 50 } }
+  IsTradeskillTrainer = function() return true end
+  GetNumTrainerServices = function() return #services end
+  GetTrainerServiceInfo = function(i) return services[i][1], "", "available" end
+  GetTrainerServiceCost = function(i) return services[i][2] end
+  GetTrainerServiceSkillReq = function(i) return services[i][3], services[i][4], true end
+  GetTrainerServiceLevelReq = function() return 10 end
+  UnitGUID = function(u) return u == "npc" and "Creature-0-1-0-1-1346-00AB" or nil end
+  fire("TRAINER_SHOW")
+  local tr = ns.db.trainers.Alliance and ns.db.trainers.Alliance["1346"]
+  check(tr and tr.prof == "Alchemy" and tr.teaches["swiftness potion"].cost == 1500 and tr.teaches["swiftness potion"].skill == 60,
+    "trainer saved with its fees and skill needed")
+  check(ns.ProfessionView.Learn(ns.RecipeBook.Get(502), { trainers = ns.db.trainers.Alliance }).cost == 1500, "the fee shows for the recipe")
+  IsTradeskillTrainer = function() return false end
+  UnitGUID = function(u) return u == "npc" and "Creature-0-1-0-1-9999-00AB" or nil end
+  fire("TRAINER_SHOW")
+  check(ns.db.trainers.Alliance["9999"] == nil, "a class trainer is not saved")
+  SlashCmdList.MERCHANTSEYE("professions")
+  check(ns.MainWindow.Active() == "professions", "/meye professions opens the Professions tab")
+  ns.ProfessionsWindow.Page("Alchemy")
+  local rows = ns.ProfessionsWindow.Refresh()
+  check(rows and #rows == 1, "Alchemy's skill-up recipes: the known yellow one, by the game's colour: " .. tostring(rows and #rows))
+  ns.ProfessionsWindow.Select(rows[1]); ns.ProfessionsWindow.AddToList()
+  check(ns.db.lists[ns.Lists.DEFAULT] and #ns.db.lists[ns.Lists.DEFAULT].groups > 0, "Add to list puts the recipe on the shopping list")
+  ns.MainWindow.Hide()
+  IsTradeskillTrainer, GetNumTrainerServices, GetTrainerServiceInfo, GetTrainerServiceCost, GetTrainerServiceSkillReq, GetTrainerServiceLevelReq = nil, nil, nil, nil, nil, nil
+  GetProfessions, GetProfessionInfo, UnitGUID, UnitFactionGroup, UnitName = nil, nil, nil, nil, oldName
+  check(#ns.Diagnostics.Errors() == 0, "no errors after professions: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
 -- Markets: a Horde login (or another realm) gets its own ledger; this one's comes back after
 do
   local before = #ns.db.ledger.entries

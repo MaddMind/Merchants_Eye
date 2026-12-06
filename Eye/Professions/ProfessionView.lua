@@ -1,0 +1,106 @@
+-- What the Professions tab shows for one profession: each recipe with its colour at your skill,
+-- what a craft costs and makes at today's prices, and how it is learned. Pure: everything it needs
+-- comes in `ctx`, so it is tested outside the game.
+--   ctx = { skill, known = { [spellID] = true } or nil, colours = { [spellID] = 0..3 } (the game's own colours
+--     as last seen, used where the thresholds are not known), prices (Market.CraftPrices shape),
+--     feeBps, trainers (one faction's), merchants (one faction's), patternPrice(itemID) -> copper,
+--     owned(itemID) -> count }
+local _, ns = ...
+local PV = {}
+ns.ProfessionView = PV
+
+-- Materials of one craft: total copper (nil when any is unpriced), and a row per material
+-- { id, qty, name, unit, how, have }.
+function PV.Materials(r, ctx)
+  local total, rows = 0, {}
+  for _, m in ipairs(r.reagents or {}) do
+    local unit, how
+    if ctx.prices then unit, how = ns.Crafting.ReagentPrice(ctx.prices, m.id) end
+    rows[#rows + 1] = { id = m.id, qty = m.qty, name = m.name, unit = unit, how = how, have = ctx.owned and ctx.owned(m.id) or nil }
+    if unit and total then total = total + unit * m.qty else total = nil end
+  end
+  if #rows == 0 then total = nil end
+  return total, rows
+end
+
+-- What a craft sells for after the auction house's cut, or nil (no item, or no price).
+function PV.Value(r, ctx)
+  if not (r.itemID and ctx.prices and ctx.prices.sale) then return nil end
+  local unit = ctx.prices.sale(r.itemID)
+  if not unit then return nil end
+  local gross = unit * (r.count or 1)
+  return gross - math.floor(gross * (ctx.feeBps or 0) / 10000)
+end
+
+-- How a recipe is learned: { kind = "known" | "start" | "trainer" | "pattern", cost (copper, nil
+-- when not known), trainer, vendors = { { merchant, price } }, ah (pattern's AH price), text }.
+function PV.Learn(r, ctx)
+  if ctx.known and ctx.known[r.spellID] then return { kind = "known", text = "Known" } end
+  if r.knownFromStart then return { kind = "start", cost = 0, text = "Starts known" } end
+  if r.recipeItemID then
+    local vendors, best = {}, nil
+    for _, m in pairs(ctx.merchants or {}) do
+      local o = type(m) == "table" and type(m.offers) == "table" and m.offers[r.recipeItemID]
+      if o and o.p then
+        vendors[#vendors + 1] = { merchant = m, price = o.p }
+        if not best or o.p < best then best = o.p end
+      end
+    end
+    table.sort(vendors, function(a, b) return a.price < b.price end)
+    local ah = ctx.patternPrice and ctx.patternPrice(r.recipeItemID) or nil
+    local cost = best
+    if ah and (not cost or ah < cost) then cost = ah end
+    local text = best and "Vendor" or (ah and "Auction house" or "Pattern")
+    return { kind = "pattern", cost = cost, vendors = vendors, ah = ah, text = text }
+  end
+  local fee = ns.Trainers.Fee(ctx.trainers, r.prof, r.name)
+  if fee then return { kind = "trainer", cost = fee.cost, trainer = fee.trainer, skill = fee.skill, text = "Trainer" } end
+  return { kind = "trainer", text = "Trainer" }
+end
+
+-- One row per recipe: { recipe, colour, known, cost, value, profit, learn }.
+function PV.Rows(recipes, ctx)
+  local out = {}
+  for _, r in ipairs(recipes or {}) do
+    local cost = PV.Materials(r, ctx)
+    local value = PV.Value(r, ctx)
+    local colour = ns.ProfessionInfo.Colour(ctx.skill, r)
+    if not colour and ctx.colours and ctx.colours[r.spellID] then colour = ns.ProfessionInfo.RELATIVE[ctx.colours[r.spellID]] end
+    out[#out + 1] = { recipe = r, colour = colour, known = ctx.known and ctx.known[r.spellID] or false,
+      cost = cost, value = value, profit = cost and value and (value - cost) or nil, learn = PV.Learn(r, ctx) }
+  end
+  return out
+end
+
+-- Which rows a group shows: "skillup" (known or learnable now, still giving points), "known",
+-- "unlearned", or "all".
+function PV.InGroup(row, group, skill)
+  if group == "all" then return true end
+  if group == "known" then return row.known end
+  if group == "unlearned" then return not row.known end
+  if group == "skillup" then
+    local c = row.colour
+    return c == "orange" or c == "yellow" or c == "green"
+  end
+  return true
+end
+
+-- "1 / 10 / 12 / 15" with each number in its colour: learn, yellow, green and grey from.
+function PV.Thresholds(r)
+  if not (r.yellow and r.grey) then return nil end
+  local C = ns.ProfessionInfo.COLOURS
+  local function c(v, rgb) return string.format("|cff%02x%02x%02x%s|r", rgb[1] * 255, rgb[2] * 255, rgb[3] * 255, tostring(v)) end
+  return table.concat({ c(r.learnedAt or "?", C.orange), c(r.yellow, C.yellow), c(r.green or r.yellow, C.green), c(r.grey, C.grey) }, " ")
+end
+
+-- A profession's summary for the overview: recipe count, and how many of them `known` holds.
+function PV.Count(recipes, known)
+  local n, k = 0, 0
+  for _, r in ipairs(recipes or {}) do
+    n = n + 1
+    if known and known[r.spellID] then k = k + 1 end
+  end
+  return n, k
+end
+
+return PV

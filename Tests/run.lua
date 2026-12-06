@@ -2,7 +2,10 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
-  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua", "Core/Integrations/TSMStandIn.lua" }) do
+  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua", "Core/Integrations/TSMStandIn.lua",
+  "Eye/Professions/ProfessionInfo.lua", "Eye/Professions/RecipeBook.lua", "Eye/Professions/Skills.lua", "Eye/Professions/ProfessionView.lua",
+  "Eye/Vendor/Merchants.lua", "Eye/Professions/Trainers.lua" }) do
+  ns.Modules = ns.Modules or { On = function() return function() end end }
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -1113,6 +1116,113 @@ do
   eq(T.Price("DBMinBuyout", "i:9999", scan, 2000), nil, "stand-in: item not in the scan")
   eq(T.Price("DBMinBuyout", "i:2589", scan, 1000 + T.MAX_AGE + 1), nil, "stand-in: old scan not handed out")
   eq(T.Price("DBMinBuyout", "i:2589", nil, 2000), nil, "stand-in: no scan yet")
+end
+
+-- Professions ------------------------------------------------------------------------------------
+do
+  local PI, RB, SK, PV, TR = ns.ProfessionInfo, ns.RecipeBook, ns.Skills, ns.ProfessionView, ns.Trainers
+  local r = { learnedAt = 50, yellow = 60, green = 65, grey = 70 }
+  eq(PI.Colour(40, r), "red", "colour: below learn level")
+  eq(PI.Colour(55, r), "orange", "colour: orange"); eq(PI.Colour(60, r), "yellow", "colour: yellow from its threshold")
+  eq(PI.Colour(66, r), "green", "colour: green"); eq(PI.Colour(70, r), "grey", "colour: grey")
+  eq(PI.Colour(55, { yellow = 60 }), nil, "colour: unknown without thresholds")
+  eq(PI.Chance(55, r), 1, "chance: orange is certain"); near(PI.Chance(65, r), 0.5, "chance: half way yellow to grey")
+  eq(PI.Chance(70, r), 0, "chance: none at grey"); eq(PI.Chance(40, r), 0, "chance: none before learning")
+  near(PI.CraftsFor(58, 62, r), 4.11, "crafts: two orange, then 1/chance each")
+  eq(PI.CraftsFor(68, 71, r), nil, "crafts: recipe goes grey before the target")
+  eq(PI.Get("First Aid").kind, "secondary", "profession by name"); eq(PI.Get(171).name, "Alchemy", "profession by skill line")
+  eq(PI.Get("Swords"), nil, "a weapon skill is no profession")
+  eq(PI.RankFor(150).name, "Journeyman", "rank by cap"); eq(PI.NextRank(150).name, "Expert", "next rank"); eq(PI.NextRank(300), nil, "top rank")
+
+  -- OneForAll's shape, converted; and the game's own recipes merged in.
+  local ofa = RB.FromOneForAll("Alchemy", { profession = "Alchemy", spellID = 1, name = "Minor Healing Potion", itemID = 118, count = 1,
+    learnedAt = 1, yellow = 55, green = 75, grey = 95, reagents = { { itemID = 765, count = 1, name = "Silverleaf" }, { itemID = 2447, count = 1 }, { itemID = "x" } },
+    recipeItemID = nil, knownFromStart = true })
+  eq(ofa.from, "oneforall", "ofa: tagged"); eq(#ofa.reagents, 2, "ofa: bad reagent rows dropped"); eq(ofa.reagents[1].id, 765, "ofa: reagent id")
+  eq(ofa.knownFromStart, true, "ofa: known from start"); eq(RB.FromOneForAll("Alchemy", { name = "no id" }), nil, "ofa: needs a spell id")
+  local store = {}
+  RB.Remember(store, { spellID = 2, prof = "Alchemy", name = "Seen Potion", itemID = 119, count = 2, reagents = { { id = 765, qty = 3 } } })
+  RB.Remember(store, { spellID = 1, prof = "Alchemy", name = "Minor Healing Potion", itemID = 118, reagents = { { id = 765, qty = 2 } } })
+  local seen = RB.FromSeen(2, store[2])
+  eq(seen.prof, "Alchemy", "seen: profession"); eq(seen.count, 2, "seen: count"); eq(seen.reagents[1].qty, 3, "seen: materials")
+  local had = OneForAll_API
+  OneForAll_API = { version = 1, GetProfessions = function() return { "Alchemy" } end,
+    GetRecipes = function() return { { profession = "Alchemy", spellID = 1, name = "Minor Healing Potion", itemID = 118, learnedAt = 1, yellow = 55, grey = 95,
+      reagents = { { itemID = 765, count = 1 } }, recipeItemID = 3000 } } end }
+  local oldDb = ns.db
+  ns.db = { recipes = store }
+  RB.Invalidate()
+  local list = RB.Recipes("Alchemy")
+  eq(#list, 2, "book: OneForAll's and the seen recipe together")
+  eq(list[1].spellID, 1, "book: learn level first, unknown last")
+  eq(RB.Get(1).reagents[1].qty, 2, "book: the game's own materials win")
+  eq(RB.TaughtBy(3000).spellID, 1, "book: recipe by its pattern"); eq(RB.Named("Alchemy", "MINOR healing potion").spellID, 1, "book: by trainer name")
+  eq(RB.Making(119).spellID, 2, "book: recipe by what it makes")
+  OneForAll_API = nil; RB.Invalidate()
+  eq(#RB.Recipes("Alchemy"), 2, "book: without OneForAll, the seen recipes alone")
+  eq(RB.Get(1).yellow, nil, "book: no thresholds without OneForAll")
+  OneForAll_API = { version = 1, GetRecipes = function() error("boom") end }; RB.Invalidate()
+  eq(#RB.Recipes("Alchemy"), 2, "book: an error in OneForAll is survived")
+  OneForAll_API = had; RB.Invalidate(); ns.db = oldDb
+
+  -- Characters' skills
+  local profs = {}
+  SK.SetLines(profs, "Ann Smith-PvP", { { name = "Alchemy", skill = 120, max = 150 }, { name = "Herbalism", skill = 140, max = 150 } }, 10, { market = "PvP/Horde" })
+  SK.SetKnown(profs, "Ann Smith-PvP", "Alchemy", 121, 150, { [1] = true, [2] = true }, 11)
+  SK.SetLines(profs, "Bo Jones-PvP", { { name = "Alchemy", skill = 200, max = 225 } }, 10)
+  eq(SK.Get(profs, "Ann Smith-PvP", "Alchemy").skill, 121, "skills: window reading updates skill")
+  eq(profs["Ann Smith-PvP"].market, "PvP/Horde", "skills: market kept")
+  local who = SK.Who(profs, "Alchemy")
+  eq(who[1].who, "Bo Jones-PvP", "skills: best skill first"); eq(who[2].known, 2, "skills: known count"); eq(who[1].known, nil, "skills: never opened")
+  SK.SetLines(profs, "Ann Smith-PvP", { { name = "Alchemy", skill = 125, max = 150 } }, 12)
+  eq(SK.Get(profs, "Ann Smith-PvP", "Herbalism"), nil, "skills: an unlearned profession goes")
+  eq(SK.Get(profs, "Ann Smith-PvP", "Alchemy").known[2], true, "skills: known recipes kept across logins")
+  eq(SK.KnownBy(profs, "Alchemy", 2), "Ann Smith-PvP", "skills: who knows a recipe")
+  eq(#SK.Who(profs, "Alchemy", function(w) return w == "Bo Jones-PvP" end), 1, "skills: filtered")
+  eq(SK.Name("Madd Hellequin-PvP"), "Madd Hellequin", "skills: shown name")
+
+  -- Trainers: fees and nearest
+  local trainers = {
+    a = { name = "A", prof = "Alchemy", map = 1, zone = "Here", x = 0.5, y = 0.5, teaches = { ["minor healing potion"] = { cost = 100, skill = 1 } } },
+    b = { name = "B", prof = "Alchemy", map = 1, zone = "Here", x = 0.9, y = 0.9, teaches = { ["minor healing potion"] = { cost = 90, skill = 1 } } },
+    c = { name = "C", prof = "Alchemy", map = 2, zone = "Away", teaches = {} },
+    d = { name = "D", prof = "Mining", map = 1, zone = "Here", x = 0.1, y = 0.1, teaches = {} },
+  }
+  eq(TR.Fee(trainers, "Alchemy", "Minor Healing Potion").cost, 90, "trainer: cheapest fee"); eq(TR.Fee(trainers, "Alchemy", "Nope"), nil, "trainer: not taught")
+  local near = TR.Nearest(trainers, "Alchemy", { map = 1, zone = "Here", x = 0.45, y = 0.45 })
+  eq(near[1].trainer.name, "A", "trainer: nearest first"); eq(near[3].trainer.name, "C", "trainer: other zones last"); eq(#near, 3, "trainer: one profession")
+  eq(#TR.Nearest(trainers, nil, {}), 4, "trainer: all professions")
+  local list2 = { x = { name = "T", npc = 9, prof = "Alchemy", teaches = { old = { cost = 1 } } } }
+  list2.x = nil; list2["9"] = { name = "T", npc = 9, prof = "Alchemy", teaches = { old = { cost = 1 } } }
+  TR.Save(list2, { name = "T", npc = 9, prof = "Alchemy", teaches = { new = { cost = 2 } } })
+  eq(list2["9"].teaches.old.cost, 1, "trainer: services hidden by the filter are kept"); eq(list2["9"].teaches.new.cost, 2, "trainer: new ones added")
+
+  -- A profession's rows: cost, value, profit and how each is learned
+  local prices = { buy = function(id) return ({ [765] = 10, [2447] = 20 })[id], "listing" end, vendor = function() return nil end,
+    sale = function(id) return ({ [118] = 100 })[id] end }
+  local recipes = {
+    { spellID = 1, prof = "Alchemy", name = "Minor Healing Potion", itemID = 118, count = 1, learnedAt = 1, yellow = 55, green = 75, grey = 95,
+      reagents = { { id = 765, qty = 1 }, { id = 2447, qty = 2 } } },
+    { spellID = 2, prof = "Alchemy", name = "Patterned", itemID = 119, count = 1, learnedAt = 60, yellow = 80, grey = 100, recipeItemID = 3000,
+      reagents = { { id = 9999, qty = 1 } } },
+    { spellID = 3, prof = "Alchemy", name = "Starter", knownFromStart = true, reagents = {} },
+  }
+  local ctx = { skill = 60, known = { [1] = true }, prices = prices, feeBps = 500,
+    trainers = trainers, merchants = { m = { name = "Vendor", offers = { [3000] = { p = 500 } } } },
+    patternPrice = function(id) return id == 3000 and 400 or nil end, owned = function() return 3 end }
+  local rows = PV.Rows(recipes, ctx)
+  eq(rows[1].cost, 50, "view: materials cost"); eq(rows[1].value, 95, "view: value after the AH cut"); eq(rows[1].profit, 45, "view: profit")
+  eq(rows[1].colour, "yellow", "view: colour at your skill"); eq(rows[1].learn.kind, "known", "view: known")
+  eq(rows[2].cost, nil, "view: an unpriced material leaves cost unknown"); eq(rows[2].learn.cost, 400, "view: pattern at the cheaper of vendor and AH")
+  eq(rows[2].learn.vendors[1].price, 500, "view: vendor selling the pattern")
+  eq(rows[3].learn.kind, "start", "view: starts known"); eq(rows[3].cost, nil, "view: no materials, no cost")
+  eq(PV.InGroup(rows[1], "skillup"), true, "group: yellow gives points"); eq(PV.InGroup(rows[2], "skillup"), true, "group: orange gives points")
+  eq(PV.InGroup(rows[1], "unlearned"), false, "group: known is not unlearned")
+  local _, mats = PV.Materials(recipes[1], ctx)
+  eq(mats[2].have, 3, "view: owned count on a material")
+  eq(select(2, PV.Count(recipes, ctx.known)), 1, "view: known count")
+  local t2 = { spellID = 4, prof = "Alchemy", name = "Minor Healing Potion" }
+  eq(PV.Learn(t2, ctx).cost, 90, "view: trainer fee from a visited trainer")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

@@ -1,4 +1,4 @@
--- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Vendor Flips, Bags, Inventory and Watchlist. Each tab is the
+-- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Vendor Flips, Bags, Inventory, Watchlist and Professions. Each tab is the
 -- existing window's frame, embedded in the host's body (its own border, title, close button and
 -- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
 -- every button, slash command and auto-open keeps working and lands on the right tab.
@@ -10,7 +10,6 @@ ns.MainWindow = MW
 
 local WIDTH, HEIGHT = 860, 560 -- Merchant's Hand's size, so the two sit alike
 local TOP = 40 -- the title row (the tabs sit on the window's top edge)
-local TAB_W = 112 -- seven tabs fit along the window's width
 local host, active
 local tabs = {
   { key = "shopping", label = "Shopping", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
@@ -20,7 +19,9 @@ local tabs = {
   { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
   { key = "inventory", label = "Inventory", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory", module = "bags" },
   { key = "watch", label = "Watchlist", mod = "WatchWindow", show = "Show", frame = "MerchantsEyeWatch", module = "watch" },
+  { key = "professions", label = "Professions", mod = "ProfessionsWindow", show = "Show", frame = "MerchantsEyeProfessions", module = "professions" },
 }
+local TAB_W = math.floor((WIDTH - 28) / #tabs) - 2 -- every tab fits along the window's width
 local byKey, original = {}, {}
 local listAlone = false -- the shopping list is up as its own window (beside the AH)
 for _, t in ipairs(tabs) do byKey[t.key] = t end

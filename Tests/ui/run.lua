@@ -608,6 +608,52 @@ screen("list-buy-off", "MerchantsEyeList", function()
   ns.Modules.IsOn = isOn
 end)
 
+-- Professions: OneForAll's recipe API stands in for the game's data; this character has Tailoring
+-- and First Aid, an alt has more Tailoring; two trainers visited (one with a long name).
+do
+  local T = {
+    { profession = "Tailoring", spellID = 9001, name = "Bolt of Runecloth", itemID = 14048, count = 1, learnedAt = 250, yellow = 255, green = 257, grey = 260,
+      reagents = { { itemID = 14047, count = 4, name = "Runecloth" } } },
+    { profession = "Tailoring", spellID = 9002, name = "Runecloth Bag", itemID = 5000, count = 1, learnedAt = 260, yellow = 275, green = 282, grey = 290,
+      reagents = { { itemID = 14047, count = 5 }, { itemID = 4338, count = 2 } }, recipeItemID = 12958 },
+    { profession = "Tailoring", spellID = 9003, name = "Mooncloth Robe of the Unusually Long Recipe Name", itemID = 5002, count = 1, learnedAt = 270, yellow = 285, green = 292, grey = 300,
+      reagents = { { itemID = 14048, count = 4 }, { itemID = 13463, count = 2 }, { itemID = 12359, count = 2 } } },
+    { profession = "Tailoring", spellID = 9004, name = "Bolt of Wool", itemID = 2592, count = 1, learnedAt = 75, yellow = 90, green = 97, grey = 105,
+      reagents = { { itemID = 2592, count = 3 } }, knownFromStart = true },
+    { profession = "First Aid", spellID = 9101, name = "Heavy Runecloth Bandage", itemID = 6001, count = 1, learnedAt = 290, yellow = 290, green = 297, grey = 300,
+      reagents = { { itemID = 14047, count = 2 } } },
+  }
+  OneForAll_API = { version = 1,
+    GetProfessions = function() return { "Tailoring", "First Aid" } end,
+    GetRecipes = function(prof) local out = {}; for _, r in ipairs(T) do if r.profession == prof then out[#out + 1] = r end end; return out end }
+  ns.RecipeBook.Invalidate()
+  local me = ns.LedgerRecorder.Who()
+  ns.Skills.SetLines(ns.db.profs, me, { { name = "Tailoring", skill = 268, max = 300 }, { name = "First Aid", skill = 291, max = 300 } }, D.NOW, {})
+  ns.Skills.SetKnown(ns.db.profs, me, "Tailoring", 268, 300, { [9001] = true, [9004] = true }, D.NOW)
+  ns.Skills.SetLines(ns.db.profs, "Ajthealtwithalongername-Nightslayer", { { name = "Tailoring", skill = 300, max = 300 }, { name = "Mining", skill = 120, max = 150 } }, D.NOW, {})
+  ns.Skills.SetKnown(ns.db.profs, "Ajthealtwithalongername-Nightslayer", "Tailoring", 300, 300, { [9001] = true, [9003] = true }, D.NOW)
+  local f = ns.Merchants.Faction()
+  ns.db.trainers[f] = {
+    ["1346"] = { name = "Georgio Bolero", npc = 1346, prof = "Tailoring", zone = "Elwynn Forest", map = 1429, x = 0.43, y = 0.66, t = D.NOW,
+      teaches = { ["mooncloth robe of the unusually long recipe name"] = { name = "x", cost = 45000, skill = 270 } } },
+    ["5150"] = { name = "Nissa Firestone the Extraordinarily Patient First Aid Trainer", npc = 5150, prof = "First Aid", zone = "Ironforge", t = D.NOW,
+      teaches = { ["heavy runecloth bandage"] = { name = "Heavy Runecloth Bandage", cost = 20000, skill = 290 } } },
+  }
+  ns.db.merchants[f] = ns.db.merchants[f] or D.Merchants()
+end
+screen("professions", main, function() MW.Open("professions"); ns.ProfessionsWindow.Page("overview") end)
+screen("professions-tailoring", main, function() ns.ProfessionsWindow.Page("Tailoring") end)
+screen("professions-all-picked", main, function()
+  ns.ProfessionsWindow.Group("all")
+  local rows = ns.ProfessionsWindow.Refresh() or {}
+  if #rows ~= 4 then problems[#problems + 1] = { screen = "professions-all-picked", msg = "Tailoring should list 4 recipes, got " .. #rows } end
+  for _, r in ipairs(rows) do if r.recipe.spellID == 9003 then ns.ProfessionsWindow.Select(r) end end
+end)
+screen("professions-pattern", main, function()
+  for _, r in ipairs(ns.ProfessionsWindow.Refresh() or {}) do if r.recipe.spellID == 9002 then ns.ProfessionsWindow.Select(r) end end
+end)
+screen("professions-not-learned", main, function() ns.ProfessionsWindow.Page("Alchemy") end)
+
 -- Empty states: a fresh character with nothing recorded.
 screen("empty-ledger", main, function()
   M.FireEvent("AUCTION_HOUSE_CLOSED")
@@ -618,6 +664,11 @@ screen("empty-inventory", main, function() for k in pairs(ns.db.holdings) do ns.
 screen("empty-restock", main, function() MW.Open("restock") end)
 screen("empty-flips", main, function() ForeverDB, UnitFactionGroup = nil, nil; ns.db.merchants = {}; MW.Open("flips"); ns.FlipsWindow.ShowGroup("all") end)
 screen("empty-shopping", main, function() ns.Lists.Clear(ns.db.lists, nil); MW.Open("shopping") end)
+screen("empty-professions", main, function()
+  OneForAll_API = nil; ns.RecipeBook.Invalidate(); ns.db.profs, ns.db.trainers, ns.db.recipes = {}, {}, {}
+  MW.Open("professions"); ns.ProfessionsWindow.Page("overview")
+end)
+screen("empty-professions-page", main, function() ns.ProfessionsWindow.Page("Tailoring") end)
 
 -- Report ---------------------------------------------------------------------------------------
 local errs = ns.Diagnostics.Errors()
