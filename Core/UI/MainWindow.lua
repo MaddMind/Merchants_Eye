@@ -8,18 +8,19 @@ local W = ns.Widgets
 local MW = {}
 ns.MainWindow = MW
 
-local WIDTH, HEIGHT = 860, 560 -- Merchant's Hand's size, so the two sit alike
-local TOP = 40 -- the title row (the tabs sit on the window's top edge)
+local WIDTH, HEIGHT = 860, 584 -- as wide as Merchant's Hand; taller by the banner
+local HEADER = 58 -- the banner with the emblem, title and market (the tabs sit on the window's top edge)
+local TOP = HEADER + 8 -- where a tab's frame starts (its own title row, hidden, keeps room for a search box)
 local host, active
 local tabs = {
-  { key = "shopping", label = "Shopping", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
-  { key = "ledger", label = "Ledger", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger", module = "ledger" },
-  { key = "restock", label = "Restock", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock", module = "vendor" },
-  { key = "flips", label = "Vendor Flips", mod = "FlipsWindow", show = "Show", frame = "MerchantsEyeFlips", module = "vendor" },
-  { key = "bags", label = "Bags", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
-  { key = "inventory", label = "Inventory", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory", module = "bags" },
-  { key = "watch", label = "Watchlist", mod = "WatchWindow", show = "Show", frame = "MerchantsEyeWatch", module = "watch" },
-  { key = "professions", label = "Professions", mod = "ProfessionsWindow", show = "Show", frame = "MerchantsEyeProfessions", module = "professions" },
+  { key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Note_01", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
+  { key = "ledger", label = "Ledger", icon = "Interface\\Icons\\INV_Misc_Book_09", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger", module = "ledger" },
+  { key = "restock", label = "Restock", icon = "Interface\\Icons\\INV_Crate_03", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock", module = "vendor" },
+  { key = "flips", label = "Vendor Flips", icon = "Interface\\Icons\\INV_Misc_Coin_02", mod = "FlipsWindow", show = "Show", frame = "MerchantsEyeFlips", module = "vendor" },
+  { key = "bags", label = "Bags", icon = "Interface\\Icons\\INV_Misc_Bag_08", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
+  { key = "inventory", label = "Inventory", icon = "Interface\\Icons\\INV_Box_01", mod = "InventoryWindow", show = "Show", frame = "MerchantsEyeInventory", module = "bags" },
+  { key = "watch", label = "Watchlist", icon = "Interface\\Icons\\INV_Misc_Spyglass_02", mod = "WatchWindow", show = "Show", frame = "MerchantsEyeWatch", module = "watch" },
+  { key = "professions", label = "Professions", icon = "Interface\\Icons\\Trade_Alchemy", mod = "ProfessionsWindow", show = "Show", frame = "MerchantsEyeProfessions", module = "professions" },
 }
 local TAB_W = math.floor((WIDTH - 28) / #tabs) - 2 -- every tab fits along the window's width
 local byKey, original = {}, {}
@@ -73,25 +74,39 @@ local function build()
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeMain") end
 
   host:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
-  host.close = CreateFrame("Button", nil, host, "UIPanelCloseButton")
-  host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", -2, -2)
-  host.close:SetScript("OnClick", function() MW.Hide() end)
+  -- The header: our market-street banner across the top, the emblem in a soft glow, the title,
+  -- and the market this character trades in (realm and faction).
+  host.banner = host:CreateTexture(nil, "BACKGROUND", nil, 2)
+  host.banner:SetTexture(W.MEDIA .. "banner")
+  host.banner:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -2); host.banner:SetPoint("TOPRIGHT", host, "TOPRIGHT", -2, -2)
+  host.banner:SetHeight(HEADER)
+  host.bannerLine = W.Divider(host)
+  host.bannerLine:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -HEADER - 1); host.bannerLine:SetPoint("TOPRIGHT", host, "TOPRIGHT", -10, -HEADER - 1)
+  host.iconGlow = host:CreateTexture(nil, "BORDER")
+  host.iconGlow:SetTexture(W.MEDIA .. "glow"); host.iconGlow:SetVertexColor(1, 0.7, 0.3, 0.55)
+  host.iconGlow:SetSize(64, 64); host.iconGlow:SetPoint("CENTER", host, "TOPLEFT", 34, -HEADER / 2)
   host.icon = host:CreateTexture(nil, "ARTWORK")
-  host.icon:SetTexture(MW.ICON)
-  host.icon:SetSize(26, 26)
-  host.icon:SetPoint("TOPLEFT", host, "TOPLEFT", 8, -6)
-  host.title = W.Text(host, "GameFontNormal")
-  host.title:SetPoint("TOPLEFT", host, "TOPLEFT", 40, -12)
+  host.icon:SetTexture(MW.ICON_ROUND)
+  host.icon:SetSize(40, 40)
+  host.icon:SetPoint("CENTER", host, "TOPLEFT", 34, -HEADER / 2)
+  host.title = W.Text(host, "GameFontNormalHuge")
+  host.title:SetPoint("TOPLEFT", host, "TOPLEFT", 62, -12)
   host.title:SetText("Merchant's Eye")
-  host.settings = W.Button(host, "Settings", 74, function() ns.SettingsPanel.Open() end)
-  host.settings:SetPoint("RIGHT", host.close, "LEFT", -4, 0)
+  host.title:SetTextColor(1, 0.84, 0.45)
+  host.market = W.Text(host, "GameFontNormalSmall")
+  host.market:SetPoint("TOPLEFT", host.title, "BOTTOMLEFT", 1, -3)
+  host.market:SetTextColor(0.85, 0.72, 0.5)
+  host.close = W.IconButton(host, W.MEDIA .. "close", CLOSE or "Close", function() MW.Hide() end)
+  host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", -12, -(HEADER - 24) / 2)
+  host.settings = W.IconButton(host, W.MEDIA .. "gear", "Settings", function() ns.SettingsPanel.Open() end)
+  host.settings:SetPoint("RIGHT", host.close, "LEFT", -6, 0)
 
   -- Tabs along the top edge of the window, as the game's own windows (and Merchant's Hand) have.
   host.tabs = {}
   local x = 14
   for _, t in ipairs(tabs) do
     if usable(t.key) then
-      local b = W.Tab(host, t.label, TAB_W, function() MW.Open(t.key) end)
+      local b = W.Tab(host, t.label, TAB_W, function() MW.Open(t.key) end, nil, t.icon)
       b:SetPoint("BOTTOMLEFT", host, "TOPLEFT", x, -3)
       host.tabs[t.key] = b
       x = x + TAB_W + 2
@@ -99,7 +114,7 @@ local function build()
   end
 
   host.body = CreateFrame("Frame", nil, host)
-  host.body:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -(TOP + 2))
+  host.body:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -TOP)
   host.body:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
 
   host:SetScript("OnHide", function()
@@ -118,6 +133,7 @@ local function embed(f)
     dragStart = f:GetScript("OnDragStart"), dragStop = f:GetScript("OnDragStop") }
   f:SetParent(host.body)
   if f.SetBackdropColor then f:SetBackdropColor(0, 0, 0, 0); f:SetBackdropBorderColor(0, 0, 0, 0) end
+  if f.shine then f.shine:Hide() end
   if f.close then f.close:Hide() end
   if f.title then f.title:SetText("") end
   f:SetMovable(false)
@@ -135,9 +151,10 @@ local function unembed(f)
   f:Hide()
   f:SetParent(UIParent)
   if f.SetBackdropColor then
-    f:SetBackdropColor(0.06, 0.06, 0.08, ns.db.settings.appearance.opacity or 1)
-    f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
+    f:SetBackdropColor(W.BG[1], W.BG[2], W.BG[3], ns.db.settings.appearance.opacity or 1)
+    f:SetBackdropBorderColor(W.FRAME_C[1], W.FRAME_C[2], W.FRAME_C[3], 1)
   end
+  if f.shine then f.shine:Show() end
   if f.close then f.close:Show() end
   if f.title and own.title then f.title:SetText(own.title) end
   f:SetMovable(true)
@@ -178,7 +195,19 @@ function MW.Open(key)
   if key == "shopping" then listAlone = false end
   if f then embed(f); fit(f); f:Show() end
   for k, b in pairs(host.tabs) do b:SetSelected(k == key) end
+  MW.ShowMarket()
   return f
+end
+
+-- The subtitle under the title: the realm and faction whose auction house the numbers are for.
+function MW.ShowMarket()
+  if not host then return end
+  local realm = GetRealmName and GetRealmName() or nil
+  local faction = ns.Faction and ns.Faction.Current() or nil
+  local parts = { "MARKET COMPANION" }
+  if realm and realm ~= "" then parts[#parts + 1] = realm end
+  if faction then parts[#parts + 1] = faction end
+  host.market:SetText(table.concat(parts, "  \194\183  "))
 end
 
 function MW.Hide()

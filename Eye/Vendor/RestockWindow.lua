@@ -46,9 +46,24 @@ local function drawDetail()
   local dd = frame.detail
   local d = sel
   dd.target:SetShown(d ~= nil); dd.toggle:SetShown(d ~= nil)
+  frame.overview:SetShown(d == nil)
+  for _, l in ipairs(dd.labels) do l:SetShown(d ~= nil) end
   if not d then
-    dd.icon:SetTexture(nil); dd.name:SetText("|cff888888Pick an item|r"); dd.state:SetText("")
+    dd.icon:SetTexture(nil); dd.name:SetText(""); dd.state:SetText("")
     for _, v in ipairs(dd.values) do v:SetText("") end
+    local due, stocked, off, gain, top = 0, 0, 0, 0, {}
+    for _, x in ipairs(frame.all or {}) do
+      local g = groupOf(x)
+      if g == "due" then
+        due = due + 1; gain = gain + need(x) * math.max(0, x.profit or 0)
+        if #top < 5 then top[#top + 1] = { icon(x.id), x.name, "|cff73bfffbuy " .. need(x) .. "|r" } end
+      elseif g == "stocked" then stocked = stocked + 1 else off = off + 1 end
+    end
+    frame.overview:Set({ title = "Restock at a glance", cards = {
+        { "Interface\\Icons\\INV_Crate_03", due .. (due == 1 and " item to buy" or " items to buy"), "Short of what you keep on hand", 0.45, 0.75, 1 },
+        { "Interface\\Icons\\INV_Misc_Coin_02", "+" .. money(gain), "Flip profit once they are bought", 0.3, 0.9, 0.4 },
+        { "Interface\\Icons\\INV_Box_02", tostring(stocked), "Stocked" .. (off > 0 and (", " .. off .. " not tracked") or "") },
+      }, topTitle = "To buy next", top = top })
     return
   end
   dd.icon:SetTexture(icon(d.id))
@@ -81,6 +96,7 @@ function RW.Refresh()
   frame.shows:Select(show)
   frame.list:SetEmpty(#list == 0 and "No vendor flips in the ledger yet" or (filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "None here"))
   frame.list:SetRows(shown)
+  frame.all = list
   drawDetail()
   return list
 end
@@ -114,8 +130,8 @@ local function build()
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:SetClampedToScreen(true)
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeRestock") end
-  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.close = W.CloseButton(frame)
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Restock")
@@ -133,15 +149,16 @@ local function build()
   local db = W.Box(frame)
   db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
   db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
-  local dd = { values = {} }
+  local dd = { values = {}, labels = {} }
   frame.detail = dd
+  frame.overview = W.Overview(db, 80, 3, 5)
   dd.icon = db:CreateTexture(nil, "ARTWORK"); dd.icon:SetSize(36, 36); dd.icon:SetPoint("TOPLEFT", 10, -10)
   dd.name = W.Text(db, "GameFontNormalLarge"); dd.name:SetPoint("TOPLEFT", 52, -12); dd.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   dd.state = W.Text(db); dd.state:SetPoint("TOPLEFT", 52, -32)
   for i, l in ipairs({ "You have", "Keep on hand", "To buy", "Flip profit each", "Bought from" }) do
     local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 22); a:SetText(l)
     local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 22); v:SetWidth(130)
-    dd.values[i] = v
+    dd.values[i] = v; dd.labels[i] = a
   end
   dd.target = CreateFrame("EditBox", nil, db, "InputBoxTemplate")
   dd.target:SetSize(46, 20); dd.target:SetAutoFocus(false); dd.target:SetNumeric(true); dd.target:SetJustifyH("CENTER")

@@ -771,10 +771,10 @@ do
   ns.MainWindow.Open("inventory")
   local rows = ns.InventoryWindow.Refresh()
   if rows and rows[1] then ns.InventoryWindow.Select(rows[1]) end
-  check(not _G.MerchantsEyeInventory.detail.name._text:find("Pick an item", 1, true), "inventory: an item is picked")
+  check(_G.MerchantsEyeInventory.detail.name._text ~= "" and not _G.MerchantsEyeInventory.overview:IsShown(), "inventory: an item is picked")
   for k in pairs(ns.db.holdings) do ns.db.holdings[k] = nil end
   ns.InventoryWindow.Refresh()
-  check(_G.MerchantsEyeInventory.detail.name._text:find("Pick an item", 1, true), "inventory: a picked item that is gone is dropped")
+  check(_G.MerchantsEyeInventory.detail.name._text == "" and _G.MerchantsEyeInventory.overview:IsShown(), "inventory: a picked item that is gone is dropped (the overview is back)")
 end
 
 -- A settings change or a finished scan redraws the open tab.

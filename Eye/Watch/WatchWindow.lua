@@ -52,8 +52,26 @@ local function drawDetail()
   d.remove:SetShown(sel ~= nil)
   d.remove:SetText(sel and removeArmed == sel.id and "Sure? Its recorded prices go too" or "Stop watching")
   for _, row in ipairs(d.rows) do for _, c in ipairs(row) do c:SetText("") end end
+  frame.overview:SetShown(sel == nil)
+  for _, h in ipairs(d.heads) do h:SetShown(sel ~= nil) end
   if not sel then
-    d.icon:SetTexture(nil); d.name:SetText(dim("Pick an item")); d.state:SetText(""); d.advice:SetText("")
+    d.icon:SetTexture(nil); d.name:SetText(""); d.state:SetText(""); d.advice:SetText("")
+    local rows, looks, votes, top = frame.rows or {}, 0, {}, {}
+    for _, r in ipairs(rows) do
+      looks = looks + (r.totals.points or 0)
+      if r.peaks.enough and r.peaks.busiest then
+        votes[r.peaks.busiest] = (votes[r.peaks.busiest] or 0) + 1
+        if #top < 5 then top[#top + 1] = { icon(r.id), W.Quality(r.name, r.quality), "sells most " .. short(r.peaks.busiest) } end
+      end
+    end
+    local best, most = nil, 0
+    for day, n in pairs(votes) do if n > most or (n == most and best and day < best) then best, most = day, n end end
+    frame.overview:Set({ title = "Your watchlist", cards = {
+        { "Interface\\Icons\\INV_Misc_Spyglass_02", #rows .. (#rows == 1 and " item watched" or " items watched"), looks .. " looks at the AH so far" },
+        { "Interface\\Icons\\INV_Misc_PocketWatch_01", best and ns.Watch.SHORT[best] or dim("not yet"),
+          best and "The busiest day for most of them" or "Needs a few days of looks" },
+      }, topTitle = "Best days to sell", top = top,
+      hint = "Pick an item for its prices and sales by weekday." })
     return
   end
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
@@ -82,6 +100,7 @@ function WW.Refresh()
   if sel and not ns.Watch.Has(ns.db.watchlist, sel.id) then sel = nil end
   frame.list:SetEmpty(#rows == 0 and "Nothing watched yet: add an item below" or ("Nothing matches \"" .. filter .. "\""))
   frame.list:SetRows(shown)
+  frame.rows = rows
   drawDetail()
   return shown
 end
@@ -143,8 +162,8 @@ local function build()
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:SetClampedToScreen(true)
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeWatch") end
-  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.close = W.CloseButton(frame)
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Watchlist")
@@ -179,8 +198,9 @@ local function build()
   local db = W.Box(frame)
   db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
   db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
-  local d = { rows = {} }
+  local d = { rows = {}, heads = {} }
   frame.detail = d
+  frame.overview = W.Overview(db, 64, 2, 5)
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
@@ -189,6 +209,7 @@ local function build()
   local heads = { "Day", "Lowest", "Listed", "Sold/day" }
   for c, x in ipairs(X) do
     local h = W.Text(db, "GameFontNormalSmall", x[2]); h:SetPoint("TOPLEFT", x[1], -60); h:SetWidth(x[3]); h:SetText(heads[c])
+    d.heads[c] = h
   end
   for i = 1, 7 do
     local row = {}
