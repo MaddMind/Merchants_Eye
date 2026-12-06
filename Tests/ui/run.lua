@@ -509,6 +509,37 @@ local function svg(name, root, found)
   local f = io.open(OUT .. name .. ".svg", "w"); f:write(table.concat(out, "\n")); f:close()
 end
 
+-- Every edit box on the screen takes typing: click into it, type two keys one at a time (each
+-- fires OnTextChanged, which often redraws the window), and the box must still have focus and
+-- hold both keys. A redraw that hides and shows the box, or sets its text, while the player
+-- types makes the game drop focus after the first key. Then the box is put back as it was.
+local function typeCheck(name, root)
+  local boxes = {}
+  local function walk(o)
+    if not o._shown then return end
+    if o._kind == "EditBox" and o._enabled ~= false then boxes[#boxes + 1] = o end
+    for _, c in ipairs(o._children) do walk(c) end
+  end
+  walk(root)
+  for _, box in ipairs(boxes) do
+    if box:IsVisible() then
+      local was = box:GetText()
+      local keys = box._numeric and { "1", "12" } or { "a", "ab" }
+      local ok, err = pcall(function()
+        for _, k in ipairs(keys) do
+          M.Type(box, k); M.Settle()
+          if not box:HasFocus() then error("lost focus after typing \"" .. k .. "\"", 0) end
+          if box:GetText() ~= k then error("typing \"" .. k .. "\" left \"" .. tostring(box:GetText()) .. "\" in it", 0) end
+        end
+      end)
+      if not ok then problems[#problems + 1] = { screen = name, msg = "edit box " .. path(box) .. ": " .. tostring(err) } end
+      box:ClearFocus()
+      if box:IsVisible() and box:GetText() ~= was then M.Type(box, was or ""); box:ClearFocus() end
+      M.Settle()
+    end
+  end
+end
+
 local function screen(name, root, setup)
   if setup then
     local ok, err = pcall(setup)
@@ -518,6 +549,7 @@ local function screen(name, root, setup)
   if type(root) == "string" then root = _G[root] end
   if not (root and root:IsVisible()) then problems[#problems + 1] = { screen = name, msg = "window not shown" }; return end
   local found = checkScreen(name, root)
+  typeCheck(name, root)
   svg(name, root, found)
   screens[#screens + 1] = { name = name, found = found }
 end

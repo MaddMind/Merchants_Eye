@@ -85,7 +85,13 @@ function Obj:HookScript(name, fn)
   self.scripts[name] = function(...) if old then old(...) end; fn(...) end
 end
 function Obj:Show() if not self.shown then self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end end
-function Obj:Hide() if self.shown then self.shown = false; if self.scripts.OnHide then self.scripts.OnHide(self) end end end
+function Obj:Hide()
+  if not self.shown then return end
+  self.shown = false
+  if self.scripts.OnHide then self.scripts.OnHide(self) end
+  local fb = M.focus
+  if fb and not fb:IsVisible() then fb:ClearFocus() end
+end
 function Obj:SetShown(v) if v then self:Show() else self:Hide() end end
 function Obj:IsShown() return self.shown end
 function Obj:IsVisible()
@@ -161,7 +167,11 @@ function Obj:CreateTexture(name, layer)
 end
 
 -- Text
-function Obj:SetText(t) self.text = t == nil and "" or tostring(t); if self.kind == "Button" and self.fs then self.fs.text = self.text end end
+function Obj:SetText(t)
+  self.text = t == nil and "" or tostring(t)
+  if self.kind == "Button" and self.fs then self.fs.text = self.text end
+  if self.kind == "EditBox" and self.scripts.OnTextChanged then self.scripts.OnTextChanged(self, false) end
+end
 function Obj:GetText() return self.text end
 function Obj:SetFormattedText(f, ...) self:SetText(string.format(f, ...)) end
 function Obj:SetFontObject(f) self.font = type(f) == "table" and f.name or f end
@@ -203,9 +213,28 @@ function Obj:GetScrollChild() return self.child end
 -- Edit boxes
 function Obj:SetAutoFocus() end
 function Obj:SetNumeric(v) self.numeric = v end
-function Obj:ClearFocus() self.focus = false end
-function Obj:SetFocus() self.focus = true end
-function Obj:HasFocus() return self.focus end
+-- Keyboard focus, as in the game: one edit box at a time; another box taking it, ClearFocus, or
+-- hiding the box (or a parent) drops it and fires OnEditFocusLost.
+M.focus = nil
+function Obj:SetFocus()
+  if M.focus == self then return end
+  local old = M.focus
+  M.focus = self
+  if old and old.scripts.OnEditFocusLost then old.scripts.OnEditFocusLost(old) end
+  if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end
+end
+function Obj:ClearFocus()
+  if M.focus ~= self then return end
+  M.focus = nil
+  if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end
+end
+function Obj:HasFocus() return M.focus == self end
+-- The player clicks into a box and types: focus, then the text as typed input.
+function M.Type(box, text)
+  box:SetFocus()
+  box.text = tostring(text)
+  if box.scripts.OnTextChanged then box.scripts.OnTextChanged(box, true) end
+end
 function Obj:SetMaxLetters() end
 function Obj:HighlightText() end
 function Obj:SetCursorPosition() end
