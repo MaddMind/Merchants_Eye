@@ -4,7 +4,7 @@
 --   ctx = { skill, known = { [spellID] = true } or nil, colours = { [spellID] = 0..3 } (the game's own colours
 --     as last seen, used where the thresholds are not known), prices (Market.CraftPrices shape),
 --     feeBps, trainers (one faction's), merchants (one faction's), patternPrice(itemID) -> copper,
---     owned(itemID) -> count }
+--     owned(itemID) -> count, where = { zone, map, x, y } (you, so the nearest trainer or vendor is named) }
 local _, ns = ...
 local PV = {}
 ns.ProfessionView = PV
@@ -46,14 +46,19 @@ function PV.Learn(r, ctx)
         if not best or o.p < best then best = o.p end
       end
     end
-    table.sort(vendors, function(a, b) return a.price < b.price end)
+    -- Cheapest first; at the same price, the nearest.
+    local N = ns.Trainers.Nearness
+    table.sort(vendors, function(a, b)
+      if a.price ~= b.price then return a.price < b.price end
+      return N(a.merchant, ctx.where) < N(b.merchant, ctx.where)
+    end)
     local ah = ctx.patternPrice and ctx.patternPrice(r.recipeItemID) or nil
     local cost = best
     if ah and (not cost or ah < cost) then cost = ah end
     local text = best and "Vendor" or (ah and "Auction house" or "Pattern")
     return { kind = "pattern", cost = cost, vendors = vendors, ah = ah, text = text }
   end
-  local fee = ns.Trainers.Fee(ctx.trainers, r.prof, r.name)
+  local fee = ns.Trainers.Fee(ctx.trainers, r.prof, r.name, ctx.where)
   if fee then return { kind = "trainer", cost = fee.cost, trainer = fee.trainer, skill = fee.skill, text = "Trainer" } end
   return { kind = "trainer", text = "Trainer" }
 end

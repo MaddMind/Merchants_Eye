@@ -15,21 +15,35 @@ function TR.Known(db, faction)
   return type(all) == "table" and type(all[faction]) == "table" and all[faction] or {}
 end
 
+local function dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+
+-- How near a place is to where = { zone, map, x, y }: 0 on the same map (plus the distance), 1 in
+-- the same zone, 2 elsewhere. Lower is nearer.
+local function nearness(t, where)
+  if not where then return 2 end
+  if where.map and t.map == where.map then return (where.x and t.x) and dist(where, t) or 0.5 end
+  if where.zone and t.zone == where.zone then return 1 end
+  return 2
+end
+TR.Nearness = nearness
+
 -- What learning a service costs: the cheapest fee seen at any trainer of the profession, with the
--- skill it needs and the trainer. nil when no visited trainer lists it.
-function TR.Fee(trainers, prof, name)
+-- skill it needs and the trainer; among trainers asking the same, the one nearest `where` (optional).
+-- nil when no visited trainer lists it.
+function TR.Fee(trainers, prof, name, where)
   if type(name) ~= "string" then return nil end
-  local key, best = name:lower(), nil
+  local key, best, bestNear = name:lower(), nil, nil
   for _, t in pairs(trainers or {}) do
     local s = type(t) == "table" and t.prof == prof and type(t.teaches) == "table" and t.teaches[key]
-    if s and (not best or (s.cost or 0) < (best.cost or 0)) then
-      best = { cost = s.cost, skill = s.skill, level = s.level, trainer = t }
+    if s then
+      local n = nearness(t, where)
+      if not best or (s.cost or 0) < (best.cost or 0) or ((s.cost or 0) == (best.cost or 0) and n < bestNear) then
+        best, bestNear = { cost = s.cost, skill = s.skill, level = s.level, trainer = t }, n
+      end
     end
   end
   return best
 end
-
-local function dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
 
 -- A profession's trainers (every profession's with prof nil), nearest first: on your map by
 -- distance, then the rest of your zone, then the rest by zone name. where = { zone, map, x, y }.

@@ -4,7 +4,7 @@ for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
   "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua", "Core/Integrations/TSMStandIn.lua",
   "Eye/Professions/ProfessionInfo.lua", "Eye/Professions/RecipeBook.lua", "Eye/Professions/Skills.lua", "Eye/Professions/ProfessionView.lua",
-  "Eye/Vendor/Merchants.lua", "Eye/Professions/Trainers.lua" }) do
+  "Eye/Professions/Planner.lua", "Eye/Vendor/Merchants.lua", "Eye/Professions/Trainers.lua" }) do
   ns.Modules = ns.Modules or { On = function() return function() end end }
   assert(loadfile(f))("MerchantsEye", ns)
 end
@@ -1188,7 +1188,11 @@ do
     c = { name = "C", prof = "Alchemy", map = 2, zone = "Away", teaches = {} },
     d = { name = "D", prof = "Mining", map = 1, zone = "Here", x = 0.1, y = 0.1, teaches = {} },
   }
-  eq(TR.Fee(trainers, "Alchemy", "Minor Healing Potion").cost, 90, "trainer: cheapest fee"); eq(TR.Fee(trainers, "Alchemy", "Nope"), nil, "trainer: not taught")
+  eq(TR.Fee(trainers, "Alchemy", "Minor Healing Potion").cost, 90, "trainer: cheapest fee");
+  trainers.e = { name = "E", prof = "Alchemy", map = 2, zone = "Away", teaches = { ["minor healing potion"] = { cost = 90 } } }
+  eq(TR.Fee(trainers, "Alchemy", "Minor Healing Potion", { map = 2, zone = "Away" }).trainer.name, "E", "trainer: at the same fee, the nearest")
+  eq(TR.Fee(trainers, "Alchemy", "Minor Healing Potion", { map = 1, zone = "Here", x = 0.8, y = 0.8 }).trainer.name, "B", "trainer: nearest on your map")
+  trainers.e = nil; eq(TR.Fee(trainers, "Alchemy", "Nope"), nil, "trainer: not taught")
   local near = TR.Nearest(trainers, "Alchemy", { map = 1, zone = "Here", x = 0.45, y = 0.45 })
   eq(near[1].trainer.name, "A", "trainer: nearest first"); eq(near[3].trainer.name, "C", "trainer: other zones last"); eq(#near, 3, "trainer: one profession")
   eq(#TR.Nearest(trainers, nil, {}), 4, "trainer: all professions")
@@ -1223,6 +1227,41 @@ do
   eq(select(2, PV.Count(recipes, ctx.known)), 1, "view: known count")
   local t2 = { spellID = 4, prof = "Alchemy", name = "Minor Healing Potion" }
   eq(PV.Learn(t2, ctx).cost, 90, "view: trainer fee from a visited trainer")
+end
+
+-- Skill-up planner
+do
+  local PL = ns.Planner
+  local A = { spellID = 1, name = "Cheap", learnedAt = 1, yellow = 10, green = 15, grey = 20, reagents = { { id = 1, qty = 1 } } }
+  local B = { spellID = 2, name = "Pricey", learnedAt = 1, yellow = 30, green = 35, grey = 40, reagents = { { id = 2, qty = 2 } } }
+  local Cr = { spellID = 3, name = "Later", learnedAt = 15, yellow = 30, green = 35, grey = 40, reagents = { { id = 1, qty = 2 } } }
+  local cost = { [1] = 10, [2] = 100, [3] = 30 }
+  local opts = { known = { [1] = true, [2] = true }, cost = function(r) return cost[r.spellID] end,
+    learn = function(r) return r.spellID == 3 and { kind = "trainer", cost = 50 } or { kind = "known" } end }
+  local plan = PL.Plan({ A, B, Cr }, 1, 25, opts)
+  eq(plan.reached, 25, "plan: reaches the target")
+  eq(plan.steps[1].recipe.spellID, 1, "plan: cheapest recipe first"); eq(plan.steps[1].from, 1, "plan: from the current skill")
+  eq(plan.steps[2].recipe.spellID, 3, "plan: switches to the newly learnable cheaper one when the first fades")
+  eq(plan.steps[2].learn.cost, 50, "plan: learning cost on the step that first needs it"); eq(plan.learnCost, 50, "plan: learn total")
+  eq(plan.steps[1].to, 18, "plan: keeps the cheap one while it is cheaper per point"); eq(plan.steps[1].crafts, 24, "plan: orange crafts one each, then 1/chance (rounded up)")
+  local total = 0
+  for _, st in ipairs(plan.steps) do total = total + st.cost end
+  eq(plan.cost, total, "plan: cost is the steps' sum")
+  local stuck = PL.Plan({ A }, 1, 30, opts)
+  eq(stuck.stuck, 20, "plan: stuck where nothing gives points"); eq(stuck.reached, 20, "plan: reached that far")
+  local noPrice = PL.Plan({ A, B }, 1, 5, { known = opts.known, cost = function(r) return r.spellID == 2 and 100 or nil end })
+  eq(noPrice.steps[1].recipe.spellID, 2, "plan: an unpriced recipe is skipped")
+  local dropped = PL.Plan({ Cr }, 15, 20, { cost = function() return 1 end, learn = function() return { kind = "pattern" } end })
+  eq(#dropped.steps, 0, "plan: a pattern with no price is not planned on")
+  local unknownFee = PL.Plan({ Cr }, 15, 20, { cost = function() return 1 end, learn = function() return { kind = "trainer" } end })
+  eq(unknownFee.steps[1].learn.kind, "trainer", "plan: a trainer recipe with an unknown fee is still planned")
+  -- Net of sales: B sells for more than it costs, so it counts as free.
+  local net = PL.Plan({ A, B }, 1, 5, { known = opts.known, cost = function(r) return cost[r.spellID] end,
+    value = function(r) return r.spellID == 2 and 150 or nil end, net = true })
+  eq(net.steps[1].recipe.spellID, 2, "plan: counting sales, the craft that sells back wins"); eq(net.value, 150 * net.crafts, "plan: what the crafts sell for")
+  local mats = PL.Materials(plan, function(id) return id == 1 and 5 or 0 end)
+  eq(mats[1].id, 1, "materials: most needed first"); eq(mats[1].missing, mats[1].qty - 5, "materials: what you own is taken off")
+  eq(PL.Target(30, 75), 75, "target: the cap"); eq(PL.Target(75, 75), 100, "target: 25 more at the cap")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))
