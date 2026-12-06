@@ -1001,6 +1001,58 @@ do
 end
 
 
+-- WoW Forever 1.60.1: no realm name, first names only; the ruleset is the realm
+do
+  local F = ns.Faction
+  local saved = { GetRealmName, UnitName, UnitFullName, UnitGUID, RegionalUniqueNamesEnabled, C_GameRules, Enum, UnitFactionGroup }
+  GetRealmName = function() return "" end
+  UnitName = function() return "Madd", "Hellequin" end
+  UnitFullName = function() return "Madd", "Hellequin" end
+  UnitGUID = function() return "Player-6934-0A1B2C3D" end
+  RegionalUniqueNamesEnabled = function() return true end
+  local pvp = true
+  Enum = { GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 } }
+  C_GameRules = { IsGameRuleActive = function(r) return r == 1 and pvp end }
+  UnitFactionGroup = function() return "Horde" end
+  eq(F.Realm(), "PvP", "ruleset stands in for the realm"); eq(F.Who(), "Madd Hellequin-PvP", "full name and ruleset")
+  eq(F.CurrentKey(), "PvP/Horde", "market"); eq(F.Label("PvP/Horde"), "PvP Horde", "label")
+  pvp = false
+  eq(F.CurrentKey(), "PvE/Horde", "normal ruleset")
+  C_GameRules, RegionalUniqueNamesEnabled = nil, nil
+  UnitName = function() return "Madd" end
+  eq(F.Realm(), "#6934", "server number when nothing else"); eq(F.Who(), "Madd-#6934", "no surname without regional names")
+  GetRealmName = function() return "Stormrage" end
+  eq(F.Who(), "Madd-Stormrage", "realms where they exist")
+  GetRealmName, UnitName, UnitFullName, UnitGUID, RegionalUniqueNamesEnabled, C_GameRules, Enum, UnitFactionGroup = unpack(saved, 1, 8)
+
+  eq(F.NoRealm("Madd-"), true, "empty realm key"); eq(F.NoRealm("Madd-PvP"), false, "full key")
+  local log = { ["Madd-"] = { { t = 1, m = 5 } }, ["Bow-"] = { { t = 1, m = 7 } }, ["Madd Hellequin-PvP"] = { { t = 9, m = 6 } } }
+  eq(F.ClaimLegacy(log, "Madd Hellequin-PvP"), true, "first-name gold log claimed")
+  eq(log["Madd-"], nil, "old key gone"); eq(#log["Madd Hellequin-PvP"], 2, "history joined"); eq(log["Madd Hellequin-PvP"][2].t, 9, "in time order")
+  eq(F.ClaimLegacy(log, "Madd Hellequin-PvP"), false, "only once"); eq(log["Bow-"][1].m, 7, "other names untouched")
+
+  -- The mixed set saved while the realm was empty is split at the cut-over
+  local cut = F.NO_REALM_CUT
+  local db = { faction = "Horde",
+    ledger = { entries = { { t = cut - 10, name = "pve" }, { t = cut + 10, name = "pvp" } }, expenses = { { t = cut - 1 } },
+      failed = { { id = 1 } }, seen = { s = { cut - 5, cut + 5 } } },
+    gold = { ["Madd-"] = { { t = cut - 3, m = 1 }, { t = cut + 3, m = 2 } }, ["Bow-"] = { { t = cut - 4, m = 3 } } },
+    versions = { [7] = { [0] = { t = cut + 1, p = 5 } }, [8] = { [0] = { t = cut - 1, p = 6 } } },
+    scan = { at = cut + 100, items = {} }, watchHist = { [7] = { { cut - 2, 1, 1 }, { cut + 2, 2, 2 } } }, mail = {},
+    holdings = { ["Madd-"] = {}, ["Bow-"] = {} },
+    byFaction = { Alliance = { ledger = { entries = { { t = 5, name = "old" } } }, gold = { ["Bow-"] = { { t = 5, m = 9 } } } } } }
+  eq(F.Use(db, "PvP/Horde"), false, "repaired set is PvP Horde: no swap")
+  eq(db.market, "PvP/Horde", "market"); eq(db.byFaction, nil, "faction stash gone"); eq(db.faction, nil, "faction note gone")
+  eq(#db.ledger.entries, 1, "PvP keeps its part"); eq(db.ledger.entries[1].name, "pvp", "PvP sale")
+  eq(#db.ledger.seen.s, 1, "seen split"); eq(db.versions[7] and db.versions[7][0].p, 5, "new prices stay"); eq(db.versions[8], nil, "old prices go")
+  eq(db.scan.at, cut + 100, "newer scan stays"); eq(#db.watchHist[7], 1, "watch history split"); eq(next(db.holdings), nil, "merged holdings dropped")
+  local pve = db.byMarket["PvE/Alliance"]
+  eq(#pve.ledger.entries, 2, "Alliance: set aside + before the cut"); eq(pve.ledger.entries[1].name, "old", "oldest first")
+  eq(#pve.gold["Bow-"], 2, "gold joined"); eq(#pve.ledger.failed, 1, "undated failures stay with the old part")
+  eq(F.Use(db, "PvE/Alliance"), true, "Alliance login swaps"); eq(#db.ledger.entries, 2, "Alliance ledger in place")
+  eq(F.RepairNoRealm({ faction = "Horde", gold = { ["Madd-PvP"] = {} } }), false, "no empty-realm keys: no repair")
+end
+
 -- A newer full scan's count and lowest price beat the source's
 do
   local M = ns.Market

@@ -157,14 +157,13 @@ local function hook()
 end
 
 -- Gold over time, per character, for the report's gold chart.
-function R.Who()
-  local name = UnitName and UnitName("player")
-  local realm = GetRealmName and GetRealmName()
-  return name and (realm and (name .. "-" .. realm) or name) or nil
-end
+-- "Name Surname-Realm" (Core/Faction.lua: on Forever the realm is the ruleset, "Madd Hellequin-PvP").
+function R.Who() return ns.Faction.Who() end
 local function gold()
   if not (GetMoney and ns.db and ns.db.gold) then return end
-  ns.Report.RecordGold(ns.db.gold, R.Who(), GetMoney(), time())
+  local who = R.Who()
+  ns.Faction.ClaimLegacy(ns.db.gold, who)
+  ns.Report.RecordGold(ns.db.gold, who, GetMoney(), time())
 end
 
 On("PLAYER_LOGIN", hook)

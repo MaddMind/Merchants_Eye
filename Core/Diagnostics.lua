@@ -19,6 +19,11 @@ function Diagnostics.Status()
   local p = ns.Print
   p("version " .. tostring(ns.version) .. ", settings schema " .. tostring(ns.db and ns.db.schema))
   p("modules: " .. ns.Modules.Status())
+  local others = {}
+  for k in pairs(ns.db and type(ns.db.byMarket) == "table" and ns.db.byMarket or {}) do others[#others + 1] = ns.Faction.Label(k) end
+  table.sort(others)
+  p("market: " .. ns.Faction.Label(ns.db and ns.db.market) .. " as " .. tostring(ns.Faction.Who())
+    .. (#others > 0 and ("; kept aside: " .. table.concat(others, ", ")) or ""))
   local s = ns.db.settings.sources
   for i, id in ipairs(ns.Sources.Ordered(s.order)) do
     local src = ns.Sources.Get(id)
