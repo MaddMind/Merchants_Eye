@@ -26,22 +26,16 @@ local function tzOffset(now)
   return time(l) - time(u)
 end
 
--- A stat tile: big value over a small label.
-local function tile(parent)
-  local t = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-  if t.SetBackdrop then
-    t:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
-    t:SetBackdropColor(1, 1, 1, 0.05)
-  end
-  t:SetHeight(40)
-  t.value = W.Text(t, "GameFontNormalLarge", "LEFT"); t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 6, -5)
-  t.value:SetPoint("RIGHT", t, "RIGHT", -6, 0)
-  t.label = W.Text(t, "GameFontDisableSmall", "LEFT"); t.label:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 6, 5)
-  t.label:SetPoint("RIGHT", t, "RIGHT", -6, 0)
+-- A stat tile: a card with an icon, the big value and a small label.
+local function tile(parent, icon)
+  local t = W.Card(parent, nil, 46)
+  t.iconFile = icon
   function t:Set(label, value, c)
-    self.label:SetText(label); self.value:SetText(value)
+    self.value:SetText(value or ""); self.caption:SetText(label or "")
+    self.icon:SetTexture(self.iconFile)
     if c then self.value:SetTextColor(c[1], c[2], c[3]) else self.value:SetTextColor(1, 1, 1) end
   end
+  t.label = t.caption
   return t
 end
 
@@ -208,7 +202,8 @@ function RP.Build(parent, onItem)
   if p.sentence.SetWordWrap then p.sentence:SetWordWrap(true) end
   p.sentence:SetPoint("TOPLEFT", sum, "TOPLEFT", 2, -2); p.sentence:SetPoint("RIGHT", sum, "RIGHT", -2, 0)
   p.tiles = {}
-  for i = 1, 3 do p.tiles[i] = tile(sum) end
+  local TILE_ICONS = { "Interface\\Icons\\INV_Misc_Coin_01", "Interface\\Icons\\INV_Misc_Coin_05", "Interface\\Icons\\INV_Misc_Coin_03" }
+  for i = 1, 3 do p.tiles[i] = tile(sum, TILE_ICONS[i]) end
   local function layout(w)
     if not w or w < 100 then w = 816 end
     local tw = (w - 2 * 6) / 3
@@ -231,7 +226,7 @@ function RP.Build(parent, onItem)
   side:SetWidth(SIDE_W)
   p.side = side
   p.leftTitle = W.Text(side, "GameFontNormal"); p.leftTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -10)
-  p.leftTitle:SetText("Where the profit came from")
+  p.leftTitle:SetText("Where the profit came from"); W.Rule(side, p.leftTitle, -10)
   p.left = {}
   for i = 1, #ns.Report.KINDS do
     local l = W.ValueRow(side)
@@ -239,7 +234,7 @@ function RP.Build(parent, onItem)
     p.left[i] = l
   end
   p.moreTitle = W.Text(side, "GameFontNormal"); p.moreTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -124)
-  p.moreTitle:SetText("More numbers")
+  p.moreTitle:SetText("More numbers"); W.Rule(side, p.moreTitle, -124)
   p.more = {}
   for i = 1, 10 do
     local l = W.ValueRow(side)

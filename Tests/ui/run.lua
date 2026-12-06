@@ -183,7 +183,7 @@ end
 local function container(o, root)
   local p = o._parent
   while p and p ~= root do
-    if p._backdrop or p._isPanelButton or p._kind == "EditBox" or (p._kind == "Button" and p._fontString == o) then return p end
+    if p._backdrop or p.eyeSkin or p._isPanelButton or p._kind == "EditBox" or (p._kind == "Button" and p._fontString == o) then return p end
     p = p._parent
   end
   return root
@@ -240,7 +240,7 @@ local function checkScreen(name, root)
       local cr = rect(c)
       local ink = inked(fs)
       if cr and ink and not (c == root and fs._parent ~= root and false) then
-        local inset = c._isPanelButton and 6 or (c._kind == "EditBox" and 2 or 0)
+        local inset = c._isPanelButton and 6 or (c.eyeButton and 4) or (c._kind == "EditBox" and 2 or 0)
         local over = math.max(cr.l + inset - ink.l, ink.r - (cr.r - inset))
         if over > 0.5 then
           found[#found + 1] = report(name, over > SLACK and "error" or "warn", fs,
@@ -253,7 +253,7 @@ local function checkScreen(name, root)
   local controls = {}
   local function walk(f)
     if not f._shown then return end
-    if f ~= root and (f._kind == "EditBox" or f._isPanelButton or f._isClose or f._kind == "CheckButton" or (f._kind == "Button" and f._backdrop)) then
+    if f ~= root and (f._kind == "EditBox" or f._isPanelButton or f.eyeButton or f._isClose or f._kind == "CheckButton" or (f._kind == "Button" and (f._backdrop or f.eyeSkin))) then
       controls[#controls + 1] = f
     end
     for _, c in ipairs(f._children) do walk(c) end
@@ -301,6 +301,23 @@ local function checkScreen(name, root)
 end
 
 -- SVG ------------------------------------------------------------------------------------------
+-- PNG copies of our art (Tools/art/make_art.py writes them), with their pixel sizes.
+local drawTexture
+local ART = {}
+do
+  local here = (io.popen("pwd"):read("*l") or ".") .. "/Tests/ui/art/"
+  local list = io.popen('ls "' .. here .. '" 2>/dev/null')
+  for file in list:lines() do
+    local name = file:match("^([%w_]+)%.png$")
+    local fh = name and io.open(here .. file, "rb")
+    if fh then
+      local head = fh:read(24); fh:close()
+      local function be(i) local a, b, c, d = head:byte(i, i + 3); return ((a * 256 + b) * 256 + c) * 256 + d end
+      ART[name] = { href = "file://" .. here .. file, w = be(17), h = be(21) }
+    end
+  end
+  list:close()
+end
 local function esc(s) return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"):gsub('"', "&quot;")) end
 local function rgb(c, a) return string.format("rgba(%d,%d,%d,%.2f)", (c[1] or 1) * 255, (c[2] or 1) * 255, (c[3] or 1) * 255, a or c[4] or 1) end
 local COIN = { ["coin-gold"] = "#e6b800", ["coin-silver"] = "#c7c7cf", ["coin-copper"] = "#c8733a" }
@@ -338,6 +355,67 @@ local function svg(name, root, found)
   local out = { string.format('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" font-family="Liberation Sans, Arial, sans-serif">',
     W0, H0, W0, H0), string.format('<rect width="%d" height="%d" fill="#2b2f36"/>', W0, H0), "<defs/>" }
   local clipN = 0
+  local filters = {}
+  -- A tint (vertex colour times the alpha of the texture and its frames), optionally grey, as an
+  -- SVG filter; one per distinct tint.
+  local function filterFor(vc, alpha, desat)
+    local key = string.format("%.3f,%.3f,%.3f,%.3f,%s", vc[1], vc[2], vc[3], vc[4] * alpha, desat and 1 or 0)
+    if filters[key] then return filters[key] end
+    local id = "f" .. (#out)
+    local r, g, b, a = vc[1], vc[2], vc[3], vc[4] * alpha
+    local m
+    if desat then
+      m = string.format("%.3f %.3f %.3f 0 0 %.3f %.3f %.3f 0 0 %.3f %.3f %.3f 0 0 0 0 0 %.3f 0",
+        0.3 * r, 0.59 * r, 0.11 * r, 0.3 * g, 0.59 * g, 0.11 * g, 0.3 * b, 0.59 * b, 0.11 * b, a)
+    else
+      m = string.format("%.3f 0 0 0 0 0 %.3f 0 0 0 0 0 %.3f 0 0 0 0 0 %.3f 0", r, g, b, a)
+    end
+    out[#out + 1] = string.format('<filter id="%s" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="%s"/></filter>', id, m)
+    filters[key] = id
+    return id
+  end
+  local function alphaOf(o)
+    local a = o._alpha or 1
+    local p = o._parent
+    while p do a = a * (p._alpha or 1); p = p._parent end
+    return a
+  end
+  -- Our own art (Media/UI and the emblem) is drawn from its PNG copy in Tests/ui/art, cut to the
+  -- texture coordinates and tinted; game icons are drawn as a plain bronze square.
+  function drawTexture(o, r)
+    local file = tostring(o._file)
+    local name = file:match("MerchantsEye\\Media\\UI\\([%w_]+)$") or file:match("MerchantsEye\\Media\\([%w_]+)$")
+    local art = name and ART[name]
+    local w, h = r.r - r.l, r.t - r.b
+    if w <= 0 or h <= 0 then return end
+    local alpha = alphaOf(o)
+    if not art then
+      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#6a5236" stroke="#2a2016" stroke-width="1" opacity="%.2f"/>',
+        X(r.l), Y(r.t), w, h, (o._desat and 0.5 or 1) * alpha)
+      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#b08850" opacity="%.2f"/>',
+        X(r.l) + w * 0.25, Y(r.t) + h * 0.25, w * 0.5, h * 0.5, 0.6 * alpha)
+      return
+    end
+    local tc = o._tc or { 0, 1, 0, 1 }
+    local ul, ll, ur
+    if #tc >= 8 then ul, ll, ur = { tc[1], tc[2] }, { tc[3], tc[4] }, { tc[5], tc[6] }
+    else ul, ll, ur = { tc[1], tc[3] }, { tc[1], tc[4] }, { tc[2], tc[3] } end
+    local IW, IH = art.w, art.h
+    local p0 = { ul[1] * IW, ul[2] * IH }
+    local e1 = { ur[1] * IW - p0[1], ur[2] * IH - p0[2] }
+    local e2 = { ll[1] * IW - p0[1], ll[2] * IH - p0[2] }
+    local det = e1[1] * e2[2] - e2[1] * e1[2]
+    if math.abs(det) < 1e-9 then return end
+    local a11, a12 = w * e2[2] / det, -w * e2[1] / det
+    local a21, a22 = -h * e1[2] / det, h * e1[1] / det
+    local tx = X(r.l) - (a11 * p0[1] + a12 * p0[2])
+    local ty = Y(r.t) - (a21 * p0[1] + a22 * p0[2])
+    clipN = clipN + 1
+    out[#out + 1] = string.format('<clipPath id="c%d"><rect x="%.2f" y="%.2f" width="%.2f" height="%.2f"/></clipPath>', clipN, X(r.l), Y(r.t), w, h)
+    local f = filterFor(o._vc or { 1, 1, 1, 1 }, alpha, o._desat)
+    out[#out + 1] = string.format('<g clip-path="url(#c%d)"><image href="%s" width="%d" height="%d" preserveAspectRatio="none" transform="matrix(%.5f %.5f %.5f %.5f %.3f %.3f)" filter="url(#%s)"/></g>',
+      clipN, art.href, IW, IH, a11, a21, a12, a22, tx, ty, f)
+  end
   local function drawRegion(o)
     local r = rect(o)
     if not r and o._kind ~= "Line" then return end
@@ -346,7 +424,7 @@ local function svg(name, root, found)
       if o._color then
         out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b, rgb(o._color))
       elseif o._file then
-        out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#5a4a7a" stroke="#999" stroke-width="0.5"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b)
+        drawTexture(o, r)
       end
     elseif o._kind == "Line" and o._lineFrom and o._lineTo then
       local a, b = rect(o._lineFrom[1]), rect(o._lineTo[1])
@@ -378,6 +456,7 @@ local function svg(name, root, found)
   end
   local function drawFrame(f)
     if not f._shown then return end
+    local later -- an edit box's text, drawn over its own textures
     local r = rect(f)
     if r and f._backdrop then
       out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" stroke="%s" stroke-width="1.5" rx="3"/>',
@@ -387,8 +466,10 @@ local function svg(name, root, found)
     elseif r and f._isClose then
       out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="16" fill="#c33" text-anchor="middle" dominant-baseline="central">X</text>', X((r.l + r.r) / 2), Y((r.t + r.b) / 2))
     elseif r and f._kind == "EditBox" then
-      out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#111" stroke="#666" rx="2"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b)
-      if f._text ~= "" then out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="12" fill="#fff" dominant-baseline="central">%s</text>', X(r.l + 4), Y((r.t + r.b) / 2), esc(f._text)) end
+      if not f.eyeSkin then
+        out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#111" stroke="#666" rx="2"/>', X(r.l), Y(r.t), r.r - r.l, r.t - r.b)
+      end
+      if f._text ~= "" then later = string.format('<text x="%.1f" y="%.1f" font-size="12" fill="#fff" dominant-baseline="central">%s</text>', X(r.l + (f.eyeSkin and 20 or 4)), Y((r.t + r.b) / 2), esc(f._text)) end
     elseif r and f._kind == "CheckButton" then
       out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#222" stroke="#aaa" rx="2"/>', X(r.l + 3), Y(r.t - 3), r.r - r.l - 6, r.t - r.b - 6)
       if f._checked then out[#out + 1] = string.format('<text x="%.1f" y="%.1f" font-size="14" fill="#ffd100" text-anchor="middle" dominant-baseline="central">&#10003;</text>', X((r.l + r.r) / 2), Y((r.t + r.b) / 2)) end
@@ -398,9 +479,11 @@ local function svg(name, root, found)
     table.sort(regs, function(a, b)
       local la, lb = LAYERS[a._layer] or 3, LAYERS[b._layer] or 3
       if la ~= lb then return la < lb end
+      if (a._sub or 0) ~= (b._sub or 0) then return (a._sub or 0) < (b._sub or 0) end
       return a._order < b._order
     end)
     for _, g in ipairs(regs) do drawRegion(g) end
+    if later then out[#out + 1] = later end
     local kids = {}
     for _, c in ipairs(f._children) do kids[#kids + 1] = c end
     table.sort(kids, function(a, b) if a._level ~= b._level then return a._level < b._level end return a._order < b._order end)

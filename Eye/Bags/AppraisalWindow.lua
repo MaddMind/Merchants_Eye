@@ -105,6 +105,8 @@ local SHOWS = { { "all", "All" }, { "ah", "Sell on AH" }, { "disenchant", "Disen
 local show, filter, sel = "all", "", nil
 
 local function hex(c) return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
+local GROUP_ICON = { ah = "Interface\\Icons\\INV_Misc_Coin_02", disenchant = "Interface\\Icons\\INV_Enchant_DustArcane",
+  vendor = "Interface\\Icons\\INV_Misc_Bag_10", keep = "Interface\\Icons\\INV_Misc_Key_03", none = "Interface\\Icons\\INV_Misc_QuestionMark" }
 local function groupText(k) return hex(GROUP_TONE[k]) .. GROUP_SHORT[k] .. "|r" end
 local icon = W.Icon
 local function each(r) return r.item.count > 0 and math.floor((r.value or 0) / r.item.count) or 0 end
@@ -135,10 +137,23 @@ local COLUMNS = {
 
 local function drawDetail()
   local d = frame.detail
+  frame.overview:SetShown(sel == nil)
+  for _, l in ipairs(d.labels) do l:SetShown(sel ~= nil) end
   if not sel then
-    d.icon:SetTexture(nil); d.name:SetText("|cff888888Pick an item|r"); d.group:SetText("")
+    d.icon:SetTexture(nil); d.name:SetText(""); d.group:SetText("")
     for _, v in ipairs(d.values) do v:SetText("") end
     d.why:SetText("")
+    local res, cards = frame.result, {}
+    for _, k in ipairs({ "ah", "disenchant", "vendor", "keep" }) do
+      local rows = res and res.groups[k] or {}
+      local worth = 0
+      for _, r in ipairs(rows) do worth = worth + (r.value or 0) end
+      local c = GROUP_TONE[k]
+      cards[#cards + 1] = { GROUP_ICON[k], #rows == 0 and "|cff888888--|r" or money(worth),
+        GROUP_SHORT[k] .. ": " .. #rows .. (#rows == 1 and " item" or " items"), c[1], c[2], c[3] }
+    end
+    frame.overview:Set({ title = "Your bags at a glance", cards = cards,
+      hint = "Pick an item to see its prices and why it goes where it does." })
     return
   end
   local it, q = sel.item, sel.item.quote
@@ -165,6 +180,7 @@ function AW.Refresh()
     feeBps = ns.db.settings.profit.feeBps, minGain = S().minGain, allowUnknownPace = S().allowUnknownPace,
     disenchant = S().disenchant ~= false })
   local rows = AW.Rows(result)
+  frame.result = result
   if sel then
     local still
     for _, k in ipairs(ns.Appraisal.GROUPS) do
@@ -207,8 +223,8 @@ local function build()
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:SetClampedToScreen(true)
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeAppraisal") end
-  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.close = W.CloseButton(frame)
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Bag appraisal")
@@ -228,20 +244,21 @@ local function build()
   local db = W.Box(frame)
   db:SetPoint("TOPLEFT", frame.list, "TOPRIGHT", 8, 0)
   db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
-  local d = { values = {} }
+  local d = { values = {}, labels = {} }
   frame.detail = d
+  frame.overview = W.Overview(db, 126, 4, 0)
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   d.group = W.Text(db); d.group:SetPoint("TOPLEFT", 52, -32)
   for i, l in ipairs({ "In your bags", "AH price each", "Vendor pays each", "Sells on the AH", "Worth (best place)" }) do
     local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20); a:SetText(l)
     local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); v:SetWidth(130)
-    d.values[i] = v
+    d.values[i] = v; d.labels[i] = a
   end
   d.why = W.Text(db, "GameFontDisableSmall"); d.why:SetPoint("TOPLEFT", 12, -166); d.why:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if d.why.SetWordWrap then d.why:SetWordWrap(true) end
-  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
-  div:SetPoint("BOTTOMLEFT", 10, 118); div:SetPoint("BOTTOMRIGHT", -10, 118); div:SetHeight(1)
+  local div = W.Divider(db)
+  div:SetPoint("BOTTOMLEFT", 10, 118); div:SetPoint("BOTTOMRIGHT", -10, 118)
   frame.totals = {}
   for i = 1, 3 do
     local r = W.ValueRow(db)

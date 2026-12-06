@@ -282,9 +282,13 @@ end
 function Region:SetBackdrop(b) self._backdrop = b end
 function Region:SetBackdropColor(r, g, b, a) self._bg = { r, g, b, a or 1 } end
 function Region:SetBackdropBorderColor(r, g, b, a) self._border = { r, g, b, a or 1 } end
-function Region:CreateTexture(name, layer)
-  local t = new("Texture", name, self); t._layer = layer or "ARTWORK"; return t
+function Region:CreateTexture(name, layer, _, sub)
+  local t = new("Texture", name, self); t._layer = layer or "ARTWORK"; t._sub = sub or 0; return t
 end
+-- What the renders need to draw a texture as the game would: its part of the file, tint, grey.
+function Region:SetTexCoord(...) self._tc = { ... } end
+function Region:SetVertexColor(r, g, b, a) self._vc = { r or 1, g or 1, b or 1, a or 1 } end
+function Region:SetDesaturated(v) self._desat = v and true or false end
 function Region:CreateLine(name, layer)
   local t = new("Line", name, self); t._layer = layer or "ARTWORK"; return t
 end
