@@ -60,7 +60,10 @@ In game:
   the mail belong to the realm and faction you are logged in on; the others are put aside until you
   log in a character there. The Inventory tab shows only characters on this realm and faction.
   AHledger already prices your own market. (Everything saved before this counts as Alliance on the
-  realm your characters are on.)
+  realm your characters are on.) On WoW: Forever, where names are unique across the region and the
+  game gives no realm name, the ruleset (PvE, PvP, RP, ...) stands in for the realm and characters
+  are told apart by first name and surname ("Madd Hellequin-PvP"). `/meye status` shows the market
+  Eye is on and the ones kept aside.
 - Random-stat items ("... of the Eagle"): price sources give one price for every version, so the
   tooltip marks AH Price "(all versions)" and adds "This version:" with the lowest price that exact
   version was listed for when Eye last saw it at the auction house (from your searches and browsing,
@@ -198,3 +201,14 @@ A module's files take their event function from `local On = ns.Modules.On("<id>"
 Adapters in `Core/Integrations/` are the only code that reads other addons. See `docs/DECISIONS.md`.
 
 Prices from AHledger (ahledger.com).
+
+## License
+
+Merchant's Eye is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for the full text.
+
+Credits: prices from AHledger (ahledger.com) are shown with the credit line its API asks for
+(`AHledgerAPI.CREDIT`); AHledger, Auctionator, auxForever, TradeSkillMaster, OneForAll and
+ForeverDB are separate addons read at runtime through their public APIs, and none of their code is
+included. Data from ForeverDB.net (https://foreverdb.net), when its addon is installed.

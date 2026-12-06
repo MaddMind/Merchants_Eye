@@ -56,7 +56,8 @@ end
 local function drawDetail(totalValue, gold)
   local d = frame.detail
   frame.totals[1]:Set("Items, at AH or vendor value", money(totalValue))
-  frame.totals[2]:Set("Gold, " .. (ns.Faction.Current() or ns.Faction.DEFAULT) .. " characters", money(gold))
+  local key = ns.Faction.CurrentKey()
+  frame.totals[2]:Set("Gold, " .. (key and ns.Faction.Label(key) or ns.Faction.Current() or ns.Faction.DEFAULT) .. " characters", money(gold))
   frame.totals[3]:Set("Net worth", money(totalValue + gold), 1, 0.82, 0)
   for _, r in ipairs(d.rows) do r:Hide() end
   frame.overview:SetShown(sel == nil)
