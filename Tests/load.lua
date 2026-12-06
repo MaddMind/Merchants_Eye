@@ -133,6 +133,22 @@ box.callbacks.init(nil, hdr, rows[2].node)
 
 local ok = true
 local function check(cond, msg) if not cond then ok = false; print("FAIL " .. msg) end end
+
+-- Without TradeSkillMaster, Eye stands in for TSM's price call so OneForAll gets Eye's scan prices.
+check(ns.TSMStandIn.IsActive(), "TSM stand-in installed at login without TSM")
+do
+  local saved = ns.db.scan
+  ns.db.scan = { at = time(), rows = 1, items = { [2589] = { 447, 28 } } }
+  check(TSM_API.GetCustomPriceValue("DBMinBuyout", "i:2589") == 28, "stand-in answers OneForAll's call")
+  check(TSM_API.GetCustomPriceValue("DBRegionSaleRate", "i:2589") == nil, "stand-in leaves other sources empty")
+  ns.db.scan = saved
+  local real = TSM_API
+  TSM_API = nil
+  C_AddOns.GetAddOnInfo = function(n) if n == "TradeSkillMaster" then return n, n, "", true, nil end end
+  check(ns.TSMStandIn.Install() == false and TSM_API == nil, "no stand-in while the real TSM can load")
+  C_AddOns.GetAddOnInfo = nil
+  TSM_API = real
+end
 local errs = ns.Diagnostics.Errors()
 check(#errs == 0, "no recorded errors: " .. tostring(errs[1]))
 check(frame.MerchantsEyeSlots and frame.MerchantsEyeSlots[1].shown, "column shown on recipe row")

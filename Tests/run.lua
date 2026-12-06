@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
-  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua" }) do
+  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua", "Core/Integrations/TSMStandIn.lua" }) do
   assert(loadfile(f))("MerchantsEye", ns)
 end
 
@@ -1043,6 +1043,24 @@ do
   WL.Record(hist, 17029, t0 + 100 * DAY, 10, nil)
   eq(#hist[17029], 1, "old points dropped after eight weeks")
   WL.Remove(list, hist, 17029); eq(hist[17029], nil, "removing forgets its history")
+end
+
+-- TSM stand-in for OneForAll: Eye's own scan, by TSM's call shape
+do
+  local T = ns.TSMStandIn
+  local scan = { at = 1000, items = { [2589] = { 447, 28 }, [17029] = { 10, nil }, [4306] = { 5, 0 } } }
+  eq(T.ItemID("i:2589"), 2589, "stand-in: TSM item string")
+  eq(T.ItemID("i:2589::i1"), 2589, "stand-in: item string with extras")
+  eq(T.ItemID("|cff|Hitem:2589::::|h[Linen Cloth]|h|r"), 2589, "stand-in: item link")
+  eq(T.ItemID(2589), 2589, "stand-in: number")
+  eq(T.Price("DBMinBuyout", "i:2589", scan, 2000), 28, "stand-in: lowest buyout")
+  eq(T.Price("DBMarket", "i:2589", scan, 2000), 28, "stand-in: market falls to the same lowest buyout")
+  eq(T.Price("DBRegionSoldPerDay", "i:2589", scan, 2000), nil, "stand-in: sources Eye cannot answer give nil")
+  eq(T.Price("DBMinBuyout", "i:17029", scan, 2000), nil, "stand-in: only own listings seen gives nil")
+  eq(T.Price("DBMinBuyout", "i:4306", scan, 2000), nil, "stand-in: zero is not a price")
+  eq(T.Price("DBMinBuyout", "i:9999", scan, 2000), nil, "stand-in: item not in the scan")
+  eq(T.Price("DBMinBuyout", "i:2589", scan, 1000 + T.MAX_AGE + 1), nil, "stand-in: old scan not handed out")
+  eq(T.Price("DBMinBuyout", "i:2589", nil, 2000), nil, "stand-in: no scan yet")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

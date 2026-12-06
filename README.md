@@ -17,6 +17,13 @@ public APIs, in the order you choose:
 If the first source has no price for an item, the next one is asked. A price always comes whole
 from one source, so its age and market are consistent.
 
+**OneForAll without TSM.** OneForAll reads auction prices only from Auctionator or TSM. While
+TradeSkillMaster is not installed or is switched off, Eye defines a small stand-in `TSM_API` whose
+`GetCustomPriceValue("DBMinBuyout" / "DBMarket", "i:<id>")` returns the lowest buyout per unit from
+the last full auction house scan Eye read for your realm and faction (scans up to 3 days old).
+Set OneForAll's "Auction prices from" to TSM or Auto. Nothing is defined while the real TSM can
+load. Off in Settings > Window and other addons (after /reload).
+
 ## Status
 
 0.5: profit beside every recipe, and a panel docked to the profession window's right edge with

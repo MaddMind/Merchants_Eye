@@ -51,6 +51,7 @@ Eye\Bags\HoldingsRecorder.lua
 Core\Integrations\VersionRecorder.lua
 Eye\Watch\WatchRecorder.lua
 Core\Integrations\PublicAPI.lua
+Core\Integrations\TSMStandIn.lua
 Eye\Crafting\RecipeColumn.lua
 Core\UI\Widgets.lua
 Eye\Crafting\DetailPanel.lua
