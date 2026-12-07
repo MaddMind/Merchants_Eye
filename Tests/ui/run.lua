@@ -688,6 +688,15 @@ screen("list-at-ah", "MerchantsEyeList", function()
     IsThrottledMessageSystemReady = function() return true end, GetNumCommoditySearchResults = function() return 0 end,
     HasFullCommoditySearchResults = function() return true end, GetQuoteDurationRemaining = function() return 0 end }
   M.FireEvent("AUCTION_HOUSE_SHOW")
+  -- On its own, the list sits above every box of the main window's tabs (the Professions tab's
+  -- plan nests its boxes deepest), so none of them draws over it.
+  local deepest = 0
+  local function walk(f) deepest = math.max(deepest, f:GetFrameLevel() or 0); for _, c in ipairs(f._children or {}) do if c.GetFrameLevel then walk(c) end end end
+  if _G.MerchantsEyeMain then walk(_G.MerchantsEyeMain) end
+  local lw = _G.MerchantsEyeList
+  if lw.MerchantsEyeEmbedded or (lw:GetFrameLevel() or 0) <= deepest then
+    problems[#problems + 1] = { screen = "list-at-ah", msg = "the list on its own is not above the main window: " .. tostring(lw:GetFrameLevel()) .. " vs " .. deepest }
+  end
 end)
 -- Where the list and Hand meet: buying from the list (its popup, before and after the price
 -- quote, and the list meanwhile) and the list with buying off. (Hand's side of it is in
