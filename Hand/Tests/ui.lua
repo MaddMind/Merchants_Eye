@@ -234,6 +234,33 @@ local function dump(name, root)
   out:write("[" .. table.concat(parts, ",\n") .. "]\n")
   out:close()
 end
+-- Every edit box on the screen takes typing: click into it, type two keys one at a time (each
+-- fires OnTextChanged, which often redraws the window), and the box must still have focus and
+-- hold both keys. A redraw that hides and shows the box, or sets its text, while the player
+-- types makes the game drop focus after the first key. Then the box is put back as it was.
+local function typeCheck(name, root)
+  local boxes = {}
+  for _, o in ipairs(M.all) do
+    if o.kind == "EditBox" and o.enabled ~= false and visible(o) and within(o, root) then boxes[#boxes + 1] = o end
+  end
+  for _, box in ipairs(boxes) do
+    if visible(box) then
+      local was = box:GetText()
+      local keys = box.numeric and { "1", "12" } or { "a", "ab" }
+      local ok, err = pcall(function()
+        for _, k in ipairs(keys) do
+          M.Type(box, k); runTimers()
+          if not box:HasFocus() then error("lost focus after typing \"" .. k .. "\"", 0) end
+          if box:GetText() ~= k then error("typing \"" .. k .. "\" left \"" .. tostring(box:GetText()) .. "\" in it", 0) end
+        end
+      end)
+      if not ok then problems[#problems + 1] = name .. ": edit box [" .. describe(box) .. "] " .. tostring(err) end
+      box:ClearFocus()
+      if visible(box) and box:GetText() ~= was then M.Type(box, was or ""); box:ClearFocus(); runTimers() end
+    end
+  end
+end
+
 local function check(name, root)
   M.Invalidate()
   for _, o in ipairs(M.all) do o.flag = nil end
@@ -322,6 +349,7 @@ local function check(name, root)
     end
   end
   for _, s in ipairs(found) do problems[#problems + 1] = name .. ": " .. s end
+  typeCheck(name, root)
   screens[#screens + 1] = name
   dump(name, root)
 end

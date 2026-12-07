@@ -229,6 +229,9 @@ function Region:Hide()
   local was = self:IsVisible()
   self._shown = false; touch()
   if was then showChain(self, "OnHide") end
+  -- As in the game, a focused edit box that is hidden (itself or a parent) loses focus.
+  local fb = M.focus
+  if fb and not fb:IsVisible() then M.focus = nil; fire(fb, "OnEditFocusLost") end
 end
 function Region:SetShown(v) if v then self:Show() else self:Hide() end end
 function Region:SetScript(name, fn) self._scripts[name] = fn end
@@ -371,6 +374,8 @@ function M.Type(box, text)
   box._text = tostring(text); touch()
   fire(box, "OnTextChanged", true)
 end
+function Region:SetNumeric(v) self._numeric = v and true or false end
+function Region:IsNumeric() return self._numeric end
 function Region:SetNumber(n) self:SetText(tostring(n)) end
 function Region:GetNumber() return tonumber(self._text) or 0 end
 function Region:SetScrollChild(c) self._scrollChild = c; c._parent = self; c:ClearAllPoints(); c:SetPoint("TOPLEFT", self, "TOPLEFT", 0, 0); self._clips = true end

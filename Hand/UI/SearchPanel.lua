@@ -376,8 +376,10 @@ local LIST_BUSY = "The shopping list is buying: confirm or cancel it there first
 local function drawDetail()
   local d = f.detail
   for _, l in ipairs(d.listings) do l:Hide() end
-  d.qty:Hide(); d.qtyLabel:Hide(); f.maxEach:Hide(); d.maxLabel:Hide()
-  if sel then d.qty:Show(); d.qtyLabel:Show(); f.maxEach:Show(); d.maxLabel:Show() end
+  -- SetShown, not Hide then Show: this runs on every key typed in these boxes, and hiding a
+  -- box takes the keyboard focus away from it (the next key would go nowhere).
+  local on = sel ~= nil
+  d.qty:SetShown(on); d.qtyLabel:SetShown(on); f.maxEach:SetShown(on); d.maxLabel:SetShown(on)
   if not sel then
     d.name:SetText("Pick a result to buy it")
     d.info:SetText(""); d.cost:SetText(""); d.history:SetText(""); f.buy:Disable(); f.buy:SetText("Buy")
