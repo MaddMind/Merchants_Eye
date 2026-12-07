@@ -538,7 +538,7 @@ plan = function()
       local inMail = ns.Lists.InMail(ns.db.mail, id, count(id, true), now)
       mailMap[id] = inMail
       ownedMap[id] = count(id, S().shopping.includeBank) + inMail
-      if ns.Vendor.Price(id) then skipSet[id] = true end
+      if ns.Vendor.Steady(id) then skipSet[id] = true end
     end
   end
   -- Materials you know how to craft: their recipe, and whether crafting is the cheaper way.

@@ -31,6 +31,15 @@ function Vendor.Price(itemID)
   return row and row.p or nil
 end
 
+-- The price when a merchant sells it without a stock limit, or nil. Goods a merchant has only a
+-- few of (herbs at a herbalism supplier, say) cannot be counted on, so the shopping list keeps
+-- them on to buy at the auction house instead of leaving them to a vendor.
+function Vendor.Steady(itemID)
+  local v = store()
+  local row = v and v[itemID]
+  return row and not row.limited and row.p or nil
+end
+
 local function record()
   local v = store()
   if not v or not GetMerchantNumItems then return end
