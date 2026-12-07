@@ -341,7 +341,7 @@ function Panel.Refresh()
   local reagents = model and model.reagents or {}
   for _, r in ipairs(reagents) do
     ownedMap[r.id] = owned(r.id)
-    if ns.Vendor.Price(r.id) then vendorSet[r.id] = true end
+    if ns.Vendor.Steady(r.id) then vendorSet[r.id] = true end
   end
   local plan = ns.Shopping.Plan({ { crafts = crafts, reagents = reagents } }, ownedMap, vendorSet,
     { missingOnly = S().shopping.missingOnly, excludeVendor = S().shopping.excludeVendor })

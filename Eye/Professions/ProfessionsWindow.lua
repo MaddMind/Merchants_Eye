@@ -49,7 +49,7 @@ local function context(prof)
     skill = mine and mine.skill or nil,
     known = mine and mine.known or nil,
     colours = mine and mine.colours or nil,
-    prices = ns.Market.CraftPrices(now, s.saleBasis, ns.Vendor.Price),
+    prices = ns.Market.CraftPrices(now, s.saleBasis, ns.Vendor.Steady),
     feeBps = s.feeBps,
     trainers = ns.Trainers.Known(ns.db, faction()),
     merchants = ns.Merchants.Known(),

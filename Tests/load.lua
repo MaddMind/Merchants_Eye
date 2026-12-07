@@ -1038,6 +1038,17 @@ do
   check(rows and #rows == 1, "Alchemy's skill-up recipes: the known yellow one, by the game's colour: " .. tostring(rows and #rows))
   ns.ProfessionsWindow.Select(rows[1]); ns.ProfessionsWindow.AddToList()
   check(ns.db.lists[ns.Lists.DEFAULT] and #ns.db.lists[ns.Lists.DEFAULT].groups > 0, "Add to list puts the recipe on the shopping list")
+  -- Its materials are on the list to buy, even ones a merchant sells a few of (limited stock);
+  -- only goods a merchant always has are left to the vendor.
+  ns.db.vendor[765] = { p = 40, limited = true, t = 1 }
+  local need = {}
+  for _, it in ipairs(ns.ListWindow.Remaining()) do need[it.id] = it.qty end
+  check((need[765] or 0) > 0, "a limited-stock vendor herb stays on the list to buy: " .. tostring(need[765]))
+  ns.db.vendor[765] = { p = 40, t = 1 }
+  need = {}
+  for _, it in ipairs(ns.ListWindow.Remaining()) do need[it.id] = it.qty end
+  check(need[765] == nil, "an always-stocked vendor good is left to the vendor")
+  ns.db.vendor[765] = nil
   ns.MainWindow.Hide()
   IsTradeskillTrainer, GetNumTrainerServices, GetTrainerServiceInfo, GetTrainerServiceCost, GetTrainerServiceSkillReq, GetTrainerServiceLevelReq = nil, nil, nil, nil, nil, nil
   GetProfessions, GetProfessionInfo, UnitGUID, UnitFactionGroup, UnitName = nil, nil, nil, nil, oldName
