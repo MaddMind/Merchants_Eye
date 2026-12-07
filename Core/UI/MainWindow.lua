@@ -232,7 +232,15 @@ function MW.ListAlone()
   listAlone = true
   local ok, err = pcall(original.shopping, ns.ListWindow)
   if not ok then ns.Diagnostics.Record("window", err) end
-  return _G.MerchantsEyeList
+  f = _G.MerchantsEyeList
+  -- Both windows sit in the DIALOG strata, and the main window's tabs nest their boxes several
+  -- frames deep, so their frame levels climb past a list window of its own: lift the list well
+  -- above the whole main window, so none of a tab's boxes draws over it.
+  if f and f.SetFrameLevel then
+    local base = host and host.GetFrameLevel and host:GetFrameLevel() or 1
+    f:SetFrameLevel(math.min(base + 100, 9000))
+  end
+  return f
 end
 function MW.ListIsAlone()
   local f = _G.MerchantsEyeList
