@@ -839,6 +839,24 @@ do
   timers = {}
   fire("REPLICATE_ITEM_LIST_UPDATE"); for _, fn in ipairs(timers) do fn() end
   check(links == 2, "later item-data updates do not read it again")
+  -- a scan the server refuses leaves the same list: read again, it keeps its own time
+  ns.db.scan.at = 5
+  timers = {}
+  AH.ReplicateItems(); fire("REPLICATE_ITEM_LIST_UPDATE"); for _, fn in ipairs(timers) do fn() end
+  check(ns.db.scan.at == 5 and links == 2, "the same list read again is not made new: " .. tostring(ns.db.scan.at))
+  ns.db.scan.at = time()
+  -- what buying a few costs: the cheapest DEPTH units, from scan listings
+  do
+    local VR = ns.VersionRecorder
+    local c = {}
+    VR.AddCheap(c, 100, 1); VR.AddCheap(c, 210, 20); VR.AddCheap(c, 300, 5)
+    check(#c == 2, "listings past the cheapest 10 units are dropped")
+    check(VR.CheapAverage(c) == 199, "one cheap unit and nine at 210")
+    VR.AddCheap(c, 50, 12)
+    check(#c == 1 and VR.CheapAverage(c) == 50, "a big cheaper stack covers it alone")
+    local few = {}; VR.AddCheap(few, 80, 2); VR.AddCheap(few, 120, 1)
+    check(VR.CheapAverage(few) == 94, "fewer than ten listed: their average")
+  end
   fire("AUCTION_HOUSE_CLOSED")
   C_Timer.After = oldAfter
   local m = ns.Versions.Get(ns.db.versions, 2589, 7)

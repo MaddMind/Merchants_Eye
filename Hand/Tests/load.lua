@@ -905,6 +905,18 @@ do
   C_AuctionHouse.ReplicateItems()
   now = now + ns.Scan.LIMIT + 1
   check(ns.Scan.Running() == nil, "a scan that never finishes is forgotten")
+  -- asked for within 15 minutes of the last scan: the server will refuse it, and Hand says so
+  local savedScan = ns.db.scan
+  ns.db.scan = { at = time() - 240, rows = 1, items = {} }
+  C_AuctionHouse.ReplicateItems()
+  ns.Window.DrawScan()
+  check(mf.scan.text:find("too soon", 1, true) and mf.scan.text:find("4 min ago", 1, true), "too-soon scan shown with the prices' age: " .. tostring(mf.scan.text))
+  fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+  check(ns.Scan.Running() == nil and mf.scan.text:find("refused", 1, true), "a refused scan stops showing as running: " .. tostring(mf.scan.text))
+  now = now + ns.Scan.REFUSED_SHOWN + 1
+  ns.Window.DrawScan()
+  check(mf.scan.text == "", "and the refusal clears after a while")
+  ns.db.scan = savedScan
   hooksecurefunc = nil
 end
 check(#ns.Diagnostics.Errors() == 0, "no errors: " .. tostring(ns.Diagnostics.Errors()[1]))

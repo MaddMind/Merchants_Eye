@@ -27,6 +27,9 @@ end
 -- a source that is not clearly newer for what is listed now: its count and lowest price replace the source's, and
 -- the source's own figures stay in q.sourceQuantity / q.sourceMinBuyout. Medians, history and
 -- pace stay the source's. Items the scan did not see keep the source's figures.
+-- q.buyEach is what buying a few really costs each (the scan's cheapest VersionRecorder.DEPTH
+-- units on average), so one cheap unit that will be gone by the time you search does not make
+-- a craft look cheaper than it is. q.minBuyout stays the lowest listing: the price to undercut.
 Market.SCAN_LEEWAY = 60
 function Market.WithScan(q, scan, itemID)
   local seen = scan and scan.at and scan.items and scan.items[itemID]
@@ -37,6 +40,7 @@ function Market.WithScan(q, scan, itemID)
   q = q or { source = "scan" }
   q.sourceQuantity, q.sourceMinBuyout = q.quantity, q.minBuyout
   q.quantity, q.minBuyout = seen[1], seen[2] or q.minBuyout
+  q.buyEach = seen[2] and (seen[3] or seen[2]) or nil
   q.updated, q.fromScan, q.snapshot = scan.at, true, false
   return q
 end
@@ -48,9 +52,11 @@ function Market.SalePrice(q, basis)
   return q.minBuyout or q.median
 end
 
--- The price used for buying a reagent: lowest listing first, median as an estimate.
+-- The price used for buying a reagent: what the cheapest few listings cost each, else the lowest
+-- listing, median as an estimate.
 function Market.BuyPrice(q)
   if not q then return nil, nil end
+  if q.buyEach then return q.buyEach, "listing" end
   if q.minBuyout then return q.minBuyout, "listing" end
   if q.median then return q.median, "median" end
   return nil, nil

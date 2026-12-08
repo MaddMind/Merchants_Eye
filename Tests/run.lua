@@ -1068,7 +1068,13 @@ do
   eq(M.WithScan({ quantity = 5, updated = 900 }, scan, 8).quantity, 5, "items the scan did not see keep the source")
   eq(M.WithScan(nil, scan, 7).source, "scan", "scan alone prices an item")
   eq(M.WithScan({ quantity = 4, updated = 900 }, { at = 1000, items = { [7] = { 2 } } }, 7).minBuyout, nil, "only own listings: no lowest")
+  eq(q.buyEach, 1400, "no depth figure: buying costs the lowest")
+  local deep = M.WithScan(nil, { at = 1000, items = { [7] = { 30, 100, 204 } } }, 7)
+  eq(deep.minBuyout, 100, "lowest stays the price to undercut")
+  eq(M.BuyPrice(deep), 204, "buying uses what the cheapest few cost each")
+  eq(M.BuyPrice({ minBuyout = 9 }), 9, "a source without the scan: lowest listing")
 end
+
 
 
 -- Watchlist: points per look, weekday pattern, advice
@@ -1116,6 +1122,7 @@ do
   eq(T.Price("DBMinBuyout", "i:9999", scan, 2000), nil, "stand-in: item not in the scan")
   eq(T.Price("DBMinBuyout", "i:2589", scan, 1000 + T.MAX_AGE + 1), nil, "stand-in: old scan not handed out")
   eq(T.Price("DBMinBuyout", "i:2589", nil, 2000), nil, "stand-in: no scan yet")
+  eq(T.Price("DBMinBuyout", "i:2589", { at = 1000, items = { [2589] = { 40, 28, 35 } } }, 2000), 35, "stand-in: what buying a few costs")
 end
 
 -- Professions ------------------------------------------------------------------------------------
