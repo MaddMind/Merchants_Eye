@@ -198,10 +198,23 @@ function Window.ResetPosition()
 end
 
 -- The scan line in the title bar.
+-- A scan asked for less than 15 minutes after the last one is refused by the server, so it says
+-- that and how old the prices are instead of "Scanning".
 function Window.DrawScan()
   if not f then return end
-  local s = ns.Scan.Running()
-  f.scan:SetText(s and ("|cffffd100Scanning the auction house... " .. s .. "s|r  |cff888888searches wait for it|r") or "")
+  local S = ns.Scan
+  local s = S.Running()
+  local at = S.LastAt()
+  local age = at and ns.Freshness.Age(at, time()) or nil
+  local text = ""
+  if s and S.TooSoon(time()) then
+    text = "|cffff9933Scan asked too soon: the server allows one every 15 min|r  |cff888888prices are from the scan " .. age .. "|r"
+  elseif s then
+    text = "|cffffd100Scanning the auction house... " .. s .. "s|r  |cff888888searches wait for it|r"
+  elseif S.Refused() then
+    text = "|cffff9933The server refused the scan (one every 15 min)|r" .. (age and ("  |cff888888prices are from the scan " .. age .. "|r") or "")
+  end
+  f.scan:SetText(text)
 end
 ns.Scan.onUpdate = function() Window.DrawScan() end
 

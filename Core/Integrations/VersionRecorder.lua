@@ -1,5 +1,5 @@
--- Reads full scans for two things: every item's count and lowest price as of the scan (db.scan,
--- used by Market.Quote when it is newer than the price source), and random-stat versions.
+-- Reads full scans for two things: every item's count, lowest price and the price to buy a few
+-- (db.scan, used by Market.Quote when it is newer than the price source), and random-stat versions.
 -- Notes what each random-stat version of an item is listed for, from what the auction house
 -- already shows: browse results (one row per version, with its lowest price), item searches (every
 -- listing of one version) and full scans (ReplicateItems, which AHledger and other addons run).
@@ -87,15 +87,65 @@ VR.MIN_GAP = 600      -- without the ReplicateItems hook: at most one read this 
 local scanGen, pending, lastRead, open, hooked = 0, false, nil, false, false
 local function clock() return debugprofilestop and debugprofilestop() or (os and os.clock and os.clock() * 1000) or 0 end
 
+-- What buying a few units really costs. The single cheapest listing is often one unit priced
+-- low that is gone by the time you search, so buy prices use the average of the cheapest
+-- DEPTH units (others' listings only). Pure helpers, kept per item while a scan is read.
+VR.DEPTH = 10
+-- cheap: listings { each, qty } sorted by each, trimmed to the fewest that cover DEPTH units.
+function VR.AddCheap(cheap, each, qty)
+  local pos = #cheap + 1
+  for k = 1, #cheap do if each < cheap[k][1] then pos = k; break end end
+  table.insert(cheap, pos, { each, qty })
+  local units = 0
+  for k = 1, #cheap do
+    units = units + cheap[k][2]
+    if units >= VR.DEPTH then
+      for j = #cheap, k + 1, -1 do cheap[j] = nil end
+      break
+    end
+  end
+end
+-- Average copper each for the cheapest DEPTH units (or all of them when fewer are listed).
+function VR.CheapAverage(cheap)
+  local left, total, units = VR.DEPTH, 0, 0
+  for _, c in ipairs(cheap) do
+    local take = math.min(left, c[2])
+    total, units, left = total + take * c[1], units + take, left - take
+    if left <= 0 then break end
+  end
+  return units > 0 and math.ceil(total / units) or nil
+end
+
+-- A cheap fingerprint of the replicate list: its size and the first and last rows. Asking for a
+-- scan the server refuses (it allows one every 15 minutes) leaves the old list in place, and
+-- reading that again must not make it look new.
+VR.SIG_ROWS = 50
+function VR.Signature(a, total)
+  local parts, n = { total }, 1
+  local function add(idx)
+    local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = pcall(a.GetReplicateItemInfo, idx)
+    n = n + 1
+    parts[n] = ok and ((num(itemID) or 0) .. ":" .. (num(count) or 0) .. ":" .. (num(buyout) or 0)) or "?"
+  end
+  for idx = 0, math.min(VR.SIG_ROWS, total) - 1 do add(idx) end
+  for idx = math.max(VR.SIG_ROWS, total - VR.SIG_ROWS), total - 1 do add(idx) end
+  return table.concat(parts, ",")
+end
+
 function VR.Replicate()
   local a, s = AH(), store()
   if not (a and s and a.GetNumReplicateItems and a.GetReplicateItemInfo and a.GetReplicateItemLink) then return end
   scanGen = scanGen + 1
   pending, lastRead = false, time()
   local myGen, total, i = scanGen, num(a.GetNumReplicateItems()) or 0, 0
+  -- The same list as last time (a refused request leaves it in place): keep its own time.
+  local sig = total > 0 and VR.Signature(a, total) or nil
+  local last = ns.db and ns.db.scan
+  if sig and last and last.sig == sig then return end
   local me = UnitName and UnitName("player")
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
-  local items = {} -- itemID -> { listed (all sellers), lowest each (others only) }
+  local items = {} -- itemID -> { listed (all sellers), lowest each, buy each for DEPTH units (others only) }
+  local cheap = {} -- itemID -> cheapest listings, see VR.AddCheap
   local function step()
     if myGen ~= scanGen or not open then return end
     local t0 = clock()
@@ -112,6 +162,9 @@ function VR.Replicate()
         if buyout and buyout > 0 and owner ~= me then
           local each = math.ceil(buyout / count)
           if not it[2] or each < it[2] then it[2] = each end
+          local c = cheap[itemID]
+          if not c then c = {}; cheap[itemID] = c end
+          VR.AddCheap(c, each, count)
         end
       end
       -- Random-stat gear never stacks; skipping stacks saves asking for most links. Rows whose
@@ -134,7 +187,11 @@ function VR.Replicate()
     for _, v in pairs(low) do ns.Versions.Record(s, v.id, v.suffix, v.each, now, v.name) end
     ns.Versions.Prune(s, now)
     if total > 0 and ns.db then
-      ns.db.scan = { at = now, rows = total, items = items }
+      for id, c in pairs(cheap) do
+        local avg = VR.CheapAverage(c)
+        if avg and avg ~= items[id][2] then items[id][3] = avg end
+      end
+      ns.db.scan = { at = now, rows = total, items = items, sig = sig }
       for _, f in ipairs(VR.listeners) do
         local lok, err = pcall(f, items, now)
         if not lok and ns.Diagnostics then ns.Diagnostics.Record("scan listener", err) end

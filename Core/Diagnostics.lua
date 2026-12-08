@@ -57,6 +57,9 @@ function Diagnostics.Price(itemID)
   if q.fromScan then
     ns.Print(string.format("  lowest and listed from your last full scan; %s alone said lowest %s, listed %s",
       q.source, C.Format(q.sourceMinBuyout), tostring(q.sourceQuantity or "--")))
+    if q.buyEach and q.buyEach ~= q.minBuyout then
+      ns.Print(string.format("  buying %d costs about %s each (crafting and shopping use this)", ns.VersionRecorder.DEPTH, C.Format(q.buyEach)))
+    end
   end
   local scan = ns.db and ns.db.scan
   ns.Print(scan and scan.at and string.format("  last full scan read by Eye: %s, %d auctions", ns.Freshness.Age(scan.at, time()), scan.rows or 0)

@@ -3,7 +3,8 @@
 -- OneForAll reads auction prices only from Auctionator or TSM: it calls
 -- TSM_API.GetCustomPriceValue("DBMinBuyout", "i:<id>"), then "DBMarket" (OneForAll SkillUp.lua).
 -- While TradeSkillMaster is not installed or is switched off, Eye defines a small TSM_API that
--- answers those calls with the lowest buyout per unit from the last full auction house scan Eye
+-- answers those calls with what buying a few costs each (the cheapest 10 units on average, so a
+-- single cheap unit does not make a skill-up look cheaper than it is) from the last full auction house scan Eye
 -- read for this realm and faction (db.scan, Core/Integrations/VersionRecorder.lua). Those are Eye's
 -- own readings of the auction house, never another source's prices, so no provider's terms apply.
 --
@@ -26,14 +27,14 @@ function T.ItemID(item)
   return id and tonumber(id) or nil
 end
 
--- Pure: the price for one call, from a scan table { at, items = { [id] = { listed, lowestEach } } }.
+-- Pure: the price for one call, from a scan table { at, items = { [id] = { listed, lowestEach, buyEach } } }.
 function T.Price(source, item, scan, now)
   if not T.SOURCES[source] then return nil end
   local id = T.ItemID(item)
   if not (id and type(scan) == "table" and scan.at and type(scan.items) == "table") then return nil end
   if now and now - scan.at > T.MAX_AGE then return nil end
   local seen = scan.items[id]
-  local p = type(seen) == "table" and seen[2] or nil
+  local p = type(seen) == "table" and seen[2] and (seen[3] or seen[2]) or nil
   return type(p) == "number" and p > 0 and p or nil
 end
 
