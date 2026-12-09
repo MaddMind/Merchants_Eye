@@ -1,5 +1,6 @@
 -- Reads full scans for two things: every item's count, lowest price and the price to buy a few
--- (db.scan, used by Market.Quote when it is newer than the price source), and random-stat versions.
+-- (db.scan, used by Market.Quote when it is newer than the price source), the listings priced under
+-- what a vendor pays (db.scan.under, Hand's Below Vendor tab), and random-stat versions.
 -- Notes what each random-stat version of an item is listed for, from what the auction house
 -- already shows: browse results (one row per version, with its lowest price), item searches (every
 -- listing of one version) and full scans (ReplicateItems, which AHledger and other addons run).
@@ -116,6 +117,25 @@ function VR.CheapAverage(cheap)
   return units > 0 and math.ceil(total / units) or nil
 end
 
+-- Listings a vendor pays more for than they cost: under[id] = { units, cost, vendor each }.
+-- buyout is the whole listing's price (count units). Only listings that make money count.
+function VR.AddUnder(under, id, count, buyout, vendor)
+  if not (vendor and vendor > 0 and count and count > 0 and buyout and buyout > 0) then return end
+  if buyout >= vendor * count then return end
+  local u = under[id]
+  if not u then u = { 0, 0, vendor }; under[id] = u end
+  u[1], u[2] = u[1] + count, u[2] + buyout
+end
+
+-- What a vendor pays for one (copper): 0 when nothing, nil while the item's data is not loaded.
+function VR.VendorPrice(id)
+  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not get then return 0 end
+  local ok, name, sell = pcall(function() local t = { get(id) }; return t[1], t[11] end)
+  if not (ok and name) then return nil end
+  return num(sell) or 0
+end
+
 -- A cheap fingerprint of the replicate list: its size and the first and last rows. Asking for a
 -- scan the server refuses (it allows one every 15 minutes) leaves the old list in place, and
 -- reading that again must not make it look new.
@@ -146,6 +166,7 @@ function VR.Replicate()
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
   local items = {} -- itemID -> { listed (all sellers), lowest each, buy each for DEPTH units (others only) }
   local cheap = {} -- itemID -> cheapest listings, see VR.AddCheap
+  local under, vendor = {}, {} -- see VR.AddUnder; vendor: itemID -> vendor price, looked up once
   local function step()
     if myGen ~= scanGen or not open then return end
     local t0 = clock()
@@ -165,6 +186,9 @@ function VR.Replicate()
           local c = cheap[itemID]
           if not c then c = {}; cheap[itemID] = c end
           VR.AddCheap(c, each, count)
+          local v = vendor[itemID]
+          if not v then v = VR.VendorPrice(itemID); vendor[itemID] = v end -- nil: asked again next row
+          if v and v > 0 then VR.AddUnder(under, itemID, count, buyout, v) end
         end
       end
       -- Random-stat gear never stacks; skipping stacks saves asking for most links. Rows whose
@@ -191,7 +215,7 @@ function VR.Replicate()
         local avg = VR.CheapAverage(c)
         if avg and avg ~= items[id][2] then items[id][3] = avg end
       end
-      ns.db.scan = { at = now, rows = total, items = items, sig = sig }
+      ns.db.scan = { at = now, rows = total, items = items, sig = sig, under = under }
       for _, f in ipairs(VR.listeners) do
         local lok, err = pcall(f, items, now)
         if not lok and ns.Diagnostics then ns.Diagnostics.Record("scan listener", err) end

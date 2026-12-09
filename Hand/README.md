@@ -3,7 +3,8 @@
 The auction house part of Merchant's Eye (it was a separate addon until 0.5; see the
 [README](../README.md)). Eye tells you what is worth doing; Hand does it at the auction house.
 Its three parts (Search & Buy, Sell, My Auctions) can each be switched off under Modules in
-Merchant's Eye's settings or with `/meye modules off buy|sell|auctions`.
+Merchant's Eye's settings or with `/meye modules off buy|sell|auctions`. The Below Vendor tab goes
+with Search & Buy.
 
 ## What it does
 
@@ -67,6 +68,19 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
 - **Repost threshold** (Settings): undercuts smaller than an amount or a percent of your price show as
   small and aren't counted, so Cancel next undercut skips them and the lost deposit isn't wasted.
 - Right-click an auction to search its item in Search & Buy and see the other sellers.
+
+**Below Vendor**
+- Every item the last full auction house scan saw listed under what a vendor pays for it (others'
+  auctions only), with how many, what they cost, what a vendor pays and the profit. Sorted by profit;
+  click a heading to sort by another column. All / Stackable / Gear & items tabs and a name search.
+- The vendor price is a fixed floor no seller can move, so this is not "below market" guessing.
+- The list comes from full scans (a price addon such as AHledger runs them; the server allows one
+  every 15 minutes), so it can be hours old. Picking an item checks its live listings first.
+- **Buy** buys what is still under vendor price: a stackable item in one purchase, gear one auction
+  per click. It turns into **Confirm** with the exact price. A quote that has risen to the vendor
+  price or above is given up and nothing is bought. Then sell them to any vendor.
+- Random-stat gear: the live check looks up the plain item, so a version can be missed; **In Search
+  & Buy** lists every version.
 
 **Settings**: a page under Merchant's Eye in Options > AddOns, the **Settings** button in Hand's window, or
 `/mhand settings`. Opening with the AH, hiding the game's AH window, window position, default

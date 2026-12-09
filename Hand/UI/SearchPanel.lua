@@ -372,6 +372,8 @@ end
 
 -- What Buy says while the shopping list has a purchase open (one purchase at a time).
 local LIST_BUSY = "The shopping list is buying: confirm or cancel it there first"
+local VENDOR_BUSY = "The Below Vendor tab is buying: confirm or cancel it there first"
+local function busyText() return ns.Buy.Owner() == "vendor" and VENDOR_BUSY or LIST_BUSY end
 
 local function drawDetail()
   local d = f.detail
@@ -428,7 +430,7 @@ local function drawDetail()
   if o and not ours then
     -- the shopping list's purchase: not this tab's to confirm
     f.buy:SetText("Buy"); f.buy:Disable()
-    setStatus(LIST_BUSY)
+    setStatus(busyText())
   elseif phase == "quoted" and o and o.id == sel.id then
     f.buy:SetText("Confirm"); f.buy:Enable()
     if batch and batch.id == sel.id and batch.left == batch.want then
@@ -755,8 +757,9 @@ function P.Buy()
   if not sel then return false end
   local o = ns.Buy.order
   if o and ns.Buy.Owner() ~= "search" then
-    setStatus(LIST_BUSY); P.Draw()
-    return false, LIST_BUSY
+    local busy = busyText()
+    setStatus(busy); P.Draw()
+    return false, busy
   end
   if ns.Buy.Phase() == "quoted" and o.id == sel.id then
     local ok, why = ns.Buy.Confirm("search")
@@ -901,7 +904,7 @@ end
 ns.Buy.Watch(function(kind, id, info, o)
   if kind == "bought" and o then lowerNeeds(o.id, o.qty or 1) end
   if not (o and o.from) then return end -- this tab's own: onUpdate below
-  if kind ~= "quoting" and kind ~= "quoted" and kind ~= "buying" and status == LIST_BUSY then setStatus("") end
+  if kind ~= "quoting" and kind ~= "quoted" and kind ~= "buying" and (status == LIST_BUSY or status == VENDOR_BUSY) then setStatus("") end
   P.Draw()
 end)
 ns.Buy.onUpdate = function(kind, id, info)
