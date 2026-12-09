@@ -2,7 +2,7 @@
 -- sellers (commodities through Search, items through an item search that Browse reads), and
 -- cancelling one (Cancel, then Confirm, as the cancel can cost a fee).
 --   Owned.rows  { {auctionID, key, id, name, quality, icon, link, commodity, qty, unit, buyout,
---                  sold, timeLeftSeconds, timeLeft, status} }
+--                  sold, timeLeftSeconds, timeLeft, status, below} }  (below: Owned.Below)
 local _, ns = ...
 local On = ns.Modules.On("auctions")
 local Owned = { rows = {}, loaded = false }
@@ -29,10 +29,41 @@ function Owned.Lowest(row)
   return l[1] and l[1].unit or false
 end
 
+-- What other sellers list under a row's price, from its latest price check (the live search, so
+-- fresher than a full scan): { units, cost, cheapest, partial, perDay, days }, or nil when not
+-- checked. days = units / sales a day, when Eye knows the sales pace.
+function Owned.Below(row)
+  if not row or row.sold or not row.unit then return nil end
+  local list, partial = {}, nil
+  if row.commodity then
+    local r = ns.Search.results[row.id]
+    if not r then return nil end
+    for _, t in ipairs(r.tiers) do list[#list + 1] = { price = t.unitPrice, quantity = t.quantity } end
+    -- An incomplete list that is all under you may go on past what the game sent.
+    local last = r.tiers[#r.tiers]
+    partial = r.complete == false and last and last.unitPrice < row.unit or nil
+  else
+    local l = ns.Browse.listings[KS(row.key)]
+    if not l then return nil end
+    for _, x in ipairs(l) do list[#list + 1] = { price = x.unit, quantity = x.quantity } end
+  end
+  local b = ns.Undercut.Below(list, row.unit)
+  if b then
+    b.partial = partial
+    -- Against the day's sales (Eye): how long the cheaper stock takes to sell through.
+    local perDay = ns.Eye and ns.Eye.SoldPerDay and ns.Eye.SoldPerDay(row.id)
+    if perDay and perDay > 0 then b.perDay, b.days = perDay, b.units / perDay end
+  end
+  return b
+end
+
 local function restatus()
   local w = (ns.hand and ns.hand.settings.watch) or {}
   for _, r in ipairs(Owned.rows) do
-    if not r.sold then r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct) end
+    if not r.sold then
+      r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct)
+      r.below = Owned.Below(r)
+    end
   end
 end
 function Owned.Renamed() notify("rows") end

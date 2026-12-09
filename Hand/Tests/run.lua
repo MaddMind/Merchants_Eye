@@ -240,6 +240,24 @@ eq(U.Report({ urows[2] }, tostring), nil, "nothing undercut")
 local many = {}
 for i = 1, 7 do many[i] = { name = "I" .. i, status = { state = "undercut", by = 1 } } end
 eq(select(1, U.Report(many, tostring, 2)), "I1 (by 1), I2 (by 1) and 5 more", "report caps names")
+-- Stock under your price, and how long it takes to sell through
+local bl = U.Below({ { price = 90, quantity = 5 }, { price = 95, quantity = 3 }, { price = 100, quantity = 9 }, { price = 120, quantity = 1 } }, 100)
+eq(bl.units, 8, "only cheaper than you counts (ties don't)"); eq(bl.cost, 90 * 5 + 95 * 3, "cost to buy them all")
+eq(bl.cheapest, 90, "cheapest under you")
+eq(U.Below({ { price = 110, quantity = 2 } }, 100).units, 0, "nothing under you")
+eq(U.Below(nil, 100), nil, "not checked"); eq(U.Below({}, nil), nil, "bid only")
+eq(U.Below({ { price = 50 } }, 100).units, 1, "quantity defaults to one")
+eq(U.BelowText(bl), "8 under you", "below text"); eq(U.BelowText({ units = 8, partial = true }), "8+ under you", "partial list")
+eq(U.BelowText({ units = 0 }), nil, "no text when none")
+eq(U.DaysText({ units = 40, perDay = 20, days = 2 }), "~2 days at 20/day", "days to sell through")
+eq(U.DaysText({ units = 30, perDay = 20, days = 1.5 }), "~1.5 days at 20/day", "part days")
+eq(U.DaysText({ units = 20, perDay = 20, days = 1 }), "~1 day at 20/day", "one day")
+eq(U.DaysText({ units = 5, perDay = 2.5, days = 2 }), "~2 days at 2.5/day", "slow pace keeps a decimal")
+eq(U.DaysText({ units = 3, perDay = 40, days = 0.075 }), "under a day at 40/day", "under a day")
+eq(U.DaysText({ units = 300, perDay = 12, days = 25 }), "~25 days at 12/day", "many days rounded")
+eq(U.DaysText({ units = 3 }), "--", "pace unknown"); eq(U.DaysText({ units = 0 }), nil, "nothing under you, no days")
+local ul = U.Report({ { name = "A", status = { state = "undercut", by = 2 }, below = { units = 40 } } }, function(c) return c .. "c" end)
+eq(ul, "A (by 2c, 40 under you)", "report says how many are under you")
 
 -- Category paths and subcategories
 local chest = Q.FindPath("armor > cloth > chest")

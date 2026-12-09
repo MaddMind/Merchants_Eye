@@ -19,6 +19,39 @@ function U.Status(mine, lowest, minBy, minPct)
   return { state = "lowest", by = lowest - mine }
 end
 
+-- What other sellers list under your price: listings = { {price, quantity} } (any order),
+-- mine = your price each. Returns { units, cost, cheapest } (cost = buying them all), units 0
+-- when none are under you; nil when mine or the listings are not known.
+function U.Below(listings, mine)
+  if not mine or not listings then return nil end
+  local out = { units = 0, cost = 0 }
+  for _, l in ipairs(listings) do
+    local p, q = l.price, l.quantity or 1
+    if p and p < mine and q > 0 then
+      out.units, out.cost = out.units + q, out.cost + p * q
+      if not out.cheapest or p < out.cheapest then out.cheapest = p end
+    end
+  end
+  return out
+end
+
+-- "40 under you" / "40+ under you" (partial = the auction house sent only part of the list).
+function U.BelowText(b)
+  if not b or b.units == 0 then return nil end
+  return b.units .. (b.partial and "+" or "") .. " under you"
+end
+
+-- How long the stock under you takes to sell at the day's sales: "~2 days at 20/day",
+-- "under a day at 45/day"; "--" when the pace is unknown; nil when nothing is under you.
+function U.DaysText(b)
+  if not b or b.units == 0 then return nil end
+  if not b.days then return "--" end
+  local pace = (b.perDay >= 10 and string.format("%d", math.floor(b.perDay + 0.5)) or string.format("%.1f", b.perDay)) .. "/day"
+  if b.days < 1 then return "under a day at " .. pace end
+  local d = b.days < 10 and string.format("%.1f", b.days):gsub("%.0$", "") or string.format("%d", math.floor(b.days + 0.5))
+  return "~" .. d .. (d == "1" and " day" or " days") .. " at " .. pace
+end
+
 -- Counts over rows that have .status (sold rows are left out): { active, undercut, value }.
 function U.Summary(rows)
   local out = { active = 0, undercut = 0, value = 0, sold = 0 }
@@ -44,13 +77,17 @@ function U.TimeText(seconds, band)
   return BANDS[band or -1] or "?"
 end
 
--- The undercut ones, as a chat line: "Linen Cloth (by 2c), Sword (by 1s)", at most `max` named.
+-- The undercut ones, as a chat line: "Linen Cloth (by 2c, 40 under you), Sword (by 1s)", at most
+-- `max` named (r.below, from U.Below, adds how many are listed under your price).
 function U.Report(rows, fmt, max)
   local names, n = {}, 0
   for _, r in ipairs(rows or {}) do
     if not r.sold and r.status and r.status.state == "undercut" then
       n = n + 1
-      if #names < (max or 5) then names[#names + 1] = (r.name or "?") .. " (by " .. fmt(r.status.by) .. ")" end
+      local under = U.BelowText(r.below)
+      if #names < (max or 5) then
+        names[#names + 1] = (r.name or "?") .. " (by " .. fmt(r.status.by) .. (under and (", " .. under) or "") .. ")"
+      end
     end
   end
   if n == 0 then return nil end

@@ -29,6 +29,22 @@ function P.StatusText(r)
   return ns.Owned.Checking() and "|cff888888checking...|r" or "|cff888888--|r"
 end
 
+-- How much is listed under your price: "40 for 3g 20s", "none" or "--" (not checked yet).
+function P.BelowText(r)
+  if not r or r.sold then return "" end
+  local b = r.below
+  if not b then return "|cff888888--|r" end
+  if b.units == 0 then return "|cff55ff55none|r" end
+  return "|cffff5555" .. b.units .. (b.partial and "+" or "") .. "|r for " .. C.Short(b.cost)
+end
+
+-- The list's Under column: units other sellers list under your price ("" for none or unchecked).
+function P.UnderCount(r)
+  local b = not (r and r.sold) and r and r.below
+  if not b or b.units == 0 then return "" end
+  return "|cffff5555" .. b.units .. (b.partial and "+" or "") .. "|r"
+end
+
 local function setStatus(t) status = t or ""; if f then f.status:SetText(status) end end
 
 -- Which "show" group a row is in.
@@ -50,6 +66,7 @@ local KEYS = {
   qty = function(r) return r.qty or 0 end,
   each = function(r) return r.unit or 0 end,
   low = function(r) return (not r.sold and ns.Owned.Lowest(r)) or math.huge end,
+  under = function(r) return (not r.sold and r.below and r.below.units) or -1 end,
   status = rank,
   time = function(r) return r.sold and math.huge or r.timeLeftSeconds or ((r.timeLeft or 0) * 1e6) end,
 }
@@ -105,6 +122,8 @@ local function drawDetail()
     sel.unit and C.Coins(sel.unit) or "|cff888888bid only|r",
     sel.buyout and C.Coins(sel.buyout) or "",
     low and C.Coins(low) or (low == false and "|cff888888nobody else|r" or "|cff888888--|r"),
+    P.BelowText(sel),
+    sel.sold and "" or (ns.Undercut.DaysText(sel.below) or ""),
     sel.sold and "" or ns.Undercut.TimeText(sel.timeLeftSeconds, sel.timeLeft),
   }
   for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
@@ -132,6 +151,7 @@ function P.Draw()
       b.each:SetText(r.unit and C.Short(r.unit) or "|cff888888bid only|r")
       local low = not r.sold and ns.Owned.Lowest(r)
       b.low:SetText(low and C.Short(low) or (low == false and "|cff888888none|r" or ""))
+      b.under:SetText(P.UnderCount(r))
       b.state:SetText(P.StatusText(r))
       b.time:SetText(r.sold and "" or ns.Undercut.TimeText(r.timeLeftSeconds, r.timeLeft))
       if sel and sel.auctionID == r.auctionID then b.hl:Show() else b.hl:Hide() end
@@ -205,7 +225,7 @@ end
 function P.Show(kind) show = kind or "all"; offset = 0; P.Draw() end
 
 function P.SortBy(col)
-  if sortCol == col then sortDesc = not sortDesc else sortCol, sortDesc = col, false end
+  if sortCol == col then sortDesc = not sortDesc else sortCol, sortDesc = col, col == "under" end -- most under you first
   P.Draw()
 end
 
@@ -288,8 +308,9 @@ end
 
 -- Columns of the list: key, label, x, width, justify.
 local COLS = {
-  { "name", "Name", 26, 190, "LEFT" }, { "qty", "Qty", 218, 36, "RIGHT" }, { "each", "Each", 258, 66, "RIGHT" },
-  { "low", "Lowest", 328, 66, "RIGHT" }, { "status", "Status", 404, 96, "LEFT" }, { "time", "Time left", 502, 62, "LEFT" },
+  { "name", "Name", 26, 152, "LEFT" }, { "qty", "Qty", 180, 36, "RIGHT" }, { "each", "Each", 220, 62, "RIGHT" },
+  { "low", "Lowest", 286, 62, "RIGHT" }, { "under", "Under", 352, 44, "RIGHT" }, { "status", "Status", 404, 96, "LEFT" },
+  { "time", "Time left", 502, 62, "LEFT" },
 }
 
 local function build(parent)
@@ -338,7 +359,7 @@ local function build(parent)
       local t = W.Text(b, template, c[5]); t:SetPoint("LEFT", c[3] - 5, 0); t:SetWidth(c[4]); return t
     end
     b.name, b.qty, b.each = cell(COLS[1]), cell(COLS[2]), cell(COLS[3])
-    b.low, b.state, b.time = cell(COLS[4]), cell(COLS[5]), cell(COLS[6])
+    b.low, b.under, b.state, b.time = cell(COLS[4]), cell(COLS[5]), cell(COLS[6]), cell(COLS[7])
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", function(self, mouse)
       if not self.row then return end
@@ -348,6 +369,13 @@ local function build(parent)
       if self.row and GameTooltip then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(self.row.link or ns.Browse.LinkFor(self.row.key))
+        local under = ns.Undercut.BelowText(self.row.below)
+        if under and GameTooltip.AddLine then
+          GameTooltip:AddLine((self.row.below.units == 1 and "1 is" or (under:match("^%S+") .. " are"))
+            .. " listed under your price (" .. C.Short(self.row.below.cost) .. " to buy them all)", 1, 0.45, 0.45)
+          local days = ns.Undercut.DaysText(self.row.below)
+          if days and days ~= "--" then GameTooltip:AddLine("They sell through in " .. days, 0.8, 0.8, 0.8) end
+        end
         if GameTooltip.AddLine and ns.Modules.IsOn("buy") then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
       end
@@ -363,26 +391,26 @@ local function build(parent)
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetWidth(848 - DX - 62)
   d.state = W.Text(db); d.state:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -4)
-  for i, l in ipairs({ "Quantity", "Price each", "Buyout", "Lowest other", "Time left" }) do
-    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20); a:SetText(l)
-    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); v:SetWidth(140)
+  for i, l in ipairs({ "Quantity", "Price each", "Buyout", "Lowest other", "Under your price", "Sells through in", "Time left" }) do
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -58 - (i - 1) * 18); a:SetText(l)
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -58 - (i - 1) * 18); v:SetWidth(140)
     d.values[i] = v
   end
-  d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -164); d.lose:SetWidth(848 - DX - 24)
+  d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -190); d.lose:SetWidth(848 - DX - 24)
   if d.lose.SetWordWrap then d.lose:SetWordWrap(true) end
   local half = math.floor((848 - DX - 28) / 2)
   f.cancel = W.Button(db, "Cancel auction", half, function() P.Cancel() end)
-  f.cancel:SetPoint("TOPLEFT", 12, -196)
+  f.cancel:SetPoint("TOPLEFT", 12, -220)
   f.repost = W.Button(db, "Cancel to repost", half, function() P.CancelRepost() end)
   f.repost:SetPoint("LEFT", f.cancel, "RIGHT", 4, 0)
   d.sell = W.Button(db, "Sell more", 848 - DX - 24, function() P.SellMore() end)
   d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -4)
   -- Every undercut auction: one click each (the game allows one cancel per click)
   local div0 = db:CreateTexture(nil, "ARTWORK"); div0:SetColorTexture(0.45, 0.45, 0.5, 0.6)
-  div0:SetPoint("TOPLEFT", 10, -254); div0:SetPoint("TOPRIGHT", -10, -254); div0:SetHeight(1)
-  f.nextUC = W.Text(db); f.nextUC:SetPoint("TOPLEFT", 12, -262); f.nextUC:SetWidth(848 - DX - 24)
+  div0:SetPoint("TOPLEFT", 10, -276); div0:SetPoint("TOPRIGHT", -10, -276); div0:SetHeight(1)
+  f.nextUC = W.Text(db); f.nextUC:SetPoint("TOPLEFT", 12, -283); f.nextUC:SetWidth(848 - DX - 24)
   f.cancelAll = W.Button(db, "Cancel next undercut", half, function() P.CancelNext(false) end)
-  f.cancelAll:SetPoint("TOPLEFT", 12, -280)
+  f.cancelAll:SetPoint("TOPLEFT", 12, -300)
   f.repostAll = W.Button(db, "Cancel to repost next", half, function() P.CancelNext(true) end)
   f.repostAll:SetPoint("LEFT", f.cancelAll, "RIGHT", 4, 0)
   -- Reposting waits in the Sell tab: without it, only plain cancels.
