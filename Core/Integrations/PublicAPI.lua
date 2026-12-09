@@ -108,6 +108,23 @@ function API.GetVersionPrice(link)
   return e.p, e.t
 end
 
+-- Listings the last full scan saw priced under what a vendor pays (others' auctions only):
+-- { at = scan time, items = { {id, units, cost, vendor, lowest, listed} } } with units and cost
+-- the listings under the vendor price, vendor the copper a vendor pays for one, lowest and listed
+-- the item's lowest price each and count over all its listings. nil before any scan is read.
+function API.GetBelowVendor()
+  local s = db() and db().scan
+  if not (s and s.at) then return nil end
+  local out = { at = s.at, items = {} }
+  for id, u in pairs(s.under or {}) do
+    local it = s.items and s.items[id]
+    out.items[#out.items + 1] = { id = id, units = u[1], cost = u[2], vendor = u[3],
+      lowest = it and it[2], listed = it and it[1] }
+  end
+  table.sort(out.items, function(a, b) return a.id < b.id end)
+  return out
+end
+
 function API.GetVersion() return ns.version end
 
 MerchantsEyeAPI = API

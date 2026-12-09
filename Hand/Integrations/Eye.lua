@@ -20,5 +20,7 @@ function Eye.CostBasis(id, name) return call("GetCostBasis", id, name) end
 function Eye.CutBps() return call("GetAuctionCutBps") end
 function Eye.ShoppingList(name) return call("GetShoppingList", name) or {} end
 function Eye.ShoppingNeeds() return call("GetShoppingNeeds") or {} end
+-- What the last full scan saw under vendor price (see PublicAPI.GetBelowVendor), or nil.
+function Eye.BelowVendor() return call("GetBelowVendor") end
 
 return Eye

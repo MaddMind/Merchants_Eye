@@ -1,4 +1,5 @@
--- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell, My Auctions). Opens beside the
+-- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell, My Auctions,
+-- Below Vendor). Opens beside the
 -- auction house, or beside auxForever's window when that is open (aux is never moved or changed).
 -- Drag the title to move it; the position is kept.
 local _, ns = ...
@@ -13,7 +14,7 @@ local swapping -- hiding only to show the game's window: panels keep their searc
 local function S() return ns.hand.settings end
 
 -- Each tab is one of Hand's switchable parts; a switched-off part has no tab.
-Window.MODULE = { search = "buy", post = "sell", auctions = "auctions" }
+Window.MODULE = { search = "buy", post = "sell", auctions = "auctions", vendor = "buy" }
 local function usable(name) return Window.panels[name] ~= nil and ns.Modules.IsOn(Window.MODULE[name]) end
 local function firstUsable() for _, n in ipairs(Window.order) do if usable(n) then return n end end end
 
@@ -175,7 +176,7 @@ function Window.SwitchToGameAH()
   ensureBackTab()
   -- a price waiting for Confirm in the Search tab can't be confirmed from the game's window, and
   -- would keep the shopping list's Buy buttons greyed, so it is given up here
-  if ns.Buy then ns.Buy.Cancel("search") end
+  if ns.Buy then ns.Buy.Cancel("search"); ns.Buy.Cancel("vendor") end
   Window.ShowGameAH()
   swapping = true
   if f then f:Hide() end

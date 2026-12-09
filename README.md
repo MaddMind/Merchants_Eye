@@ -155,7 +155,7 @@ In game:
   Profit charges only the average cost of what you sold; "~" marks items you never bought
   (farmed or crafted), where it is just the sales after the cut. Item tooltips show "Vendor sells
   for", and "You bought N at X, sold N at Y" with your profit on them.
-- Merchant's Hand, the auction house window (Search & Buy, Sell, My Auctions), is part of this
+- Merchant's Hand, the auction house window (Search & Buy, Sell, My Auctions, Below Vendor), is part of this
   addon since 0.5: `/mhand` as before; see [Hand/README.md](Hand/README.md). The shopping list's
   Buy buttons use Hand's buying, so they are there while Hand: Search & Buy is switched on.
 - Modules: switch off the parts you don't use under Modules in settings, or with
