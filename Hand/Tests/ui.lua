@@ -413,6 +413,18 @@ check("auctions", main)
 local arows = ns.AuctionsPanel.Rows()
 if arows[1] then ns.AuctionsPanel.Select(arows[1]) end
 check("auctions-picked", main)
+-- An undercut commodity says how many are under your price and how long they take to sell
+for _, r in ipairs(arows) do
+  if r.commodity and r.status and r.status.state == "undercut" then
+    ns.AuctionsPanel.Select(r)
+    local vals = _G.MerchantsHandAuctions.detail.values
+    local under, days = vals[5]:GetText(), vals[6]:GetText()
+    if not (under and under:find("12", 1, true)) then problems[#problems + 1] = "under your price: " .. tostring(under) end
+    if days ~= "under a day at 13/day" then problems[#problems + 1] = "sells through in: " .. tostring(days) end
+    check("auctions-undercut-stock", main)
+    break
+  end
+end
 
 ns.HandSettings.Open()
 local sp = _G.MerchantsHandSettings
