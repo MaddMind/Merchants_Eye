@@ -1,6 +1,7 @@
 -- Vendor deal markers: a small green "+18s" over merchant items that flip at a profit on the
 -- auction house and actually sell (VendorDeals decides). Drawn on the game's own merchant item
--- buttons after the merchant page updates; nothing is bought. Yellow means the market is crowded.
+-- buttons after the merchant page updates; nothing is bought. Yellow means the market is crowded,
+-- the price is a spike or thin, or the sales pace may not hold at this price (Demand).
 local _, ns = ...
 local On = ns.Modules.On("vendor")
 local VM = {}
@@ -15,7 +16,8 @@ function VM.Flip(itemID, unit, now)
   local q = ns.Market.Quote(itemID, now or time())
   local stack = C_Item and C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(itemID))
   return ns.VendorDeals.Evaluate({ vendor = unit, quote = q, feeBps = ns.db.settings.profit.feeBps,
-    minProfit = s.minProfit, minPerDay = s.minPerDay, stack = stack })
+    minProfit = s.minProfit, minPerDay = s.minPerDay, stack = stack,
+    demand = function(sale) return ns.DemandRecorder.For(itemID, sale, now, q) end })
 end
 
 -- The restock list as a map by item ID (due rows only), built from the ledger.
@@ -107,7 +109,7 @@ function VM.Update()
       local r = id and VM.Flip(id, unit, now)
       if r and r.deal then
         local m = marker(b)
-        local c = ns.RowFormat.COLORS[(r.crowded or r.warn) and "warn" or "good"]
+        local c = ns.RowFormat.COLORS[(r.crowded or r.warn or r.caution) and "warn" or "good"]
         m:SetText("+" .. ns.Currency.Short(r.profit) .. (r.warn and "!" or ""))
         m:SetTextColor(c[1], c[2], c[3])
         m:Show()

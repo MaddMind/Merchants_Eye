@@ -805,7 +805,8 @@ do
   AH.GetItemKeyInfo = function() return { itemName = "Item2589 of the Eagle" } end
   fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
   local e = ns.Versions.Get(ns.db.versions, 2589, -19)
-  check(e and e.p == 5000 and e.n == "Item2589 of the Eagle", "browse row noted for its version")
+  check(e and e.p == 5000 and ns.Versions.FullName(2589, -19, e) == "Item2589 of the Eagle", "browse row noted for its version")
+  check(e and e.n == nil and ns.db.suffixNames["-19"] == "of the Eagle", "suffix name kept once, not in the entry")
   check(ns.Versions.Get(ns.db.versions, 2589, 0) == nil, "suffix 0 is no version")
   AH.GetNumItemSearchResults = function() return 2 end
   AH.GetItemSearchResultInfo = function(_, i)
@@ -1091,6 +1092,24 @@ do
   IsTradeskillTrainer, GetNumTrainerServices, GetTrainerServiceInfo, GetTrainerServiceCost, GetTrainerServiceSkillReq, GetTrainerServiceLevelReq = nil, nil, nil, nil, nil, nil
   GetProfessions, GetProfessionInfo, UnitGUID, UnitFactionGroup, UnitName = nil, nil, nil, nil, oldName
   check(#ns.Diagnostics.Errors() == 0, "no errors after professions: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+-- Demand: tracked items get a short history from each scan; the API answers for a price
+do
+  local DRr = ns.DemandRecorder
+  ns.db.watchlist[2589] = true
+  local t = time()
+  for i = 0, 4 do DRr.FromScan({ [2589] = { 20, 300, 310 }, [4444] = { 5, 10, 10 } }, t - (4 - i) * 8 * 3600) end
+  check(ns.db.demand.pts[2589] and #ns.Demand.Unpack(ns.db.demand.pts[2589]) == 5, "watched item: one look per scan")
+  check(ns.db.demand.pts[4444] == nil, "an item nobody cares about is not tracked")
+  local d = MerchantsEyeAPI.GetDemand(2589, 300)
+  check(d == nil or d.level == "held", "API: pace held at 3s (or nothing to say without a pace): " .. tostring(d and d.level))
+  local d2 = ns.Demand.Assess({ soldPerDay = 4 }, ns.DemandRecorder.Points(2589), 1000, t)
+  check(d2 and d2.level == "under", "your looks: the lowest sat under 10s all week")
+  ns.DemandRecorder.Posted(2589, 400, 5)
+  check(#ns.db.posts == 1 and ns.db.posts[1].each == 400, "a post is logged")
+  check(type(MerchantsEyeAPI.GetOwnAuctions(2589)) ~= "string", "own auctions answer without error")
+  ns.db.watchlist[2589] = nil
+  check(#ns.Diagnostics.Errors() == 0, "no errors after demand: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
 -- Markets: a Horde login (or another realm) gets its own ledger; this one's comes back after
 do

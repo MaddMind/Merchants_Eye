@@ -45,6 +45,8 @@ P.MODES = {
 --   mode       "undercut" (default), "match", "market", "pct" (pct of market), "margin" (cost + margin%)
 --   undercut   copper under the lowest seller (default 1); pct (default 100); margin (default 20)
 --   cutBps
+--   demandFor  optional f(price) -> Eye's demand answer (PublicAPI.GetDemand) for the suggested price;
+--              with a caution the quantity is half a day's sales
 -- }
 -- Returns { price, qty, floor, lowest, lowestQty, basis, cheaper, notes = {} }
 --   basis: the mode used ("undercut", "match", "market", "pct", "margin"), "floor" when the price
@@ -99,8 +101,13 @@ function P.Suggest(o)
   end
 
   local have, own = o.have or 0, o.ownQty or 0
+  if o.demandFor and r.price and o.perDay and o.perDay > 0 then r.demand = o.demandFor(r.price) end
   if o.perDay and o.perDay > 0 then
     local day = max(1, floor(o.perDay + 0.5))
+    if r.demand and r.demand.caution then
+      day = max(1, floor(o.perDay / 2 + 0.5))
+      r.notes[#r.notes + 1] = "Half a day's sales: the pace may not hold at this price"
+    end
     r.qty = max(0, day - own)
     if r.qty == 0 then
       r.notes[#r.notes + 1] = "You already have a day's sales listed (" .. own .. ")"

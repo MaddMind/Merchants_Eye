@@ -34,9 +34,12 @@ function VD.SalePrice(q)
 end
 
 -- args: vendor (copper per unit), quote (market quote or nil), feeBps, minProfit (copper),
--- minPerDay (sales a day; 0 accepts unknown pace), stack (max stack size, optional).
+-- minPerDay (sales a day; 0 accepts unknown pace), stack (max stack size, optional),
+-- demand(sale) -> Demand assessment for the sale price (optional, see Core/Services/Demand.lua).
 -- Returns nil without a vendor price or a sale price, else
--- { sale, fee, profit, margin, perDay, listed, crowded, suggest, deal, why }.
+-- { sale, fee, profit, margin, perDay, listed, crowded, suggest, deal, why, demand, caution }.
+-- caution: the sales pace may not hold at this price (it stays a deal; the lines say why), and the
+-- suggested quantity is halved.
 function VD.Evaluate(args)
   local vendor, q = args.vendor, args.quote
   if not vendor or vendor <= 0 or not q then return nil end
@@ -50,8 +53,13 @@ function VD.Evaluate(args)
   if r.perDay and r.perDay > 0 and r.listed then
     r.crowded = r.listed / r.perDay > VD.CROWDED_DAYS
   end
+  if args.demand and r.perDay and r.perDay > 0 then
+    r.demand = args.demand(sale)
+    r.caution = ns.Demand.Caution(r.demand) or nil
+  end
   if r.perDay and r.perDay > 0 then
     local n = math.max(1, math.floor(r.perDay))
+    if r.caution then n = math.max(1, math.floor(r.perDay / 2)) end
     if args.stack and args.stack > 0 then n = math.min(n, args.stack) end
     r.suggest = n
   end
@@ -78,8 +86,9 @@ function VD.Lines(r, money, feePct)
   end
   out[#out + 1] = { left = "Sells at " .. money(r.sale) .. ", less " .. money(r.fee) .. " cut" .. (feePct and (" (" .. feePct .. "%)") or ""),
     tone = "missing" }
+  for _, l in ipairs(ns.Demand.Lines(r.demand, money)) do out[#out + 1] = { left = l.text, tone = l.tone } end
   if r.suggest then
-    local s = "List about " .. r.suggest .. " at a time"
+    local s = "List about " .. r.suggest .. " at a time" .. (r.caution and " (half a day's sales)" or "")
     if r.crowded then s = s .. " (crowded: " .. ns.TooltipLines.Count(r.listed) .. " listed)" end
     out[#out + 1] = { left = s, tone = r.crowded and "warn" or "neutral" }
   elseif r.perDay == nil then

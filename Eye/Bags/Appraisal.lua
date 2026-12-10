@@ -23,7 +23,7 @@ function A.Classify(item, opts)
   if q and not item.bound then
     -- Same price rule as vendor flips: spikes and thin markets are held to the usual price.
     local sale, warn = ns.VendorDeals.SalePrice(q)
-    item.warn = warn
+    item.warn, item.sale = warn, sale
     if sale and sale > 0 then ahUnit = sale - math.floor(sale * (opts.feeBps or 0) / 10000) end
   end
   local n = item.count or 1
@@ -43,6 +43,13 @@ function A.Classify(item, opts)
     r.group, r.value = "ah", ahUnit * n
     if item.warn == "spike" then r.why = "price spike: valued at usual"
     elseif item.warn == "thin" then r.why = "few listed: price may move" end
+    -- opts.demand(id, sale) -> Demand assessment: say when the sales pace may not hold here.
+    local d = opts.demand and item.id and item.sale and opts.demand(item.id, item.sale)
+    if ns.Demand.Caution(d) then
+      r.caution = true
+      local w = d.level == "under" and "its recent sales were likely cheaper" or "price unsettled this week"
+      r.why = r.why and (r.why .. "; " .. w) or w
+    end
   elseif vendorUnit then
     r.group, r.value = "vendor", vendorUnit * n
   else

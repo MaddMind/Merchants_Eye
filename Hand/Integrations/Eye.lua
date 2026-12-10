@@ -20,6 +20,14 @@ function Eye.CostBasis(id, name) return call("GetCostBasis", id, name) end
 function Eye.CutBps() return call("GetAuctionCutBps") end
 function Eye.ShoppingList(name) return call("GetShoppingList", name) or {} end
 function Eye.ShoppingNeeds() return call("GetShoppingNeeds") or {} end
+-- Does the sales pace back this price? (PublicAPI.GetDemand), and your own auctions of it.
+function Eye.Demand(id, price) return call("GetDemand", id, price) end
+function Eye.OwnAuctions(id, name) return call("GetOwnAuctions", id, name) end
+-- A post Hand made, so Eye can say later what your returned auctions had asked.
+function Eye.RecordPost(id, each, qty)
+  local ok, err = pcall(function() if ns.DemandRecorder then ns.DemandRecorder.Posted(id, each, qty) end end)
+  if not ok then ns.Diagnostics.Record("Eye.RecordPost", err) end
+end
 -- What the last full scan saw under vendor price (see PublicAPI.GetBelowVendor), or nil.
 function Eye.BelowVendor() return call("GetBelowVendor") end
 

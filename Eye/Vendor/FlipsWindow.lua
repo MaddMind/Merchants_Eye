@@ -119,7 +119,8 @@ function FW.Refresh()
   local all = ns.VendorFlips.List(merchants, {
     quote = function(id) return ns.Market.Quote(id, now) end,
     stack = function(id) return C_Item and C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(id)) or nil end,
-    feeBps = s.profit.feeBps, minProfit = s.vendor.minProfit, minPerDay = s.vendor.minPerDay })
+    feeBps = s.profit.feeBps, minProfit = s.vendor.minProfit, minPerDay = s.vendor.minPerDay,
+    demand = function(id, sale) return ns.DemandRecorder.For(id, sale, now) end })
   local n, shown, needle = { here = 0, all = #all }, {}, filter:lower()
   local found = false
   for _, r in ipairs(all) do

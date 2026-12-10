@@ -99,7 +99,7 @@ function Win.SuggestFor(row)
     cost = ns.Eye.CostBasis(row.id, row.name), vendorSell = row.vendorSell,
     market = market, perDay = ns.Eye.SoldPerDay(row.id),
     mode = mode, undercut = S().post.undercut, pct = S().post.pct, margin = S().post.margin,
-    cutBps = cutBps(),
+    cutBps = cutBps(), demandFor = function(price) return ns.Eye.Demand(row.id, price) end,
   })
   if not res then
     if s.basis == "none" then return nil end
@@ -222,6 +222,22 @@ local function build(parent)
   f.why = text(top); f.why:SetPoint("TOPLEFT", mx, -122); f.why:SetWidth(208); f.why:SetHeight(42)
   f.why:SetJustifyV("TOP")
   if f.why.SetWordWrap then f.why:SetWordWrap(true) end
+  -- Hover the reasons for the sales pace and your own auctions of the item (set in DrawDetail).
+  f.whyHit = CreateFrame("Frame", nil, top)
+  f.whyHit:SetPoint("TOPLEFT", f.why, "TOPLEFT"); f.whyHit:SetSize(208, 42)
+  f.whyHit:SetScript("OnEnter", function(self)
+    if not (self.lines and GameTooltip) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Sales at this price")
+    local tones = { good = { 0.33, 0.87, 0.33 }, bad = { 1, 0.4, 0.4 }, warn = { 1, 0.8, 0.4 } }
+    for _, l in ipairs(self.lines) do
+      local c = tones[l[2]] or { 0.85, 0.85, 0.85 }
+      GameTooltip:AddLine(l[1], c[1], c[2], c[3], true)
+    end
+    GameTooltip:AddLine("Worked out from listings, not from sales: a cancel looks the same as a sale.", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+  end)
+  f.whyHit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- Right, top right: totals and Post
   local tx = 446
@@ -416,6 +432,7 @@ local function drawListings(res)
 end
 
 function Win.DrawDetail()
+  if f and f.whyHit then f.whyHit.lines = nil end
   drawMode()
   if not sel then
     f.icon:SetTexture(nil); W.FitText(f.item, "Pick an item to sell", 170); f.have:SetText("")
@@ -451,7 +468,16 @@ function Win.DrawDetail()
   local why = {}
   if #s.notes > 0 then why[#why + 1] = "|cffffcc66" .. table.concat(s.notes, ". ") .. "|r" end
   why[#why + 1] = "Floor " .. C.Coins(s.floor) .. (cost and (" (you paid " .. C.Coins(cost) .. ")") or (sel.vendorSell and sel.vendorSell > 0 and " (vendor)" or ""))
-  if perDay then why[#why + 1] = string.format("Sells about %.1f a day", perDay) end
+  -- Whether that pace held at this price (Eye's scans) as a short tag; the reasons and what your
+  -- own auctions of it did are on the hover (f.whyHit), so the box stays three lines.
+  local d = s.demand
+  local tag = d and (d.caution and " |cffffcc66(may not hold here)|r" or d.level == "held" and " |cff55dd55(held at this price)|r") or ""
+  if perDay then why[#why + 1] = string.format("Sells about %.1f a day", perDay) .. tag end
+  local own = ns.Eye.OwnAuctions(sel.id, sel.name)
+  local tip = {}
+  for _, l in ipairs(d and d.lines or {}) do tip[#tip + 1] = { l.text, l.tone } end
+  if own and own.text and own.text ~= "" then tip[#tip + 1] = { "Your auctions, 90 days: " .. own.text, "neutral" } end
+  f.whyHit.lines = #tip > 0 and tip or nil
   if res.ownQty > 0 then why[#why + 1] = "You have " .. res.ownQty .. " listed" end
   if s.repost then
     table.insert(why, 1, "|cff6fb7d4Reposting " .. s.repost.qty .. " you cancelled: "
