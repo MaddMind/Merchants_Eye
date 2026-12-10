@@ -92,8 +92,10 @@ local function build()
   end)
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   local icon = f:CreateTexture(nil, "ARTWORK")
-  icon:SetSize(26, 26); icon:SetPoint("TOPLEFT", 8, -6)
-  icon:SetTexture("Interface\\AddOns\\MerchantsEye\\Hand\\Media\\Icon")
+  -- Eye's own round emblem (the same file as Eye's header and minimap button): Hand is part of Eye
+  -- now, and Hand's old hand-and-gem art read as an eye with its centre pushed down and right.
+  icon:SetSize(28, 28); icon:SetPoint("TOPLEFT", 7, -5)
+  icon:SetTexture("Interface\\AddOns\\MerchantsEye\\Media\\IconRound")
   title:SetPoint("TOPLEFT", 40, -12); title:SetText("Merchant's Hand")
   -- The price sources' credit lines, under the title (AHledger asks for one wherever its prices show).
   f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
