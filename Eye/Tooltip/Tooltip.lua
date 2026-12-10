@@ -577,7 +577,11 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
     hints = s.hints and { detail = KEY_LABEL[s.detailKey], history = KEY_LABEL[s.historyKey] } or nil,
     credit = q and credits[1] or nil,
     money = coins,
+    -- Whether the pace backs the lowest price, and your own auctions with their prices (Demand).
+    demand = q and q.minBuyout and ns.DemandRecorder.For(itemID, q.minBuyout, now, q) or nil,
+    own = ledgerOn() and ns.DemandRecorder.Own(itemID, nil, now) or nil,
   })
+  ns.DemandRecorder.View(itemID) -- looked at closely: its history is kept for a while
   -- The flip goes right under the header, where it is seen first at a merchant.
   if #flip > 0 then
     for i, l in ipairs(flip) do table.insert(lines, 1 + i, l) end

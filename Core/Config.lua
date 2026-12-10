@@ -115,8 +115,14 @@ function Config.Load(db)
   db.crafts = type(db.crafts) == "table" and db.crafts or {}
   db.holdings = type(db.holdings) == "table" and db.holdings or {}
   db.versions = type(db.versions) == "table" and db.versions or {}
+  db.suffixNames = type(db.suffixNames) == "table" and db.suffixNames or {} -- suffix ID -> "of the Eagle" (Versions.lua)
   db.watchlist = type(db.watchlist) == "table" and db.watchlist or {}
   db.watchHist = type(db.watchHist) == "table" and db.watchHist or {}
+  -- Short scan history of the items you care about, and your Hand posts (Core/Services/Demand.lua).
+  db.demand = type(db.demand) == "table" and db.demand or {}
+  db.demand.pts = type(db.demand.pts) == "table" and db.demand.pts or {}
+  db.demand.views = type(db.demand.views) == "table" and db.demand.views or {}
+  db.posts = type(db.posts) == "table" and db.posts or {}
   db.profs = type(db.profs) == "table" and db.profs or {}       -- character -> professions (Eye/Professions/Skills.lua)
   db.recipes = type(db.recipes) == "table" and db.recipes or {} -- recipes seen in profession windows
   db.trainers = type(db.trainers) == "table" and db.trainers or {} -- faction -> trainer key -> trainer

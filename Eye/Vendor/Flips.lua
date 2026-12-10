@@ -20,7 +20,8 @@ end
 
 -- merchants: key -> { name, npc, zone, map, x, y, t, offers = { [itemID] = { p, limited, n } } }.
 -- opts: quote(itemID) -> market quote or nil, feeBps, minProfit, minPerDay, stack(itemID) -> max
--- stack (optional), here = { map, zone } to keep one zone only (optional).
+-- stack (optional), here = { map, zone } to keep one zone only (optional), demand(itemID, sale) ->
+-- Demand assessment (optional).
 -- Returns rows { id, key, mkey, merchant, npc, zone, map, x, y, seen, vendor, sale, fee, profit,
 -- perDay, listed, warn, usual, listedPrice, crowded, suggest, limited, stock, qty, value, flip,
 -- fdb = true when the offer comes from ForeverDB (Eye/Vendor/ForeverDB.lua), not a visit }.
@@ -33,7 +34,8 @@ function VF.List(merchants, opts)
         local unit = type(o) == "table" and o.p or nil
         local q = unit and opts.quote and opts.quote(id)
         local r = q and ns.VendorDeals.Evaluate({ vendor = unit, quote = q, feeBps = opts.feeBps,
-          minProfit = opts.minProfit, minPerDay = opts.minPerDay, stack = opts.stack and opts.stack(id) or nil })
+          minProfit = opts.minProfit, minPerDay = opts.minPerDay, stack = opts.stack and opts.stack(id) or nil,
+          demand = opts.demand and function(sale) return opts.demand(id, sale) end or nil })
         if r and r.deal then
           local limited = o.limited and true or nil
           local stock = limited and tonumber(o.n) or nil
@@ -44,7 +46,7 @@ function VF.List(merchants, opts)
             merchant = m.name, npc = m.npc, zone = m.zone, map = m.map, x = m.x, y = m.y, seen = m.t,
             vendor = unit, sale = r.sale, fee = r.fee, profit = r.profit, perDay = r.perDay, listed = r.listed,
             warn = r.warn, usual = r.usual, listedPrice = r.listedPrice, crowded = r.crowded, suggest = r.suggest,
-            limited = limited, stock = stock, qty = qty, value = r.profit * qty, flip = r,
+            limited = limited, stock = stock, qty = qty, value = r.profit * qty, flip = r, caution = r.caution,
             fdb = o.src == "foreverdb" or nil }
         end
       end
@@ -79,6 +81,11 @@ function VF.Warnings(r, money)
     out[#out + 1] = "Crowded: " .. (r.listed or 0) .. " listed, more than a week of sales."
   end
   if r.perDay == nil then out[#out + 1] = "Sales pace unknown: list one and see." end
+  local d = r.flip and r.flip.demand
+  for _, l in ipairs(ns.Demand.Lines(d, money)) do
+    if l.tone ~= "good" then out[#out + 1] = l.text .. "." end
+  end
+  if r.flip and r.flip.halved then out[#out + 1] = "So the quantity is half a day's sales." end
   if r.limited then
     if r.stock == 0 then out[#out + 1] = "Limited stock: sold out when you were there. It comes back over time."
     elseif r.stock then out[#out + 1] = "Limited stock: " .. r.stock .. " left when you were there."

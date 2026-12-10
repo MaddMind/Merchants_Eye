@@ -2,7 +2,7 @@
 local ns = {}
 for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
-  "Core/Services/Crafting.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua", "Core/Integrations/TSMStandIn.lua",
+  "Core/Services/Crafting.lua", "Core/Services/Demand.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua", "Core/Integrations/TSMStandIn.lua",
   "Eye/Professions/ProfessionInfo.lua", "Eye/Professions/RecipeBook.lua", "Eye/Professions/Skills.lua", "Eye/Professions/ProfessionView.lua",
   "Eye/Professions/Planner.lua", "Eye/Vendor/Merchants.lua", "Eye/Professions/Trainers.lua" }) do
   ns.Modules = ns.Modules or { On = function() return function() end end }
@@ -961,6 +961,21 @@ do
   eq(id2, 2589, "plain link item"); eq(sfx2, nil, "plain link has no suffix")
   eq(select(2, V.FromLink("item:15211:0:0:0:0:0:42:0")), 42, "item string suffix")
   eq(V.FromLink(nil), nil, "no link")
+  eq(select(2, V.FromLink("item:15211")), nil, "item string with no suffix field")
+  -- suffix names kept once (O3)
+  local names, bases = {}, { [15211] = "Militant Shortsword", [7] = "Seven" }
+  V.Use(names, function(id) return bases[id] end)
+  local vst = {}
+  V.Record(vst, 15211, -19, 500, 1000, "Militant Shortsword of the Eagle")
+  eq(vst[15211]["-19"].n, nil, "suffix name not kept in the entry"); eq(names["-19"], "of the Eagle", "kept once by suffix")
+  eq(V.List(vst, 15211)[1].n, "Militant Shortsword of the Eagle", "full name rebuilt")
+  V.Record(vst, 7, -19, 500, 1000, "Seven of the Owl")
+  eq(vst[7]["-19"].n, "Seven of the Owl", "a different name for the same suffix stays with its entry")
+  V.Record(vst, 99, 5, 500, 1000, "Unknown of the Bear")
+  eq(vst[99]["5"].n, "Unknown of the Bear", "no base name yet: kept in the entry")
+  bases[99] = "Unknown"
+  eq(V.Compact(vst), 1, "compact slims entries once the base name is known"); eq(vst[99]["5"].n, nil, "slimmed")
+  V.Use(nil, nil)
   V.Record(st, 15211, -19, 5000, 1000, "Militant Shortsword of the Eagle")
   V.Record(st, 15211, -19, 4000, 1500)
   eq(V.Get(st, 15211, -19).p, 4000, "same look keeps the lowest")
@@ -1269,6 +1284,121 @@ do
   local mats = PL.Materials(plan, function(id) return id == 1 and 5 or 0 end)
   eq(mats[1].id, 1, "materials: most needed first"); eq(mats[1].missing, mats[1].qty - 5, "materials: what you own is taken off")
   eq(PL.Target(30, 75), 75, "target: the cap"); eq(PL.Target(75, 75), 100, "target: 25 more at the cap")
+end
+
+-- Demand: does the sales pace back a price (Core/Services/Demand.lua)
+do
+  local DM = ns.Demand
+  local money = function(c) return C.Format(c) end
+  local H = DM.New()
+  local day, t0 = 86400, 1800000000
+  -- history: packed, merged, kept short
+  DM.Record(H, 7, t0, 10, 500, 520)
+  DM.Record(H, 7, t0 + 600, 12, 480, nil) -- within the merge window: replaces the last look
+  local pts = DM.Unpack(H.pts[7])
+  eq(#pts, 1, "demand: looks closer than the merge window are one"); eq(pts[1][2], 12, "demand: the last of them wins")
+  eq(pts[1][3], 480, "demand: lowest kept"); eq(pts[1][4], nil, "demand: missing buy-a-few stays empty")
+  DM.Record(H, 7, t0 + 3600, 0, nil, nil)
+  eq(DM.Unpack(H.pts[7])[2][3], nil, "demand: nothing listed has no lowest")
+  for i = 1, 80 do DM.Record(H, 8, t0 + i * 3600, i, 10000, 10000) end
+  local kept = DM.Unpack(H.pts[8])
+  eq(#H.pts[8] <= DM.MAX_BYTES, true, "demand: an item's line stays under the size cap")
+  eq(kept[#kept][2], 80, "demand: the newest look kept"); eq(kept[1][2] > 1, true, "demand: the oldest dropped first")
+  DM.Record(H, 8, t0 + 20 * day, 1, 100, 100)
+  eq(#DM.Unpack(H.pts[8]), 1, "demand: looks older than two weeks dropped")
+  eq(DM.Pack(DM.Unpack("5:1:2:;")), "5:1:2:;", "demand: pack and unpack round trip")
+  local big = DM.New(); DM.Record(big, 1, t0, 1, 3000000000, 3000000000)
+  eq(DM.Unpack(big.pts[1])[1][3], 3000000000, "demand: prices past 2^31 copper kept")
+  DM.Record(big, 1, t0 - 7200, 9, 5, 5)
+  eq(DM.Unpack(big.pts[1])[1][2], 1, "demand: an older look never overwrites a newer one")
+  -- prune: stale items and too many items go; views too
+  local P2 = DM.New()
+  P2.pts[1] = DM.Pack({ { t0, 1, 1, 1 } }); P2.pts[2] = DM.Pack({ { t0 + 15 * day, 1, 1, 1 } })
+  P2.views[3] = t0; P2.views[4] = t0 + 15 * day
+  DM.Prune(P2, t0 + 16 * day)
+  eq(P2.pts[1], nil, "demand: an item not seen for two weeks is dropped"); eq(P2.pts[2] ~= nil, true, "demand: a recent item stays")
+  eq(P2.views[3], nil, "demand: old views dropped"); eq(P2.views[4], t0 + 15 * day, "demand: recent views kept")
+  local old = DM.MAX_ITEMS; DM.MAX_ITEMS = 1
+  P2.pts[5] = DM.Pack({ { t0 + 15.5 * day, 1, 1, 1 } }); DM.Prune(P2, t0 + 16 * day)
+  eq(P2.pts[2], nil, "demand: past the cap the least recently seen goes"); eq(P2.pts[5] ~= nil, true, "demand: the newest stays")
+  DM.MAX_ITEMS = old
+  -- tracked: order, no repeats, seen filter, cap
+  local tr = DM.Tracked({ { [5] = true, [3] = true }, { 3, 9, 4 }, { [1] = true } }, function(id) return id ~= 4 end, 4)
+  eq(table.concat(tr, ","), "3,5,9,1", "demand: tracked in order, deduplicated, filtered, capped")
+  -- price support from your own looks (lowest at the moment = where AHledger's counted sales were)
+  local function looks(list) local out = {} for i, lo in ipairs(list) do out[i] = { t0 + (i - 1) * 8 * 3600, 5, lo, lo } end return out end
+  local now = t0 + 3 * day
+  local held = DM.PriceSupport(looks({ 400, 420, 410, 380, 405 }), 400, now)
+  eq(held.level, "held", "demand: lowest at or above the price in most looks"); eq(held.above, 5, "demand: 380 is within 5% of 400")
+  eq(DM.PriceSupport(looks({ 90, 100, 95, 400, 110 }), 165, now).level, "under", "demand: mostly lower: sales likely cheaper")
+  eq(DM.PriceSupport(looks({ 90, 400, 95, 400, 410 }), 165, now).level, "mixed", "demand: half and half")
+  eq(DM.PriceSupport(looks({ 400, 400, 400 }), 400, now), nil, "demand: too few looks say nothing")
+  local tight = { { t0, 5, 400 }, { t0 + 60, 5, 400 }, { t0 + 120, 5, 400 }, { t0 + 180, 5, 400 } }
+  eq(DM.PriceSupport(tight, 400, t0 + 200), nil, "demand: looks within one hour are not a week")
+  eq(DM.PriceSupport(looks({ 400, 400, 400, 400 }), 400, t0 + 30 * day), nil, "demand: only this week's looks count")
+  -- unsettled: Black Rose, 7-day 4g 08s against 30-day 1g 12s
+  local rose = { soldPerDay = 5.2, median = 16500, minBuyout = 16500, quantity = 3, median7d = 40874, median30d = 11240 }
+  local a = DM.Assess(rose, nil, 16500, now)
+  eq(a.level, "unsettled", "demand: medians far apart, no own looks: unsettled"); eq(DM.Caution(a), true, "demand: unsettled is a caution")
+  eq(DM.Lines(a, money)[1].text, "Sales pace not tied to a price: 7-day median 4g 08s 74c, 30-day 1g 12s 40c", "demand: unsettled wording")
+  eq(DM.Assess({ soldPerDay = 5, median7d = 100, median30d = 120 }, nil, 100, now), nil, "demand: steady medians, no looks: nothing to say")
+  eq(DM.Assess({ median7d = 100, median30d = 400 }, nil, 100, now), nil, "demand: no pace, no verdict")
+  local b = DM.Assess(rose, looks({ 40000, 39000, 41000, 40500 }), 16500, now)
+  eq(b.level, "held", "demand: your looks beat the medians: the lowest sat at 4g all week")
+  eq(DM.Caution(b), false, "demand: held is no caution")
+  local c = DM.Assess(rose, looks({ 9000, 9500, 40000, 8000 }), 16500, now)
+  eq(c.level, "under", "demand: lowest under 1g 65s in 3 of 4 looks")
+  eq(DM.Lines(c, money)[1].text, "Your scans this week: lowest was under this price in 3 of 4, so its sales were likely cheaper", "demand: under wording")
+  eq(DM.Short(c)[1][2], "sales likely cheaper (3 of 4 scans lower)", "demand: short tooltip wording")
+  -- supply: a fresh pile at a lower price, and stock that stays high
+  local pile = { { t0, 10, 500 }, { t0 + 3600 * 8, 12, 510 }, { t0 + 3600 * 16, 9, 490 }, { t0 + 3600 * 24, 40, 300 } }
+  local sp = DM.Supply(pile, t0 + 3600 * 25)
+  eq(sp and sp.kind, "pile", "demand: stock jumped at a lower price"); eq(sp and sp.usual, 10, "demand: the usual stock")
+  local samePrice = { { t0, 10, 500 }, { t0 + 3600 * 8, 12, 510 }, { t0 + 3600 * 16, 9, 490 }, { t0 + 3600 * 24, 40, 500 } }
+  eq(DM.Supply(samePrice, t0 + 3600 * 25), nil, "demand: more stock at the same price is no pile")
+  local high = {}
+  for i = 0, 5 do high[#high + 1] = { t0 + i * 6 * 3600, 10, 500 } end
+  for i = 0, 3 do high[#high + 1] = { t0 + 3 * day + i * 12 * 3600, 30, 500 } end
+  local sh = DM.Supply(high, t0 + 5 * day)
+  eq(sh and sh.kind, "high", "demand: stock well above usual for a day and a half")
+  eq(DM.Assess({ soldPerDay = 3 }, high, 500, t0 + 5 * day).supply.kind, "high", "demand: supply alone still reported")
+  -- your own auctions: sold prices from mail, asked prices from Hand's posts
+  local posts = {}
+  DM.LogPost(posts, { t = t0, id = 3420, each = 17000, qty = 1 }, t0)
+  DM.LogPost(posts, { t = t0 + 10, id = 3420, each = 21000, qty = 2 }, t0 + 10)
+  DM.LogPost(posts, { t = t0 + 20, id = 99, each = 5, qty = 1 }, t0 + 20)
+  DM.LogPost(posts, { id = 1, each = 0, qty = 1 }, t0 + 30)
+  eq(#posts, 3, "demand: posts logged, a zero price ignored")
+  local ledger = { entries = {
+    { t = t0 + 3600, kind = "sell", src = "ah", id = 3420, name = "Black Rose", qty = 1, total = 17000 },
+    { t = t0 + 7200, kind = "sell", src = "ah", name = "Black Rose", qty = 2, total = 34000 },
+    { t = t0 + 7300, kind = "sell", src = "vendor", id = 3420, name = "Black Rose", qty = 1, total = 50 },
+    { t = t0 - 100 * day, kind = "sell", src = "ah", id = 3420, name = "Black Rose", qty = 1, total = 1 } },
+    failed = { { t = t0 + day, reason = "expired", id = 3420, name = "Black Rose", qty = 2 } } }
+  local o = DM.Own(ledger, posts, 3420, "Black Rose", t0 - 90 * day + 50 * day)
+  eq(o.sold, 2, "own: AH sales by ID or name, vendor sales and old ones left out"); eq(o.soldEach, 17000, "own: median price each")
+  eq(o.returned, 1, "own: the expired auction"); eq(o.askedEach, 21000, "own: its post asked 2g 10s")
+  eq(DM.OwnText(o, money), "2 sold ~1g 70s 00c, 1 came back (asked ~2g 10s 00c)", "own: wording")
+  eq(DM.Own({ entries = {}, failed = {} }, posts, 3420, "Black Rose", 0), nil, "own: nothing to say")
+  eq(DM.OwnText({ sold = 0, returned = 5, askedEach = 20000, asked = 1 }, money), "5 came back (1 asked ~2g 00s 00c)", "own: only the matched ones say what they asked")
+  local exact = { { t = t0, id = 5, each = 900, qty = 20 }, { t = t0 + 5, id = 5, each = 100, qty = 1 } }
+  local one = DM.Own({ entries = {}, failed = { { t = t0 + 60, reason = "expired", id = 5, name = "x", qty = 1 } } }, exact, 5, "x", 0)
+  eq(one.askedEach, 100, "own: the post of the same count matched first")
+  local late = { entries = {}, failed = { { t = t0 + 10 * day, reason = "expired", id = 3420, name = "Black Rose", qty = 1 } } }
+  eq(DM.Own(late, posts, 3420, "Black Rose", 0).askedEach, nil, "own: a post too long before is not matched")
+  -- flips and appraisal: a caution halves the quantity and says why; no demand changes nothing
+  local q = { minBuyout = 16500, median = 16500, quantity = 3, soldPerDay = 5.2, median7d = 40874, median30d = 11240 }
+  local plain = ns.VendorDeals.Evaluate({ vendor = 5000, quote = q, feeBps = 500, minProfit = 100, minPerDay = 1 })
+  eq(plain.suggest, 5, "flip: a day's sales without the demand check"); eq(plain.caution, nil, "flip: no caution without it")
+  local cr = ns.VendorDeals.Evaluate({ vendor = 5000, quote = q, feeBps = 500, minProfit = 100, minPerDay = 1,
+    demand = function(sale) return DM.Assess(q, nil, sale, now) end })
+  eq(cr.deal, true, "flip: still a deal"); eq(cr.caution, true, "flip: but with a caution"); eq(cr.suggest, 3, "flip: half a day's sales, rounded")
+  local found = false
+  for _, l in ipairs(ns.VendorDeals.Lines(cr, money, 5)) do if l.left:find("price unsettled", 1, true) then found = true end end
+  eq(found, true, "flip lines say why")
+  local ap = ns.Appraisal.Classify({ id = 3420, count = 3, sell = 12, quote = q }, { feeBps = 500, minGain = 100,
+    demand = function(id, sale) return DM.Assess(q, nil, sale, now) end })
+  eq(ap.group, "ah", "appraisal: still the AH"); eq(ap.why, "few listed: price may move; price unsettled this week", "appraisal: says the pace may not hold"); eq(ap.caution, true, "appraisal: caution flag")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

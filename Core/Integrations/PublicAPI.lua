@@ -125,6 +125,33 @@ function API.GetBelowVendor()
   return out
 end
 
+-- Whether the sales pace backs a price (copper each) for an item, from Eye's own scans and the
+-- source's medians (Core/Services/Demand.lua). Inferred, never proof of sales. nil when there is
+-- nothing worth saying, else { level = "held" | "mixed" | "under" | "unsettled" or nil (stock
+-- only), caution (true for "under" and "unsettled"), lines = { {text, tone} }, supply = "pile" |
+-- "high" or nil }.
+function API.GetDemand(itemID, price)
+  if not (db() and ns.DemandRecorder and type(itemID) == "number" and type(price) == "number") then return nil end
+  local a = ns.DemandRecorder.For(itemID, price, now())
+  if not a then return nil end
+  local lines = {}
+  for i, l in ipairs(ns.Demand.Lines(a, function(c) return ns.Currency.Format(c, { compact = 100 }) end)) do
+    lines[i] = { text = l.text, tone = l.tone }
+  end
+  return { level = a.level, caution = ns.Demand.Caution(a), lines = lines, supply = a.supply and a.supply.kind or nil }
+end
+
+-- What your own auctions of an item did over the last 90 days (nil while the Ledger module is
+-- off, or with nothing): { sold, soldEach (median copper each), returned, askedEach (median
+-- asked of the returned ones, when Merchant's Hand posted them), asked, text }.
+function API.GetOwnAuctions(itemID, name)
+  if not (db() and ns.DemandRecorder and ns.Modules.IsOn("ledger")) then return nil end
+  local o = ns.DemandRecorder.Own(itemID, name, now())
+  if not o then return nil end
+  return { sold = o.sold, soldEach = o.soldEach, returned = o.returned, askedEach = o.askedEach, asked = o.asked,
+    text = ns.Demand.OwnText(o, function(c) return ns.Currency.Format(c, { compact = 100 }) end) }
+end
+
 function API.GetVersion() return ns.version end
 
 MerchantsEyeAPI = API

@@ -85,7 +85,7 @@ end
 VR.FRAME_MS = 4       -- reading time per frame
 VR.QUIET = 2          -- seconds without a new update before reading
 VR.MIN_GAP = 600      -- without the ReplicateItems hook: at most one read this often
-local scanGen, pending, lastRead, open, hooked = 0, false, nil, false, false
+local scanGen, readGen, pending, lastRead, open, hooked = 0, 0, false, nil, false, false
 local function clock() return debugprofilestop and debugprofilestop() or (os and os.clock and os.clock() * 1000) or 0 end
 
 -- What buying a few units really costs. The single cheapest listing is often one unit priced
@@ -94,8 +94,16 @@ local function clock() return debugprofilestop and debugprofilestop() or (os and
 VR.DEPTH = 10
 -- cheap: listings { each, qty } sorted by each, trimmed to the fewest that cover DEPTH units.
 function VR.AddCheap(cheap, each, qty)
-  local pos = #cheap + 1
-  for k = 1, #cheap do if each < cheap[k][1] then pos = k; break end end
+  -- Most listings are dearer than the cheapest DEPTH units already held: skip those before making
+  -- a table for them (a full scan has hundreds of thousands of listings).
+  local n = #cheap
+  if n > 0 and each >= cheap[n][1] then
+    local units = 0
+    for k = 1, n do units = units + cheap[k][2] end
+    if units >= VR.DEPTH then return end
+  end
+  local pos = n + 1
+  for k = 1, n do if each < cheap[k][1] then pos = k; break end end
   table.insert(cheap, pos, { each, qty })
   local units = 0
   for k = 1, #cheap do
@@ -128,12 +136,14 @@ function VR.AddUnder(under, id, count, buyout, vendor)
 end
 
 -- What a vendor pays for one (copper): 0 when nothing, nil while the item's data is not loaded.
+local function vendorOf(ok, name, ...)
+  if not (ok and name) then return nil end
+  return num((select(10, ...))) or 0 -- the 11th value: what a vendor pays
+end
 function VR.VendorPrice(id)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return 0 end
-  local ok, name, sell = pcall(function() local t = { get(id) }; return t[1], t[11] end)
-  if not (ok and name) then return nil end
-  return num(sell) or 0
+  return vendorOf(pcall(get, id)) -- no table per call: this runs for many scan rows
 end
 
 -- A cheap fingerprint of the replicate list: its size and the first and last rows. Asking for a
@@ -162,6 +172,7 @@ function VR.Replicate()
   local sig = total > 0 and VR.Signature(a, total) or nil
   local last = ns.db and ns.db.scan
   if sig and last and last.sig == sig then return end
+  readGen = readGen + 1 -- a newer list: an older one still finishing stops (a refused re-scan does not)
   local me = UnitName and UnitName("player")
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
   local items = {} -- itemID -> { listed (all sellers), lowest each, buy each for DEPTH units (others only) }
@@ -207,23 +218,63 @@ function VR.Replicate()
       if i % 100 == 0 and clock() - t0 > VR.FRAME_MS then break end
     end
     if i < total then C_Timer.After(0, step); return end
-    local now = time()
-    for _, v in pairs(low) do ns.Versions.Record(s, v.id, v.suffix, v.each, now, v.name) end
-    ns.Versions.Prune(s, now)
-    if total > 0 and ns.db then
-      for id, c in pairs(cheap) do
-        local avg = VR.CheapAverage(c)
-        if avg and avg ~= items[id][2] then items[id][3] = avg end
+    VR.Finish(readGen, s, total, items, cheap, low, under, sig)
+  end
+  step()
+end
+
+-- After the last row: buy-a-few prices, version prices, then saving and telling listeners, each
+-- in time-limited steps across frames, so a big scan does not end with one long frame (O1).
+-- Every row has been read by now, so closing the auction house does not stop these steps; only a
+-- newer scan read does.
+VR.phases = { "cheap", "versions", "prune", "save" }
+function VR.Finish(myRead, s, total, items, cheap, low, under, sig)
+  local now = time()
+  local phase, key, li = 1, nil, 0
+  local function step()
+    if myRead ~= readGen then return end
+    local t0 = clock()
+    while phase <= #VR.phases do
+      local name = VR.phases[phase]
+      if name == "cheap" then
+        local c
+        repeat
+          key, c = next(cheap, key)
+          if key then
+            local avg = VR.CheapAverage(c)
+            if avg and avg ~= items[key][2] then items[key][3] = avg end
+          end
+        until not key or clock() - t0 > VR.FRAME_MS
+        if key then C_Timer.After(0, step); return end
+      elseif name == "versions" then
+        local v
+        repeat
+          key, v = next(low, key)
+          if key then ns.Versions.Record(s, v.id, v.suffix, v.each, now, v.name) end
+        until not key or clock() - t0 > VR.FRAME_MS
+        if key then C_Timer.After(0, step); return end
+      elseif name == "prune" then
+        ns.Versions.Prune(s, now)
+      elseif name == "save" then
+        if total > 0 and ns.db then
+          ns.db.scan = { at = now, rows = total, items = items, sig = sig, under = under }
+          if ns.Market then ns.Market.Invalidate() end
+        end
       end
-      ns.db.scan = { at = now, rows = total, items = items, sig = sig, under = under }
-      for _, f in ipairs(VR.listeners) do
-        local lok, err = pcall(f, items, now)
-        if not lok and ns.Diagnostics then ns.Diagnostics.Record("scan listener", err) end
-      end
-      if ns.Market then ns.Market.Invalidate() end
-      -- the open windows' estimates come from the scan just read
-      if ns.MainWindow and ns.MainWindow.RefreshShown then ns.MainWindow.RefreshShown() end
+      phase = phase + 1
+      if phase <= #VR.phases and clock() - t0 > VR.FRAME_MS then C_Timer.After(0, step); return end
     end
+    -- Each listener in a frame of its own; then the open windows' estimates come from this scan.
+    if total == 0 or not ns.db then return end
+    li = li + 1
+    local f = VR.listeners[li]
+    if f then
+      local lok, err = pcall(f, items, now)
+      if not lok and ns.Diagnostics then ns.Diagnostics.Record("scan listener", err) end
+      C_Timer.After(0, step)
+      return
+    end
+    if ns.MainWindow and ns.MainWindow.RefreshShown then ns.MainWindow.RefreshShown() end
   end
   step()
 end

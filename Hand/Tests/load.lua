@@ -182,6 +182,7 @@ check(posted[1].loc.bag == 0 and posted[1].loc.slot == 1, "posted from the item'
 local again, why = ns.PostWindow.Post()
 check(not again and why:find("last post"), "one post at a time")
 fire("AUCTION_HOUSE_AUCTION_CREATED", 1)
+check(ns.db.posts and #ns.db.posts == 1 and ns.db.posts[1].each == 200 and ns.db.posts[1].qty == 3, "Hand's post is logged for Eye")
 check(ns.PostWindow.Status():find("Posted 3", 1, true), "posted status: " .. ns.PostWindow.Status())
 check(sent[#sent] == 2589, "re-searched after posting")
 

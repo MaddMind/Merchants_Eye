@@ -55,6 +55,7 @@ function T.TrendText(median, median7d, money)
 end
 
 -- q: a market quote (Market.Quote) or nil. ctx: { level, lines = { name = bool }, now, owned,
+-- demand (Demand assessment for the lowest price), own (Demand.Own: your auctions, 90 days),
 -- vendorSell, sourceLabel, money (formats copper; plain Currency.Format by default),
 -- hints = { detail = "Shift", history = "Alt" } or nil, credit }.
 -- Returns { {left, right, r, g, b, rr, rg, rb} }; a line with only left is a full-width line.
@@ -96,6 +97,7 @@ function T.Build(q, ctx)
       if on.pace ~= false then
         local text, t = T.PaceText(q.soldPerDay, q.quantity)
         if text then add(text, nil, tone(t)) end
+        for _, d in ipairs(ns.Demand.Short(ctx.demand)) do add(gray(d[1] .. ": ") .. d[2], nil, tone(d[3])) end
       end
     end
     if on.vendor ~= false then
@@ -117,7 +119,9 @@ function T.Build(q, ctx)
         add(gray(label) .. sign .. money(math.abs(tr.profit)), nil, tone(tr.profit >= 0 and "good" or "bad"))
       end
     end
-    if on.ledger ~= false and tr and tr.saleRate and (tr.failed or 0) > 0 then
+    if on.ledger ~= false and ctx.own then
+      add(gray("Your auctions, 90 days: ") .. ns.Demand.OwnText(ctx.own, money))
+    elseif on.ledger ~= false and tr and tr.saleRate and (tr.failed or 0) > 0 then
       add(gray("Your auctions sold: " .. tr.ahSales .. " of " .. (tr.ahSales + tr.failed) .. " (") .. math.floor(tr.saleRate * 100 + 0.5) .. "%" .. gray(")"),
         nil, tone(tr.saleRate >= 0.5 and "good" or "bad"))
     end
@@ -190,6 +194,7 @@ function T.BuildTable(q, ctx)
           if label then row(label, (rest:gsub("clears in ", "clears ")), tone(t))
           else row("Sales", text, tone(t)) end
         end
+        for _, d in ipairs(ns.Demand.Short(ctx.demand)) do row(d[1], d[2], tone(d[3])) end
       end
     end
     if on.vendor ~= false then
@@ -206,7 +211,9 @@ function T.BuildTable(q, ctx)
           tone(tr.profit >= 0 and "good" or "bad"))
       end
     end
-    if on.ledger ~= false and tr and tr.saleRate and (tr.failed or 0) > 0 then
+    if on.ledger ~= false and ctx.own then
+      row("Your auctions, 90d", ns.Demand.OwnText(ctx.own, money))
+    elseif on.ledger ~= false and tr and tr.saleRate and (tr.failed or 0) > 0 then
       row("Your auctions sold", tr.ahSales .. " of " .. (tr.ahSales + tr.failed) .. " (" .. math.floor(tr.saleRate * 100 + 0.5) .. "%)",
         tone(tr.saleRate >= 0.5 and "good" or "bad"))
     end

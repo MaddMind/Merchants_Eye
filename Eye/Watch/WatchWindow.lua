@@ -204,9 +204,9 @@ local function build()
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
-  -- Weekday table: Day | Lowest | Listed | Sold a day
+  -- Weekday table: Day | Lowest | Listed | Gone a day (drops in stock, not proven sales)
   local X = { { 12, "LEFT", 36 }, { 52, "RIGHT", 96 }, { 154, "RIGHT", 50 }, { 210, "RIGHT", 60 } }
-  local heads = { "Day", "Lowest", "Listed", "Sold/day" }
+  local heads = { "Day", "Lowest", "Listed", "Gone/day" }
   for c, x in ipairs(X) do
     local h = W.Text(db, "GameFontNormalSmall", x[2]); h:SetPoint("TOPLEFT", x[1], -60); h:SetWidth(x[3]); h:SetText(heads[c])
     d.heads[c] = h
@@ -224,7 +224,7 @@ local function build()
   d.remove = W.Button(db, "Stop watching", 150, function() WW.AskRemove() end)
   d.remove:SetPoint("BOTTOMLEFT", 12, 34); d.remove:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   d.help = W.Text(db, "GameFontDisableSmall"); d.help:SetPoint("BOTTOMLEFT", 12, 10); d.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-  d.help:SetText("Sold/day: drops in stock between looks.")
+  d.help:SetText("Gone/day: stock drops (sales or cancels).")
 
   frame.status = W.Text(frame, "GameFontDisableSmall")
   frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)

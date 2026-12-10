@@ -131,6 +131,7 @@ On("AUCTION_HOUSE_AUCTION_CREATED", function()
   Poster.pending = nil
   ns.Search.Forget(p.id)
   Poster.Remember(p)
+  if ns.Eye and ns.Eye.RecordPost then ns.Eye.RecordPost(p.id, p.unitPrice, p.qty) end
   notify("posted", p.id, p)
 end)
 On("AUCTION_HOUSE_CLOSED", function() Poster.pending = nil end)

@@ -15,13 +15,57 @@ function V.FromLink(link)
   if type(link) ~= "string" then return nil end
   local body = link:match("item:([%-%d:]+)")
   if not body then return nil end
-  local f, i = {}, 0
-  for part in (body .. ":"):gmatch("([^:]*):") do i = i + 1; f[i] = part end
-  local id = tonumber(f[1])
+  -- Read the first and seventh fields without splitting the whole string: a full scan asks this
+  -- of thousands of links, and a table per link was most of the scan's garbage.
+  local id = tonumber(body:match("^([^:]*)"))
   if not id then return nil end
-  local suffix = tonumber(f[7] or "")
+  local suffix = tonumber(body:match("^[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:([^:]*)") or "")
   if suffix == 0 then suffix = nil end
   return id, suffix
+end
+
+-- Suffix names ("of the Eagle") are the same for every item with that suffix ID, so they are kept
+-- once (MerchantsEyeDB.suffixNames) instead of a full name in every entry: that was a third of
+-- the saved file. V.Use hands in the table and a way to get an item's base name.
+V.names, V.base = nil, nil
+function V.Use(names, baseName) V.names, V.base = names, baseName end
+
+-- The suffix part of a full name when it can be kept in V.names; nil when it must stay with the
+-- entry (no base name yet, a name that does not start with it, or a suffix ID already named
+-- differently).
+local function sharedSuffix(itemID, suffix, name)
+  if not (V.names and V.base and type(name) == "string") then return nil end
+  local base = V.base(itemID)
+  if type(base) ~= "string" or base == "" or #name <= #base or name:sub(1, #base) ~= base then return nil end
+  local s = (name:sub(#base + 1):gsub("^%s+", ""))
+  local key = tostring(suffix)
+  local known = V.names[key]
+  if known == nil then V.names[key] = s; return s end
+  return known == s and s or nil
+end
+
+-- An entry's full name: its own, else the base name and the shared suffix name.
+function V.FullName(itemID, suffix, e)
+  if e and e.n then return e.n end
+  local s = V.names and V.names[tostring(suffix)]
+  local base = s and V.base and V.base(itemID)
+  if s and base then return base .. " " .. s end
+  return nil
+end
+
+-- Moves names that the shared suffix names can rebuild out of a store's entries. Returns how many.
+-- base(id), when given, is used instead of V.base (at login: saved names only, no item requests).
+function V.Compact(store, base)
+  local n = 0
+  local keep = V.base
+  if base then V.base = base end
+  for id, byItem in pairs(store or {}) do
+    for k, e in pairs(byItem) do
+      if type(e) == "table" and e.n and sharedSuffix(id, k, e.n) then e.n = nil; n = n + 1 end
+    end
+  end
+  V.base = keep
+  return n
 end
 
 -- One sighting: the lowest price each for that version in one look at the auction house.
@@ -35,10 +79,10 @@ function V.Record(store, itemID, suffix, each, now, name)
     if each < e.p then e.p = each end
     e.t = now
   else
-    byItem[key] = { p = math.floor(each), t = now, n = name or (e and e.n) }
+    byItem[key] = { p = math.floor(each), t = now, n = e and e.n }
     e = byItem[key]
   end
-  if name and not e.n then e.n = name end
+  if name and not e.n and not sharedSuffix(itemID, suffix, name) then e.n = name end
 end
 
 function V.Get(store, itemID, suffix)
@@ -50,7 +94,7 @@ end
 function V.List(store, itemID)
   local out = {}
   for k, e in pairs(store and store[itemID] or {}) do
-    out[#out + 1] = { suffix = tonumber(k), p = e.p, t = e.t, n = e.n }
+    out[#out + 1] = { suffix = tonumber(k), p = e.p, t = e.t, n = V.FullName(itemID, k, e) }
   end
   table.sort(out, function(a, b) return a.p < b.p end)
   return out

@@ -323,5 +323,21 @@ do
   eq(BV.Rows(nil)[1], nil, "no scan: no rows")
 end
 
+-- Eye's demand check: a caution halves the day's sales; none changes nothing
+do
+  local base = { tiers = { { unitPrice = 500, quantity = 3 } }, have = 20, perDay = 6, cutBps = 500 }
+  local plainS = P.Suggest(base)
+  eq(plainS.qty, 6, "demand: a day's sales without the check")
+  local asked
+  base.demandFor = function(price) asked = price; return { caution = true, level = "unsettled", lines = {} } end
+  local cs = P.Suggest(base)
+  eq(asked, 499, "demand: asked about the suggested price"); eq(cs.qty, 3, "demand: half a day's sales")
+  eq(cs.notes[1], "Half a day's sales: the pace may not hold at this price", "demand: says why")
+  base.demandFor = function() return { caution = false, level = "held", lines = {} } end
+  eq(P.Suggest(base).qty, 6, "demand: held keeps a day's sales")
+  base.demandFor = function() return nil end
+  eq(P.Suggest(base).qty, 6, "demand: no answer keeps a day's sales")
+end
+
 print(passed .. " passed, " .. failed .. " failed")
 os.exit(failed == 0 and 0 or 1)

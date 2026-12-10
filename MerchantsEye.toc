@@ -23,6 +23,7 @@ Core\Services\Profit.lua
 Core\Services\Shopping.lua
 Core\Services\Depth.lua
 Core\Services\Market.lua
+Core\Services\Demand.lua
 Core\Services\Crafting.lua
 Eye\Shopping\Lists.lua
 Eye\Tooltip\TooltipLines.lua
@@ -55,6 +56,7 @@ Core\Integrations\LiveAH.lua
 Eye\Ledger\LedgerRecorder.lua
 Eye\Bags\HoldingsRecorder.lua
 Core\Integrations\VersionRecorder.lua
+Core\Integrations\DemandRecorder.lua
 Eye\Watch\WatchRecorder.lua
 Eye\Professions\Trainers.lua
 Eye\Professions\ProfessionRecorder.lua
