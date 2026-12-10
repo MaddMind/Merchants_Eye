@@ -104,6 +104,7 @@ function T.Build(q, ctx)
       local parts = {}
       if ctx.vendorBuy and ctx.vendorBuy > 0 then parts[#parts + 1] = gray("Vendor sells for ") .. money(ctx.vendorBuy) end
       if ctx.vendorSell and ctx.vendorSell > 0 then parts[#parts + 1] = gray(#parts > 0 and "pays " or "Vendor pays ") .. money(ctx.vendorSell) end
+      if ctx.noVendor then parts[#parts + 1] = gray("Vendors won't buy it") end
       if #parts > 0 then add(table.concat(parts, "   ")) end
     end
     local tr = ctx.trades
@@ -200,6 +201,7 @@ function T.BuildTable(q, ctx)
     if on.vendor ~= false then
       if ctx.vendorBuy and ctx.vendorBuy > 0 then row("Vendor sells for", money(ctx.vendorBuy)) end
       if ctx.vendorSell and ctx.vendorSell > 0 then row("Vendor pays", money(ctx.vendorSell)) end
+      if ctx.noVendor then row("Vendor pays", gray("won't buy it")) end
     end
     local tr = ctx.trades
     if on.ledger ~= false and tr and (tr.bought > 0 or tr.sold > 0) then

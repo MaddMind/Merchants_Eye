@@ -209,6 +209,8 @@ local function texts(lines) local o = {} for _, l in ipairs(lines) do o[#o + 1] 
 local basic = texts(TL.Build(tq, { level = "basic", lines = {}, now = 1000, vendorSell = 33, hints = { detail = "Shift", history = "Alt" }, credit = "Prices from X" }))
 eq(basic, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|Vendor pays 33c|30 days: 1s 10c to 2s 05c|Alt: history|Prices from X",
   "the block is always the details (the plain view is one AH Price line)")
+eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 1000, noVendor = true })):find("Vendors won't buy it", 1, true) ~= nil, true,
+  "an item vendors refuse says so")
 local detail = texts(TL.Build(tq, { level = "detail", lines = { vendor = false }, now = 1000, owned = 20 }))
 eq(detail, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|30 days: 1s 10c to 2s 05c|Your 20 are worth 26s 00c", "detail tooltip")
 local hist = texts(TL.Build(tq, { level = "history", lines = { pace = false, trend = false }, now = 1000 }))

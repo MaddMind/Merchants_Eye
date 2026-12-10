@@ -35,7 +35,7 @@ function AW.Collect(now)
       if info and info.itemID then
         local e = by[info.itemID]
         if not e then
-          local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(info.itemID))
+          local sell = ns.Unsellable.SellPrice(info.itemID)
           e = { id = info.itemID, name = ns.Items.Label(info.itemID), count = 0, sell = (not info.hasNoValue) and sell or nil,
             bound = info.isBound or nil, quality = info.quality, keep = keep[info.itemID] or nil,
             quote = ns.Market.Quote(info.itemID, now),

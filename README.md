@@ -143,6 +143,12 @@ In game:
   window; nothing is shipped with the addon. With the separate ForeverDB addon installed, merchants
   you haven't visited are added too (marked "from ForeverDB (not visited)"); it is optional and is
   only loaded the first time you open the tab.
+- Some items show a vendor price that merchants refuse to pay (Blinding Powder shows 1s 25c). The
+  game gives no way to tell these apart, so Eye keeps a short list of known ones, flags an item by
+  itself when a merchant refuses it, and lets you flag one with `/meye nosell <item>` (again to
+  undo; `/meye nosell` lists them) or Below Vendor's "Vendors won't buy this" button. Flagged items
+  count as worth nothing to a vendor everywhere: Below Vendor, bag appraisal, inventory value,
+  tooltips and Hand's posting floor.
 - `/meye ledger` opens on a Summary of the period you pick at the top right (Today, 7 days,
   30 days, 90 days or All; it starts on 7 days): one sentence ("In the last 7 days, you made
   +12g 40s from 9 sales. Best item: ..."), profit, sales after the cut and what you spent, the

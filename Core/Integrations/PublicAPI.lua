@@ -112,14 +112,19 @@ end
 -- { at = scan time, items = { {id, units, cost, vendor, lowest, listed} } } with units and cost
 -- the listings under the vendor price, vendor the copper a vendor pays for one, lowest and listed
 -- the item's lowest price each and count over all its listings. nil before any scan is read.
+-- Items vendors refuse (Core/Unsellable.lua) are left out; flags changes when that list does.
 function API.GetBelowVendor()
   local s = db() and db().scan
   if not (s and s.at) then return nil end
-  local out = { at = s.at, items = {} }
+  local U = ns.Unsellable
+  local out = { at = s.at, flags = U and U.Version() or 0, items = {} }
   for id, u in pairs(s.under or {}) do
     local it = s.items and s.items[id]
-    out.items[#out.items + 1] = { id = id, units = u[1], cost = u[2], vendor = u[3],
-      lowest = it and it[2], listed = it and it[1] }
+    -- items vendors refuse drop out at once, without waiting for the next scan
+    if not (U and U.Is(id)) then
+      out.items[#out.items + 1] = { id = id, units = u[1], cost = u[2], vendor = u[3],
+        lowest = it and it[2], listed = it and it[1] }
+    end
   end
   table.sort(out.items, function(a, b) return a.id < b.id end)
   return out
