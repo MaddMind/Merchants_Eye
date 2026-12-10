@@ -180,18 +180,33 @@ The column reads `--` when a price is missing, `?` when a recipe needs something
 Vendor materials use the price you last saw at a merchant, once you have opened one that sells
 them.
 
-## Install and update (Windows)
+## Install
 
-One-time setup:
+From CurseForge: install Merchant's Eye in the CurseForge app with your WoW: Forever instance
+selected (files are tagged for the Forever flavor), or download the zip from the Files tab and
+unzip it into `World of Warcraft\_forever_\Interface\AddOns`, so that
+`AddOns\MerchantsEye\MerchantsEye.toc` exists. Then `/reload` or restart the game.
+
+### From git (development)
+
 1. Install Git for Windows from https://git-scm.com/download/win (the defaults are fine).
 2. Delete any existing `MerchantsEye` folder in `Interface\AddOns`.
 3. In Command Prompt run:
-   `git clone https://github.com/MaddMind/Merchants_Eye.git "D:\World of Warcraft\_forever_\Interface\AddOns\MerchantsEye"`
-   A browser window asks you to sign in to GitHub once.
+   `git clone https://github.com/MaddMind/Merchants_Eye.git "<WoW folder>\_forever_\Interface\AddOns\MerchantsEye"`
 4. Right-click `Update-MerchantsEye.bat` in that folder, choose Show more options > Send to > Desktop (create shortcut).
 
 After that, double-click the desktop shortcut to update. It says whether `/reload` is enough or WoW needs a restart.
-`Tests\`, `docs\` and this script are not listed in the `.toc`, so the game never loads them.
+A git checkout shows its version as "dev". `Tests\`, `docs\` and this script are not listed in the
+`.toc`, so the game never loads them, and they are left out of the CurseForge zip.
+
+## Releasing
+
+Pushing a version tag (`git tag v0.5.0 && git push origin v0.5.0`) runs the tests and then
+`.github/workflows/release.yml`, which builds the zip with the BigWigs packager (`.pkgmeta` lists
+what is left out), fills in the version, attaches the zip to a GitHub release and uploads it to
+CurseForge as a Forever file. A tag with `-alpha` or `-beta` makes an alpha or beta file. The
+upload needs the repository secret `CF_API_TOKEN` and `## X-Curse-Project-ID` in the `.toc`.
+Write the release's notes in `CHANGELOG.md` before tagging: they become the file's changelog.
 
 ## Development
 

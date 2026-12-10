@@ -295,6 +295,8 @@ local ord = Src.Ordered({ "zz", "c", "a" })
 eq(table.concat(ord, ","), "c,a,b,d", "unknown dropped, new appended")
 eq(table.concat(Src.Credits({ order = { "a" } }), "|"), "Prices from A", "credits of used sources")
 eq(#Src.Credits({ disabled = { a = true } }), 0, "no credit when disabled")
+eq(Src.CreditText({ order = { "a" } }), "Prices from A", "credit text for a window header")
+eq(Src.CreditText({ disabled = { a = true } }), "", "no credit text when no source asks for one")
 
 -- Market: sale and buy basis, cache
 ns.db = { settings = { sources = { order = { "a", "b" }, disabled = {} } } }

@@ -207,6 +207,9 @@ function MW.ShowMarket()
   local parts = { "MARKET COMPANION" }
   if realm and realm ~= "" then parts[#parts + 1] = realm end
   if faction then parts[#parts + 1] = faction end
+  -- The price sources' credit lines follow (AHledger asks for one wherever its prices show).
+  local credit = ns.Sources.CreditText(ns.db.settings.sources)
+  if credit ~= "" then parts[#parts + 1] = credit end
   host.market:SetText(table.concat(parts, "  \194\183  "))
 end
 

@@ -1,0 +1,16 @@
+# Packaging for CurseForge (BigWigs packager, run by .github/workflows/release.yml on a v* tag).
+# The zip holds only what the game loads, plus README and LICENSE. Dotfiles are always left out.
+package-as: MerchantsEye
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - Tests
+  - Hand/Tests
+  - Tools
+  - docs
+  - Hand/docs
+  - Update-MerchantsEye.bat
+  - CHANGELOG.md

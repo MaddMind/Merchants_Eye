@@ -3,6 +3,8 @@ local addonName, ns = ...
 ns.name = addonName
 ns.title = "Merchant's Eye"
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(addonName, "Version") or "dev"
+-- A git checkout (not a packaged release) still has the packager's placeholder.
+if ns.version:find("@", 1, true) then ns.version = "dev" end
 
 function ns.Print(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cffd4a017" .. ns.title .. "|r: " .. tostring(msg))
