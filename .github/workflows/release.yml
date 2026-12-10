@@ -1,0 +1,24 @@
+# Builds the CurseForge zip and uploads it when a version tag (v0.5.0, v0.6.0-beta, ...) is pushed.
+# Needs the repository secret CF_API_TOKEN (a CurseForge API token) and "## X-Curse-Project-ID" in
+# MerchantsEye.toc; without either, the zip is still built and attached to a GitHub release, and
+# the CurseForge upload is skipped. A tag with -alpha or -beta becomes an alpha or beta file.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: BigWigsMods/packager@v2

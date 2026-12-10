@@ -95,6 +95,9 @@ local function build()
   icon:SetSize(26, 26); icon:SetPoint("TOPLEFT", 8, -6)
   icon:SetTexture("Interface\\AddOns\\MerchantsEye\\Hand\\Media\\Icon")
   title:SetPoint("TOPLEFT", 40, -12); title:SetText("Merchant's Hand")
+  -- The price sources' credit lines, under the title (AHledger asks for one wherever its prices show).
+  f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.credit:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
   -- "Scanning the AH... 12s" while a price addon's full scan runs (see Scan).
   f.scan = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.scan:SetPoint("LEFT", title, "RIGHT", 16, 0)
@@ -153,6 +156,7 @@ function Window.Show(name)
   end
   if ns.Search.IsOpen() then Window.HideGameAH() end
   if not f:IsShown() then position(); f:Show() end
+  if ns.Sources and ns.db then f.credit:SetText(ns.Sources.CreditText(ns.db.settings.sources)) end
   Window.DrawGameAHButton()
   local p = Window.panels[name]
   if p.refresh then p.refresh() end

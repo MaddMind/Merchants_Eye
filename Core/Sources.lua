@@ -82,6 +82,11 @@ function Sources.Credits(settings)
   return out
 end
 
+-- The credit lines as one line of text ("" when no source asks for one), for a window's header.
+function Sources.CreditText(settings)
+  return table.concat(Sources.Credits(settings), "  ")
+end
+
 -- For tests.
 function Sources._Reset() registry, ids = {}, {} end
 
