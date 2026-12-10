@@ -26,19 +26,22 @@ local function need(d) return math.max(0, (d.target or 0) - (d.have or 0)) end
 local function statusText(d)
   if d.off then return "|cff888888Not tracked|r" end
   if d.due then return "|cff73bfffBuy " .. need(d) .. "|r" end
+  if d.onAH then return "|cff55ff55" .. d.listed .. " on AH|r" end
   return "|cff55ff55Stocked|r"
 end
 
+-- The columns add up to what the list box holds (LIST_W less the icon, gaps and scroll bar), so
+-- a long merchant name is cut inside its column rather than running past the box.
 local COLUMNS = {
-  { key = "name", label = "Item", width = 200, text = function(d) return d.off and ("|cff888888" .. d.name .. "|r") or d.name end,
+  { key = "name", label = "Item", width = 160, fit = true, text = function(d) return d.off and ("|cff888888" .. d.name .. "|r") or d.name end,
     sort = function(d) return (d.name or ""):lower() end },
-  { key = "have", label = "Have", width = 40, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
-  { key = "target", label = "Keep", width = 40, justify = "RIGHT", text = function(d) return d.target end, sort = function(d) return d.target or 0 end },
-  { key = "status", label = "Status", width = 80, text = statusText,
+  { key = "have", label = "Have", width = 34, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
+  { key = "target", label = "Keep", width = 34, justify = "RIGHT", text = function(d) return d.target end, sort = function(d) return d.target or 0 end },
+  { key = "status", label = "Status", width = 70, text = statusText,
     sort = function(d) return d.off and 2 or (d.due and 0 or 1) end },
   { key = "profit", label = "Flip profit", width = 74, justify = "RIGHT",
     text = function(d) return (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)) end, sort = function(d) return d.profit or 0 end },
-  { key = "where", label = "Bought from", width = 76, text = function(d) return "|cffaaaaaa" .. (d.id and ns.Vendor.Where(d.id) or "") .. "|r" end,
+  { key = "where", label = "Bought from", width = 110, fit = true, text = function(d) return "|cffaaaaaa" .. (d.id and ns.Vendor.Where(d.id) or "") .. "|r" end,
     sort = function(d) return d.id and ns.Vendor.Where(d.id) or "" end },
 }
 
@@ -69,7 +72,7 @@ local function drawDetail()
   dd.icon:SetTexture(icon(d.id))
   dd.name:SetText(d.name)
   dd.state:SetText(statusText(d))
-  local vals = { tostring(d.have), "", tostring(need(d)), (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)),
+  local vals = { tostring(d.have), "", tostring(d.onAH and 0 or need(d)), (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)),
     d.id and ns.Vendor.Where(d.id) or "|cff888888not seen yet|r" }
   for i, v in ipairs(dd.values) do v:SetText(vals[i] or "") end
   if not dd.target:HasFocus() then dd.target:SetText(tostring(d.target)) end
@@ -80,11 +83,9 @@ end
 function RW.Refresh()
   if not frame then return end
   local now = time()
-  local list = ns.Restock.List(ns.db.ledger, {
-    overrides = ns.db.restock, includeOff = true,
-    have = function(id) return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, true) or 0 end,
-    deal = function(id) return ns.VendorMarkers.Flip(id, ns.Vendor.Current(id) or ns.Vendor.Price(id), now) end,
-  })
+  local opts = ns.VendorMarkers.RestockOpts(now)
+  opts.includeOff = true
+  local list = ns.Restock.List(ns.db.ledger, opts)
   local n, shown, needle = { all = #list, due = 0, stocked = 0, off = 0 }, {}, filter:lower()
   for _, d in ipairs(list) do
     local g = groupOf(d)

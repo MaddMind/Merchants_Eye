@@ -40,6 +40,15 @@ function Vendor.Steady(itemID)
   return row and not row.limited and row.p or nil
 end
 
+-- True when its merchant has only a few of it (the open merchant's stock, else the last seen).
+function Vendor.Limited(itemID)
+  local o = itemID and offers[itemID]
+  if o then return o.limited and true or false end
+  local v = store()
+  local row = v and itemID and v[itemID]
+  return row and row.limited and true or false
+end
+
 local function record()
   local v = store()
   if not v or not GetMerchantNumItems then return end

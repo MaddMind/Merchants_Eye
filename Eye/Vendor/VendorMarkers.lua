@@ -20,16 +20,38 @@ function VM.Flip(itemID, unit, now)
     demand = function(sale) return ns.DemandRecorder.For(itemID, sale, now, q) end })
 end
 
+-- How many of each item you have up on the auction house on this market: every character's
+-- auctions as last seen (holdings), or this character's live list from My Auctions when it
+-- shows more (it is fresher while the auction house is open).
+function VM.Listed(now)
+  local listed = ns.Restock.Listed(ns.db.holdings, ns.Faction.CurrentKey(), now)
+  local owned = ns.Owned and ns.Owned.loaded and ns.Owned.rows
+  if owned then
+    local mine = {}
+    for _, a in ipairs(owned) do if a.id and not a.sold then mine[a.id] = (mine[a.id] or 0) + (a.qty or 1) end end
+    for id, n in pairs(mine) do if n > (listed[id] or 0) then listed[id] = n end end
+  end
+  return listed
+end
+
+-- The lookups Restock.List needs, for the restock window and the merchant marks.
+function VM.RestockOpts(now)
+  local listed = VM.Listed(now)
+  return {
+    overrides = ns.db.restock,
+    have = function(id) return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, true) or 0 end,
+    deal = function(id) return VM.Flip(id, (ns.Vendor.Current(id) or ns.Vendor.Price(id)), now) end,
+    listed = function(id) return listed[id] or 0 end,
+    limited = function(id) return ns.Vendor.Limited(id) end,
+  }
+end
+
 -- The restock list as a map by item ID (due rows only), built from the ledger.
 function VM.RestockDue(now)
   local s = ns.db.settings.restock
   local due = {}
   if not (s and s.enabled and ns.Restock) then return due end
-  local list = ns.Restock.List(ns.db.ledger, {
-    overrides = ns.db.restock,
-    have = function(id) return C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id, true) or 0 end,
-    deal = function(id) return VM.Flip(id, (ns.Vendor.Current(id) or ns.Vendor.Price(id)), now) end,
-  })
+  local list = ns.Restock.List(ns.db.ledger, VM.RestockOpts(now))
   for _, r in ipairs(list) do if r.due and r.id then due[r.id] = r end end
   return due
 end

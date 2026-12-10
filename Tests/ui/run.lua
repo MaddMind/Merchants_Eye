@@ -578,7 +578,12 @@ screen("ledger-items-crafted", main, function()
 end)
 screen("ledger-today", main, function() ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.SetPeriod("1") end)
 screen("ledger-all", main, function() ns.LedgerWindow.SetPeriod("all") end)
-screen("restock", main, function() MW.Open("restock") end)
+-- Restock: merchants with long names must stay inside the "Bought from" column (cut with "...").
+screen("restock", main, function()
+  ns.db.vendor[12958] = { p = 25000, t = D.NOW - 3600, who = "Kuna Thunderhorn the Wanderer" }
+  ns.db.vendor[16252] = { p = 30000, t = D.NOW - 3600, who = "Jyn Stonehoof", limited = true }
+  MW.Open("restock")
+end)
 for _, g in ipairs({ "all", "disenchant" }) do
   screen("bags-" .. g, main, function() MW.Open("bags"); ns.AppraisalWindow.ShowGroup(g) end)
 end
