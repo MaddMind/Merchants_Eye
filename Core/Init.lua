@@ -21,6 +21,17 @@ ns.On("ADDON_LOADED", function(_, loaded)
   for _, m in pairs(type(ns.db.byMarket) == "table" and ns.db.byMarket or {}) do
     if type(m) == "table" then ns.Versions.Compact(m.versions, saved) end
   end
+  -- Older ledgers counted some AH trades twice (Eye/Ledger/Ledger.lua RepairInvoices): fixed once.
+  if ns.Ledger and ns.Ledger.RepairInvoices then
+    local removed = ns.Ledger.RepairInvoices(ns.db.ledger)
+    for _, m in pairs(type(ns.db.byMarket) == "table" and ns.db.byMarket or {}) do
+      if type(m) == "table" and type(m.ledger) == "table" and type(m.ledger.entries) == "table" then
+        m.ledger.seen = type(m.ledger.seen) == "table" and m.ledger.seen or {}
+        removed = removed + ns.Ledger.RepairInvoices(m.ledger)
+      end
+    end
+    if removed > 0 then ns.repairedTrades = removed end
+  end
   -- Merchant's Hand's settings and saved searches (Hand/Core/Config.lua).
   ns.db.hand = ns.HandConfig.Load(ns.db.hand)
   ns.hand = ns.db.hand
@@ -49,6 +60,11 @@ ns.On("PLAYER_LOGIN", function()
       ns.HandPrint("your settings and saved searches were brought over. Merchant's Hand is part of Merchant's Eye now: "
         .. "you can delete the AddOns\\MerchantsHand folder.")
     end
+  end
+  if ns.repairedTrades then
+    ns.Print("removed " .. ns.repairedTrades .. " auction house trade" .. (ns.repairedTrades == 1 and "" or "s")
+      .. " the ledger had counted twice.")
+    ns.repairedTrades = nil
   end
   ns.Market.Invalidate()
   local ahl = ns.Sources.Get("ahledger")

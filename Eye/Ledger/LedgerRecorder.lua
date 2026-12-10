@@ -47,6 +47,10 @@ end
 local function idFromLink(link) return link and tonumber(link:match("item:(%d+)")) end
 
 local function idFromName(name)
+  if ns.Items and ns.Items.IdByName then
+    local id = ns.Items.IdByName(name)
+    if id then return id end
+  end
   if C_Item and C_Item.GetItemInfoInstant then
     local id = C_Item.GetItemInfoInstant(name)
     if type(id) == "number" then return id end
@@ -74,14 +78,24 @@ function R.ScanMail(now)
   if not on() or not (GetInboxNumItems and GetInboxInvoiceInfo) then return 0 end
   now = now or time()
   local added = 0
+  -- identical invoices in the mailbox at once are separate trades: count which copy each one is
+  local copies = {}
+  local function nth(base, at)
+    local list = copies[base] or {}
+    copies[base] = list
+    local n = 1
+    for _, t in ipairs(list) do if math.abs(t - at) < ns.Ledger.SAME_MAIL_SECONDS then n = n + 1 end end
+    list[#list + 1] = at
+    return n
+  end
   for i = 1, GetInboxNumItems() do
-    local kind, name, player, bid, _, deposit, consignment, _, _, _, count = GetInboxInvoiceInfo(i)
+    local kind, name, _, bid, _, deposit, consignment, _, _, _, count = GetInboxInvoiceInfo(i)
     if (kind == "buyer" or kind == "seller") and name and bid and bid > 0 then
       local daysLeft = GetInboxHeaderInfo and select(7, GetInboxHeaderInfo(i)) or 30
       local receivedAt = math.floor(now - math.max(0, 30 - (daysLeft or 30)) * 86400)
       count = (count and count > 0) and count or 1
-      local base = ns.Ledger.InvoiceBase(kind, name, player, bid, count)
-      if ns.Ledger.FirstSight(ledger(), base, receivedAt, now) then
+      local base = ns.Ledger.InvoiceBase(kind, name, bid, count)
+      if ns.Ledger.FirstSight(ledger(), base, receivedAt, now, nth(base, receivedAt)) then
         local id = kind == "buyer" and GetInboxItemLink and idFromLink(GetInboxItemLink(i, 1)) or idFromName(name)
         ns.Ledger.Add(ledger(), { t = receivedAt, kind = kind == "buyer" and "buy" or "sell", src = "ah",
           id = id, name = name, qty = count, total = bid,
@@ -97,7 +111,8 @@ function R.ScanMail(now)
         if GetInboxItem then iname, id, _, count = GetInboxItem(i, 1) end
         local name = iname or subjName
         count = (count and count > 0) and count or 1
-        if ns.Ledger.FirstSight(ledger(), table.concat({ "fail", reason, name:lower(), tostring(count) }, "|"), receivedAt, now) then
+        local base = table.concat({ "fail", reason, name:lower(), tostring(count) }, "|")
+        if ns.Ledger.FirstSight(ledger(), base, receivedAt, now, nth(base, receivedAt)) then
           ns.Ledger.AddFailed(ledger(), { t = receivedAt, reason = reason, id = id or idFromName(name), name = name, qty = count })
           added = added + 1
         end

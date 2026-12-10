@@ -239,7 +239,7 @@ local function build()
   -- By item and History: the list on the left, the picked row and the totals on the right
   local function listBox(cols, sortKey)
     local t = W.Table(frame, { columns = cols, sort = sortKey, desc = true,
-      icon = function(r) return icon(r.id) end, item = function(r) return r.id end,
+      icon = function(r) return icon(r.id or ns.Items.IdByName(r.name)) end, item = function(r) return r.id or ns.Items.IdByName(r.name) end,
       onClick = function(r) LG.Select(r) end, selected = function(r) return sel ~= nil and keyOf(sel) == keyOf(r) end })
     t:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -44)
     t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 30)
