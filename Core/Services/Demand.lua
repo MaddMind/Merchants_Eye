@@ -29,7 +29,7 @@ D.UNSETTLED = 1.5           -- 7-day and 30-day medians this far apart: the pric
 D.PILE = 2.5                -- stock this many times its usual, at a lower price: a fresh pile
 D.HIGH = 2                  -- stock this many times its usual for D.HIGH_SPAN: steady supply
 D.HIGH_SPAN = 36 * 3600
-D.POST_KEEP = 60 * 86400
+D.POST_KEEP = 90 * 86400
 D.MAX_POSTS = 500
 D.OWN_DAYS = 90
 D.MATCH_SECONDS = 3 * 86400 -- a returned auction matches a post at most this much older
@@ -49,7 +49,7 @@ end
 function D.Pack(pts)
   local parts = {}
   for i, p in ipairs(pts) do
-    parts[i] = string.format("%d:%d:%s:%s;", p[1], p[2] or 0, p[3] and string.format("%d", p[3]) or "", p[4] and string.format("%d", p[4]) or "")
+    parts[i] = string.format("%.0f:%.0f:%s:%s;", p[1], p[2] or 0, p[3] and string.format("%.0f", p[3]) or "", p[4] and string.format("%.0f", p[4]) or "")
   end
   return table.concat(parts)
 end
@@ -75,10 +75,12 @@ end
 D.LastLook = lastLook
 function D.Record(hist, id, t, q, lo, be)
   if not (hist and hist.pts and id and t and q) then return end
-  local line = string.format("%d:%d:%s:%s;", t, q, lo and string.format("%d", lo) or "", be and string.format("%d", be) or "")
+  -- %.0f, not %d: the game's %d stops at 2^31 copper (214k gold), which a silly listing can pass
+  local line = string.format("%.0f:%.0f:%s:%s;", t, q, lo and string.format("%.0f", lo) or "", be and string.format("%.0f", be) or "")
   local s = hist.pts[id]
   if type(s) ~= "string" or s == "" then hist.pts[id] = line; return end
   local start, lastT = lastLook(s)
+  if lastT and t < lastT then return end -- older than what is kept: never overwrite a newer look
   if lastT and t - lastT < D.MERGE_SECONDS then s = s:sub(1, start - 1) .. line else s = s .. line end
   -- drop the oldest looks: past two weeks, or past the size cap
   while true do
@@ -115,8 +117,18 @@ function D.Prune(hist, now)
 end
 
 -- An item you looked at closely (a tooltip's details, Hand's Sell tab): tracked for a while.
+local newViews = 0
 function D.View(hist, id, now)
-  if hist and hist.views and type(id) == "number" then hist.views[id] = now end
+  if not (hist and hist.views and type(id) == "number") then return end
+  if not hist.views[id] then newViews = newViews + 1 end
+  hist.views[id] = now
+  if newViews > D.MAX_VIEWS then -- bounded between scans too
+    newViews = 0
+    local views = {}
+    for vid, t in pairs(hist.views) do views[#views + 1] = { vid, t } end
+    table.sort(views, function(a, b) return a[2] > b[2] end)
+    for i = D.MAX_VIEWS + 1, #views do hist.views[views[i][1]] = nil end
+  end
 end
 
 -- Which items to keep history for: the lists in the order given (most wanted first), each an
@@ -226,6 +238,9 @@ end
 
 function D.Caution(a) return a ~= nil and (a.level == "under" or a.level == "unsettled") end
 
+-- What to list when the pace may not hold: half a day's sales, at least one (rounded).
+function D.HalfDay(perDay) return math.max(1, math.floor(perDay / 2 + 0.5)) end
+
 -- Plain words for an assessment: { text, tone } lines (tone as RowFormat.COLORS). money formats copper.
 function D.Lines(a, money)
   local out = {}
@@ -233,12 +248,12 @@ function D.Lines(a, money)
   local s = a.support
   if s then
     if a.level == "held" then
-      out[#out + 1] = { text = "Your scans this week: lowest was at or above this price in " .. s.above .. " of " .. s.looks, tone = "good" }
+      out[#out + 1] = { text = "Your scans this week: lowest was near or above this price in " .. s.above .. " of " .. s.looks, tone = "good" }
     elseif a.level == "under" then
       out[#out + 1] = { text = "Your scans this week: lowest was under this price in " .. (s.looks - s.above) .. " of " .. s.looks
         .. ", so its sales were likely cheaper", tone = "bad" }
     else
-      out[#out + 1] = { text = "Your scans this week: lowest was at or above this price in " .. s.above .. " of " .. s.looks, tone = "warn" }
+      out[#out + 1] = { text = "Your scans this week: lowest was near or above this price in " .. s.above .. " of " .. s.looks, tone = "warn" }
     end
   elseif a.level == "unsettled" then
     local u = a.unsettled
@@ -261,7 +276,7 @@ function D.Short(a)
   if s and a.level == "under" then
     out[#out + 1] = { "At this price", "sales likely cheaper (" .. (s.looks - s.above) .. " of " .. s.looks .. " scans lower)", "bad" }
   elseif s then
-    out[#out + 1] = { "At this price", "lowest held in " .. s.above .. " of " .. s.looks .. " scans", a.level == "held" and "good" or "warn" }
+    out[#out + 1] = { "At this price", "lowest near or above in " .. s.above .. " of " .. s.looks .. " scans", a.level == "held" and "good" or "warn" }
   elseif a.level == "unsettled" then
     out[#out + 1] = { "Sales pace", "price unsettled this week", "warn" }
   end
@@ -306,10 +321,15 @@ function D.Own(ledger, posts, id, name, since)
     if f.t >= since and mine(f) then
       returned = returned + 1
       -- the newest of your posts of this item that could be this auction
+      -- (same count first; else a bigger post that partly sold)
       local best
-      for i = #(posts or {}), 1, -1 do
-        local p = posts[i]
-        if not used[i] and p.id == (id or f.id) and p.t <= f.t and f.t - p.t <= D.MATCH_SECONDS and p.qty >= (f.qty or 1) then best = i; break end
+      for pass = 1, 2 do
+        for i = #(posts or {}), 1, -1 do
+          local p = posts[i]
+          local fits = pass == 1 and p.qty == (f.qty or 1) or pass == 2 and p.qty > (f.qty or 1)
+          if not used[i] and fits and p.id == (id or f.id) and p.t <= f.t and f.t - p.t <= D.MATCH_SECONDS then best = i; break end
+        end
+        if best then break end
       end
       if best then used[best] = true; asked[#asked + 1] = posts[best].each end
     end
@@ -325,7 +345,9 @@ function D.OwnText(o, money)
   if o.sold > 0 then parts[#parts + 1] = o.sold .. " sold ~" .. money(o.soldEach) end
   if o.returned > 0 then
     local s = o.returned .. " came back"
-    if o.askedEach then s = s .. " (asked ~" .. money(o.askedEach) .. ")" end
+    if o.askedEach then
+      s = s .. " (" .. (o.asked < o.returned and (o.asked .. " asked ") or "asked ") .. "~" .. money(o.askedEach) .. ")"
+    end
     parts[#parts + 1] = s
   end
   return table.concat(parts, ", ")

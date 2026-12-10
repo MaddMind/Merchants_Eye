@@ -54,13 +54,17 @@ function V.FullName(itemID, suffix, e)
 end
 
 -- Moves names that the shared suffix names can rebuild out of a store's entries. Returns how many.
-function V.Compact(store)
+-- base(id), when given, is used instead of V.base (at login: saved names only, no item requests).
+function V.Compact(store, base)
   local n = 0
+  local keep = V.base
+  if base then V.base = base end
   for id, byItem in pairs(store or {}) do
     for k, e in pairs(byItem) do
       if type(e) == "table" and e.n and sharedSuffix(id, k, e.n) then e.n = nil; n = n + 1 end
     end
   end
+  V.base = keep
   return n
 end
 

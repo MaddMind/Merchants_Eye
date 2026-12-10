@@ -114,11 +114,21 @@ function DR.For(id, ask, now, q)
 end
 
 -- Your own auctions of this item over the last Demand.OWN_DAYS: Demand.Own's answer, or nil.
+-- Kept per item until the ledger or the posts change, or an hour passes (tooltips rebuild often).
+local ownCache, ownKey = {}, nil
 function DR.Own(id, name, now)
   local l = ns.db and ns.db.ledger
-  if not l then return nil end
+  if not (l and id) then return nil end
   now = now or time()
-  return D.Own(l, posts(), id, name or (ns.Items and ns.Items.Name(id)), now - D.OWN_DAYS * 86400)
+  local p = posts()
+  local k = tostring(l) .. ":" .. #(l.entries or {}) .. ":" .. #(l.failed or {}) .. ":" .. #(p or {}) .. ":" .. math.floor(now / 3600)
+  if k ~= ownKey then ownCache, ownKey = {}, k end
+  local o = ownCache[id]
+  if o == nil then
+    o = D.Own(l, p, id, name or (ns.Items and ns.Items.Name(id)), now - D.OWN_DAYS * 86400) or false
+    ownCache[id] = o
+  end
+  return o or nil
 end
 
 function DR.View(id) local h = hist(); if h then D.View(h, id, time()) end end

@@ -1307,6 +1307,10 @@ do
   DM.Record(H, 8, t0 + 20 * day, 1, 100, 100)
   eq(#DM.Unpack(H.pts[8]), 1, "demand: looks older than two weeks dropped")
   eq(DM.Pack(DM.Unpack("5:1:2:;")), "5:1:2:;", "demand: pack and unpack round trip")
+  local big = DM.New(); DM.Record(big, 1, t0, 1, 3000000000, 3000000000)
+  eq(DM.Unpack(big.pts[1])[1][3], 3000000000, "demand: prices past 2^31 copper kept")
+  DM.Record(big, 1, t0 - 7200, 9, 5, 5)
+  eq(DM.Unpack(big.pts[1])[1][2], 1, "demand: an older look never overwrites a newer one")
   -- prune: stale items and too many items go; views too
   local P2 = DM.New()
   P2.pts[1] = DM.Pack({ { t0, 1, 1, 1 } }); P2.pts[2] = DM.Pack({ { t0 + 15 * day, 1, 1, 1 } })
@@ -1376,6 +1380,10 @@ do
   eq(o.returned, 1, "own: the expired auction"); eq(o.askedEach, 21000, "own: its post asked 2g 10s")
   eq(DM.OwnText(o, money), "2 sold ~1g 70s 00c, 1 came back (asked ~2g 10s 00c)", "own: wording")
   eq(DM.Own({ entries = {}, failed = {} }, posts, 3420, "Black Rose", 0), nil, "own: nothing to say")
+  eq(DM.OwnText({ sold = 0, returned = 5, askedEach = 20000, asked = 1 }, money), "5 came back (1 asked ~2g 00s 00c)", "own: only the matched ones say what they asked")
+  local exact = { { t = t0, id = 5, each = 900, qty = 20 }, { t = t0 + 5, id = 5, each = 100, qty = 1 } }
+  local one = DM.Own({ entries = {}, failed = { { t = t0 + 60, reason = "expired", id = 5, name = "x", qty = 1 } } }, exact, 5, "x", 0)
+  eq(one.askedEach, 100, "own: the post of the same count matched first")
   local late = { entries = {}, failed = { { t = t0 + 10 * day, reason = "expired", id = 3420, name = "Black Rose", qty = 1 } } }
   eq(DM.Own(late, posts, 3420, "Black Rose", 0).askedEach, nil, "own: a post too long before is not matched")
   -- flips and appraisal: a caution halves the quantity and says why; no demand changes nothing
@@ -1384,9 +1392,9 @@ do
   eq(plain.suggest, 5, "flip: a day's sales without the demand check"); eq(plain.caution, nil, "flip: no caution without it")
   local cr = ns.VendorDeals.Evaluate({ vendor = 5000, quote = q, feeBps = 500, minProfit = 100, minPerDay = 1,
     demand = function(sale) return DM.Assess(q, nil, sale, now) end })
-  eq(cr.deal, true, "flip: still a deal"); eq(cr.caution, true, "flip: but with a caution"); eq(cr.suggest, 2, "flip: half a day's sales")
+  eq(cr.deal, true, "flip: still a deal"); eq(cr.caution, true, "flip: but with a caution"); eq(cr.suggest, 3, "flip: half a day's sales, rounded")
   local found = false
-  for _, l in ipairs(ns.VendorDeals.Lines(cr, money, 5)) do if l.left:find("not tied to a price", 1, true) then found = true end end
+  for _, l in ipairs(ns.VendorDeals.Lines(cr, money, 5)) do if l.left:find("price unsettled", 1, true) then found = true end end
   eq(found, true, "flip lines say why")
   local ap = ns.Appraisal.Classify({ id = 3420, count = 3, sell = 12, quote = q }, { feeBps = 500, minGain = 100,
     demand = function(id, sale) return DM.Assess(q, nil, sale, now) end })

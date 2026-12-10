@@ -59,7 +59,10 @@ function VD.Evaluate(args)
   end
   if r.perDay and r.perDay > 0 then
     local n = math.max(1, math.floor(r.perDay))
-    if r.caution then n = math.max(1, math.floor(r.perDay / 2)) end
+    if r.caution then
+      local half = ns.Demand.HalfDay(r.perDay)
+      if half < n then n, r.halved = half, true end
+    end
     if args.stack and args.stack > 0 then n = math.min(n, args.stack) end
     r.suggest = n
   end
@@ -86,9 +89,12 @@ function VD.Lines(r, money, feePct)
   end
   out[#out + 1] = { left = "Sells at " .. money(r.sale) .. ", less " .. money(r.fee) .. " cut" .. (feePct and (" (" .. feePct .. "%)") or ""),
     tone = "missing" }
-  for _, l in ipairs(ns.Demand.Lines(r.demand, money)) do out[#out + 1] = { left = l.text, tone = l.tone } end
+  -- Only the cautions, in their short tooltip form (Demand.Short): the tooltip stays narrow.
+  for _, d in ipairs(ns.Demand.Short(r.demand)) do
+    if d[3] ~= "good" then out[#out + 1] = { left = d[1] .. ": " .. d[2], tone = d[3] } end
+  end
   if r.suggest then
-    local s = "List about " .. r.suggest .. " at a time" .. (r.caution and " (half a day's sales)" or "")
+    local s = "List about " .. r.suggest .. " at a time" .. (r.halved and " (half a day's sales)" or "")
     if r.crowded then s = s .. " (crowded: " .. ns.TooltipLines.Count(r.listed) .. " listed)" end
     out[#out + 1] = { left = s, tone = r.crowded and "warn" or "neutral" }
   elseif r.perDay == nil then

@@ -165,13 +165,14 @@ end
 function VR.Replicate()
   local a, s = AH(), store()
   if not (a and s and a.GetNumReplicateItems and a.GetReplicateItemInfo and a.GetReplicateItemLink) then return end
-  scanGen, readGen = scanGen + 1, readGen + 1
+  scanGen = scanGen + 1
   pending, lastRead = false, time()
   local myGen, total, i = scanGen, num(a.GetNumReplicateItems()) or 0, 0
   -- The same list as last time (a refused request leaves it in place): keep its own time.
   local sig = total > 0 and VR.Signature(a, total) or nil
   local last = ns.db and ns.db.scan
   if sig and last and last.sig == sig then return end
+  readGen = readGen + 1 -- a newer list: an older one still finishing stops (a refused re-scan does not)
   local me = UnitName and UnitName("player")
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
   local items = {} -- itemID -> { listed (all sellers), lowest each, buy each for DEPTH units (others only) }

@@ -85,7 +85,7 @@ function VF.Warnings(r, money)
   for _, l in ipairs(ns.Demand.Lines(d, money)) do
     if l.tone ~= "good" then out[#out + 1] = l.text .. "." end
   end
-  if r.caution then out[#out + 1] = "So the quantity is half a day's sales." end
+  if r.flip and r.flip.halved then out[#out + 1] = "So the quantity is half a day's sales." end
   if r.limited then
     if r.stock == 0 then out[#out + 1] = "Limited stock: sold out when you were there. It comes back over time."
     elseif r.stock then out[#out + 1] = "Limited stock: " .. r.stock .. " left when you were there."

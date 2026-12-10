@@ -105,8 +105,11 @@ function P.Suggest(o)
   if o.perDay and o.perDay > 0 then
     local day = max(1, floor(o.perDay + 0.5))
     if r.demand and r.demand.caution then
-      day = max(1, floor(o.perDay / 2 + 0.5))
-      r.notes[#r.notes + 1] = "Half a day's sales: the pace may not hold at this price"
+      local half = max(1, floor(o.perDay / 2 + 0.5)) -- as Demand.HalfDay (Hand's pure code loads without Eye's)
+      if half < day then
+        day = half
+        r.notes[#r.notes + 1] = "Half a day's sales: the pace may not hold at this price"
+      end
     end
     r.qty = max(0, day - own)
     if r.qty == 0 then

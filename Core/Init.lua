@@ -16,9 +16,10 @@ ns.On("ADDON_LOADED", function(_, loaded)
   if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
   -- Version prices keep suffix names once, not a full name per entry (older entries are slimmed here).
   ns.Versions.Use(ns.db.suffixNames, function(id) return ns.Items.Name(id) end)
-  ns.Versions.Compact(ns.db.versions)
+  local saved = function(id) return ns.db.names[id] end -- no item data requests at login
+  ns.Versions.Compact(ns.db.versions, saved)
   for _, m in pairs(type(ns.db.byMarket) == "table" and ns.db.byMarket or {}) do
-    if type(m) == "table" then ns.Versions.Compact(m.versions) end
+    if type(m) == "table" then ns.Versions.Compact(m.versions, saved) end
   end
   -- Merchant's Hand's settings and saved searches (Hand/Core/Config.lua).
   ns.db.hand = ns.HandConfig.Load(ns.db.hand)

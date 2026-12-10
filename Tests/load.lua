@@ -1097,9 +1097,10 @@ end
 do
   local DRr = ns.DemandRecorder
   ns.db.watchlist[2589] = true
+  ns.db.demand.pts[2589] = nil -- earlier scans in this test may have noted it at time()
   local t = time()
   for i = 0, 4 do DRr.FromScan({ [2589] = { 20, 300, 310 }, [4444] = { 5, 10, 10 } }, t - (4 - i) * 8 * 3600) end
-  check(ns.db.demand.pts[2589] and #ns.Demand.Unpack(ns.db.demand.pts[2589]) == 5, "watched item: one look per scan")
+  check(ns.db.demand.pts[2589] and #ns.Demand.Unpack(ns.db.demand.pts[2589]) == 5, "watched item: one look per scan: " .. tostring(ns.db.demand.pts[2589]))
   check(ns.db.demand.pts[4444] == nil, "an item nobody cares about is not tracked")
   local d = MerchantsEyeAPI.GetDemand(2589, 300)
   check(d == nil or d.level == "held", "API: pace held at 3s (or nothing to say without a pace): " .. tostring(d and d.level))

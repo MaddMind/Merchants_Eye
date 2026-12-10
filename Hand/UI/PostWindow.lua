@@ -228,7 +228,7 @@ local function build(parent)
   f.whyHit:SetScript("OnEnter", function(self)
     if not (self.lines and GameTooltip) then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Sales at this price")
+    GameTooltip:AddLine("This price against the market")
     local tones = { good = { 0.33, 0.87, 0.33 }, bad = { 1, 0.4, 0.4 }, warn = { 1, 0.8, 0.4 } }
     for _, l in ipairs(self.lines) do
       local c = tones[l[2]] or { 0.85, 0.85, 0.85 }
@@ -471,7 +471,7 @@ function Win.DrawDetail()
   -- Whether that pace held at this price (Eye's scans) as a short tag; the reasons and what your
   -- own auctions of it did are on the hover (f.whyHit), so the box stays three lines.
   local d = s.demand
-  local tag = d and (d.caution and " |cffffcc66(may not hold here)|r" or d.level == "held" and " |cff55dd55(held at this price)|r") or ""
+  local tag = d and (d.caution and " |cffffcc66(may not hold here)|r" or d.level == "held" and " |cff55dd55(lowest held near this)|r") or ""
   if perDay then why[#why + 1] = string.format("Sells about %.1f a day", perDay) .. tag end
   local own = ns.Eye.OwnAuctions(sel.id, sel.name)
   local tip = {}
