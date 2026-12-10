@@ -142,13 +142,17 @@ EyeFeed = { VERSION = 1,
   GetCostBasis = function(id) return ITEMS[id] and ITEMS[id][4] * 2 end,
   GetAuctionCutBps = function() return 500 end,
   -- the last full scan's listings under vendor price (sell price = ITEMS[id][4])
+  -- (items flagged as refused by vendors left out, as the real one does)
   GetBelowVendor = function()
-    return { at = now - 3 * 3600, items = {
+    local U = MerchantsEyeTestUnsellable
+    local out = { at = now - 3 * 3600, flags = U and U.Version() or 0, items = {} }
+    for _, it in ipairs({
       { id = 2589, units = 640, cost = 640 * 5, vendor = 13, lowest = 5, listed = 12000 },
       { id = 22861, units = 3, cost = 3 * 4000, vendor = 9000, lowest = 4000, listed = 40 },
       { id = 1200, units = 1, cost = 99999, vendor = 154321, lowest = 99999, listed = 3 },
       { id = 28483, units = 2, cost = 30000, vendor = 25000, lowest = 15000, listed = 2 },
-    } }
+    }) do if not (U and U.Is(it.id)) then out.items[#out.items + 1] = it end end
+    return out
   end,
   GetShoppingList = function() return { { id = 2589, qty = 400, name = "Linen Cloth" }, { id = 22457, qty = 6, name = "Primal Mana" } } end,
 }
@@ -171,6 +175,7 @@ end
 local function fire(e, ...) handler(nil, e, ...) end
 local function runTimers(times) for _ = 1, times or 3 do local t = timers; timers = {}; for _, fn in ipairs(t) do pcall(fn) end end end
 ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] or function() end end })
+MerchantsEyeTestUnsellable = ns.Unsellable
 fire("ADDON_LOADED", "MerchantsEye")
 fire("PLAYER_LOGIN")
 
@@ -497,6 +502,17 @@ do
   if not (bid and bid[1] == 91 and bid[2] == 99999) then problems[#problems + 1] = "below vendor: Confirm did not bid on it" end
   fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 91)
   itemResults[1], itemResults[2] = keep[1], keep[2]
+  -- "Vendors won't buy this": the item leaves the tab at once and comes back when cleared
+  for _, r in ipairs(VP.Rows()) do if r.id == 2589 then linen = r end end
+  VP.Select(linen)
+  if not (f.noSell:IsEnabled() and VP.NoSell()) then problems[#problems + 1] = "below vendor: no-sell button" end
+  for _, r in ipairs(VP.Rows()) do if r.id == 2589 then problems[#problems + 1] = "below vendor: flagged item still listed" end end
+  if VP.Selected() or #VP.Rows() ~= 3 or not VP.Status():find("left out of vendor prices", 1, true) then
+    problems[#problems + 1] = "below vendor: after no-sell " .. #VP.Rows() .. " rows, " .. VP.Status()
+  end
+  check("vendor-nosell", main)
+  ns.Unsellable.Set(2589, false)
+  if #VP.Rows() ~= 4 then problems[#problems + 1] = "below vendor: cleared item not back" end
   VP.Select(nil)
   check("vendor-none-picked", main)
 end

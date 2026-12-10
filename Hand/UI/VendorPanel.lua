@@ -45,7 +45,9 @@ end
 local function scanRows()
   local data = ns.Eye.BelowVendor()
   if not data then built = nil; return {}, nil end
-  if not (built and built.at == data.at) then built = { at = data.at, rows = BV.Rows(data) } end
+  if not (built and built.at == data.at and built.flags == data.flags) then
+    built = { at = data.at, flags = data.flags, rows = BV.Rows(data) }
+  end
   for _, r in ipairs(built.rows) do fill(r) end
   return built.rows, data.at
 end
@@ -129,7 +131,7 @@ local function drawDetail()
     d.state:SetText("")
     for _, v in ipairs(d.values) do v:SetText("") end
     f.buy:SetText("Buy"); if f.buy.SetEnabled then f.buy:SetEnabled(false) end
-    if f.recheck.SetEnabled then f.recheck:SetEnabled(false); f.inSearch:SetEnabled(false) end
+    if f.recheck.SetEnabled then f.recheck:SetEnabled(false); f.inSearch:SetEnabled(false); f.noSell:SetEnabled(false) end
     return
   end
   d.icon:SetTexture(sel.icon)
@@ -165,6 +167,7 @@ local function drawDetail()
   if f.recheck.SetEnabled then
     f.recheck:SetEnabled(ns.Search.IsOpen() and not o)
     f.inSearch:SetEnabled(ns.Modules.IsOn("buy"))
+    f.noSell:SetEnabled(true)
   end
 end
 
@@ -228,6 +231,19 @@ function P.Select(r)
   setStatus("")
   if r then P.Check(r) end
   P.Draw()
+end
+
+-- The picked item can't be sold to a vendor after all (the game shows a sell price, but merchants
+-- refuse it): flag it so it leaves this tab and every vendor price (Core/Unsellable.lua).
+function P.NoSell(r)
+  r = r or sel
+  if not r then return false end
+  ns.Buy.Cancel("vendor")
+  ns.Unsellable.Set(r.id, true, "user")
+  sel = nil
+  setStatus((r.name or ns.Items.Label(r.id)) .. ": left out of vendor prices from now on (/meye nosell to list or undo)")
+  P.Draw()
+  return true
 end
 
 function P.SetFilter(text)
@@ -404,6 +420,8 @@ local function build(parent)
   f.recheck:SetPoint("TOPLEFT", f.buy, "BOTTOMLEFT", 0, -4)
   f.inSearch = W.Button(db, "In Search & Buy", half, function() P.InSearch() end)
   f.inSearch:SetPoint("LEFT", f.recheck, "RIGHT", 4, 0)
+  f.noSell = W.Button(db, "Vendors won't buy this", DW - 24, function() P.NoSell() end)
+  f.noSell:SetPoint("TOPLEFT", f.recheck, "BOTTOMLEFT", 0, -4)
 
   local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
   div:SetPoint("BOTTOMLEFT", 10, 132); div:SetPoint("BOTTOMRIGHT", -10, 132); div:SetHeight(1)
@@ -430,6 +448,7 @@ end)
 -- a new full scan: new rows
 ns.VersionRecorder.listeners[#ns.VersionRecorder.listeners + 1] = function() P.Draw() end
 On("AUCTION_HOUSE_CLOSED", function() P.Draw() end)
+ns.Unsellable.listeners[#ns.Unsellable.listeners + 1] = function() P.Draw() end
 
 local function onShow() if sel then P.Check(sel) end; P.Draw() end
 local function onClose() ns.Buy.Cancel("vendor"); sel = nil; setStatus("") end

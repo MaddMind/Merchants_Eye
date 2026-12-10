@@ -112,6 +112,7 @@ function Config.Load(db)
   db.ledger.failed = type(db.ledger.failed) == "table" and db.ledger.failed or {}
   db.ledger.expenses = type(db.ledger.expenses) == "table" and db.ledger.expenses or {}
   db.names = type(db.names) == "table" and db.names or {}
+  db.unsellable = type(db.unsellable) == "table" and db.unsellable or {} -- item ID -> flag (Core/Unsellable.lua)
   db.crafts = type(db.crafts) == "table" and db.crafts or {}
   db.holdings = type(db.holdings) == "table" and db.holdings or {}
   db.versions = type(db.versions) == "table" and db.versions or {}

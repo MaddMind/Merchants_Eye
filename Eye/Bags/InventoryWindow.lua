@@ -19,7 +19,7 @@ local function n(v) return v > 0 and tostring(v) or "|cff555555-|r" end
 function IW.UnitValue(id, now)
   local sale = ns.VendorDeals.SalePrice(ns.Market.Quote(id, now))
   if sale then return sale - math.floor(sale * ns.db.settings.profit.feeBps / 10000), "ah" end
-  local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(id))
+  local sell = ns.Unsellable.SellPrice(id)
   if sell and sell > 0 then return sell, "vendor" end
   return nil
 end

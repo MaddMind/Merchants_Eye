@@ -18,6 +18,7 @@ Core\Diagnostics.lua
 Core\Events.lua
 Core\Modules.lua
 Core\Items.lua
+Core\Unsellable.lua
 Core\Services\Freshness.lua
 Core\Services\Profit.lua
 Core\Services\Shopping.lua

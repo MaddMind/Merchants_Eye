@@ -10,6 +10,7 @@ local function itemInfo(id)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return nil end
   local name, link, _, _, _, _, _, stack, _, icon, sell = get(id)
+  if name and ns.Unsellable and ns.Unsellable.Is(id) then sell = 0 end -- vendors refuse it: no floor
   return name, link, stack, icon, sell
 end
 Bags.ItemInfo = itemInfo

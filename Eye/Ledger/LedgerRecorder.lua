@@ -36,12 +36,27 @@ function R.VendorSell(bag, slot)
   if not on() or not (MerchantFrame and MerchantFrame:IsShown()) then return end
   local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
   if not (info and info.itemID) or info.hasNoValue then return end
-  local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(info.itemID))
+  local sell = ns.Unsellable.SellPrice(info.itemID) -- 0 for items vendors refuse
   if not sell or sell <= 0 then return end
   local qty = info.stackCount or 1
   local name = itemName(info.itemID)
   if not name then return end
-  return ns.Ledger.Add(ledger(), { t = time(), kind = "sell", src = "vendor", id = info.itemID, name = name, qty = qty, total = sell * qty })
+  local e = ns.Ledger.Add(ledger(), { t = time(), kind = "sell", src = "vendor", id = info.itemID, name = name, qty = qty, total = sell * qty })
+  R.lastVendorSell = e
+  return e
+end
+
+-- The merchant refused the item just offered (Core/Unsellable.lua): the sale recorded for it
+-- never happened. Returns true when an entry was taken back.
+function R.UndoVendorSell(id)
+  local e = R.lastVendorSell
+  R.lastVendorSell = nil
+  if not (e and e.id == id) or math.abs(time() - (e.t or 0)) > 10 then return false end
+  local list = ledger().entries
+  for i = #list, 1, -1 do
+    if list[i] == e then table.remove(list, i); return true end
+  end
+  return false
 end
 
 local function idFromLink(link) return link and tonumber(link:match("item:(%d+)")) end

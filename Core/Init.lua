@@ -154,6 +154,8 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print((on and "watching " or "stopped watching ") .. ns.Items.Label(id))
       if ns.WatchWindow.IsShown() then ns.WatchWindow.Refresh() end
     end
+  elseif msg == "nosell" or msg:match("^nosell%s") then
+    ns.Unsellable.Command(raw:match("^%S+%s*(.*)$"))
   elseif msg == "restock" then
     ns.RestockWindow.Toggle()
   elseif msg == "flips" then
@@ -212,6 +214,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

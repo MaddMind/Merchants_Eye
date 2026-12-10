@@ -135,15 +135,17 @@ function VR.AddUnder(under, id, count, buyout, vendor)
   u[1], u[2] = u[1] + count, u[2] + buyout
 end
 
--- What a vendor pays for one (copper): 0 when nothing, nil while the item's data is not loaded.
-local function vendorOf(ok, name, ...)
+-- What a vendor pays for one (copper): 0 when nothing or vendors refuse it (Core/Unsellable.lua),
+-- nil while the item's data is not loaded.
+local function vendorOf(id, ok, name, ...)
   if not (ok and name) then return nil end
+  if ns.Unsellable and ns.Unsellable.Is(id) then return 0 end
   return num((select(10, ...))) or 0 -- the 11th value: what a vendor pays
 end
 function VR.VendorPrice(id)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return 0 end
-  return vendorOf(pcall(get, id)) -- no table per call: this runs for many scan rows
+  return vendorOf(id, pcall(get, id)) -- no table per call: this runs for many scan rows
 end
 
 -- A cheap fingerprint of the replicate list: its size and the first and last rows. Asking for a

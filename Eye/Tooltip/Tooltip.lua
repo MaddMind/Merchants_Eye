@@ -377,7 +377,7 @@ function Tip.DisenchantInline(itemID, q, now)
   local feeBps = ns.db.settings.profit.feeBps
   local sale = q and ns.VendorDeals.SalePrice(q)
   local ah = sale and (sale - math.floor(sale * feeBps / 10000)) or nil
-  local vendor = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID)) or nil
+  local vendor = ns.Unsellable.SellPrice(itemID)
   local best, gain, close = ns.Disenchant.BestUse(de, ah, vendor)
   if mode == "best" and best ~= "disenchant" then return nil end
   local note = ""
@@ -565,11 +565,11 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
     if #flip > 0 then tooltip:AddLine(" "); addLines(tooltip, flip) end
     return inlineDone and "inline" or "plain"
   end
-  local sell = C_Item and C_Item.GetItemInfo and select(11, C_Item.GetItemInfo(itemID))
+  local sell = ns.Unsellable.SellPrice(itemID)
   local owned = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemID, true) or nil
   local credits = ns.Sources.Credits(ns.db.settings.sources)
   local lines = ns.TooltipLines.Build(q, {
-    level = lvl, lines = s.lines, now = now, owned = owned, vendorSell = sell, layout = s.layout,
+    level = lvl, lines = s.lines, now = now, owned = owned, vendorSell = sell, noVendor = ns.Unsellable.Is(itemID) or nil, layout = s.layout,
     vendorBuy = ns.Vendor and ns.Vendor.Price(itemID) or nil,
     trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID),
       { craftCost = ns.LedgerCraftCost.ForGame(ns.db.ledger, now) }) or nil,

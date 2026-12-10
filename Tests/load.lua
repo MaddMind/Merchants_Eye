@@ -558,6 +558,52 @@ bagInfo["0:1"] = { itemID = 2589, stackCount = 4 }
 C_Container.UseContainerItem(0, 1)
 local e2 = ns.db.ledger.entries[#ns.db.ledger.entries]
 check(e2.kind == "sell" and e2.src == "vendor" and e2.total == 20 and e2.qty == 4, "vendor sale recorded")
+-- Items with a sell price that merchants refuse (Core/Unsellable.lua): known ones count as worth
+-- nothing to a vendor; a refusal takes back the sale just recorded and flags the item.
+do
+  local oldInfo, oldTime = C_Item.GetItemInfo, GetTime
+  C_Item.GetItemInfo = function(id)
+    if id == 5530 then return "Blinding Powder", nil, 1, 1, 1, "", "", 20, "", 0, 125 end
+    if id == 4444 then return "Odd Dust", nil, 1, 1, 1, "", "", 20, "", 0, 50 end
+    return oldInfo(id)
+  end
+  local U = ns.Unsellable
+  check(U.SellPrice(5530) == 0 and U.SellPrice(4444) == 50 and U.SellPrice(1) == nil, "a known unsellable item is worth nothing to a vendor")
+  check(ns.VersionRecorder.VendorPrice(5530) == 0, "scans see no vendor price for it")
+  local before = #ns.db.ledger.entries
+  bagInfo["0:2"] = { itemID = 5530, stackCount = 3 }
+  C_Container.UseContainerItem(0, 2)
+  check(#ns.db.ledger.entries == before, "no vendor sale recorded for an item vendors refuse")
+  bagInfo["0:3"] = { itemID = 4444, stackCount = 2 }
+  C_Container.UseContainerItem(0, 3)
+  check(#ns.db.ledger.entries == before + 1, "a sale is recorded before the merchant answers")
+  fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  check(#ns.db.ledger.entries == before and U.Is(4444) and U.Why(4444) == "auto", "a refusal takes the sale back and flags the item")
+  check(ns.VersionRecorder.VendorPrice(4444) == 0 and U.SellPrice(4444) == 0, "a flagged item has no vendor price")
+  SlashCmdList.MERCHANTSEYE("nosell 4444")
+  check(not U.Is(4444) and U.SellPrice(4444) == 50, "/meye nosell clears a flag")
+  SlashCmdList.MERCHANTSEYE("nosell item:5530")
+  check(not U.Is(5530) and ns.db.unsellable[5530] == false, "a known item can be cleared")
+  SlashCmdList.MERCHANTSEYE("nosell 5530")
+  check(U.Is(5530) and ns.db.unsellable[5530] == nil, "and flagged again")
+  SlashCmdList.MERCHANTSEYE("nosell")
+  -- another error, or a refusal long after the item was offered, flags nothing
+  C_Container.UseContainerItem(0, 3)
+  fire("UI_ERROR_MESSAGE", 1, "You can't do that yet.")
+  check(not U.Is(4444), "other errors flag nothing")
+  C_Container.UseContainerItem(0, 3)
+  GetTime = function() return oldTime() + 10 end
+  fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  check(not U.Is(4444), "a late refusal flags nothing")
+  GetTime = oldTime
+  MerchantFrame.shown = false
+  C_Container.UseContainerItem(0, 3)
+  fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  check(not U.Is(4444), "nothing offered while no merchant is open")
+  MerchantFrame.shown = true
+  C_Item.GetItemInfo = oldInfo
+  while #ns.db.ledger.entries > before do table.remove(ns.db.ledger.entries) end -- the late test's sales
+end
 local vt = { lines = {} }; vt.AddLine = tip.AddLine; vt.AddDoubleLine = tip.AddDoubleLine
 IsShiftKeyDown = function() return true end
 postCalls[1](vt, { id = 5000 })
@@ -870,6 +916,7 @@ do
     check(VR.VendorPrice(7) == 100 and VR.VendorPrice(8) == nil, "vendor price, nil while not loaded")
     C_Item.GetItemInfo = oldGet
     local keep = ns.db.scan
+    u[5530] = { 10, 500, 125 } -- Blinding Powder: vendors refuse it (Core/Unsellable.lua)
     ns.db.scan = { at = 77, items = { [7] = { 40, 60 } }, under = u }
     local bv = MerchantsEyeAPI.GetBelowVendor()
     local it = bv and bv.items[1]
