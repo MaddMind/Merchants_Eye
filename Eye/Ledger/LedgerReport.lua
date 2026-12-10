@@ -380,11 +380,13 @@ local function drawSummary(rep)
   end
   rows[#rows + 1] = { "Repairs, postage, flights", money(ex.total),
     #parts > 0 and table.concat(parts, ", ") or "Repair All at a merchant, mail you send and flights are counted here." }
-  local after = t.profit - ex.total
+  local lost = t.depositsLost or 0
+  local after = t.profit - ex.total - lost
   rows[#rows + 1] = { "Profit after those costs", signed(after),
-    "Profit on what sold, less repairs, postage and flights in this period." }
-  rows[#rows + 1] = { "Expired / cancelled", (t.expired or 0) .. " / " .. (t.cancelled or 0),
-    "Auctions that came back in the mail this period. Each one cost you its deposit." }
+    "Profit on what sold, less repairs, postage, flights and the deposits lost on auctions that came back, in this period." }
+  rows[#rows + 1] = { "Expired / cancelled", (t.expired or 0) .. " / " .. (t.cancelled or 0) .. (lost > 0 and (", -" .. money(lost)) or ""),
+    "Auctions that came back in the mail this period, and the deposits they lost: an expired or cancelled auction keeps its deposit. "
+      .. "Exact for what Merchant's Hand posted, worked out from the vendor price for the rest. Deposits on auctions that sold came back with the sale." }
   for i, r in ipairs(rows) do panel.more[i]:Set(r[1], r[2]); panel.more[i].tip = r[3] end
 end
 

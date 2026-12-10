@@ -104,6 +104,7 @@ function P.LoseText(r)
   local lead = undercut and "|cffff7755Cancel to repost loses|r " or "Cancelling loses "
   if not dep then return lead .. "its deposit |cff888888(amount not known)|r" end
   return lead .. (exact and "" or "about ") .. C.Coins(dep) .. " deposit" .. (fee > 0 and (" + " .. C.Coins(fee) .. " fee") or "")
+    .. (undercut and " |cff888888(the new post puts down its own deposit, back if it sells)|r" or "")
 end
 
 local function drawDetail()

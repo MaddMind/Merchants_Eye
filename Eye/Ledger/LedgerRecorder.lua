@@ -79,6 +79,16 @@ local function subjectPattern(fmt, fallback)
   local p = fmt:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)")
   return "^" .. p .. "$"
 end
+-- The deposit an auction that came back unsold lost: amount, exact. Exact when Merchant's Hand
+-- posted it (it recorded the deposit); otherwise from the vendor price at Hand's posting
+-- duration (24h when Hand is off), so an estimate.
+function R.Forfeited(id, qty)
+  if not (id and ns.Deposit) then return nil end
+  local paid = ns.Poster and ns.Poster.RememberedFor and ns.Poster.RememberedFor(id) or nil
+  local post = type(ns.hand) == "table" and ns.hand.settings and ns.hand.settings.post
+  return ns.Deposit.Forfeited(id, qty, paid, paid and paid.duration or (post and post.duration) or 3)
+end
+
 function R.FailedReason(subject)
   if type(subject) ~= "string" then return nil end
   local name = subject:match(subjectPattern(AUCTION_EXPIRED_MAIL_SUBJECT, "Auction expired: %s"))
@@ -128,7 +138,10 @@ function R.ScanMail(now)
         count = (count and count > 0) and count or 1
         local base = table.concat({ "fail", reason, name:lower(), tostring(count) }, "|")
         if ns.Ledger.FirstSight(ledger(), base, receivedAt, now, nth(base, receivedAt)) then
-          ns.Ledger.AddFailed(ledger(), { t = receivedAt, reason = reason, id = id or idFromName(name), name = name, qty = count })
+          local fid = id or idFromName(name)
+          local dep, exact = R.Forfeited(fid, count)
+          ns.Ledger.AddFailed(ledger(), { t = receivedAt, reason = reason, id = fid, name = name, qty = count,
+            deposit = dep, depositExact = exact or nil })
           added = added + 1
         end
       end

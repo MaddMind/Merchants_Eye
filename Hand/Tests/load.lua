@@ -157,7 +157,7 @@ check(s.qty == 3, "a day's sales (6) minus the 3 listed: " .. tostring(s.qty))
 check(s.floor == 42, "floor from your 40c cost after the 5% cut: " .. tostring(s.floor))
 check(f.price.text == "49c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
 check(f.post.enabled, "post enabled")
-check(f.sum[4].text ~= "" and f.totals.text == "", "the deposit has its own line, not repeated under it")
+check(f.sum[4].text ~= "" and f.totals.text:find("comes back if it sells", 1, true), "deposit line, and when it comes back or is lost: " .. f.totals.text)
 
 -- Pricing modes from the dropdown, remembered per item
 ns.PostWindow.SetMode("match")
@@ -181,7 +181,14 @@ check(posted[1].qty == 3 and posted[1].price == 200 and posted[1].duration == 2,
 check(posted[1].loc.bag == 0 and posted[1].loc.slot == 1, "posted from the item's bag slot")
 local again, why = ns.PostWindow.Post()
 check(not again and why:find("last post"), "one post at a time")
+check(ns.Poster.pending.deposit == 7, "deposit from the vendor price: 13c x 3 x 20% = 7c: " .. tostring(ns.Poster.pending.deposit))
+GetMoney = function() return 1000000 - 9 end -- the server took 9c
 fire("AUCTION_HOUSE_AUCTION_CREATED", 1)
+GetMoney = function() return 1000000 end
+local chk = ns.hand.depositChecks and ns.hand.depositChecks[#ns.hand.depositChecks]
+check(chk and chk.measured == 9 and chk.quoted == 7 and chk.game == 18, "what the post really took is checked against both answers")
+check(ns.Poster.Remembered(2589, 200).each == 3, "and what it took is the deposit remembered for cancelling it")
+check(table.concat(ns.Deposit.Report(nil), "\n"):find("took 9c (Hand worked out 7c, game said 18c)", 1, true), "/meye deposits shows it")
 check(ns.db.posts and #ns.db.posts == 1 and ns.db.posts[1].each == 200 and ns.db.posts[1].qty == 3, "Hand's post is logged for Eye")
 check(ns.PostWindow.Status():find("Posted 3", 1, true), "posted status: " .. ns.PostWindow.Status())
 check(sent[#sent] == 2589, "re-searched after posting")
@@ -596,12 +603,13 @@ ns.Window.Show("auctions")
 ns.AuctionsPanel.Select(byID[501])
 check(ap.detail.values[1].text == "3" and ap.detail.values[4].text ~= "", "detail shows the picked auction")
 local dep, exact = ns.Owned.DepositFor(byID[501])
-check(dep == 18 and not exact, "deposit worked out for a commodity from its time left (2h5m left = an 8h post): " .. tostring(dep))
+check(dep == 7 and not exact, "deposit worked out from the vendor price for its time left (2h5m left = an 8h post: 13c x 3 x 20%): " .. tostring(dep))
 check(ap.detail.lose.text:find("Cancel to repost loses", 1, true) and ap.detail.lose.text:find("about", 1, true), "undercut auction shows the deposit a repost loses: " .. ap.detail.lose.text)
 ns.Poster.Remember({ id = 2589, unitPrice = 52, qty = 6, deposit = 72 })
 dep, exact = ns.Owned.DepositFor(byID[501])
 check(dep == 36 and exact, "the deposit Hand paid is used when it posted it: " .. tostring(dep))
-check(ns.Owned.DepositFor(byID[502]) == nil, "gear posted elsewhere: not known")
+local gdep, gexact = ns.Owned.DepositFor(byID[502])
+check(gdep and gdep > 0 and not gexact, "gear posted elsewhere: worked out from its vendor price: " .. tostring(gdep))
 check(ap.worth.text:find("in deposits", 1, true), "totals say what reposting the undercut ones loses: " .. ap.worth.text)
 check(ns.AuctionsPanel.SellMore() and ns.Window.Current() == "post" and ns.PostWindow.Selected().id == 2589, "Sell more opens it in the Sell tab")
 ns.Window.Show("auctions")
@@ -953,7 +961,13 @@ do
   check(pw.have.text:find("Item level 30", 1, true), "item level shown: " .. pw.have.text)
   fire("ITEM_SEARCH_RESULTS_UPDATED", sword.key)
   check(pw.listings[1].unit == 1500 and pw.price.text == "14s 99c", "priced 1c under the cheapest sword: " .. pw.price.text)
-  check(pw.sum[4].text:find("-", 1, true) and itemDep and itemDep.bag == sword.bag, "deposit from the item's own location")
+  local want = ns.Deposit.Formula(500, ns.hand.settings.post.duration, 1)
+  check(pw.sum[4].text == "|cffff7755-" .. ns.Currency.Coins(want) .. "|r" and ns.Poster.Deposit(sword, ns.hand.settings.post.duration, 1) == want,
+    "gear deposit from its vendor price, like the server charges: " .. pw.sum[4].text)
+  local oldItemInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id) if id == 1200 then return "Sword" end return oldItemInfo(id) end
+  check(ns.Poster.Deposit(sword, 2, 1) == 500 and itemDep and itemDep.bag == sword.bag, "vendor price not known: the game's answer for the item's own location")
+  C_Item.GetItemInfo = oldItemInfo
   ns.PostWindow.Post()
   check(#itemPosts == 1 and itemPosts[1].q == 1 and itemPosts[1].buyout == 1499 and itemPosts[1].bid == nil, "PostItem with a buyout and no bid")
   bag[sword.bag .. ":" .. sword.slot] = nil

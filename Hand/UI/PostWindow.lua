@@ -540,8 +540,9 @@ function Win.UpdateTotals()
     f.sum[2]:SetText("|cffff7755-" .. C.Coins(cut or (unit * qty - net)) .. "|r")
     f.sum[3]:SetText("|cff55ff55" .. C.Coins(net) .. "|r")
     f.sum[4]:SetText(dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?")
-    local warn = (s and unit < s.floor) and "|cffff5555Below your floor|r" or ""
-    f.totals:SetText(warn) -- the deposit has its own line above
+    local warn = (s and unit < s.floor) and "|cffff5555Below your floor|r"
+      or (dep and "|cff888888Deposit comes back if it sells, lost if it expires or you cancel|r" or "")
+    f.totals:SetText(warn)
     if Win.Guarded() then f.post:SetText("|cffffcc66Confirm low price|r")
     elseif not ns.Poster.Warned() then f.post:SetText("Post " .. qty .. (qty == 1 and " item" or " items")) end
   else

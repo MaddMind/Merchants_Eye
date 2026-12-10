@@ -3,9 +3,12 @@
 --
 -- An entry is { t, kind = "buy"|"sell", src = "vendor"|"ah", id, name, qty, total, fee, deposit }.
 -- total is what changed hands before any cut (copper); fee is the auction house cut on a sale.
+-- deposit on a sale is the deposit the sale mail paid BACK (so never a cost of the sale).
 -- Items are grouped by name, because auction house sale mails name the item but carry no ID.
 -- Auctions that came back unsold are kept apart in ledger.failed, as { t, reason = "expired" |
--- "cancelled", id, name, qty }, so nothing that sums trades counts them as money.
+-- "cancelled", id, name, qty, deposit, depositExact }, so nothing that sums trades counts them as
+-- money. deposit there is the deposit LOST (expired or cancelled auctions keep it); depositExact
+-- when Merchant's Hand posted it, otherwise worked out from the vendor price (Core/Deposit.lua).
 local _, ns = ...
 local L = {}
 ns.Ledger = L
@@ -196,7 +199,8 @@ local function fromMaterials(s, craftCost, everBought)
 end
 
 -- Per-item totals since `since` (unix seconds, optional). Returns an array sorted by last trade,
--- newest first, of { name, id, bought, spent, sold, revenue, fees, deposits, last, avgCost,
+-- newest first, of { name, id, bought, spent, sold, revenue, fees, deposits (paid back on sales),
+-- depositsLost (on auctions that came back), last, avgCost,
 -- avgSale, profit, costKnown, costFrom, costEach, ahSales, failed, expired, cancelled, saleRate }.
 -- profit is net sales minus the cost of what was sold. costKnown is true only when you bought the
 -- item yourself (costFrom "paid", costEach = avgCost). An item never bought but made by a recipe
@@ -210,7 +214,7 @@ function L.Summary(ledger, since, opts)
       local k = key(e.name)
       local s = by[k]
       if not s then
-        s = { name = e.name, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, last = 0, ahSales = 0, failed = 0,
+        s = { name = e.name, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, depositsLost = 0, last = 0, ahSales = 0, failed = 0,
           expired = 0, cancelled = 0 }
         by[k] = s; order[#order + 1] = s
       end
@@ -228,12 +232,13 @@ function L.Summary(ledger, since, opts)
       local k = key(f.name)
       local s = by[k]
       if not s then
-        s = { name = f.name, id = f.id, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, last = 0, ahSales = 0,
+        s = { name = f.name, id = f.id, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, depositsLost = 0, last = 0, ahSales = 0,
           failed = 0, expired = 0, cancelled = 0 }
         by[k] = s; order[#order + 1] = s
       end
       s.failed = s.failed + 1
       s[f.reason] = (s[f.reason] or 0) + 1
+      s.depositsLost = s.depositsLost + (f.deposit or 0)
       if f.t > s.last then s.last = f.t end
     end
   end
