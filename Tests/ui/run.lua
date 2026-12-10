@@ -279,6 +279,30 @@ local function checkScreen(name, root)
       end
     end
   end
+  -- 5. text under a scroll bar (a list's slim track, or a scroll frame's bar). A list's track is
+  -- checked even while hidden: it shows as soon as the list gets longer than the box.
+  local bars = {}
+  local function findBars(f)
+    if f.eyeScrollbar or f._kind == "Slider" and f._parent and f._parent.ScrollBar == f then bars[#bars + 1] = f end
+    for _, c in ipairs(f._children) do if c._shown or c.eyeScrollbar then findBars(c) end end
+  end
+  findBars(root)
+  for _, bar in ipairs(bars) do
+    local br = rect(bar)
+    for _, fs in ipairs(br and texts or {}) do
+      local ink = inked(fs)
+      local inside = false
+      local p = fs._parent; while p do if p == bar then inside = true end; p = p._parent end
+      if ink and not inside then
+        local ox = math.min(ink.r, br.r) - math.max(ink.l, br.l)
+        local oy = math.min(ink.t, br.t) - math.max(ink.b, br.b)
+        local cl = clipOf(fs)
+        if ox > 0.5 and oy > 1 and not (cl and (ink.t < cl.b or ink.b > cl.t)) then
+          found[#found + 1] = report(name, "error", fs, string.format("runs under the scroll bar by %.0f px: \"%s\"", ox, label(fs)))
+        end
+      end
+    end
+  end
   -- 3. text drawn over other text
   for i = 1, #texts do
     local a = inked(texts[i])
