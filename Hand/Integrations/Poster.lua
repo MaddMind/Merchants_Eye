@@ -12,22 +12,9 @@ local function notify(kind, a, b) if Poster.onUpdate then Poster.onUpdate(kind, 
 
 function Poster.Busy() return Poster.pending ~= nil end
 
--- Deposit for the post, or nil when the client cannot say. row: a Bags row (or an item ID for
--- a commodity); an item (gear) needs its bag location.
-function Poster.Deposit(row, duration, qty)
-  local AH = C_AuctionHouse
-  if not (AH and qty and qty > 0) then return nil end
-  if type(row) == "table" and row.item then
-    local loc = AH.CalculateItemDeposit and ns.Bags.Location(row)
-    if not loc then return nil end
-    local ok, d = pcall(AH.CalculateItemDeposit, loc, duration, qty)
-    return ok and d or nil
-  end
-  local id = type(row) == "table" and row.id or row
-  if not AH.CalculateCommodityDeposit then return nil end
-  local ok, d = pcall(AH.CalculateCommodityDeposit, id, duration, qty)
-  return ok and d or nil
-end
+-- Deposit for the post, or nil when it can't be known. row: a Bags row (or an item ID). Worked
+-- out in one place for the Sell tab, posting and cancelling: see Core/Deposit.lua.
+function Poster.Deposit(row, duration, qty) return (ns.Deposit.Quote(row, duration, qty)) end
 
 -- Deposits paid for what Hand posted, so cancelling one can say what deposit it loses:
 -- ns.hand.deposits["itemID:unitPrice"] = { each = deposit per unit, duration, at }.
@@ -49,6 +36,38 @@ end
 function Poster.Remembered(id, unitPrice)
   local db = deposits()
   return db and unitPrice and db[id .. ":" .. unitPrice] or nil
+end
+
+-- The newest deposit Hand recorded for any post of the item (for an auction that came back by
+-- mail, where only the item and count are known).
+function Poster.RememberedFor(id)
+  local db = deposits()
+  if not (db and id) then return nil end
+  local best
+  local prefix = id .. ":"
+  for k, v in pairs(db) do
+    if k:sub(1, #prefix) == prefix and (not best or (v.at or 0) > (best.at or 0)) then best = v end
+  end
+  return best
+end
+
+-- What a post really took from your gold, against what was worked out, so a wrong deposit shows
+-- in /meye deposits. Called once the auction is up; gold may update a moment later.
+local function checkDeposit(p)
+  if not (GetMoney and p.moneyBefore) or type(ns.hand) ~= "table" then return end
+  ns.hand.depositChecks = ns.hand.depositChecks or {}
+  local c = { id = p.id, name = p.name, qty = p.qty, duration = p.duration, quoted = p.deposit,
+    game = ns.Deposit.FromGame(p.row or p.id, p.duration, p.qty), at = time and time() or 0 }
+  local function measure()
+    local took = p.moneyBefore - GetMoney()
+    if took > 0 and not c.measured then
+      c.measured = took
+      if took ~= p.deposit then p.deposit = took; Poster.Remember(p) end -- what the server took is exact
+      return true
+    end
+  end
+  ns.Deposit.AddCheck(ns.hand.depositChecks, c)
+  if not measure() and C_Timer then C_Timer.After(1, measure); C_Timer.After(3, measure) end
 end
 
 -- Gives up on a post the auction house never answered. Only the latest wait counts (a Confirm
@@ -82,7 +101,8 @@ function Poster.Post(row, qty, unitPrice, duration)
   if not loc then return false, "That item is no longer in your bags" end
   local deposit = Poster.Deposit(row, duration, qty)
   if deposit and GetMoney and deposit > GetMoney() then return false, "Not enough gold for the deposit" end
-  local p = { id = row.id, qty = qty, unitPrice = unitPrice, duration = duration, loc = loc, deposit = deposit, item = row.item }
+  local p = { id = row.id, qty = qty, unitPrice = unitPrice, duration = duration, loc = loc, deposit = deposit, item = row.item,
+    row = row, name = row.name, moneyBefore = GetMoney and GetMoney() or nil }
   Poster.pending = p
   if row.item then
     AH.PostItem(loc, duration, qty, nil, unitPrice) -- buyout only, no bid
@@ -131,6 +151,7 @@ On("AUCTION_HOUSE_AUCTION_CREATED", function()
   Poster.pending = nil
   ns.Search.Forget(p.id)
   Poster.Remember(p)
+  checkDeposit(p)
   if ns.Eye and ns.Eye.RecordPost then ns.Eye.RecordPost(p.id, p.unitPrice, p.qty) end
   notify("posted", p.id, p)
 end)

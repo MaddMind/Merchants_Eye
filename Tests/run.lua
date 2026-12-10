@@ -1,6 +1,6 @@
 -- Runs the pure modules outside WoW: lua5.1 Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Services/Profit.lua",
+for _, f in ipairs({ "Core/Currency.lua", "Core/Sources.lua", "Core/Config.lua", "Core/Faction.lua", "Core/Deposit.lua", "Core/Services/Profit.lua",
   "Core/Services/Shopping.lua", "Core/Services/Depth.lua", "Core/Services/Freshness.lua", "Core/Services/Market.lua",
   "Core/Services/Crafting.lua", "Core/Services/Demand.lua", "Eye/Shopping/Lists.lua", "Eye/Tooltip/TooltipLines.lua", "Core/Services/VendorDeals.lua", "Eye/Ledger/Ledger.lua", "Eye/Bags/Appraisal.lua", "Eye/Vendor/Restock.lua", "Eye/Vendor/Flips.lua", "Eye/Vendor/ForeverDB.lua", "Eye/Ledger/Report.lua", "Eye/Ledger/CraftCost.lua", "Eye/Tooltip/Crates.lua", "Core/Services/Disenchant.lua", "Eye/Bags/Holdings.lua", "Core/Services/Versions.lua", "Eye/Watch/Watch.lua", "Core/UI/RowFormat.lua", "Core/Integrations/TSMStandIn.lua",
   "Eye/Professions/ProfessionInfo.lua", "Eye/Professions/RecipeBook.lua", "Eye/Professions/Skills.lua", "Eye/Professions/ProfessionView.lua",
@@ -576,6 +576,13 @@ do
   LG.AddExpense(led, { t = 550, kind = "repair", total = 400 }); LG.AddExpense(led, { t = 560, kind = "postage", total = 30 })
   local ex = LG.Expenses(led, 555)
   eq(ex.total, 30, "expenses since"); eq(LG.Expenses(led).repair, 400, "repairs total")
+  eq(frep.totals.depositsLost, 0, "no deposit known on those: nothing counted lost")
+  LG.AddFailed(led, { t = 520, reason = "expired", name = "Weighted Throwing Axe", qty = 1, deposit = 35, depositExact = true })
+  eq(LG.ForItem(led, 7).depositsLost, 35, "item: deposit lost on what came back")
+  eq(LG.ForItem(led, 7).profit, 1980 - 98 - 200, "item profit is still what the sales made")
+  eq(ns.Report.Build(led, { from = 0, to = 600 }).totals.depositsLost, 35, "report: deposits lost")
+  eq(ns.Report.Build(led, { from = 0, to = 600 }).totals.deposits, LG.ForItem(led, 7).deposits, "report: deposits paid back with sales kept apart")
+  led.failed[#led.failed] = nil
   eq(frep.totals.expired, 1, "report counts expired"); eq(frep.totals.cancelled, 1, "report counts cancelled"); eq(frep.totals.ahSales, 2, "report AH sales")
   -- mail invoices are counted once
   local base = LG.InvoiceBase("seller", "Weighted Throwing Axe", 1980, 2)
@@ -1447,6 +1454,59 @@ do
   local ap = ns.Appraisal.Classify({ id = 3420, count = 3, sell = 12, quote = q }, { feeBps = 500, minGain = 100,
     demand = function(id, sale) return DM.Assess(q, nil, sale, now) end })
   eq(ap.group, "ah", "appraisal: still the AH"); eq(ap.why, "few listed: price may move; price unsettled this week", "appraisal: says the pace may not hold"); eq(ap.caution, true, "appraisal: caution flag")
+end
+
+-- Deposits (Core/Deposit.lua): one rule for posting, cancelling and the ledger
+do
+  local DP = ns.Deposit
+  eq(DP.Formula(1250, 3, 1), 750, "Black Rose (12s 50c), 24h: 7s 50c, what the server charged and the sale mail paid back")
+  eq(DP.Formula(1250, 2, 1), 250, "8h is 20% of the vendor price"); eq(DP.Formula(1250, 1, 1), 62, "2h is 5%, rounded down")
+  eq(DP.Formula(1250, 3, 20), 15000, "a stack pays for every unit")
+  eq(DP.Formula(1, 3, 18), 10, "the whole stack is rounded once (18 at 1c for 24h: 10c, as a sale mail showed)")
+  eq(DP.Formula(0, 3, 1), 1, "1c minimum"); eq(DP.Formula(3, 1, 1), 1, "minimum for a cheap short post")
+  eq(DP.Formula(nil, 3, 1), nil, "vendor price not known"); eq(DP.Formula(100, 4, 1), nil, "no such duration"); eq(DP.Formula(100, 3, 0), nil, "nothing posted")
+  local oldInfo = C_Item
+  C_Item = { GetItemInfo = function(id)
+    if id == 3420 then return "Black Rose", nil, 1, 1, 1, "Trade Goods", "Herb", 20, "", 1, 1250 end
+    if id == 77 then return "Odd" end
+  end }
+  eq(DP.SellPrice(3420), 1250, "vendor price from the item data"); eq(DP.SellPrice(77), nil, "not loaded yet")
+  -- the game's client answer is only a fallback: it said 1c for Black Rose while the server took 7s 50c
+  C_AuctionHouse = { CalculateCommodityDeposit = function() return 1 end }
+  local q, how = DP.Quote(3420, 3, 1)
+  eq(q, 750, "quote: the vendor-price rule wins over a wrong client answer"); eq(how, "vendor", "quote: says where it came from")
+  q, how = DP.Quote(77, 3, 2)
+  eq(q, 1, "quote: the client's answer when the vendor price is not known"); eq(how, "game", "quote: from the game")
+  C_AuctionHouse = nil
+  eq(DP.Quote(77, 3, 2), nil, "quote: nothing to go on")
+  -- an auction that is up: what cancelling (or letting it expire) loses
+  local up = { id = 3420, qty = 1, timeLeftSeconds = 20 * 3600 }
+  local d, exact = DP.ForAuction(up)
+  eq(d, 750, "auction up: worked out for the 24h post its time left fits"); eq(exact, false, "auction up: an estimate")
+  d, exact = DP.ForAuction({ id = 3420, qty = 2, timeLeftSeconds = 3 * 3600 })
+  eq(d, 500, "3h left fits an 8h post (2 x 2s 50c)")
+  eq(DP.ForAuction({ id = 3420, qty = 1, timeLeft = 3 }), 750, "time-left band 3 is a 24h post")
+  d, exact = DP.ForAuction({ id = 3420, qty = 3, timeLeftSeconds = 600 }, { each = 750 })
+  eq(d, 2250, "what Hand paid, per unit, for what is left"); eq(exact, true, "exact when Hand posted it")
+  eq(DP.ForAuction({ id = 3420, qty = 1, sold = true }), nil, "sold: the deposit came back, nothing to lose")
+  eq(DP.ForAuction(nil), nil, "no auction")
+  -- an auction that came back by mail
+  d, exact = DP.Forfeited(3420, 2, nil, 3)
+  eq(d, 1500, "came back: worked out at the duration guessed"); eq(exact, false, "came back: an estimate")
+  d, exact = DP.Forfeited(3420, 2, { each = 250 }, 3)
+  eq(d, 500, "came back: what Hand paid"); eq(exact, true, "came back: exact")
+  eq(DP.Forfeited(77, 1, nil, 3), nil, "came back: not known")
+  -- /meye deposits
+  local lines = DP.Report(3420, 1)
+  eq(lines[1]:find("vendor price", 1, true) ~= nil, true, "report: vendor price line")
+  eq(lines[4], "  24h: 7s 50c from the vendor price, game says ?", "report: each duration")
+  ns.hand = { depositChecks = {} }
+  for i = 1, 25 do DP.AddCheck(ns.hand.depositChecks, { id = 3420, name = "Black Rose", qty = 1, duration = 3, quoted = 750, game = 1, measured = 750 + i - i }) end
+  eq(#ns.hand.depositChecks, DP.KEEP_CHECKS, "checks kept to the last few")
+  eq(DP.CheckText(ns.hand.depositChecks[1]), "Black Rose x1, 24h: took 7s 50c (Hand worked out 7s 50c, game said 1c)", "check line")
+  eq(#DP.Report(nil), 6, "report without an item: the last 5 checks under a heading")
+  ns.hand = nil
+  C_Item = oldInfo
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

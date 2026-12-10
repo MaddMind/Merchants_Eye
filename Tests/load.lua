@@ -640,6 +640,17 @@ check(#ns.db.ledger.entries == before + 2, "two invoices recorded once each: " .
 local sale = ns.Ledger.ForItem(ns.db.ledger, 5000, "Item5000")
 check(sale.sold == 2 and sale.fees == 98 and sale.profit == 1980 - 98 - 40, "AH sale matched to the vendor cost: " .. tostring(sale.profit))
 check(#ns.db.ledger.failed == 1 and ns.db.ledger.failed[1].reason == "expired" and ns.db.ledger.failed[1].qty == 2, "expired auction recorded once")
+do
+  local info = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id) if id == 5000 then return "Item5000", nil, 1, 1, 1, "x", "y", 20, "", 1, 100 end return info(id) end
+  local dep, exact = ns.LedgerRecorder.Forfeited(5000, 2)
+  local dur = ns.hand and ns.hand.settings and ns.hand.settings.post.duration or 3
+  check(dep == ns.Deposit.Formula(100, dur, 2) and not exact, "an auction that came back: deposit lost worked out from the vendor price: " .. tostring(dep))
+  ns.Poster.Remember({ id = 5000, unitPrice = 990, qty = 2, deposit = 120, duration = 3 })
+  dep, exact = ns.LedgerRecorder.Forfeited(5000, 1)
+  check(dep == 60 and exact, "and exact when Hand posted it: " .. tostring(dep))
+  C_Item.GetItemInfo = info
+end
 check(sale.expired == 1 and sale.saleRate == 0.5, "sale rate: 1 sold, 1 came back: " .. tostring(sale.saleRate))
 check(select(1, ns.LedgerRecorder.FailedReason("Auction cancelled: Linen Cloth")) == "cancelled", "cancelled mail recognised")
 SlashCmdList.MERCHANTSEYE("ledger")

@@ -126,20 +126,23 @@ local function drawDetail(totals)
       sel.sold > 0 and (sel.sold .. " for " .. money(sel.revenue)) or "--", sel.avgSale and money(sel.avgSale) or "--",
       money(sel.fees or 0), sel.profit and signed(sel.profit) or "--",
       sel.saleRate and (sel.ahSales .. " of " .. (sel.ahSales + sel.failed) .. " (" .. math.floor(sel.saleRate * 100 + 0.5) .. "%)") or "--",
-      (sel.failed or 0) > 0 and ((sel.expired or 0) .. " expired, " .. (sel.cancelled or 0) .. " cancelled") or "--" }
+      (sel.failed or 0) > 0 and ((sel.expired or 0) .. " expired, " .. (sel.cancelled or 0) .. " cancelled"
+        .. ((sel.depositsLost or 0) > 0 and (", " .. money(sel.depositsLost) .. " deposit lost") or "")) or "--" }
     if sel.costFrom == "materials" then labels[2], vals[2] = "Cost (materials)", money(sel.costEach) end
     d.note:SetText(costNote(sel))
   elseif sel and view == "history" and sel.kind == "fail" then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(when(sel.t))
-    labels = { "Auction", "Quantity" }
-    vals = { sel.reason == "expired" and "Expired unsold" or "Cancelled", tostring(sel.qty) }
+    labels = { "Auction", "Quantity", "Deposit lost" }
+    vals = { sel.reason == "expired" and "Expired unsold" or "Cancelled", tostring(sel.qty),
+      sel.deposit and ((sel.depositExact and "" or "about ") .. money(sel.deposit)) or "--" }
   elseif sel and view == "history" then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(when(sel.t))
-    labels = { "Trade", "Where", "Quantity", "Total", "AH cut", "Each" }
+    labels = { "Trade", "Where", "Quantity", "Total", "AH cut", "Each", "Deposit back" }
     vals = { sel.kind == "buy" and "Bought" or "Sold", sel.src == "ah" and "Auction house" or "Vendor", tostring(sel.qty), money(sel.total),
-      sel.fee and sel.fee > 0 and money(sel.fee) or "--", sel.qty > 0 and money(math.floor(sel.total / sel.qty + 0.5)) or "--" }
+      sel.fee and sel.fee > 0 and money(sel.fee) or "--", sel.qty > 0 and money(math.floor(sel.total / sel.qty + 0.5)) or "--",
+      sel.kind == "sell" and (sel.deposit or 0) > 0 and money(sel.deposit) or "--" }
   else
     d.icon:SetTexture(nil); d.name:SetText(view == "history" and "|cff888888Pick a trade|r" or "|cff888888Pick an item|r"); d.state:SetText("")
   end

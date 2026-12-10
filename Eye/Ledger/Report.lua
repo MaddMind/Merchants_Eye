@@ -72,9 +72,14 @@ function R.Build(ledger, opts)
     days[#days + 1] = row; byDay[d] = row
   end
   local t = { income = 0, spent = 0, fees = 0, deposits = 0, profit = 0, costOfSold = 0, buys = 0, sales = 0, ahSales = 0,
-    expired = 0, cancelled = 0 }
+    expired = 0, cancelled = 0, depositsLost = 0 }
+  -- t.deposits: paid back with sales (not a cost). t.depositsLost: kept by the auction house on
+  -- auctions that expired or were cancelled (a real cost, like repairs).
   for _, f in ipairs(ledger.failed or {}) do
-    if f.t >= (opts.from or 0) and f.t <= now then t[f.reason] = (t[f.reason] or 0) + 1 end
+    if f.t >= (opts.from or 0) and f.t <= now then
+      t[f.reason] = (t[f.reason] or 0) + 1
+      t.depositsLost = t.depositsLost + (f.deposit or 0)
+    end
   end
   local kinds = {}
   for _, k in ipairs(R.KINDS) do kinds[k] = { income = 0, profit = 0, sales = 0 } end

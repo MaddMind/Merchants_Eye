@@ -1,5 +1,14 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Auction deposits are worked out one way everywhere (posting, cancelling, the ledger), from the
+  vendor price as WoW: Forever charges them. Fixes the Sell tab showing 1c for an item that cost
+  7s 50c to post.
+- The ledger counts deposits lost on auctions that expired or were cancelled (deposits on auctions
+  that sold come back with the sale). New `/meye deposits [item]` shows the deposit at each
+  duration and what your last posts really cost.
+
 ## 0.5.0
 
 First release on CurseForge, for WoW: Forever.

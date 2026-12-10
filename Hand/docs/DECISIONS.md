@@ -76,3 +76,17 @@ AUCTION_HOUSE_AUCTION_CREATED, and AUCTION_HOUSE_POST_WARNING turns Post into Co
 - The category tree comes from the game's own AuctionCategories when the AH UI has built it, so it
   matches the game exactly; the built-in tree (now with subcategories for every class) is the
   fallback. A tree pick is saved as a path token (`/in armor > cloth > chest`).
+
+## 2026-12-10: One deposit rule (Core/Deposit.lua)
+- Aj saw Black Rose (sells for 12s 50c, 24h) show a 1c deposit when posting and 7s 50c when
+  cancelling. The sale mail for that auction paid back 7s 50c, and every deposit Hand recorded at
+  post time matched vendor price x qty x 5% / 20% / 60% (2h / 8h / 24h), rounded down on the whole
+  stack, 1c minimum. So 7s 50c was right.
+- Posting, cancelling, the repost queue and the ledger now all use ns.Deposit. The vendor-price
+  rule comes first; the client's CalculateCommodityDeposit/CalculateItemDeposit are only used when
+  the vendor price is not known. Gear posted outside Hand now gets an estimate too.
+- Hand measures what each post took from your gold and keeps the last 20 checks
+  (/meye deposits [item] [qty]), and remembers the measured amount for cancelling.
+- A sale pays the deposit back: it is not a cost in floors, profit or the ledger. An auction that
+  expires or is cancelled loses it: the ledger now records that on the failed entry and the report
+  takes it off "Profit after those costs".

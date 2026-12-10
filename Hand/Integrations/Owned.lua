@@ -238,27 +238,12 @@ function Owned.Undercut()
   return out
 end
 
--- The shortest posting duration (1 = 2h, 2 = 8h, 3 = 24h) that fits the time an auction has left.
-local function durationFor(r)
-  local s = r.timeLeftSeconds
-  if s then return s > 8 * 3600 and 3 or (s > 2 * 3600 and 2 or 1) end
-  return (r.timeLeft == 3) and 3 or ((r.timeLeft == 2) and 2 or 1)
-end
-
--- The deposit you lose by cancelling an auction (the game keeps it): amount, exact.
--- Exact when Hand posted it (the deposit it paid); otherwise worked out for a commodity from the
--- shortest duration that fits its time left, so it may be more. nil when it can't be known (gear
--- posted elsewhere).
+-- The deposit you lose by cancelling an auction (the game keeps it): amount, exact. Exact when
+-- Hand posted it (the deposit it paid); otherwise worked out from the vendor price for the
+-- shortest duration that fits its time left. See Core/Deposit.lua.
 function Owned.DepositFor(r)
   if not r or r.sold then return nil end
-  local qty = r.qty or 1
-  local seen = ns.Poster.Remembered(r.id, r.unit)
-  if seen then return math.floor(seen.each * qty + 0.5), true end
-  if r.commodity then
-    local d = ns.Poster.Deposit(r.id, durationFor(r), qty)
-    if d then return d, false end
-  end
-  return nil
+  return ns.Deposit.ForAuction(r, ns.Poster.Remembered(r.id, r.unit))
 end
 
 -- What cancelling every undercut auction to repost it would lose in deposits: total, all known.

@@ -127,6 +127,12 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg:match("^price ") then
     local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
     ns.Diagnostics.Price(id)
+  elseif msg == "deposits" or msg == "deposit" or msg:match("^deposits? ") then
+    local arg = raw:match("^%S+%s+(.+)$")
+    local id = arg and tonumber(arg:match("item:(%d+)") or arg:match("^(%d+)")) or (arg and ns.Items.IdByName((arg:gsub("%s+[xX]?%d+%s*$", ""))))
+    local qty = arg and tonumber(arg:match("%s[xX]?(%d+)%s*$")) or 1
+    if arg and not id then ns.Print("item not found: shift-click it in, or use its item ID")
+    else for _, l in ipairs(ns.Deposit.Report(id, qty)) do ns.Print(l) end end
   elseif msg == "open" or msg == "window" or msg == "show" then
     ns.MainWindow.Toggle()
   elseif msg == "list" or msg == "shopping" then
@@ -216,6 +222,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye deposits [item] [qty]  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

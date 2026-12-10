@@ -24,6 +24,8 @@ local function returning(target, cutBps)
   return p
 end
 
+-- The deposit is left out on purpose: a sale pays it back (Core/Deposit.lua), so it never eats
+-- into what a sale makes. It is only lost when an auction expires or is cancelled.
 function P.Floor(cost, vendorSell, cutBps)
   cutBps = cutBps or 0
   local f = 1
