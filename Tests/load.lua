@@ -577,7 +577,7 @@ postCalls[1](ctip, { id = 5000 })
 check(not table.concat(ctip.lines, "|"):find("Flip"), "no flip away from the merchant")
 -- Ledger: auction house mail invoices, each counted once
 local inbox = {
-  { "seller", "Item5000", "Bob", 1980, 1980, 50, 98, 0, 0, 0, 2 },
+  { "seller", "Item5000", "", 1980, 1980, 50, 98, 0, 0, 0, 2 }, -- the buyer's name is still blank on the first read
   { "buyer", "Item2589", "Ann", 300, 300, 0, 0, 0, 0, 0, 3 },
   {}, -- an auction that expired: no invoice, the item comes back
 }
@@ -588,6 +588,7 @@ function GetInboxItem(i) if i == 3 then return "Item5000", 5000, nil, 2 end end
 function GetInboxItemLink(i) return i == 2 and "|Hitem:2589::|h[x]|h" or nil end
 local before = #ns.db.ledger.entries
 fire("MAIL_INBOX_UPDATE")
+inbox[1][3] = "Bob" -- and filled in on the next
 fire("MAIL_INBOX_UPDATE")
 check(#ns.db.ledger.entries == before + 2, "two invoices recorded once each: " .. (#ns.db.ledger.entries - before))
 local sale = ns.Ledger.ForItem(ns.db.ledger, 5000, "Item5000")

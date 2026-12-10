@@ -574,11 +574,37 @@ do
   eq(ex.total, 30, "expenses since"); eq(LG.Expenses(led).repair, 400, "repairs total")
   eq(frep.totals.expired, 1, "report counts expired"); eq(frep.totals.cancelled, 1, "report counts cancelled"); eq(frep.totals.ahSales, 2, "report AH sales")
   -- mail invoices are counted once
-  local base = LG.InvoiceBase("seller", "Weighted Throwing Axe", "Bob", 1980, 2)
+  local base = LG.InvoiceBase("seller", "Weighted Throwing Axe", 1980, 2)
+  eq(base, "seller|weighted throwing axe|1980|2", "invoice key leaves the buyer out")
   eq(LG.FirstSight(led, base, 10000, 20000), true, "first sight")
   eq(LG.FirstSight(led, base, 10300, 20100), false, "same mail seen again")
+  eq(LG.FirstSight(led, base, 10300, 20100, 1), false, "same mail, the only copy in the mailbox")
+  eq(LG.FirstSight(led, base, 10600, 20100, 2), true, "a second identical invoice in the mailbox is its own trade")
+  eq(LG.FirstSight(led, base, 10600, 20300, 2), false, "and is not counted again on the next read")
   eq(LG.FirstSight(led, base, 10000 + 3 * 3600, 20200), true, "identical sale hours later is a new mail")
   eq(LG.FirstSight(led, base, 10000, 10000 + 40 * 86400), true, "seen marks expire")
+
+  -- ledgers from before: a blank buyer read and a named read of one mail made two entries
+  local function sale(t, name, total) return { t = t, kind = "sell", src = "ah", name = name, qty = 1, total = total, fee = 1, deposit = 1 } end
+  local old = LG.New({ entries = { sale(100, "Stiletto", 3035), sale(5000, "Stiletto", 3035), sale(5000, "Stiletto", 3035),
+      sale(9000, "Cutlass", 6999), sale(9000, "Cutlass", 6999), sale(20000, "Jambiya", 4699), sale(30000, "Lexicon", 33), sale(31007, "Lexicon", 33),
+      { t = 5000, kind = "buy", src = "vendor", name = "Stiletto", qty = 1, total = 401 } },
+    seen = { ["seller|stiletto|Bile Bank|3035|1"] = { 100 }, ["seller|stiletto|Hogcraynk Guunhowl|3035|1"] = { 5000 },
+      ["seller|stiletto||3035|1"] = { 5000 }, ["seller|cutlass|Abusada Mente|6999|1"] = { 9000 }, ["seller|cutlass||6999|1"] = { 9010 },
+      ["seller|jambiya||4699|1"] = { 20000 }, ["seller|lexicon||33|1"] = { 30000 }, ["seller|lexicon|Michael Myers|33|1"] = { 31007 },
+      ["fail|expired|banded buckler|1"] = { 7000 } } })
+  eq(LG.RepairInvoices(old), 2, "two doubled trades removed")
+  eq(#old.entries, 7, "the rest kept")
+  local n = 0
+  for _, e in ipairs(old.entries) do if e.name == "Stiletto" and e.src == "ah" then n = n + 1 end end
+  eq(n, 2, "two Stiletto sales left")
+  eq(#old.seen["seller|stiletto|3035|1"], 2, "remembered Stiletto invoices merged")
+  eq(old.seen["seller|stiletto||3035|1"], nil, "old keys gone")
+  eq(#old.seen["seller|jambiya|4699|1"], 1, "a blank read with no named twin is kept")
+  eq(#old.seen["seller|lexicon|33|1"], 2, "reads far apart are separate mails")
+  eq(#old.seen["fail|expired|banded buckler|1"], 1, "returned-auction marks untouched")
+  eq(LG.RepairInvoices(old), 0, "runs once")
+  eq(LG.FirstSight(old, LG.InvoiceBase("seller", "Stiletto", 3035, 1), 5000, 6000), false, "repaired marks still stop a recount")
   -- tooltip lines
   local plainT = function(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
   local lines = ns.TooltipLines.Build({ minBuyout = 990, updated = 1 }, { level = "detail", now = 1, vendorBuy = 100, vendorSell = 25, trades = axe,

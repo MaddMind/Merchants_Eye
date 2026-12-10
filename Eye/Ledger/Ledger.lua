@@ -93,8 +93,10 @@ function L.SaleRate(sold, failed)
 end
 
 -- Mail invoices have no stable ID, so one is remembered by what it says plus roughly when it
--- arrived (now minus the days it has been waiting). Returns true the first time it is seen.
-function L.FirstSight(ledger, base, receivedAt, now)
+-- arrived (now minus the days it has been waiting). nth says which copy this is among identical
+-- invoices in the mailbox right now (1 when it is the only one), so two real sales of the same
+-- item at the same price an hour apart are both counted. Returns true the first time it is seen.
+function L.FirstSight(ledger, base, receivedAt, now, nth)
   local seen = ledger.seen
   for k, times in pairs(seen) do
     for i = #times, 1, -1 do
@@ -104,9 +106,11 @@ function L.FirstSight(ledger, base, receivedAt, now)
   end
   local times = seen[base]
   if times then
+    local matches = 0
     for _, at in ipairs(times) do
-      if math.abs(at - receivedAt) < L.SAME_MAIL_SECONDS then return false end
+      if math.abs(at - receivedAt) < L.SAME_MAIL_SECONDS then matches = matches + 1 end
     end
+    if matches >= (nth or 1) then return false end
   else
     times = {}; seen[base] = times
   end
@@ -114,8 +118,66 @@ function L.FirstSight(ledger, base, receivedAt, now)
   return true
 end
 
-function L.InvoiceBase(kind, name, player, amount, count)
-  return table.concat({ kind or "?", key(name) or "?", player or "?", tostring(amount or 0), tostring(count or 1) }, "|")
+-- The other player's name is left out: the game often hands it over blank ("") the first time
+-- the mailbox lists a fresh invoice and fills it in a moment later, and a key with the name in
+-- it then counted the same sale twice.
+function L.InvoiceBase(kind, name, amount, count)
+  return table.concat({ kind or "?", key(name) or "?", tostring(amount or 0), tostring(count or 1) }, "|")
+end
+
+-- Ledgers recorded before invoices were keyed without the other player's name (to 2026-12-10)
+-- hold some AH trades twice: once from a read with the name still blank, once with it filled
+-- in. Rekeys the remembered invoices and drops the second copy of each such trade. A blank and
+-- a named read of the same mail are worked out moments apart, so only a blank read within
+-- REPAIR_SECONDS of a named one counts as a copy. Runs once per ledger. Returns trades removed.
+L.REPAIR_SECONDS = 300
+function L.RepairInvoices(ledger)
+  if ledger.invoiceKeys == 2 then return 0 end
+  local groups = {}
+  for k, times in pairs(ledger.seen or {}) do
+    local kind, item, player, amount, count = k:match("^(%a+)|(.*)|([^|]*)|(%d+)|(%d+)$")
+    if (kind == "buyer" or kind == "seller") and type(times) == "table" then
+      local base = table.concat({ kind, item, amount, count }, "|")
+      local g = groups[base] or { kind = kind, item = item, amount = tonumber(amount), count = tonumber(count), named = {}, blank = {} }
+      groups[base] = g
+      local into = (player == "" or player == "?") and g.blank or g.named
+      for _, t in ipairs(times) do into[#into + 1] = t end
+      ledger.seen[k] = nil
+    end
+  end
+  local removed = 0
+  for base, g in pairs(groups) do
+    local times, used = {}, {}
+    for _, t in ipairs(g.named) do times[#times + 1] = t end
+    for _, b in ipairs(g.blank) do
+      local twin
+      for i, t in ipairs(g.named) do
+        if not used[i] and math.abs(t - b) <= L.REPAIR_SECONDS then twin = i; break end
+      end
+      if twin then
+        used[twin] = true
+        -- drop one of the two entries this mail made, only when both are there
+        local kind = g.kind == "buyer" and "buy" or "sell"
+        local hits = {}
+        for i, e in ipairs(ledger.entries) do
+          if e.src == "ah" and e.kind == kind and key(e.name) == g.item and e.total == g.amount and e.qty == g.count
+            and (math.abs(e.t - b) <= L.REPAIR_SECONDS or math.abs(e.t - g.named[twin]) <= L.REPAIR_SECONDS) then
+            hits[#hits + 1] = i
+          end
+        end
+        if #hits >= 2 then table.remove(ledger.entries, hits[#hits]); removed = removed + 1 end
+      else
+        times[#times + 1] = b
+      end
+    end
+    if #times > 0 then
+      local into = ledger.seen[base] or {}
+      for _, t in ipairs(times) do into[#into + 1] = t end
+      ledger.seen[base] = into
+    end
+  end
+  ledger.invoiceKeys = 2
+  return removed
 end
 
 -- A sold item you never bought may be one you crafted: opts.craftCost(id, name) -> unitCost,
