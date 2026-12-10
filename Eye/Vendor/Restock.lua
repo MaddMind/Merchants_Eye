@@ -2,7 +2,9 @@
 -- sold on the auction house), and how many to pick up next time. Pure.
 --
 -- The target is what you set, else about a day's sales (VendorDeals' suggestion), else 1.
--- An item is due when you hold fewer than the target and the flip still pays.
+-- An item is due when you hold fewer than the target and the flip still pays. An item a merchant
+-- sells without a stock limit is not due while you have some of it up on the auction house (you
+-- can buy more any time); limited-stock goods stay due, as they may be gone next time.
 local _, ns = ...
 local R = {}
 ns.Restock = R
@@ -33,9 +35,26 @@ function R.Flips(ledger)
   return out
 end
 
+-- How many of each item your characters on one market have listed on the auction house:
+-- itemID -> count, from the holdings (MerchantsEyeDB.holdings). market: "PvP/Horde" or nil for
+-- every market. Lists seen more than a day ago are skipped: the longest auction (24h) has ended.
+R.LISTED_FOR = 24 * 3600
+function R.Listed(holdings, market, now)
+  local out = {}
+  for _, c in pairs(holdings or {}) do
+    local seen = c.seen and c.seen.ah
+    if type(c.ah) == "table" and (not market or c.market == market) and (not now or not seen or now - seen <= R.LISTED_FOR) then
+      for id, n in pairs(c.ah) do out[id] = (out[id] or 0) + n end
+    end
+  end
+  return out
+end
+
 -- The restock list. opts: have(id) -> count, deal(id) -> VendorDeals result or nil (needs a
--- known vendor price), overrides (key -> { target, off }), includeOff.
--- Returns rows { name, id, key, profit, sold, have, target, need, deal, due, off }.
+-- known vendor price), listed(id) -> how many you have up on the AH, limited(id) -> true when
+-- its merchant's stock is limited, overrides (key -> { target, off }), includeOff.
+-- Returns rows { name, id, key, profit, sold, have, listed, target, need, deal, due, onAH, off }.
+-- onAH: not due only because some are listed (and its merchant always has it).
 function R.List(ledger, opts)
   opts = opts or {}
   local overrides = opts.overrides or {}
@@ -47,9 +66,12 @@ function R.List(ledger, opts)
       local target = o.target or (d and d.suggest) or 1
       local have = f.id and opts.have and opts.have(f.id) or 0
       local need = math.max(0, target - have)
+      local listed = f.id and opts.listed and opts.listed(f.id) or 0
+      local due = need > 0 and d ~= nil and d.profit > 0 or false
+      local onAH = due and listed > 0 and not (opts.limited and opts.limited(f.id)) or nil
+      if onAH then due = false end
       out[#out + 1] = { name = f.name, id = f.id, key = f.key, profit = f.profit, sold = f.sold, have = have,
-        target = target, need = need, deal = d, off = o.off or nil,
-        due = need > 0 and d ~= nil and d.profit > 0 or false }
+        listed = listed, target = target, need = need, deal = d, off = o.off or nil, due = due, onAH = onAH }
     end
   end
   return out

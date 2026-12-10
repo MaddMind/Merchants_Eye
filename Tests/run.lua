@@ -653,6 +653,24 @@ do
   eq(RS.List(led, { overrides = ov, have = function() return 4 end, deal = function() return deal end })[1].need, 6, "own target")
   ov["weighted throwing axe"].off = true
   eq(#RS.List(led, { overrides = ov }), 0, "hidden flip left off"); eq(#RS.List(led, { overrides = ov, includeOff = true }), 1, "hidden flip listed when asked")
+  -- Some up on the AH: a merchant that always has it is not due; a limited-stock one still is.
+  local on = function() return 2 end
+  list = RS.List(led, { have = function() return 0 end, deal = function() return deal end, listed = on })
+  eq(list[1].due, false, "not due while listed on the AH"); eq(list[1].onAH, true, "marked as on the AH"); eq(list[1].listed, 2, "listed count")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return deal end, listed = on, limited = function() return true end })
+  eq(list[1].due, true, "limited stock stays due while listed"); eq(list[1].onAH, nil, "limited not marked on AH")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return deal end, listed = function() return 0 end })
+  eq(list[1].due, true, "due with nothing listed")
+  list = RS.List(led, { have = function() return 5 end, deal = function() return deal end, listed = on })
+  eq(list[1].onAH, nil, "stocked items are not marked on AH")
+  -- Listed: this market's characters, auctions seen within a day
+  local H = { ["A-PvP"] = { market = "PvP/Horde", seen = { ah = 1000 }, ah = { [7] = 2, [9] = 1 } },
+    ["B-PvP"] = { market = "PvP/Horde", seen = { ah = 2000 }, ah = { [7] = 3 } },
+    ["C-PvE"] = { market = "PvE/Alliance", seen = { ah = 2000 }, ah = { [7] = 10 } },
+    ["D-PvP"] = { market = "PvP/Horde", seen = { ah = 2000 - 2 * 86400 }, ah = { [7] = 50 } } }
+  local l = RS.Listed(H, "PvP/Horde", 3000)
+  eq(l[7], 5, "listed across this market's characters"); eq(l[9], 1, "other items counted")
+  eq(RS.Listed(H, nil, 3000)[7], 15, "every market without one"); eq(next(RS.Listed(nil, "x", 1)), nil, "no holdings")
 end
 
 
