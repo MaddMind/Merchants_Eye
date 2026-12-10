@@ -451,20 +451,45 @@ function W.Money(c) return ns.Currency.Coins(c, { compact = 100 }) end
 function W.Icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
 
 -- Cuts one line of text to its fontstring's width, ending it with "...", as the game does by
--- itself, so a long name is cut the same way everywhere (and the UI test sees it). A colour that
--- wraps the whole text is kept. Does nothing while the fontstring has no width yet.
+-- itself, so a long name is cut the same way everywhere (and the UI test sees it). Colour codes,
+-- icons and links are kept whole (never cut in half), and an open colour is closed after the
+-- "...". Does nothing while the fontstring has no width yet.
+local ESCAPES = { "^|c%x%x%x%x%x%x%x%x", "^|r", "^|T.-|t", "^|A.-|a", "^|H.-|h", "^|h", "^||" }
 function W.Fit(fs, text)
   if text ~= nil then fs:SetText(text) end
   local width = fs:GetWidth() or 0
   local function wide() return (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0) end
   if width <= 0 or wide() <= width then return end
   local s = fs:GetText() or ""
-  local pre, body, post = s:match("^(|c%x%x%x%x%x%x%x%x)(.-)(|r)$")
-  if not pre then pre, body, post = "", s, "" end
-  local chars = {}
-  for ch in body:gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = ch end
-  local function cut(n) return pre .. (table.concat(chars, "", 1, n):gsub("%s+$", "")) .. "..." .. post end
-  local lo, hi = 0, #chars
+  -- tokens: { text, shows } where shows = it takes room on screen (a letter or an icon)
+  local toks, i = {}, 1
+  while i <= #s do
+    local tok, shows
+    if s:sub(i, i) == "|" then
+      for _, pat in ipairs(ESCAPES) do
+        local m = s:match(pat, i)
+        if m then tok, shows = m, (pat == "^|T.-|t" or pat == "^|A.-|a" or pat == "^||"); break end
+      end
+    end
+    if not tok then tok, shows = s:match("^[%z\1-\127\194-\244][\128-\191]*", i) or s:sub(i, i), true end
+    toks[#toks + 1] = { tok, shows }
+    i = i + #tok
+  end
+  local visible = 0
+  for _, t in ipairs(toks) do if t[2] then visible = visible + 1 end end
+  local function cut(n)
+    local out, seen, open = {}, 0, false
+    for _, t in ipairs(toks) do
+      if t[2] then
+        if seen >= n then break end
+        seen = seen + 1
+      end
+      out[#out + 1] = t[1]
+      if t[1]:sub(1, 2) == "|c" then open = true elseif t[1] == "|r" then open = false end
+    end
+    return (table.concat(out):gsub("%s+$", "")) .. "..." .. (open and "|r" or "")
+  end
+  local lo, hi = 0, visible
   while lo < hi do
     local mid = math.ceil((lo + hi) / 2)
     fs:SetText(cut(mid))
@@ -492,16 +517,37 @@ function W.Table(parent, opts)
   -- item names are cut only when there really is no room.
   local fill = opts.fill
   if fill == nil then for _, c in ipairs(opts.columns) do if c.key == "name" then fill = "name" end end end
+  -- The columns always fit between the icon and the scroll bar: with room to spare the fill column
+  -- takes it; short of room the fill column gives way first (down to MIN_FILL), then every column
+  -- in proportion. Text longer than its column is cut with "..." (W.Fit), never drawn past it.
+  local LEFT, RIGHT, GAP, MIN_FILL, MIN_COL = 28, 10 + 6, 6, 80, 24 -- RIGHT: the bar (5) and a gap
   local function place()
-    local used = 28 + 10
-    for _, c in ipairs(opts.columns) do used = used + c.width + 6 end
-    local spare = math.max(0, math.floor(((t:GetWidth() or 0) > 0 and t:GetWidth() or used) - used))
-    local x = 28
-    for _, c in ipairs(opts.columns) do
-      c.x, c.shown = x, c.width + (c.key == fill and spare or 0)
-      x = x + c.shown + 6
+    local cols, sum = opts.columns, 0
+    for _, c in ipairs(cols) do sum = sum + c.width end
+    local w = t:GetWidth() or 0
+    local room = w > 0 and math.floor(w - LEFT - RIGHT - GAP * (#cols - 1)) or sum
+    local shown = {}
+    for i, c in ipairs(cols) do shown[i] = c.width end
+    local over = sum - room
+    for i, c in ipairs(cols) do
+      if c.key == fill then
+        if over < 0 then shown[i] = c.width - over
+        else local take = math.min(over, math.max(0, c.width - MIN_FILL)); shown[i] = c.width - take; over = over - take end
+      end
+    end
+    if over > 0 then
+      local left = 0
+      for i in ipairs(cols) do left = left + shown[i] end
+      local scale = (left - over) / left
+      for i in ipairs(cols) do shown[i] = math.max(MIN_COL, math.floor(shown[i] * scale)) end
+    end
+    local x = LEFT
+    for i, c in ipairs(cols) do
+      c.x, c.shown = x, shown[i]
+      x = x + c.shown + GAP
     end
   end
+  t.Place = place
   place()
   for _, c in ipairs(opts.columns) do
     local h = CreateFrame("Button", nil, t)
@@ -521,6 +567,7 @@ function W.Table(parent, opts)
   -- A slim scrollbar on the right: a track and a thumb that can be dragged; a click on the track
   -- pages. Shown only when there are more rows than fit.
   t.track = CreateFrame("Button", nil, t)
+  t.track.eyeScrollbar = true -- the layout test checks no text runs under it
   t.track:SetPoint("TOPRIGHT", -5, -29); t.track:SetPoint("BOTTOMRIGHT", -5, 24); t.track:SetWidth(5)
   t.track.bg = t.track:CreateTexture(nil, "BACKGROUND"); t.track.bg:SetAllPoints(); t.track.bg:SetColorTexture(1, 0.9, 0.7, 0.06)
   t.thumb = CreateFrame("Button", nil, t.track)
@@ -631,7 +678,7 @@ function W.Table(parent, opts)
         for _, c in ipairs(opts.columns) do
           local fs = b.cells[c.key]
           fs:SetText(c.text and c.text(r) or "")
-          if c.fit then W.Fit(fs) end
+          if c.fit ~= false then W.Fit(fs) end
         end
         local picked = opts.selected and opts.selected(r) and true or false
         b.hl:SetShown(picked); b.mark:SetShown(picked)
