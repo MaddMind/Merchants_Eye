@@ -3,6 +3,7 @@
 ## Notes: Market prices, crafting profit, material shopping and an auction house window (Merchant's Hand) for WoW: Forever. Prices from AHledger (ahledger.com) and other installed sources.
 ## Author: MaddMind
 ## X-License: GPL-3.0-only
+## X-Curse-Project-ID: 1831690
 ## Version: @project-version@
 ## OptionalDeps: AHledger, Auctionator, auxForever
 ## SavedVariables: MerchantsEyeDB
