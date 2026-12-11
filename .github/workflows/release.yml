@@ -1,16 +1,39 @@
-# Builds the CurseForge zip and uploads it when a version tag (v0.5.0, v0.6.0-beta, ...) is pushed.
+# Publishes a release: builds the CurseForge zip, attaches it to a GitHub release and uploads it.
+#
+# Two ways to start it:
+# - Merge a change to CHANGELOG.md whose top heading is a new version ("## 0.5.2"). The workflow
+#   tags that commit v0.5.2 and releases it. A top heading of "## Unreleased", or a version that
+#   already has a tag, releases nothing.
+# - Push a version tag (v0.5.2), or publish a GitHub release that creates one.
+#
 # Needs the repository secret CF_API_TOKEN (a CurseForge API token) and "## X-Curse-Project-ID" in
 # MerchantsEye.toc; without either, the zip is still built and attached to a GitHub release, and
-# the CurseForge upload is skipped. A tag with -alpha or -beta becomes an alpha or beta file.
+# the CurseForge upload is skipped. A version with -alpha or -beta becomes an alpha or beta file.
 name: Release
 on:
   push:
+    branches: [main]
+    paths: [CHANGELOG.md]
     tags: ["v*"]
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      create: ${{ steps.v.outputs.create }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        run: bash .github/release-version.sh
   tests:
+    needs: version
+    if: needs.version.outputs.tag != ''
     uses: ./.github/workflows/tests.yml
   release:
-    needs: tests
+    needs: [version, tests]
+    if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -21,4 +44,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Tag the release
+        if: needs.version.outputs.create == 'true'
+        run: |
+          git tag "${{ needs.version.outputs.tag }}"
+          git push origin "${{ needs.version.outputs.tag }}"
       - uses: BigWigsMods/packager@v2
