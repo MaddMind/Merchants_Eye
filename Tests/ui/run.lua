@@ -812,6 +812,19 @@ screen("professions-plan", main, function()
   if ns.PlanView.AddAll() ~= #plan.steps then problems[#problems + 1] = { screen = "professions-plan", msg = "Add all to list did not add every step" } end
 end)
 screen("professions-plan-net", main, function() ns.PlanView.SetNet(true); ns.PlanView.SetTarget(280); ns.ProfessionsWindow.Refresh() end)
+screen("professions-plan-full-resale", main, function()
+  ns.db.settings.planner.overtime = 3
+  ns.PlanView.SetObjective("net"); ns.ProfessionsWindow.Refresh()
+  if ns.PlanView.Objective() ~= "net" then problems[#problems + 1] = { screen = "professions-plan-full-resale", msg = "objective tab not kept" } end
+end)
+screen("professions-plan-limit", main, function()
+  ns.PlanView.SetLimit(1); ns.PlanView.SetTarget(300); ns.ProfessionsWindow.Refresh()
+  local plan = ns.PlanView.Current()
+  if not (plan and plan.limit == 10000 and plan.within) then problems[#problems + 1] = { screen = "professions-plan-limit", msg = "spending limit not applied" } end
+end)
+screen("professions-plan-fast", main, function()
+  ns.PlanView.SetLimit(nil); ns.db.settings.planner.overtime = 0; ns.PlanView.SetObjective("fast"); ns.ProfessionsWindow.Refresh()
+end)
 screen("professions-plan-not-learned", main, function() ns.ProfessionsWindow.Page("Alchemy") end)
 screen("professions-not-learned", main, function() ns.ProfessionsWindow.Plan(false) end)
 

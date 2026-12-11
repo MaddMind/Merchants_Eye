@@ -54,6 +54,13 @@ local function context(prof)
     trainers = ns.Trainers.Known(ns.db, faction()),
     merchants = ns.Merchants.Known(),
     patternPrice = function(id) return ns.Market.BuyPrice(ns.Market.Quote(id, now)) end,
+    -- for the planner's "balanced" objective (ProfessionView.Resale)
+    quote = function(id) return ns.Market.Quote(id, now) end,
+    demand = ns.DemandRecorder and function(id, sale) return ns.DemandRecorder.For(id, sale, now) end or nil,
+    deposit = function(id, qty)
+      local dur = ns.hand and ns.hand.settings and ns.hand.settings.post and ns.hand.settings.post.duration or 3
+      return (ns.Deposit.Quote(id, dur, qty))
+    end,
     owned = function(id) return owned[id] end,
     where = ns.Merchants.Where(),
   }

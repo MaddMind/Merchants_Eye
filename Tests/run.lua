@@ -1332,10 +1332,80 @@ do
   eq(#dropped.steps, 0, "plan: a pattern with no price is not planned on")
   local unknownFee = PL.Plan({ Cr }, 15, 20, { cost = function() return 1 end, learn = function() return { kind = "trainer" } end })
   eq(unknownFee.steps[1].learn.kind, "trainer", "plan: a trainer recipe with an unknown fee is still planned")
-  -- Net of sales: B sells for more than it costs, so it counts as free.
-  local net = PL.Plan({ A, B }, 1, 5, { known = opts.known, cost = function(r) return cost[r.spellID] end,
-    value = function(r) return r.spellID == 2 and 150 or nil end, net = true })
-  eq(net.steps[1].recipe.spellID, 2, "plan: counting sales, the craft that sells back wins"); eq(net.value, 150 * net.crafts, "plan: what the crafts sell for")
+  -- Objectives. At skill 20: O is orange (a point a craft), G is green (1 in 4) and sells for twice
+  -- its cost, P is orange and sells well. The old sales switch let G's profit make it free, so
+  -- the lowest chance won (Alchemy 102-150: 140 green Elixirs of Minor Agility for 18 points).
+  local O = { spellID = 11, name = "Orange", learnedAt = 1, yellow = 30, green = 35, grey = 40, reagents = { { id = 1, qty = 1 } } }
+  local G = { spellID = 12, name = "Green", learnedAt = 1, yellow = 5, green = 10, grey = 25, reagents = { { id = 2, qty = 1 } } }
+  local P = { spellID = 13, name = "Orange seller", learnedAt = 1, yellow = 30, green = 35, grey = 40, reagents = { { id = 3, qty = 1 } } }
+  local ocost = { [11] = 90, [12] = 100, [13] = 120 }
+  local oval = { [11] = 50, [12] = 200, [13] = 300 }
+  local units = { [11] = 100, [12] = 100, [13] = 100 }
+  local function o(objective, extra)
+    local t = { known = { [11] = true, [12] = true, [13] = true }, cost = function(r) return ocost[r.spellID] end,
+      value = function(r) return oval[r.spellID] end,
+      resale = function(r) return { each = oval[r.spellID], units = units[r.spellID] } end, objective = objective }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  eq(ns.ProfessionInfo.Chance(20, G), 0.25, "chance: green falls towards grey")
+  local pc = PL.Plan({ O, G }, 20, 25, o("cost"))
+  eq(pc.steps[1].recipe.spellID, 11, "objective cost: the orange recipe"); eq(pc.crafts, 5, "objective cost: a craft a point"); eq(pc.credit, 0, "objective cost: no sales counted")
+  eq(pc.value, 250, "objective cost: what the crafts sell for is still shown")
+  local pn = PL.Plan({ O, G }, 20, 25, o("net"))
+  eq(pn.steps[1].recipe.spellID, 12, "objective net: full resale picks the profitable low-chance recipe")
+  eq(pn.crafts > 20, true, "objective net: and many more crafts")
+  local pb = PL.Plan({ O, G }, 20, 25, o("balanced"))
+  eq(pb.steps[1].recipe.spellID, 11, "objective balanced: profit covers at most 3/4 of materials, so the chance still counts")
+  eq(pb.credit, 5 * 50, "objective balanced: the orange crafts' sales counted")
+  eq(PL.Plan({ O, G }, 20, 25, o(nil, { net = true })).objective, "balanced", "objective: the old sales switch means balanced")
+  -- profitable leveling stays: an orange recipe that sells well wins under balanced, not under cost
+  eq(PL.Plan({ O, P }, 20, 25, o("balanced")).steps[1].recipe.spellID, 13, "objective balanced: a profitable recipe is preferred")
+  eq(PL.Plan({ O, P }, 20, 25, o("cost")).steps[1].recipe.spellID, 11, "objective cost: the cheaper materials")
+  -- the market only takes so many: past them nothing is credited
+  units[13] = 2
+  local pa = PL.Plan({ O, P }, 20, 25, o("balanced"))
+  eq(pa.steps[1].recipe.spellID, 13, "absorption: the seller first"); eq(pa.steps[1].to, 22, "absorption: until the market's share is used")
+  eq(pa.steps[2].recipe.spellID, 11, "absorption: then the cheaper one"); eq(pa.steps[1].credited, 2, "absorption: crafts credited")
+  units[13] = 100
+  local noPace = PL.Plan({ O, P }, 20, 25, o("balanced", { resale = function(r) return { each = oval[r.spellID] } end }))
+  eq(noPace.steps[1].recipe.spellID, 11, "absorption: an unknown pace counts no sales")
+  local pf = PL.Plan({ O, G, P }, 20, 25, o("fast"))
+  eq(pf.crafts, 5, "objective fast: fewest crafts"); eq(pf.steps[1].recipe.spellID, 11, "objective fast: the cheapest of the fastest")
+  -- Working Overtime: +4% a rank on yellow and green, never on grey
+  eq(ns.ProfessionInfo.OvertimeBonus(5), 0.2, "overtime: five ranks"); eq(ns.ProfessionInfo.OvertimeBonus(9), 0.2, "overtime: capped")
+  eq(ns.ProfessionInfo.Chance(20, G, 0.2), 0.45, "overtime: added to a green chance")
+  eq(ns.ProfessionInfo.Chance(25, G, 0.2), 0, "overtime: grey stays grey"); eq(ns.ProfessionInfo.Chance(4, G, 0.2), 1, "overtime: orange stays certain")
+  local slow, quick = PL.Plan({ G }, 20, 25, o("cost")), PL.Plan({ G }, 20, 25, o("cost", { bonus = 0.2 }))
+  eq(quick.crafts < slow.crafts, true, "overtime: fewer crafts planned")
+  eq(slow.safe > slow.crafts, true, "safe: luck can cost more crafts on green"); eq(pc.safe, pc.crafts, "safe: none needed on orange")
+  -- upfront gold, spending limits
+  local price = function(id) return ({ [1] = 90, [2] = 100, [3] = 120 })[id] end
+  local own = function(id) return id == 1 and 2 or 0 end
+  eq((PL.Cash(pc, own, price)), 3 * 90, "cash: what is owned is not bought")
+  local cash = function(p) return (PL.Cash(p, nil, price)) end
+  local fits = PL.Within({ O, G }, 20, 25, o("net"), 100000, cash)
+  eq(fits.within, "fits", "limit: fits"); eq(fits.steps[1].recipe.spellID, 12, "limit: objective kept when it fits")
+  local leaned = PL.Within({ O, G }, 20, 25, o("net"), 600, cash)
+  eq(leaned.within, "leaned", "limit: leaned towards cost"); eq(cash(leaned) <= 600, true, "limit: kept under it")
+  eq(leaned.objective, "net", "limit: still says its objective")
+  local cut = PL.Within({ O, G }, 20, 25, o("cost"), 200, cash, nil, price)
+  eq(cut.within, "cut", "limit: cut where the money runs out"); eq(cut.reached, 22, "limit: two crafts' worth"); eq(cut.crafts, 2, "limit: crafts cut")
+  eq(PL.Within({ O }, 20, 25, o("cost"), nil, cash).within, nil, "limit: none set")
+  local mixed = PL.Plan({ O, G }, 20, 25, o("cost", { known = { [12] = true }, learn = function(r) return r.spellID == 11 and { kind = "trainer", cost = 1000 } or { kind = "known" } end }))
+  local mcut = PL.Cut(mixed, 150, nil, price)
+  eq(mcut.reached < mixed.reached, true, "cut: stops early"); eq(mcut.learnCost <= 150, true, "cut: learning counted")
+  -- Resale (ProfessionView.Resale): lower of lowest and median, the cut, a day's sales a day, deposits
+  local rctx = { feeBps = 500, prices = { sale = function() return 1000 end, pace = function() return { perDay = 4 } end },
+    quote = function() return { minBuyout = 1000, median = 900 } end, deposit = function() return 40 end }
+  local rs = ns.ProfessionView.Resale({ itemID = 5, count = 1 }, rctx)
+  eq(rs.value, 855, "resale: the lower of lowest and median, less the cut"); eq(rs.each, 845, "resale: a quarter of posts lose the deposit")
+  eq(rs.units, 4 * PL.ABSORB_DAYS, "resale: a few days of sales")
+  rctx.demand = function() return { level = "under", support = { above = 0, looks = 5 } } end
+  local rc = ns.ProfessionView.Resale({ itemID = 5, count = 2 }, rctx)
+  eq(rc.caution, true, "resale: price may not hold"); eq(rc.units, math.floor(2 * PL.ABSORB_DAYS / 2), "resale: half a day's sales, in crafts of two")
+  rctx.prices.pace = function() return nil end
+  eq(ns.ProfessionView.Resale({ itemID = 5 }, rctx).units, nil, "resale: unknown pace, no units")
   local mats = PL.Materials(plan, function(id) return id == 1 and 5 or 0 end)
   eq(mats[1].id, 1, "materials: most needed first"); eq(mats[1].missing, mats[1].qty - 5, "materials: what you own is taken off")
   eq(PL.Target(30, 75), 75, "target: the cap"); eq(PL.Target(75, 75), 100, "target: 25 more at the cap")

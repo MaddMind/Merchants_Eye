@@ -1,5 +1,16 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Skill-up planner: "Count what the crafts sell for" is replaced by four objectives on the plan's
+  tabs: Lowest cost, Fastest, Balanced and Full resale. Counting sales no longer makes a profitable
+  recipe free, which had the planner pick low-chance green crafts (Alchemy 102-150: 140 Elixirs of
+  Minor Agility for 18 points). Balanced counts only what the market takes in a few days, less the
+  AH cut and deposit risk, and never more than 3/4 of the materials.
+- Optional spending limit for the plan, the gold needed up front after what you own, and a
+  "to be safe" craft count for bad luck on yellow and green recipes.
+- Working Overtime (Legacy perk) rank in Settings raises the planned skill-up chance.
+
 ## 0.5.1
 
 - Auction deposits are worked out one way everywhere (posting, cancelling, the ledger), from the

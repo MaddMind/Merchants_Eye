@@ -1,25 +1,51 @@
--- Skill-up planner: the cheapest way, at today's prices, from your skill to a target. Pure: no WoW
--- globals; everything comes in as plain data and functions, so it is tested outside the game.
+-- Skill-up planner: a way, at today's prices, from your skill to a target. Pure: no WoW globals;
+-- everything comes in as plain data and functions, so it is tested outside the game.
 --
--- At each skill point it takes the recipe with the lowest expected cost for that point: a craft's
--- cost divided by the chance the craft gives a point (Eye/Professions/ProfessionInfo.lua), plus,
--- for a recipe not learned yet, its learning cost spread over the points it can still give. With
--- `net` on, what a craft sells for after the AH cut is taken off its cost (crafts you can sell back
--- cost less). Consecutive points on one recipe make a step.
+-- At each skill point it takes the recipe that scores best for that point under the chosen
+-- objective. Every score starts from a craft's expected count for the point (1 / the chance the
+-- craft gives a point, Eye/Professions/ProfessionInfo.lua) and, for a recipe not learned yet, its
+-- learning cost spread over the points it can still give. Consecutive points on one recipe make a
+-- step. The objectives (PL.OBJECTIVES):
+--   cost      lowest upfront cost: materials and learning only; what the crafts sell for is shown,
+--             never counted.
+--   fast      fewest crafts; the cheapest of equally fast recipes.
+--   balanced  counts what the crafts sell for, but only as far as it is believable: only as many
+--             crafts as the market takes in PL.ABSORB_DAYS of its sales pace (half that when the
+--             price may not hold), less the AH cut and the deposits that unsold posts lose, and
+--             never more than PL.MAX_CREDIT of what a craft's materials cost. So a profitable
+--             recipe is preferred, but a low chance still costs crafts and materials, and nothing
+--             is credited for a pile the market will not buy.
+--   net       unrestricted estimated net cost: every craft counted as sold at today's price after
+--             the AH cut. Profitable recipes then score below zero, and the lower their chance the
+--             more crafts (and "profit") a point takes: an estimate of the best case, not a plan
+--             to count on.
 --
 -- PL.Plan(recipes, from, to, opts) with opts = {
 --   known = { [spellID] = true },
 --   cost(recipe) -> copper a craft costs (nil = cannot be priced: not used),
---   value(recipe) -> copper a craft sells for after the cut, or nil (only with net),
+--   value(recipe) -> copper a craft sells for after the cut, or nil (shown; counted by "net"),
+--   resale(recipe) -> { each = copper a sold craft brings back after the cut and deposit risk,
+--     units = how many crafts the market takes (nil = pace unknown: nothing counted) } or nil
+--     (counted by "balanced"),
 --   learn(recipe) -> { cost, kind, ... } as ProfessionView.Learn gives (nil cost = not to be had,
 --     except a trainer recipe whose fee is not known yet, taken at 0 and marked feeUnknown),
---   net = bool }
+--   objective = one of PL.OBJECTIVES (default "cost"; the old `net = true` means "balanced"),
+--   bonus = extra skill-up chance (ProfessionInfo.OvertimeBonus),
+--   weight = 0..1, how far to lean towards the lowest upfront cost (PL.Within sets it) }
 -- Returns { steps = { { recipe, from, to, crafts, each, cost, learn (first use when not known),
---   chance } }, reached, crafts, cost (materials), learnCost, value, stuck (skill where nothing gives
---   points) }.
+--   credited (crafts whose sale was counted), sell (what one craft sells for), per (expected crafts per point) } }, reached,
+--   crafts, safe (crafts that reach the target 9 times in 10), cost (materials), learnCost,
+--   value (what all crafts sell for), credit (sales counted by the objective), objective,
+--   stuck (skill where nothing gives points) }.
 local _, ns = ...
 local PL = {}
 ns.Planner = PL
+
+PL.OBJECTIVES = { "cost", "fast", "balanced", "net" }
+PL.ABSORB_DAYS = 3     -- sales counted for at most this many days of the market's pace
+PL.MAX_CREDIT = 0.75   -- "balanced": sales cover at most this share of a craft's materials
+PL.FAST = 1e7          -- "fast": a craft weighs more than any price (1000g)
+PL.Z90 = 1.2816        -- one-sided 90%: crafts that reach the target 9 times in 10
 
 local function learnable(r, opts)
   if opts.known and opts.known[r.spellID] then return 0, nil end
@@ -31,44 +57,68 @@ local function learnable(r, opts)
   return nil -- a pattern with no price seen: a drop or quest reward, not planned on
 end
 
+local function objectiveOf(opts)
+  local o = opts.objective
+  if o == "cost" or o == "fast" or o == "balanced" or o == "net" then return o end
+  return opts.net and "balanced" or "cost"
+end
+PL.Objective = objectiveOf
+
 function PL.Plan(recipes, from, to, opts)
   opts = opts or {}
   local PI = ns.ProfessionInfo
+  local obj = objectiveOf(opts)
+  local w = math.max(0, math.min(1, opts.weight or 0))
+  local bonus = opts.bonus
   local cands = {}
   for _, r in ipairs(recipes or {}) do
     if r.yellow and r.grey then
       local each = opts.cost and opts.cost(r) or nil
       local lc, linfo = learnable(r, opts)
       if each and lc then
-        local net = each
-        if opts.net and opts.value then
-          local v = opts.value(r)
-          -- A profitable craft counts as free, never as a gain: selling more of it is not a reason
-          -- to craft more, the market only takes so many.
-          if v then net = math.max(0, each - v) end
+        local c = { r = r, each = each, learnCost = lc, learn = linfo, credit = 0, units = 0, used = 0, value = 0 }
+        if obj == "net" and opts.value then c.value = opts.value(r) or 0 end
+        if obj == "balanced" then
+          local s = opts.resale and opts.resale(r) or nil
+          if s and s.each and s.each > 0 and s.units and s.units > 0 then
+            c.credit, c.units = math.min(s.each, math.floor(each * PL.MAX_CREDIT)), s.units
+          end
         end
-        cands[#cands + 1] = { r = r, each = each, net = net, learnCost = lc, learn = linfo }
+        cands[#cands + 1] = c
       end
     end
   end
-  local plan = { steps = {}, reached = from, crafts = 0, cost = 0, learnCost = 0, value = 0 }
+  local plan = { steps = {}, reached = from, crafts = 0, cost = 0, learnCost = 0, value = 0, credit = 0, objective = obj }
   local acquired, step = {}, nil
   for s = from, to - 1 do
-    local best, bestCost, bestChance
+    local best, bestScore, bestChance, bestCredit
     for _, c in ipairs(cands) do
-      local chance = PI.Chance(s, c.r)
+      local chance = PI.Chance(s, c.r, bonus)
       if chance and chance > 0 then
-        local per = c.net / chance
+        local n = 1 / chance
+        local spread = 0
         if not acquired[c] and c.learnCost > 0 then
-          local span = math.max(1, math.min(c.r.grey, to) - s)
-          per = per + c.learnCost / span
+          spread = c.learnCost / math.max(1, math.min(c.r.grey, to) - s)
         end
-        if not bestCost or per < bestCost then best, bestCost, bestChance = c, per, chance end
+        local cash = c.each * n + spread
+        local score, credit = cash, 0
+        if obj == "fast" then
+          score = PL.FAST * n + cash
+        elseif obj == "net" then
+          score = (c.each - c.value) * n + spread
+        elseif obj == "balanced" and c.credit > 0 then
+          -- only the crafts the market still takes this point are credited
+          local left = c.units - c.used
+          if left > 0 then credit = c.credit * math.min(n, left) end
+          score = cash - credit
+        end
+        if w > 0 then score = (1 - w) * score + w * cash end
+        if not bestScore or score < bestScore then best, bestScore, bestChance, bestCredit = c, score, chance, credit end
       end
     end
     if not best then plan.stuck = s; break end
     if not (step and step.c == best) then
-      step = { c = best, recipe = best.r, from = s, to = s, exp = 0, each = best.each }
+      step = { c = best, recipe = best.r, from = s, to = s, exp = 0, var = 0, each = best.each, per = {}, credit = 0 }
       if not acquired[best] and best.learn then
         step.learn = best.learn
         plan.learnCost = plan.learnCost + best.learnCost
@@ -76,21 +126,135 @@ function PL.Plan(recipes, from, to, opts)
       acquired[best] = true
       plan.steps[#plan.steps + 1] = step
     end
-    step.exp = step.exp + 1 / bestChance
+    local n = 1 / bestChance
+    step.exp = step.exp + n
+    step.var = step.var + (1 - bestChance) / (bestChance * bestChance)
+    step.per[#step.per + 1] = n
+    step.credit = step.credit + bestCredit
+    best.used = best.used + n
     step.to = s + 1
     plan.reached = s + 1
   end
+  local var = 0
   for _, st in ipairs(plan.steps) do
     st.crafts = math.ceil(st.exp - 1e-9)
     st.cost = st.crafts * st.each
-    st.chance = nil
+    st.credited = st.c.credit > 0 and math.floor(st.credit / st.c.credit + 0.5) or 0
     plan.crafts = plan.crafts + st.crafts
     plan.cost = plan.cost + st.cost
+    plan.credit = plan.credit + math.floor(st.credit + 0.5)
+    var = var + st.var
     local v = opts.value and opts.value(st.recipe) or nil
+    st.sell = v
     if v then plan.value = plan.value + v * st.crafts end
-    st.c, st.exp = nil, nil
+    st.c, st.exp, st.var, st.credit = nil, nil, nil, nil
   end
+  plan.safe = plan.crafts + math.ceil(PL.Z90 * math.sqrt(var) - 1e-9)
   return plan
+end
+
+-- What the plan costs in gold to start: the materials still to buy after what you own (each
+-- counted once across the plan) and the recipes to learn. price(itemID) -> unit copper or nil.
+-- Returns copper, and true when some material has no price (left out of the sum).
+function PL.Cash(plan, owned, price)
+  local total, unpriced = plan.learnCost or 0, false
+  for _, m in ipairs(PL.Materials(plan, owned)) do
+    if m.missing > 0 then
+      local unit = price and price(m.id) or nil
+      if unit then total = total + unit * m.missing else unpriced = true end
+    end
+  end
+  return total, unpriced
+end
+
+-- The plan cut where `budget` runs out: crafts in order, learning first, materials you own used
+-- up before any are bought. Returns a new plan (reached is the last point the crafts made can be
+-- expected to give), or the plan itself when the budget covers it.
+function PL.Cut(plan, budget, owned, price)
+  local pool, spent = {}, 0
+  local function have(id) if pool[id] == nil then pool[id] = owned and owned(id) or 0 end return pool[id] end
+  local out = { steps = {}, reached = plan.from or (plan.steps[1] and plan.steps[1].from) or plan.reached, crafts = 0,
+    cost = 0, learnCost = 0, value = 0, credit = 0, objective = plan.objective, cut = true }
+  for _, st in ipairs(plan.steps) do
+    local lc = st.learn and st.learn.cost or 0
+    if spent + lc > budget then break end
+    local made = 0
+    for _ = 1, st.crafts do
+      local need = 0
+      for _, m in ipairs(st.recipe.reagents or {}) do
+        local buy = math.max(0, m.qty - have(m.id))
+        need = need + buy * (price and price(m.id) or 0)
+      end
+      if spent + lc + need > budget then break end
+      spent = spent + need
+      for _, m in ipairs(st.recipe.reagents or {}) do pool[m.id] = math.max(0, have(m.id) - m.qty) end
+      made = made + 1
+    end
+    if made == 0 then break end
+    spent = spent + lc
+    -- the points those crafts can be expected to give
+    local pts, sum = 0, 0
+    for _, n in ipairs(st.per or {}) do
+      if sum + n > made + 1e-9 then break end
+      sum, pts = sum + n, pts + 1
+    end
+    if pts == 0 then break end
+    local copy = {}
+    for k, v in pairs(st) do copy[k] = v end
+    copy.to, copy.crafts, copy.cost = st.from + pts, made, made * st.each
+    out.steps[#out.steps + 1] = copy
+    out.reached, out.crafts, out.cost = copy.to, out.crafts + made, out.cost + copy.cost
+    out.learnCost = out.learnCost + lc
+    out.value = out.value + (st.sell or 0) * made
+    if made < st.crafts or pts < st.to - st.from then break end
+  end
+  out.safe = out.crafts
+  if #out.steps == #plan.steps and out.reached == plan.reached then return plan end
+  return out
+end
+
+-- A plan that keeps its upfront cost within `limit` (copper; nil or 0 = no limit). The chosen
+-- objective is kept as far as it fits: the plan leans towards the lowest upfront cost only as
+-- much as it has to. When even the cheapest way costs more, it is cut where the money runs out.
+-- cash(plan) -> copper (PL.Cash). Sets plan.limit and plan.within: "fits" | "leaned" | "cut".
+PL.LEAN_STEPS = 6
+-- A recipe's prices, asked once however many plans are tried.
+local function memo(fn)
+  if not fn then return nil end
+  local seen = {}
+  return function(r)
+    local v = seen[r]
+    if v == nil then v = { fn(r) }; seen[r] = v end
+    return v[1]
+  end
+end
+function PL.Within(recipes, from, to, opts, limit, cash, owned, price)
+  if not (limit and limit > 0) then return PL.Plan(recipes, from, to, opts) end
+  local o = {}
+  for k, v in pairs(opts) do o[k] = v end
+  o.cost, o.value, o.resale, o.learn = memo(opts.cost), memo(opts.value), memo(opts.resale), memo(opts.learn)
+  local plan = PL.Plan(recipes, from, to, o)
+  plan.limit = limit
+  if cash(plan) <= limit then plan.within = "fits"; return plan end
+  o.weight = 1
+  local cheapest = PL.Plan(recipes, from, to, o)
+  cheapest.limit = limit
+  if objectiveOf(opts) ~= "cost" and cash(cheapest) <= limit then
+    -- the least lean that fits (a few halvings; each plan is a few milliseconds)
+    local lo, hi, best = 0, 1, cheapest
+    for _ = 1, PL.LEAN_STEPS do
+      local mid = (lo + hi) / 2
+      o.weight = mid
+      local p = PL.Plan(recipes, from, to, o)
+      if cash(p) <= limit then hi, best = mid, p else lo = mid end
+    end
+    best.limit, best.within, best.objective = limit, "leaned", objectiveOf(opts)
+    return best
+  end
+  if cash(cheapest) <= limit then cheapest.within = "fits"; return cheapest end
+  local cut = PL.Cut(cheapest, limit, owned, price)
+  cut.from, cut.limit, cut.within, cut.objective = from, limit, "cut", objectiveOf(opts)
+  return cut
 end
 
 -- Every material the plan needs: { { id, qty, have, missing } }, most needed first.
