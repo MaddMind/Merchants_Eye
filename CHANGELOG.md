@@ -1,5 +1,14 @@
 # Merchant's Eye
 
+## 0.5.1
+
+- Auction deposits: the Sell tab now shows the real deposit. It was showing 1c where the game takes
+  vendor price x quantity x 5% / 20% / 60% for 2h / 8h / 24h. Cancelling shows the same amount.
+  Deposits lost on expired or cancelled auctions now count in the ledger as a cost.
+  `/meye deposits [item] [qty]` shows what a post would cost.
+- Merchant's Hand's auction house window shows Merchant's Eye's round emblem in place of the old
+  hand icon.
+
 ## Unreleased
 
 - Auction deposits are worked out one way everywhere (posting, cancelling, the ledger), from the
