@@ -206,7 +206,8 @@ Pushing a version tag (`git tag v0.5.0 && git push origin v0.5.0`) runs the test
 what is left out), fills in the version, attaches the zip to a GitHub release and uploads it to
 CurseForge as a Forever file. A tag with `-alpha` or `-beta` makes an alpha or beta file. The
 upload needs the repository secret `CF_API_TOKEN` and `## X-Curse-Project-ID` in the `.toc`.
-Write the release's notes in `CHANGELOG.md` before tagging: they become the file's changelog.
+Add changes under `## Unreleased` at the top of `CHANGELOG.md` as they merge; before tagging, rename it to the
+version. The file becomes the release's changelog on CurseForge.
 
 ## Development
 
