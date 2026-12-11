@@ -201,13 +201,14 @@ A git checkout shows its version as "dev". `Tests\`, `docs\` and this script are
 
 ## Releasing
 
-Pushing a version tag (`git tag v0.5.0 && git push origin v0.5.0`) runs the tests and then
-`.github/workflows/release.yml`, which builds the zip with the BigWigs packager (`.pkgmeta` lists
-what is left out), fills in the version, attaches the zip to a GitHub release and uploads it to
-CurseForge as a Forever file. A tag with `-alpha` or `-beta` makes an alpha or beta file. The
-upload needs the repository secret `CF_API_TOKEN` and `## X-Curse-Project-ID` in the `.toc`.
-Add changes under `## Unreleased` at the top of `CHANGELOG.md` as they merge; before tagging, rename it to the
-version. The file becomes the release's changelog on CurseForge.
+Add changes under `## Unreleased` at the top of `CHANGELOG.md` as they merge. To release, rename
+that heading to the new version (`## 0.5.2`) and merge it to main: `.github/workflows/release.yml`
+sees a top version with no tag yet, runs the tests, tags the commit `v0.5.2`, builds the zip with
+the BigWigs packager (`.pkgmeta` lists what is left out), fills in the version, attaches the zip
+to a GitHub release and uploads it to CurseForge as a Forever file. Pushing a `v*` tag yourself,
+or publishing a GitHub release that creates one, does the same. A version with `-alpha` or `-beta`
+makes an alpha or beta file. The upload needs the repository secret `CF_API_TOKEN` and
+`## X-Curse-Project-ID` in the `.toc`. `CHANGELOG.md` becomes the release's changelog on CurseForge.
 
 ## Development
 
