@@ -134,6 +134,11 @@ local function entries()
   add({ kind = "number", label = "Move the recipe panel out by", unit = "px", min = -200, max = 400,
     tip = "Extra space between the profession window and our panel", get = function() return A().panelOffset end, set = function(v) A().panelOffset = math.floor(v) end })
 
+  section("Skill-up planner", "The plan on a profession's page: the way to a skill, at today's prices.", "professions")
+  add({ kind = "number", label = "Working Overtime rank (Legacy perk)", unit = "of 5", min = 0, max = ns.ProfessionInfo.OVERTIME_RANKS,
+    tip = "Each rank adds 4% to the chance of a skill-up from yellow and green recipes, so fewer crafts are planned. Set the rank your account has (0 when you don't have it)",
+    get = function() return S().planner.overtime end, set = function(v) S().planner.overtime = math.floor(v) end })
+
   section("Profit math", "How profit is worked out everywhere: recipes, flips and bag appraisal.")
   cycle("Count sales at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis")
   add({ kind = "number", label = "Auction house cut", unit = "%", min = 0, max = 50,

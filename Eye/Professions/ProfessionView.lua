@@ -32,6 +32,41 @@ function PV.Value(r, ctx)
   return gross - math.floor(gross * (ctx.feeBps or 0) / 10000)
 end
 
+-- What selling a craft can be counted on for, for the planner's "balanced" objective
+-- (Eye/Professions/Planner.lua). Reuses what the flips and bag appraisal use: the sale price is the
+-- lower of the lowest listing and the median, held to the usual price on a spike
+-- (VendorDeals.SalePrice), less the AH cut; the market takes about a day's sales a day, half that
+-- when the price may not hold (Demand.Caution, as flips and Hand's posting halve theirs); and a
+-- share of posts expire and lose their deposit (Deposit, the vendor-price rule).
+-- ctx adds: quote(itemID) -> market quote, demand(itemID, sale) -> Demand assessment,
+--   deposit(itemID, qty) -> copper one post takes (all optional).
+-- Returns nil (no item or no price), else { value (after the cut), each (after deposit risk),
+--   units (crafts the market takes in Planner.ABSORB_DAYS; nil when the pace is unknown),
+--   perDay, caution }.
+PV.UNSOLD, PV.UNSOLD_CAUTION = 0.25, 0.5 -- share of posts expected to come back unsold
+function PV.Resale(r, ctx)
+  if not (r.itemID and ctx.prices and ctx.prices.sale) then return nil end
+  local q = ctx.quote and ctx.quote(r.itemID) or nil
+  local unit
+  if q then unit = ns.VendorDeals.SalePrice(q) end
+  unit = unit or ctx.prices.sale(r.itemID)
+  if not unit or unit <= 0 then return nil end
+  local count = r.count or 1
+  local gross = unit * count
+  local value = gross - math.floor(gross * (ctx.feeBps or 0) / 10000)
+  local pace = ctx.prices.pace and ctx.prices.pace(r.itemID) or nil
+  local perDay = pace and pace.perDay or nil
+  local out = { value = value, each = value, perDay = perDay }
+  if not (perDay and perDay > 0) then return out end
+  local caution = ctx.demand and ns.Demand.Caution(ctx.demand(r.itemID, unit)) or false
+  local daily = caution and ns.Demand.HalfDay(perDay) or math.max(1, math.floor(perDay))
+  local dep = ctx.deposit and ctx.deposit(r.itemID, count) or 0
+  out.caution = caution or nil
+  out.each = value - math.floor(dep * (caution and PV.UNSOLD_CAUTION or PV.UNSOLD) + 0.5)
+  out.units = math.floor(daily * ns.Planner.ABSORB_DAYS / count)
+  return out
+end
+
 -- How a recipe is learned: { kind = "known" | "start" | "trainer" | "pattern", cost (copper, nil
 -- when not known), trainer, vendors = { { merchant, price } }, ah (pattern's AH price), text }.
 function PV.Learn(r, ctx)

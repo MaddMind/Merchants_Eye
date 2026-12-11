@@ -25,6 +25,9 @@ Config.DEFAULTS = {
     showPace = false,      -- extra sales-pace column beside any mode
     compactList = true,    -- short numbers and narrow columns, so recipe names keep their room
   },
+  -- Skill-up planner (Eye/Professions/Planner.lua): objective "cost" | "fast" | "balanced" | "net",
+  -- limit = most gold to spend up front in copper (0 = none), overtime = Working Overtime rank 0-5.
+  planner = { objective = "cost", limit = 0, overtime = 0 },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true, openWithAH = true },
   appearance = { opacity = 1, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },
   tooltip = {

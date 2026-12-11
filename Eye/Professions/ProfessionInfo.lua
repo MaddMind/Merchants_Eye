@@ -65,20 +65,32 @@ PI.RELATIVE = { [0] = "orange", [1] = "yellow", [2] = "green", [3] = "grey" }
 
 -- The chance that one craft at this skill gives a point: certain while orange, then falling in a
 -- straight line from the yellow threshold to none at grey (the classic rule). nil when unknown.
-function PI.Chance(skill, r)
+-- bonus: extra chance added while a recipe still gives points (yellow and green), as the Legacy
+-- perk Working Overtime gives (PI.OVERTIME a rank); grey stays at none.
+function PI.Chance(skill, r, bonus)
   if not (skill and r and r.yellow and r.grey) then return nil end
   if r.learnedAt and skill < r.learnedAt then return 0 end
   if skill < r.yellow then return 1 end
   if skill >= r.grey or r.grey <= r.yellow then return 0 end
-  return (r.grey - skill) / (r.grey - r.yellow)
+  local c = (r.grey - skill) / (r.grey - r.yellow)
+  if bonus and bonus > 0 then c = math.min(1, c + bonus) end
+  return c
+end
+
+-- Working Overtime (Legacy perk, Professions tree, 5 ranks): +4% chance of a skill-up per rank.
+-- Read as 4 percentage points added to the chance (guides say "+4% chance"); not measured in game.
+PI.OVERTIME, PI.OVERTIME_RANKS = 0.04, 5
+function PI.OvertimeBonus(rank)
+  rank = math.floor(tonumber(rank) or 0)
+  return math.max(0, math.min(PI.OVERTIME_RANKS, rank)) * PI.OVERTIME
 end
 
 -- How many crafts it takes, on average, to go from skill `from` to `to` with this one recipe
 -- (nil when it stops giving points before `to`).
-function PI.CraftsFor(from, to, r)
+function PI.CraftsFor(from, to, r, bonus)
   local n = 0
   for s = from, to - 1 do
-    local c = PI.Chance(s, r)
+    local c = PI.Chance(s, r, bonus)
     if not c or c <= 0 then return nil end
     n = n + 1 / c
   end

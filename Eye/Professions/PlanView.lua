@@ -1,14 +1,31 @@
 -- The skill-up plan on a profession's page: from your skill to a target, step by step, the recipe
--- that costs least per point at today's prices (Eye/Professions/Planner.lua), with how many
--- crafts, what they cost, and what has to be learned first. On the right, the totals and the
--- materials you still need after what you own. "Add all to list" puts every step on the shopping
--- list as its own recipe with its craft count. Informational: it says what is cheapest, nothing more.
+-- that scores best per point at today's prices under the objective picked on the list's tabs
+-- (Eye/Professions/Planner.lua: lowest cost, fastest, balanced, full resale), with how many
+-- crafts, what they cost, and what has to be learned first. An optional spending limit keeps the
+-- gold needed up front under it. On the right, the totals and the materials you still need after
+-- what you own. "Add all to list" puts every step on the shopping list as its own recipe with its
+-- craft count. Informational: it says what each way costs, nothing more.
 local _, ns = ...
 local W = ns.Widgets
 local PV = {}
 ns.PlanView = PV
 
-local view, state = nil, { target = nil, net = false, prof = nil, plan = nil }
+local view, state = nil, { target = nil, prof = nil, plan = nil }
+
+-- The objectives, as the tabs name them, and the line under the list that says what each counts.
+PV.OBJECTIVES = {
+  { "cost", "Lowest cost" }, { "fast", "Fastest" }, { "balanced", "Balanced" }, { "net", "Full resale" } }
+PV.ABOUT = {
+  cost = "Least gold for materials and recipes; sales not counted",
+  fast = "Fewest crafts; the cheapest of equally fast recipes",
+  balanced = "Counts sales the market takes in a few days, less cut and deposits",
+  net = "Counts every craft as sold at today's price: a best case",
+}
+local function settings()
+  local s = ns.db and ns.db.settings
+  if s and type(s.planner) ~= "table" then s.planner = { objective = "cost", limit = 0, overtime = 0 } end
+  return s and s.planner or { objective = "cost", limit = 0, overtime = 0 }
+end
 local money = W.Money
 local function dim(s) return "|cff888888" .. s .. "|r" end
 local function rgb(c, s) return string.format("|cff%02x%02x%02x%s|r", c[1] * 255, c[2] * 255, c[3] * 255, s) end
@@ -41,22 +58,30 @@ local COLUMNS = {
 }
 
 -- Works out the plan for a profession with a context from the Professions tab (skill, known,
--- prices, trainers, merchants, owned). Returns the plan, or nil and why not.
-function PV.Compute(prof, ctx, mine, target, net)
+-- prices, trainers, merchants, owned). objective: one of Planner.OBJECTIVES (true = "balanced", as
+-- the old sales switch); limit: most copper to spend up front (nil or 0 = none); bonus: extra
+-- skill-up chance. Returns the plan (with cash, the gold it needs up front), or nil and why not.
+function PV.Compute(prof, ctx, mine, target, objective, limit, bonus)
   if not (mine and mine.skill) then return nil, "Learn " .. prof .. " on this character to plan its skill-ups" end
   local recipes = ns.RecipeBook.Recipes(prof)
   local any = false
   for _, r in ipairs(recipes) do if r.yellow then any = true; break end end
   if not any then return nil, "Skill colours are not known: turn on OneForAll to plan skill-ups" end
   target = target or ns.Planner.Target(mine.skill, mine.max)
-  local plan = ns.Planner.Plan(recipes, mine.skill, target, {
+  if objective == true then objective = "balanced" elseif objective == false then objective = "cost" end
+  local opts = {
     known = mine.known,
     cost = function(r) return (ns.ProfessionView.Materials(r, ctx)) end,
     value = function(r) return ns.ProfessionView.Value(r, ctx) end,
+    resale = function(r) return ns.ProfessionView.Resale(r, ctx) end,
     learn = function(r) return ns.ProfessionView.Learn(r, ctx) end,
-    net = net,
-  })
+    objective = objective, bonus = bonus,
+  }
+  local price = function(id) return ctx.prices and (ns.Crafting.ReagentPrice(ctx.prices, id)) or nil end
+  local cash = function(p) return (ns.Planner.Cash(p, ctx.owned, price)) end
+  local plan = ns.Planner.Within(recipes, mine.skill, target, opts, limit, cash, ctx.owned, price)
   plan.target, plan.from, plan.max = target, mine.skill, mine.max
+  plan.cash, plan.unpriced = ns.Planner.Cash(plan, ctx.owned, price)
   return plan
 end
 
@@ -66,19 +91,23 @@ local function drawSide(plan, ctx)
   local lines = {}
   if plan then
     lines[#lines + 1] = { "Skill", plan.from .. " to " .. plan.reached .. (plan.reached < plan.target and dim(" of " .. plan.target) or "") }
-    lines[#lines + 1] = { "Crafts", tostring(plan.crafts) }
+    local safe = plan.safe and plan.safe > plan.crafts and dim(" (" .. plan.safe .. " to be safe)") or ""
+    lines[#lines + 1] = { "Crafts", tostring(plan.crafts) .. safe }
     lines[#lines + 1] = { "Materials", money(plan.cost) }
     if plan.learnCost > 0 then lines[#lines + 1] = { "Recipes to learn", money(plan.learnCost) } end
-    if plan.value > 0 then lines[#lines + 1] = { "The crafts sell for", money(plan.value) } end
-    local mats = ns.Planner.Materials(plan, ctx.owned)
-    local missingCost, unpriced = 0, false
-    for _, m in ipairs(mats) do
-      if m.missing > 0 then
-        local unit = ctx.prices and ns.Crafting.ReagentPrice(ctx.prices, m.id)
-        if unit then missingCost = missingCost + unit * m.missing else unpriced = true end
-      end
+    lines[#lines + 1] = { "Gold up front, after what you own", money(plan.cash or 0) .. (plan.unpriced and dim(" +?") or "") }
+    if plan.limit then
+      local how = plan.within == "cut" and "runs out at " .. plan.reached or plan.within == "leaned" and "kept to it" or "fits"
+      lines[#lines + 1] = { "Spending limit " .. money(plan.limit), how }
     end
-    lines[#lines + 1] = { "To buy, after what you own", money(missingCost) .. (unpriced and dim(" +?") or "") }
+    if plan.value > 0 then lines[#lines + 1] = { "The crafts sell for", money(plan.value) } end
+    if plan.objective == "balanced" and plan.credit and plan.credit > 0 then
+      lines[#lines + 1] = { "Sales counted", money(plan.credit) }
+    elseif plan.objective == "net" and plan.value > 0 then
+      local net = plan.cost + plan.learnCost - plan.value
+      lines[#lines + 1] = { net < 0 and "Profit if all sell" or "Net of all sales", money(math.abs(net)) }
+    end
+    local mats = ns.Planner.Materials(plan, ctx.owned)
     -- Where each recipe to learn is to be had (the nearest place you know of).
     for _, st in ipairs(plan.steps) do
       local l = st.learn
@@ -100,18 +129,27 @@ end
 function PV.Draw(prof, ctx, mine)
   if not view then return end
   if prof ~= state.prof then state.prof, state.target = prof, nil end
-  local plan, why = PV.Compute(prof, ctx, mine, state.target, state.net)
+  local cfg = settings()
+  local objective = PV.Objective()
+  local limit = (cfg.limit or 0) > 0 and cfg.limit or nil
+  local plan, why = PV.Compute(prof, ctx, mine, state.target, objective, limit, ns.ProfessionInfo.OvertimeBonus(cfg.overtime))
   state.plan = plan
-  view.target:SetText(plan and tostring(plan.target) or "")
-  view.net:SetChecked(state.net)
+  if not view.target:HasFocus() then view.target:SetText(plan and tostring(plan.target) or "") end
+  if not view.limit:HasFocus() then view.limit:SetText(limit and tostring(math.floor(limit / 10000 + 0.5)) or "") end
+  view.tabs:Select(objective)
   local note
   if plan and plan.stuck then
     note = "No recipe gives points at " .. plan.stuck .. " with known prices"
+  elseif plan and plan.within == "cut" then
+    note = "The spending limit runs out at " .. plan.reached .. ", on the cheapest way"
   elseif plan and plan.max and plan.target > plan.max then
     local nxt = ns.ProfessionInfo.NextRank(plan.max)
     note = "Past " .. plan.max .. " needs " .. (nxt and nxt.name or "the next rank") .. " from a trainer"
+  elseif plan then
+    note = PV.ABOUT[objective]
   end
   view.note:SetText(note and dim(note) or "")
+  if plan and plan.within == "cut" and #plan.steps == 0 then why = "The spending limit does not cover the first step" end
   view.list:SetEmpty(why or "Already there")
   view.list:SetRows(plan and plan.steps or {})
   view.add:SetEnabled(plan ~= nil and #plan.steps > 0)
@@ -120,7 +158,22 @@ function PV.Draw(prof, ctx, mine)
 end
 
 function PV.SetTarget(n) state.target = tonumber(n) end
-function PV.SetNet(on) state.net = on and true or false end
+-- The objective: one of Planner.OBJECTIVES (kept in the settings).
+function PV.SetObjective(o)
+  for _, d in ipairs(PV.OBJECTIVES) do if d[1] == o then settings().objective = o end end
+end
+function PV.Objective()
+  local o = settings().objective
+  for _, d in ipairs(PV.OBJECTIVES) do if d[1] == o then return o end end
+  return "cost"
+end
+-- The old sales switch: on is the balanced objective, off the lowest cost.
+function PV.SetNet(on) PV.SetObjective(on and "balanced" or "cost") end
+-- Most gold to spend up front (whole gold; nil or 0 = no limit).
+function PV.SetLimit(gold)
+  gold = tonumber(gold)
+  settings().limit = (gold and gold > 0) and math.floor(gold * 10000 + 0.5) or 0
+end
 function PV.Current() return state.plan end
 
 -- Every step onto the shopping list, each recipe with its craft count.
@@ -150,8 +203,9 @@ function PV.Build(parent, top, sideW, redraw)
   v.list = W.Table(v, { columns = COLUMNS, sort = "skill",
     icon = function(st) return st.recipe.itemID and W.Icon(st.recipe.itemID) or nil end,
     item = function(st) return st.recipe.itemID end })
-  v.list:SetPoint("TOPLEFT", v, "TOPLEFT", 0, -28)
+  v.list:SetPoint("TOPLEFT", v, "TOPLEFT", 0, -56)
   v.list:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", -(sideW + 8), 0)
+  v.tabs = W.BoxTabs(v.list, PV.OBJECTIVES, 70, function(key) PV.SetObjective(key); redraw() end)
 
   v.targetLabel = W.Text(v, "GameFontHighlightSmall"); v.targetLabel:SetPoint("TOPLEFT", v, "TOPLEFT", 2, -6)
   v.targetLabel:SetText("Plan to skill")
@@ -164,10 +218,21 @@ function PV.Build(parent, top, sideW, redraw)
   v.target:SetScript("OnEnterPressed", apply)
   v.target:SetScript("OnEditFocusLost", function(self) if tonumber(self:GetText()) ~= state.target then PV.SetTarget(self:GetText()); redraw() end end)
   v.target:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  v.net = W.Check(v, "Count what the crafts sell for", function(self) PV.SetNet(self:GetChecked()); redraw() end)
-  v.net:SetPoint("LEFT", v.target, "RIGHT", 14, 0)
+  v.limitLabel = W.Text(v, "GameFontHighlightSmall"); v.limitLabel:SetPoint("LEFT", v.target, "RIGHT", 18, 0)
+  v.limitLabel:SetText("Spend at most")
+  v.limit = CreateFrame("EditBox", nil, v, "InputBoxTemplate")
+  v.limit:SetSize(48, 20); v.limit:SetAutoFocus(false); v.limit:SetNumeric(true)
+  v.limit:SetPoint("LEFT", v.limitLabel, "RIGHT", 8, 0)
+  v.limitUnit = W.Text(v, "GameFontHighlightSmall"); v.limitUnit:SetPoint("LEFT", v.limit, "RIGHT", 4, 0)
+  v.limitUnit:SetText(dim("gold (empty: no limit)"))
+  local function limitNow() local cur = settings().limit or 0; return cur > 0 and math.floor(cur / 10000 + 0.5) or nil end
+  v.limit:SetScript("OnEnterPressed", function(self) PV.SetLimit(self:GetText()); self:ClearFocus(); redraw() end)
+  v.limit:SetScript("OnEditFocusLost", function(self)
+    if tonumber(self:GetText()) ~= limitNow() then PV.SetLimit(self:GetText()); redraw() end
+  end)
+  v.limit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   v.note = W.Text(v.list, "GameFontHighlightSmall"); v.note:SetPoint("BOTTOMLEFT", v.list, "BOTTOMLEFT", 10, 6)
-  v.note:SetPoint("RIGHT", v.list, "RIGHT", -90, 0)
+  v.note:SetPoint("RIGHT", v.list, "RIGHT", -10, 0)
 
   local side = W.Box(v)
   side:SetPoint("TOPLEFT", v.list, "TOPRIGHT", 8, 0)

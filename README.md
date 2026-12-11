@@ -64,8 +64,16 @@ In game:
   cost over its chance of a point, plus a recipe's learning cost spread over the points it can still
   give. Steps show the skill range, crafts, cost and what to learn (trainer fee, vendor or AH
   pattern); the side shows totals, what the crafts sell for, what to buy after what you own, and the
-  nearest place you know to learn each recipe. "Count what the crafts sell for" picks crafts that
-  sell back for their cost as free points. "Add all to list" puts every step on the shopping list.
+  nearest place you know to learn each recipe, the gold needed up front, and how many crafts reach
+  the target 9 times in 10. Tabs on the list pick the objective: **Lowest cost** (sales never
+  counted), **Fastest** (fewest crafts), **Balanced** (counts sales only as far as the market takes
+  them in about 3 days of its pace, halved when the price may not hold, less the AH cut and the
+  deposits unsold posts lose, and covering at most 3/4 of a craft's materials, so a low skill-up
+  chance still costs) and **Full resale** (every craft sold at today's price: a best case). "Spend
+  at most" keeps the gold up front under a limit, leaning towards the cheapest way only as far as
+  needed, or says where the money runs out. Settings has the Working Overtime Legacy perk rank (+4%
+  skill-up chance a rank on yellow and green recipes). "Add all to list" puts every step on the
+  shopping list.
 - Watchlist (`/meye watch`, or the Watchlist tab): pick items and Eye records their lowest price and
   how many are listed at every auction house scan and every search of them. For each item it shows
   a weekday table (lowest price, listed, sold a day from drops in stock) and, after looks on at least
