@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in Merchant's Eye is broken, wrong, or shows a Lua error.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! The more of this you can fill in, the faster it gets fixed.
+  - type: input
+    id: version
+    attributes:
+      label: Addon version
+      description: Shown in `/meye` (bottom of the window) or the CurseForge file name.
+      placeholder: "0.5.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Auction house window (search, buy, sell, my auctions)
+        - Shopping list
+        - Professions / skill-up planner
+        - Vendor flips / restock
+        - Bags / inventory
+        - Ledger
+        - Watchlist
+        - Waylaid crates
+        - Tooltips / prices
+        - Settings / minimap button
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What to do to see it, step by step.
+      placeholder: |
+        1. Open the auction house
+        2. Click the Sell tab
+        3. ...
+  - type: textarea
+    id: error
+    attributes:
+      label: Lua error (if any)
+      description: Paste the full error text. BugSack makes this easy to copy.
+      render: text
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drag an image here if it helps show the problem.
+  - type: input
+    id: setup
+    attributes:
+      label: Realm type, faction and other market addons
+      description: Optional. For example "PvP Horde, with Auctionator".

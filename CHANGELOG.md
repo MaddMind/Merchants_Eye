@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Found a bug or have an idea? Report it at
-  https://github.com/MaddMind/Merchants_Eye-issues/issues/new/choose (also the Issues link on
+  https://github.com/MaddMind/Merchants_Eye/issues/new/choose (also the Issues link on
   CurseForge).
 
 ## 0.5.2
