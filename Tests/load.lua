@@ -572,6 +572,7 @@ do
   C_Item.GetItemInfo = function(id)
     if id == 5530 then return "Blinding Powder", nil, 1, 1, 1, "", "", 20, "", 0, 125 end
     if id == 4444 then return "Odd Dust", nil, 1, 1, 1, "", "", 20, "", 0, 50 end
+    if id == 4445 then return "Plain Dust", nil, 1, 1, 1, "", "", 20, "", 0, 40 end
     return oldInfo(id)
   end
   local U = ns.Unsellable
@@ -607,10 +608,13 @@ do
   C_Container.UseContainerItem(0, 3); C_Container.UseContainerItem(0, 4)
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
   check(not U.Is(4444) and not U.Is(4445), "several items offered: nothing flagged")
+  local function sales(id) local n = 0; for _, e in ipairs(ns.db.ledger.entries) do if e.id == id and e.kind == "sell" then n = n + 1 end end; return n end
+  local s44, s45 = sales(4444), sales(4445)
   C_Container.UseContainerItem(0, 3); C_Container.UseContainerItem(0, 4)
   bagInfo["0:4"] = nil -- that one sold; the refused one is still in its slot
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
   check(U.Is(4444) and not U.Is(4445), "the one left in the bags is the refused one")
+  check(sales(4444) == s44 and sales(4445) == s45 + 1, "its sale is taken back, not the one sold after it")
   U.Set(4444, false)
   MerchantFrame.shown = false
   C_Container.UseContainerItem(0, 3)
