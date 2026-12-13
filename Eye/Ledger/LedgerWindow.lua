@@ -52,12 +52,12 @@ end
 
 local ITEM_COLS = {
   { key = "name", label = "Item", width = 190, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
-  { key = "bought", label = "Bought", width = 110, justify = "RIGHT",
+  { key = "bought", label = "Bought", tip = "How many you bought in this period, and what you paid.", width = 110, justify = "RIGHT",
     text = function(s) return s.bought > 0 and (s.bought .. " for " .. money(s.spent)) or "|cff888888--|r" end, sort = function(s) return s.spent or 0 end },
-  { key = "sold", label = "Sold, after AH cut", width = 120, justify = "RIGHT",
+  { key = "sold", label = "Sold, after AH cut", tip = "How many you sold, and what reached you after the AH cut.", width = 120, justify = "RIGHT",
     text = function(s) return s.sold > 0 and (s.sold .. " for " .. money(s.revenue - s.fees)) or "|cff888888--|r" end,
     sort = function(s) return (s.revenue or 0) - (s.fees or 0) end },
-  { key = "profit", label = "Profit", width = 90, justify = "RIGHT",
+  { key = "profit", label = "Profit", tip = "Sales after the AH cut, less what the sold ones cost you (* crafted: their materials).", width = 90, justify = "RIGHT",
     text = profitText,
     sort = function(s) return s.profit or -math.huge end },
 }
@@ -66,24 +66,24 @@ local function netEach(s) return s.sold > 0 and math.floor((s.revenue - s.fees) 
 local function pct(s) local n = netEach(s); return (n and s.avgCost and s.avgCost > 0) and (n - s.avgCost) / s.avgCost * 100 or nil end
 local RESALE_COLS = {
   { key = "name", label = "Item", width = 170, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
-  { key = "buy", label = "Avg buy", width = 76, justify = "RIGHT", text = function(s) return money(s.avgCost) end, sort = function(s) return s.avgCost or 0 end },
-  { key = "sell", label = "Avg sale, after cut", width = 90, justify = "RIGHT", text = function(s) return money(netEach(s)) end,
+  { key = "buy", label = "Avg buy", tip = "What you paid for one, on average.", width = 76, justify = "RIGHT", text = function(s) return money(s.avgCost) end, sort = function(s) return s.avgCost or 0 end },
+  { key = "sell", label = "Avg sale, after cut", tip = "What one brought, on average, after the AH cut.", width = 90, justify = "RIGHT", text = function(s) return money(netEach(s)) end,
     sort = function(s) return netEach(s) or 0 end },
-  { key = "pct", label = "Profit %", width = 64, justify = "RIGHT",
+  { key = "pct", label = "Profit %", tip = "Profit as a share of what you paid.", width = 64, justify = "RIGHT",
     text = function(s) local v = pct(s); return v and ((v >= 0 and hex("good") .. "+" or hex("bad")) .. math.floor(v + 0.5) .. "%|r") or "--" end,
     sort = function(s) return pct(s) or -math.huge end },
-  { key = "profit", label = "Profit", width = 90, justify = "RIGHT", text = function(s) return signed(s.profit) end,
+  { key = "profit", label = "Profit", tip = "Sales after the AH cut, less what the sold ones cost you (* crafted: their materials).", width = 90, justify = "RIGHT", text = function(s) return signed(s.profit) end,
     sort = function(s) return s.profit or -math.huge end },
 }
 local HIST_COLS = {
-  { key = "t", label = "When", width = 90, text = function(e) return "|cffaaaaaa" .. when(e.t) .. "|r" end, sort = function(e) return e.t end },
+  { key = "t", label = "When", tip = "When the trade was recorded.", width = 90, text = function(e) return "|cffaaaaaa" .. when(e.t) .. "|r" end, sort = function(e) return e.t end },
   { key = "name", label = "Item", width = 190, text = function(e) return e.qty .. " x " .. e.name end, sort = function(e) return (e.name or ""):lower() end },
-  { key = "kind", label = "Trade", width = 100,
+  { key = "kind", label = "Trade", tip = "Bought or sold, and where (AH or a vendor). Expired and cancelled auctions came back in the mail.", width = 100,
     text = function(e)
       if e.kind == "fail" then return "|cffe64d40" .. (e.reason == "expired" and "Expired" or "Cancelled") .. "|r (AH)" end
       return (e.kind == "buy" and "Bought" or "Sold") .. " (" .. (e.src == "ah" and "AH" or "vendor") .. ")" end,
     sort = function(e) return e.kind .. (e.src or e.reason or "") end },
-  { key = "amount", label = "Amount", width = 90, justify = "RIGHT",
+  { key = "amount", label = "Amount", tip = "Gold in (sales, after the AH cut) or out (purchases).", width = 90, justify = "RIGHT",
     text = function(e) if e.kind == "fail" then return "|cff888888--|r" end
       return e.kind == "buy" and signed(-e.total) or signed(e.total - (e.fee or 0)) end,
     sort = function(e) if e.kind == "fail" then return 0 end return e.kind == "buy" and -e.total or e.total - (e.fee or 0) end },

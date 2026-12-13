@@ -647,6 +647,19 @@ screen("restock", main, function()
   ns.db.vendor[16252] = { p = 30000, t = D.NOW - 3600, who = "Jyn Stonehoof", limited = true }
   MW.Open("restock")
 end)
+-- The overview's expected flip profit is per item bought (a row's profit is all its sales together).
+do
+  local want = 0
+  for _, d in ipairs(ns.RestockWindow.Refresh() or {}) do
+    if d.due and (d.sold or 0) > 0 then want = want + math.floor(math.max(0, (d.target or 0) - (d.have or 0)) * math.max(0, d.profit / d.sold) + 0.5) end
+  end
+  local got = _G.MerchantsEyeRestock and _G.MerchantsEyeRestock.overview and _G.MerchantsEyeRestock.overview.cards[2].value:GetText()
+  if got ~= "+" .. ns.Widgets.Money(want) then problems[#problems + 1] = { screen = "restock", msg = "expected flip profit should be per item: " .. tostring(got) } end
+end
+screen("restock-picked", main, function()
+  local all = ns.RestockWindow.Refresh() or {}
+  if all[1] then ns.RestockWindow.Select(all[1]) end
+end)
 for _, g in ipairs({ "all", "disenchant" }) do
   screen("bags-" .. g, main, function() MW.Open("bags"); ns.AppraisalWindow.ShowGroup(g) end)
 end

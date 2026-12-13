@@ -35,13 +35,13 @@ end
 local COLUMNS = {
   { key = "name", label = "Item", width = 160, fit = true, text = function(d) return d.off and ("|cff888888" .. d.name .. "|r") or d.name end,
     sort = function(d) return (d.name or ""):lower() end },
-  { key = "have", label = "Have", width = 34, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
-  { key = "target", label = "Keep", width = 34, justify = "RIGHT", text = function(d) return d.target end, sort = function(d) return d.target or 0 end },
-  { key = "status", label = "Status", width = 70, text = statusText,
+  { key = "have", label = "Have", tip = "How many you hold now (bags, and the bank when Settings count it).", width = 34, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
+  { key = "target", label = "Keep", tip = "How many to keep on hand. Change it in the detail box; empty goes back to the suggested amount.", width = 34, justify = "RIGHT", text = function(d) return d.target end, sort = function(d) return d.target or 0 end },
+  { key = "status", label = "Status", tip = "Buy N: short of what you keep. Stocked: you have enough.", width = 70, text = statusText,
     sort = function(d) return d.off and 2 or (d.due and 0 or 1) end },
-  { key = "profit", label = "Flip profit", width = 74, justify = "RIGHT",
+  { key = "profit", label = "Profit so far", tip = "What you actually made flipping it, all sales together: AH sales after the AH cut, less what you paid the vendor (from the ledger, not an estimate).", width = 74, justify = "RIGHT",
     text = function(d) return (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)) end, sort = function(d) return d.profit or 0 end },
-  { key = "where", label = "Bought from", width = 110, fit = true, text = function(d) return "|cffaaaaaa" .. (d.id and ns.Vendor.Where(d.id) or "") .. "|r" end,
+  { key = "where", label = "Bought from", tip = "The merchant you last bought it from.", width = 110, fit = true, text = function(d) return "|cffaaaaaa" .. (d.id and ns.Vendor.Where(d.id) or "") .. "|r" end,
     sort = function(d) return d.id and ns.Vendor.Where(d.id) or "" end },
 }
 
@@ -58,21 +58,26 @@ local function drawDetail()
     for _, x in ipairs(frame.all or {}) do
       local g = groupOf(x)
       if g == "due" then
-        due = due + 1; gain = gain + need(x) * math.max(0, x.profit or 0)
+        due = due + 1
+        -- x.profit is all your sales of it together: per one, times how many to buy
+        local each = (x.sold or 0) > 0 and (x.profit or 0) / x.sold or 0
+        gain = gain + math.floor(need(x) * math.max(0, each) + 0.5)
         if #top < 5 then top[#top + 1] = { icon(x.id), x.name, "|cff73bfffbuy " .. need(x) .. "|r" } end
       elseif g == "stocked" then stocked = stocked + 1 else off = off + 1 end
     end
     frame.overview:Set({ title = "Restock at a glance", cards = {
-        { "Interface\\Icons\\INV_Crate_03", due .. (due == 1 and " item to buy" or " items to buy"), "Short of what you keep on hand", 0.45, 0.75, 1 },
-        { "Interface\\Icons\\INV_Misc_Coin_02", "+" .. money(gain), "Flip profit once they are bought", 0.3, 0.9, 0.4 },
+        { "Interface\\Icons\\INV_Crate_03", due .. (due == 1 and " item to buy" or " items to buy"), "Short of what you keep on hand", 0.45, 0.75, 1,
+          tip = "Items you have fewer of than you keep on hand. A merchant that sells one marks it \"buy N\"." },
+        { "Interface\\Icons\\INV_Misc_Coin_02", "+" .. money(gain), "if they flip as they did before", 0.3, 0.9, 0.4,
+          tip = "Buying what you are short of, at the profit each made on average when you flipped it before (after the AH cut). An estimate." },
         { "Interface\\Icons\\INV_Box_02", tostring(stocked), "Stocked" .. (off > 0 and (", " .. off .. " not tracked") or "") },
       }, topTitle = "To buy next", top = top })
     return
   end
   dd.icon:SetTexture(icon(d.id))
-  dd.name:SetText(d.name)
+  W.Fit(dd.name, d.name)
   dd.state:SetText(statusText(d))
-  local vals = { tostring(d.have), "", tostring(d.onAH and 0 or need(d)), (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)),
+  local vals = { tostring(d.have), "", tostring(d.onAH and 0 or need(d)), (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)) .. ((d.sold or 0) > 0 and ("|cff888888, " .. d.sold .. " sold|r") or ""),
     d.id and ns.Vendor.Where(d.id) or "|cff888888not seen yet|r" }
   for i, v in ipairs(dd.values) do v:SetText(vals[i] or "") end
   if not dd.target:HasFocus() then dd.target:SetText(tostring(d.target)) end
@@ -156,9 +161,9 @@ local function build()
   dd.icon = db:CreateTexture(nil, "ARTWORK"); dd.icon:SetSize(36, 36); dd.icon:SetPoint("TOPLEFT", 10, -10)
   dd.name = W.Text(db, "GameFontNormalLarge"); dd.name:SetPoint("TOPLEFT", 52, -12); dd.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   dd.state = W.Text(db); dd.state:SetPoint("TOPLEFT", 52, -32)
-  for i, l in ipairs({ "You have", "Keep on hand", "To buy", "Flip profit each", "Bought from" }) do
+  for i, l in ipairs({ "You have", "Keep on hand", "To buy", "Flip profit so far", "Bought from" }) do
     local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 22); a:SetText(l)
-    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 22); v:SetWidth(130)
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 22); v:SetWidth(150)
     dd.values[i] = v; dd.labels[i] = a
   end
   dd.target = W.Edit(db)

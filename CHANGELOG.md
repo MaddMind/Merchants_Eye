@@ -23,6 +23,12 @@
 - The shopping list's money box reads as a sum (your gold, the list's cost, left after buying).
 - Hover tips on the column titles of Inventory, Bags, Watchlist and the planner, and on overview
   cards.
+- Restock: the overview's expected flip profit counted each item's whole flipping history for
+  every one still to buy; it now uses the profit per item (all sales together, divided by how many
+  sold). The list's and detail box's "Flip profit" was that whole-history figure, so it now says
+  "Profit so far" with how many sold. The picked item's long names are cut to fit.
+- Hover tips on the column titles of Restock, the Ledger's By item, Resales and History tabs and the
+  profession recipe lists (before or after the AH cut, actual or estimate).
 
 ## 0.6.1
 

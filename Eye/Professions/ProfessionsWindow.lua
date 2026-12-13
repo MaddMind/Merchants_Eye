@@ -239,14 +239,14 @@ end
 
 local COLUMNS = {
   { key = "name", label = "Recipe", width = 110, fit = true, text = recipeName, sort = function(row) return (row.recipe.name or ""):lower() end },
-  { key = "learn", label = "Lvl", width = 28, justify = "RIGHT", text = function(row) return row.recipe.learnedAt and tostring(row.recipe.learnedAt) or dim("?") end,
+  { key = "learn", label = "Lvl", tip = "The skill the recipe needs.", width = 28, justify = "RIGHT", text = function(row) return row.recipe.learnedAt and tostring(row.recipe.learnedAt) or dim("?") end,
     sort = function(row) return row.recipe.learnedAt or 1e9 end },
-  { key = "cost", label = "Cost", width = 66, justify = "RIGHT", text = function(row) return row.cost and money(row.cost) or dim("?") end,
+  { key = "cost", label = "Cost", tip = "One craft's materials at today's prices.", width = 66, justify = "RIGHT", text = function(row) return row.cost and money(row.cost) or dim("?") end,
     sort = function(row) return row.cost or 1e12 end },
-  { key = "profit", label = "Profit", width = 72, justify = "RIGHT", text = function(row) return row.profit and signed(row.profit) or dim("--") end,
+  { key = "profit", label = "Profit", tip = "What one craft should sell for after the AH cut, less its materials. An estimate from today's prices.", width = 72, justify = "RIGHT", text = function(row) return row.profit and signed(row.profit) or dim("--") end,
     sort = function(row) return row.profit or -1e12 end },
   -- how many your materials make (Settings: bags, bank, or with alts)
-  { key = "make", label = "Make", width = 36, justify = "RIGHT",
+  { key = "make", label = "Make", tip = "How many crafts the materials you have make (Settings: bags, bank, or with alts).", width = 36, justify = "RIGHT",
     text = function(row) return row.make and row.make > 0 and tostring(row.make) or dim(row.make and "0" or "-") end,
     sort = function(row) return row.make or -1 end },
 }
