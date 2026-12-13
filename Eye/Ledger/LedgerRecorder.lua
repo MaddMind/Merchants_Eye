@@ -62,17 +62,7 @@ end
 
 local function idFromLink(link) return link and tonumber(link:match("item:(%d+)")) end
 
-local function idFromName(name)
-  if ns.Items and ns.Items.IdByName then
-    local id = ns.Items.IdByName(name)
-    if id then return id end
-  end
-  if C_Item and C_Item.GetItemInfoInstant then
-    local id = C_Item.GetItemInfoInstant(name)
-    if type(id) == "number" then return id end
-  end
-  return nil
-end
+local function idFromName(name) return ns.Items.IdByName(name) end
 
 -- "Auction expired: %s" -> a Lua pattern that captures the item name.
 local function subjectPattern(fmt, fallback)
@@ -183,8 +173,9 @@ local function hook()
   if RepairAllItems then hooksecurefunc("RepairAllItems", safe(R.Repaired)) end
   if TakeTaxiNode then hooksecurefunc("TakeTaxiNode", safe(R.Flew)) end
   if SendMail and GetSendMailPrice then
-    -- the price is read as the mail goes (the send form still holds it)
-    hooksecurefunc("SendMail", safe(function() R.Posted(GetSendMailPrice()) end))
+    -- the price is read as the mail goes (the send form still holds it), and counted once the
+    -- server says it went: a mail it refuses (no such player) costs nothing
+    hooksecurefunc("SendMail", safe(function() R.sending = GetSendMailPrice() end))
   end
   if BuyMerchantItem then
     hooksecurefunc("BuyMerchantItem", function(index, quantity)
@@ -214,6 +205,12 @@ On("PLAYER_LOGIN", hook)
 On("PLAYER_LOGIN", gold)
 On("PLAYER_MONEY", gold)
 On("MERCHANT_SHOW", readRepairCost)
+On("MAIL_SEND_SUCCESS", function()
+  local price = R.sending
+  R.sending = nil
+  if price then R.Posted(price) end
+end)
+On("MAIL_FAILED", function() R.sending = nil end)
 On("UPDATE_INVENTORY_DURABILITY", function() if MerchantFrame and MerchantFrame:IsShown() then readRepairCost() end end)
 On("MAIL_INBOX_UPDATE", function()
   local ok, err = pcall(R.ScanMail)

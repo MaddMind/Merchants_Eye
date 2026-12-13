@@ -633,7 +633,7 @@ check(vtext:find("Vendor sells for=20c", 1, true) and vtext:find("You bought=3 a
 -- other costs: Repair All (not from the guild bank), postage, flights
 fire("MERCHANT_SHOW")
 RepairAllItems(); RepairAllItems(true)
-TakeTaxiNode(2); SendMail("Bob", "hi", "")
+TakeTaxiNode(2); SendMail("Nobody", "hi", ""); fire("MAIL_FAILED"); SendMail("Bob", "hi", ""); fire("MAIL_SEND_SUCCESS")
 local ex = ns.Ledger.Expenses(ns.db.ledger)
 check(ex.repair == 512 and ex.flight == 150 and ex.postage == 30 and ex.total == 692, "repairs, flights and postage recorded: " .. ex.total)
 fire("MERCHANT_CLOSED")
