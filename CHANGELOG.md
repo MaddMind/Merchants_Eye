@@ -1,6 +1,6 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.6.0
 
 - Polish: with nothing picked, the Ledger's By item, Resales and History, Vendor Flips and each
   profession's recipe list show an overview (counts and the best earners) instead of an empty
