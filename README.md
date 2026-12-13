@@ -17,8 +17,9 @@ public APIs, in the order you choose:
 If the first source has no price for an item, the next one is asked. A price always comes whole
 from one source, so its age and market are consistent.
 
-**Prices for addons that expect TSM.** Some addons read auction prices only from TradeSkillMaster.
-While TradeSkillMaster is not installed or is switched off, Eye defines a small stand-in `TSM_API`
+**Compatibility: when TradeSkillMaster is off or not installed, Eye answers other addons' TSM price
+requests with its own auction house scan prices.** Some addons read auction prices only from
+TradeSkillMaster. While TradeSkillMaster is not installed or is switched off, Eye defines a small stand-in `TSM_API`
 whose `GetCustomPriceValue("DBMinBuyout" / "DBMarket" / "DBRecent", "i:<id>")` returns what buying a
 few costs each from the last full auction house scan Eye read for your realm and faction (scans up
 to 3 days old). Nothing is defined while the real TSM can load, so it never gets in TSM's way.
