@@ -198,6 +198,15 @@ local function fromMaterials(s, craftCost, everBought)
   s.profit = s.revenue - s.fees - unit * s.sold
 end
 
+-- When each item was last sold (vendor or AH), by item ID: { [id] = unix time }.
+function L.LastSold(ledger)
+  local out = {}
+  for _, e in ipairs(ledger and ledger.entries or {}) do
+    if e.kind == "sell" and e.id and (not out[e.id] or e.t > out[e.id]) then out[e.id] = e.t end
+  end
+  return out
+end
+
 -- Per-item totals since `since` (unix seconds, optional). Returns an array sorted by last trade,
 -- newest first, of { name, id, bought, spent, sold, revenue, fees, deposits (paid back on sales),
 -- depositsLost (on auctions that came back), last, avgCost,

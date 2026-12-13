@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Inventory has a "Last sold" column (from the ledger) so stock that sits can be spotted: sort by
+  it, and anything not sold in 30 days or more, or never, is dimmed. A picked item says when it
+  last sold.
 - The Ledger's Chart on Today shows each hour's profit (and gold on hand by the hour) instead of
   asking you to pick 7 days.
 - New Theme setting (Settings > Appearance): Lantern Market, the warm gold look, stays the

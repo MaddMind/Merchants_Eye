@@ -766,6 +766,9 @@ do
   eq(hr.hours[1].running, hr.hours[1].profit, "running total starts at the first hour's profit")
   eq(hr.hours[3].running, hr.totals.profit, "running total ends at the day's profit")
   eq(RP.Build(led, { from = 12 * D, to = 12 * D + 1000 }).hours, nil, "no hours unless asked")
+  local ls = LG.LastSold(led)
+  eq(ls[8], 12 * D + 100, "last sale of Ore"); eq(ls[7], nil, "Axe sold without an id: not keyed"); eq(ls[10], 12 * D + 300, "vendor sale counts")
+  eq(next(LG.LastSold(nil)), nil, "no ledger")
 end
 
 
