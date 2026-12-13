@@ -83,6 +83,19 @@ local function entries()
       return "|cff888888No module changes waiting|r", false
     end })
 
+  section("Appearance", "How Merchant's Eye and Merchant's Hand windows look. A new theme shows after a reload.")
+  local themeText = {}
+  for k, t in pairs(W.THEMES) do themeText[k] = t.label end
+  add({ kind = "cycle", label = "Theme", values = W.THEME_ORDER, text = themeText,
+    tip = "Lantern Market: warm dark panels with gold edges. Night Slate (dark mode): flat charcoal with one amber accent",
+    get = function() return A().theme or "lantern" end, set = function(v) A().theme = v; SP.Update() end })
+  add({ kind = "button", label = "Theme changes apply after a reload", button = "Reload now",
+    run = function() if ReloadUI then ReloadUI() end end,
+    state = function()
+      if (A().theme or "lantern") ~= W.theme then return "|cffffd100Reload to see the new theme|r", true end
+      return "|cff888888Showing " .. W.T.label .. "|r", false
+    end })
+
   section("Tooltips", "Item tooltips get an AH Price line under the game's Sell Price. Hold a key to see everything Merchant's Eye knows about the item.", "tooltip")
   check("Show the AH price in item tooltips", T, "enabled", "Turns all of Merchant's Eye's tooltip lines on or off")
   cycle("Show all the details while holding", KEYS, KEY_TEXT, T, "detailKey", "Lowest, median, listed, trend, sales pace, vendor prices and your trades")
@@ -176,7 +189,7 @@ local function newRow(parent, item)
     -- A section: title, a line under it, and what the section is for in plain words.
     r.text = W.Text(r, "GameFontNormalLarge"); r.text:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -14); r.text:SetText(item.label)
     r.rule = r:CreateTexture(nil, "ARTWORK")
-    r.rule:SetColorTexture(1, 0.82, 0, 0.25); r.rule:SetHeight(1)
+    r.rule:SetColorTexture(W.C("rule", 0.4)); r.rule:SetHeight(1)
     r.rule:SetPoint("TOPLEFT", r.text, "BOTTOMLEFT", 0, -4); r.rule:SetPoint("RIGHT", r, "RIGHT", -8, 0)
     local h = 14 + 18 + 8
     if item.desc then
@@ -230,7 +243,7 @@ local function newRow(parent, item)
     r.Update = function() local v = item.get(); r.button:SetText(item.text[v] or tostring(v)) end
   elseif item.kind == "number" then
     r.label = W.Text(r, "GameFontHighlight"); r.label:SetPoint("LEFT", r, "LEFT", 8, 0); r.label:SetText(item.label)
-    r.edit = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
+    r.edit = W.Edit(r)
     r.edit:SetSize(60, 20); r.edit:SetAutoFocus(false); r.edit:SetJustifyH("CENTER")
     r.edit:SetPoint("LEFT", r, "LEFT", CONTROL_X + 6, 0)
     tip(r.edit, item.tip)

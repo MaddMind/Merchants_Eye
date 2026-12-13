@@ -11,7 +11,10 @@ ns.LedgerReport = RP
 
 local panel
 local chartMode = "profit" -- or "gold"
-local GREEN, RED, GOLD, GRID = { 0.25, 0.8, 0.35 }, { 0.9, 0.3, 0.25 }, { 1, 0.82, 0.1 }, { 1, 1, 1, 0.12 }
+local GREEN, RED = { 0.25, 0.8, 0.35 }, { 0.9, 0.3, 0.25 }
+-- the gold line and grid follow the theme (read when the chart is drawn)
+local function GOLD() return ns.Widgets.T.gold end
+local function GRID() return ns.Widgets.T.chartGrid end
 
 local money = W.Money
 local function signed(c) return (c > 0 and "+" or c < 0 and "-" or "") .. money(math.abs(c)) end -- no sign on zero
@@ -156,7 +159,7 @@ local function draw(chart, days, barValues, lineValues, barTip)
           local l = line(chart, used)
           if l then
             l:SetThickness(2)
-            l:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+            l:SetColorTexture(GOLD()[1], GOLD()[2], GOLD()[3], 1)
             l:SetStartPoint("BOTTOMLEFT", chart, px, py)
             l:SetEndPoint("BOTTOMLEFT", chart, x, yy)
             l:Show()
@@ -259,7 +262,7 @@ function RP.Build(parent, onItem)
   chart:SetPoint("TOPLEFT", ch, "TOPLEFT", 44, -40)
   chart:SetPoint("BOTTOMRIGHT", ch, "BOTTOMRIGHT", 0, 40)
   local bg = chart:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(chart); bg:SetColorTexture(1, 1, 1, 0.04)
-  chart.zero = chart:CreateTexture(nil, "BORDER"); chart.zero:SetColorTexture(GRID[1], GRID[2], GRID[3], 0.35); chart.zero:SetHeight(1)
+  chart.zero = chart:CreateTexture(nil, "BORDER"); chart.zero:SetColorTexture(GRID()[1], GRID()[2], GRID()[3], 0.35); chart.zero:SetHeight(1)
   chart.hi = W.Text(ch, "GameFontDisableSmall", "RIGHT"); chart.hi:SetPoint("TOPRIGHT", chart, "TOPLEFT", -4, 0)
   chart.lo = W.Text(ch, "GameFontDisableSmall", "RIGHT"); chart.lo:SetPoint("BOTTOMRIGHT", chart, "BOTTOMLEFT", -4, 0)
   chart.lineHi = W.Text(ch, "GameFontNormalSmall", "RIGHT"); chart.lineHi:SetPoint("BOTTOMRIGHT", chart, "TOPRIGHT", 0, 3)

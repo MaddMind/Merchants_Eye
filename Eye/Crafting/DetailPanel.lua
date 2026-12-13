@@ -9,7 +9,7 @@ local Panel = {}
 ns.DetailPanel = Panel
 
 local MAX_CRAFTS = 10000
-local COLS = { need = 34, own = 34, buy = 34, cost = 58 } -- material table widths (px)
+local COLS = { need = 30, own = 30, buy = 30, cost = 56 } -- material table widths (px)
 
 local state = { recipeID = nil, crafts = {}, lastPlan = nil }
 local frame, content, tab
@@ -28,16 +28,27 @@ end
 
 local function tone(t) local c = ns.RowFormat.COLORS[t]; return c[1], c[2], c[3] end
 
--- Material table row (pooled): name | need | own | buy | cost. Hover shows the item tooltip.
+-- Material table row (pooled): icon + name | need | own | buy | cost. Hover shows the item tooltip.
 local function matRow(i)
   if matRows[i] then return matRows[i] end
-  local r = CreateFrame("Button", nil, content)
-  r:SetHeight(W.LINE)
+  local r = CreateFrame("Button", nil, frame.shopBox)
+  r:SetHeight(i == 0 and W.LINE or 20)
   r.cost = W.Text(r, nil, "RIGHT"); r.cost:SetWidth(COLS.cost); r.cost:SetPoint("RIGHT", r, "RIGHT", 0, 0)
   r.buy = W.Text(r, nil, "RIGHT"); r.buy:SetWidth(COLS.buy); r.buy:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP, 0)
   r.own = W.Text(r, nil, "RIGHT"); r.own:SetWidth(COLS.own); r.own:SetPoint("RIGHT", r.buy, "LEFT", -W.GAP, 0)
   r.need = W.Text(r, nil, "RIGHT"); r.need:SetWidth(COLS.need); r.need:SetPoint("RIGHT", r.own, "LEFT", -W.GAP, 0)
-  r.name = W.Text(r, nil, "LEFT"); r.name:SetPoint("LEFT", r, "LEFT", 0, 0); r.name:SetPoint("RIGHT", r.need, "LEFT", -W.GAP, 0)
+  r.name = W.Text(r, nil, "LEFT")
+  if i > 0 then
+    r.stripe = r:CreateTexture(nil, "BACKGROUND"); r.stripe:SetAllPoints(); r.stripe:SetColorTexture(W.C("stripe"))
+    r.stripe:SetShown(i % 2 == 0)
+    r.hover = r:CreateTexture(nil, "HIGHLIGHT"); r.hover:SetAllPoints(); r.hover:SetColorTexture(W.C("rowHover"))
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(16, 16); r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
+  else
+    r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
+  end
+  r.name:SetPoint("RIGHT", r.need, "LEFT", -W.GAP, 0)
   r:SetScript("OnEnter", function(self)
     if not self.itemID then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -50,6 +61,18 @@ local function matRow(i)
   return r
 end
 
+-- A box in the scrolling area with a section heading (and its rule) on top. Its rows are stacked
+-- inside it by Refresh; box.top is where they start.
+local function section(title)
+  local b = W.Box(content)
+  b.head = W.Text(b, "GameFontNormal"); b.head:SetPoint("TOPLEFT", b, "TOPLEFT", 10, -9); b.head:SetText(title)
+  W.Rule(b, b.head, -9)
+  b.top = 30
+  return b
+end
+
+local HEADER, RECIPE = 46, 40 -- the title bar and the recipe line under it (px)
+
 local function build()
   if frame then return end
   frame = W.Panel("MerchantsEyePanel", ProfessionsFrame)
@@ -59,92 +82,115 @@ local function build()
   frame:SetPoint("BOTTOMLEFT", ProfessionsFrame, "BOTTOMRIGHT", 2, 0)
   frame:SetFrameStrata(ProfessionsFrame:GetFrameStrata())
 
-  frame.collapse = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  frame.collapse:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-  frame.collapse:SetScript("OnClick", function() Panel.SetCollapsed(true) end)
+  -- Title bar, as Eye's main window has it: the banner (Lantern Market), the emblem, the name and
+  -- what this panel is, with Settings and a close that folds the panel to its tab.
+  frame.banner = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+  frame.banner:SetTexture(W.MEDIA .. "banner")
+  frame.banner:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2); frame.banner:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
+  frame.banner:SetHeight(HEADER)
+  frame.banner:SetShown(W.T.banner)
+  frame.headLine = W.Divider(frame)
+  frame.headLine:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -HEADER - 1); frame.headLine:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -HEADER - 1)
+  frame.emblem = frame:CreateTexture(nil, "ARTWORK")
+  frame.emblem:SetTexture(ns.MainWindow and ns.MainWindow.ICON_ROUND or "Interface\\AddOns\\MerchantsEye\\Media\\IconRound")
+  frame.emblem:SetSize(28, 28); frame.emblem:SetPoint("CENTER", frame, "TOPLEFT", 24, -HEADER / 2)
+  frame.collapse = W.CloseButton(frame, function() Panel.SetCollapsed(true) end)
+  frame.collapse:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -(HEADER - 22) / 2)
+  frame.gear = W.IconButton(frame, W.MEDIA .. "gear", "Settings", function() ns.SettingsPanel.Open() end, 22)
+  frame.gear:SetPoint("RIGHT", frame.collapse, "LEFT", -5, 0)
+  frame.brand = W.Text(frame, "GameFontNormalLarge")
+  frame.brand:SetPoint("TOPLEFT", frame, "TOPLEFT", 44, -9); frame.brand:SetPoint("RIGHT", frame.gear, "LEFT", -6, 0)
+  frame.brand:SetText(ns.title); frame.brand:SetTextColor(W.C("title"))
+  frame.kind = W.Text(frame, "GameFontNormalSmall")
+  frame.kind:SetPoint("TOPLEFT", frame.brand, "BOTTOMLEFT", 1, -2)
+  frame.kind:SetText("RECIPE DETAILS"); frame.kind:SetTextColor(W.C("subtitle"))
 
+  -- The recipe: its result's icon, name in its quality colour, and where the prices come from.
+  frame.icon = frame:CreateTexture(nil, "ARTWORK")
+  frame.icon:SetSize(28, 28); frame.icon:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -HEADER - 8)
+  frame.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   frame.title = W.Text(frame, "GameFontNormal")
-  frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
-  frame.title:SetPoint("RIGHT", frame.collapse, "LEFT", -2, 0)
+  frame.title:SetPoint("TOPLEFT", frame.icon, "TOPRIGHT", 7, -1)
+  frame.title:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
   frame.sub = W.Text(frame, "GameFontDisableSmall")
   frame.sub:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -3)
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
 
+  -- Bottom: Add to list / View list, what the last add did, and the price source's credit.
   frame.credit = W.Text(frame, "GameFontDisableSmall")
   frame.credit:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
   frame.credit:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
+  local btns = CreateFrame("Frame", nil, frame)
+  btns:SetHeight(40)
+  btns:SetPoint("BOTTOMLEFT", frame.credit, "TOPLEFT", 0, 4); btns:SetPoint("BOTTOMRIGHT", frame.credit, "TOPRIGHT", 0, 4)
+  frame.buttons = btns
+  btns.add = W.Button(btns, "Add to list", 100, function() Panel.AddToList() end)
+  btns.add:SetPoint("BOTTOMLEFT", btns, "BOTTOMLEFT", 0, 0)
+  btns.view = W.Button(btns, "View list", 100, function() ns.ListWindow.Toggle() end)
+  btns.view:SetPoint("BOTTOMRIGHT", btns, "BOTTOMRIGHT", 0, 0)
+  btns.status = W.Text(btns, "GameFontDisableSmall")
+  btns.status:SetPoint("BOTTOMLEFT", btns.add, "TOPLEFT", 0, 4)
+  btns.status:SetPoint("RIGHT", btns, "RIGHT", 0, 0)
 
   local sf
-  sf, content = W.Scroll(frame, W.PAD, W.PAD + 36, W.PAD + 22, W.PAD + 18)
+  sf, content = W.Scroll(frame, W.PAD - 2, HEADER + RECIPE + 8, W.PAD + 20, W.PAD + 14 + 4 + 40 + 4)
   frame.scroll = sf
 
+  -- Profit: the value rows and any notes, in a box.
+  frame.profitBox = section("Profit")
   for _, key in ipairs({ "materials", "ahMats", "vendorMats", "sale", "fee", "profit", "roi", "margin", "pace", "buyInstead", "skill", "canMake" }) do
-    rows[key] = W.ValueRow(content)
+    rows[key] = W.ValueRow(frame.profitBox)
   end
-  frame.note = CreateFrame("Frame", nil, content)
+  frame.note = CreateFrame("Frame", nil, frame.profitBox)
   frame.note.text = W.Text(frame.note, "GameFontDisableSmall")
   frame.note.text:SetPoint("TOPLEFT", frame.note, "TOPLEFT", 0, 0)
   if frame.note.text.SetWordWrap then frame.note.text:SetWordWrap(true) end
   frame.note.text:SetJustifyV("TOP")
 
-  -- Shopping header and controls
-  local shop = CreateFrame("Frame", nil, content)
-  shop:SetHeight(76)
+  -- Material shopping: how many crafts, the two filters, the material table and its totals.
+  frame.shopBox = section("Material shopping")
+  local shop = CreateFrame("Frame", nil, frame.shopBox)
+  shop:SetHeight(50)
   frame.shop = shop
-  shop.title = W.Text(shop, "GameFontNormal")
-  shop.title:SetPoint("TOPLEFT", shop, "TOPLEFT", 0, -6)
-  shop.title:SetText("Material shopping")
-  shop.minus = W.Button(shop, "-", 24, function() Panel.SetCrafts(Panel.Crafts() - 1) end)
-  shop.plus = W.Button(shop, "+", 24, function() Panel.SetCrafts(Panel.Crafts() + 1) end)
-  shop.count = CreateFrame("EditBox", nil, shop, "InputBoxTemplate")
-  shop.count:SetSize(44, 20); shop.count:SetAutoFocus(false); shop.count:SetNumeric(true); shop.count:SetJustifyH("CENTER")
-  shop.plus:SetPoint("TOPRIGHT", shop, "TOPRIGHT", 0, -2)
-  shop.count:SetPoint("RIGHT", shop.plus, "LEFT", -4, 0)
-  shop.minus:SetPoint("RIGHT", shop.count, "LEFT", -6, 0)
-  shop.crafts = W.Text(shop, nil, "RIGHT"); shop.crafts:SetText("Crafts")
-  shop.crafts:SetPoint("RIGHT", shop.minus, "LEFT", -4, 0)
+  shop.crafts = W.Text(shop, nil, "LEFT"); shop.crafts:SetText("Crafts")
+  shop.crafts:SetPoint("TOPLEFT", shop, "TOPLEFT", 0, -5)
+  shop.minus = W.Button(shop, "-", 22, function() Panel.SetCrafts(Panel.Crafts() - 1) end)
+  shop.minus:SetPoint("LEFT", shop.crafts, "RIGHT", 8, 0)
+  shop.count = W.Edit(shop, 44, true); shop.count:SetJustifyH("CENTER")
+  shop.count:SetPoint("LEFT", shop.minus, "RIGHT", 4, 0)
+  shop.plus = W.Button(shop, "+", 22, function() Panel.SetCrafts(Panel.Crafts() + 1) end)
+  shop.plus:SetPoint("LEFT", shop.count, "RIGHT", 4, 0)
   -- A typed count goes to the recipe it was typed for (noted at the first key). Redraws leave the
   -- box alone while it has focus; +/- and picking another recipe write it (see SetCrafts, Select).
   shop.count:SetScript("OnTextChanged", function(self, user) if user and not self.recipeID then self.recipeID = state.recipeID end end)
   shop.count:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   shop.count:SetScript("OnEditFocusLost", function(self)
+    self:SetBackdropBorderColor(W.C("inputEdge"))
     local rid = self.recipeID
     self.recipeID = nil
     if rid then Panel.SetCrafts(tonumber(self:GetText()) or 1, rid) else Panel.Refresh() end
   end)
   shop.missing = W.Check(shop, "Missing only", function(self) S().shopping.missingOnly = self:GetChecked() and true or false; Panel.Refresh() end)
-  shop.missing:SetPoint("TOPLEFT", shop, "TOPLEFT", -3, -28)
+  shop.missing:SetPoint("TOPLEFT", shop, "TOPLEFT", -3, -26)
   shop.vendor = W.Check(shop, "No vendor goods", function(self) S().shopping.excludeVendor = self:GetChecked() and true or false; Panel.Refresh() end)
   shop.vendor:SetPoint("LEFT", shop.missing.label, "RIGHT", 12, 0)
 
   local head = matRow(0)
   head.name:SetText("Material"); head.need:SetText("Need"); head.own:SetText("Own"); head.buy:SetText("Buy"); head.cost:SetText("Cost")
-  for _, k in ipairs({ "name", "need", "own", "buy", "cost" }) do head[k]:SetTextColor(1, 0.82, 0) end
+  for _, k in ipairs({ "name", "need", "own", "buy", "cost" }) do head[k]:SetTextColor(W.C("gold")) end
+  head.line = W.Divider(head)
+  head.line:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 0, -1); head.line:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", 0, -1)
   frame.matHead = head
-  frame.matHead.stackHeight = W.LINE
+  frame.matHead.stackHeight = W.LINE + 2
 
-  rows.ahTotal = W.ValueRow(content)
-  rows.vendorTotal = W.ValueRow(content)
-  rows.cash = W.ValueRow(content)
-
-  local btns = CreateFrame("Frame", nil, content)
-  btns:SetHeight(30)
-  frame.buttons = btns
-  btns.add = W.Button(btns, "Add to list", 100, function() Panel.AddToList() end)
-  btns.add:SetPoint("TOPLEFT", btns, "TOPLEFT", 0, -4)
-  btns.view = W.Button(btns, "View list", 100, function() ns.ListWindow.Toggle() end)
-  btns.view:SetPoint("TOPRIGHT", btns, "TOPRIGHT", 0, -4)
-  btns.status = W.Text(btns, "GameFontDisableSmall")
-  btns.status:SetPoint("TOPLEFT", btns.add, "BOTTOMLEFT", 0, -4)
-  btns.status:SetPoint("RIGHT", btns, "RIGHT", 0, 0)
-  btns.stackHeight = 46
+  rows.ahTotal = W.ValueRow(frame.shopBox)
+  rows.vendorTotal = W.ValueRow(frame.shopBox)
+  rows.cash = W.ValueRow(frame.shopBox)
 
   -- Collapsed tab: a narrow button on the profession window's edge to bring the panel back.
-  tab = CreateFrame("Button", nil, ProfessionsFrame, "UIPanelButtonTemplate")
+  tab = W.Button(ProfessionsFrame, "<", 22, function() Panel.SetCollapsed(false) end)
   tab:SetSize(22, 64)
   tab:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", 2, -40)
-  tab:SetText("<")
-  tab:SetScript("OnClick", function() Panel.SetCollapsed(false) end)
   tab:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetText(ns.title); GameTooltip:Show() end)
   tab:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
@@ -241,11 +287,10 @@ function Panel.Refresh()
   local recipeID = state.recipeID
   local now = time()
   if not recipeID then
-    frame.title:SetText(ns.title); frame.sub:SetText("Select a recipe")
+    frame.title:SetText("Pick a recipe"); frame.sub:SetText("Its profit and materials show here")
+    frame.icon:SetTexture(nil)
     content:SetHeight(1)
-    for _, r in pairs(rows) do r:Hide() end
-    frame.shop:Hide(); frame.matHead:Hide(); frame.buttons:Hide(); frame.note:Hide()
-    for _, r in ipairs(matRows) do r:Hide() end
+    frame.profitBox:Hide(); frame.shopBox:Hide(); frame.buttons:Hide()
     return
   end
 
@@ -253,7 +298,10 @@ function Panel.Refresh()
   state.model = model
   local res = ns.RecipeColumn.Evaluate(recipeID, now)
   local outQ = model and model.outputItemID and ns.Market.Quote(model.outputItemID, now)
-  frame.title:SetText(model and model.outputItemID and itemName(model.outputItemID) or ("Recipe " .. recipeID))
+  local outID = model and model.outputItemID
+  local quality = outID and C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(outID)
+  frame.title:SetText(outID and W.Quality(itemName(outID), quality) or ("Recipe " .. recipeID))
+  frame.icon:SetTexture(W.Icon(outID) or "Interface\\Icons\\INV_Misc_QuestionMark")
   local src = outQ and ns.Sources.Get(outQ.source)
   frame.sub:SetText(outQ and ((src and src.label or outQ.source) .. (outQ.marketLabel and (", " .. outQ.marketLabel) or "") .. " - " .. freshnessText(outQ, now)) or "No market data for the result")
   frame.credit:SetText(table.concat(ns.Sources.Credits(S().sources), "  "))
@@ -352,13 +400,16 @@ function Panel.Refresh()
   if #notes > 0 then
     local width = content:GetWidth() or 0
     if width < 50 then width = S().appearance.panelWidth - 2 * W.PAD - 22 end
-    frame.note.text:SetWidth(width)
+    frame.note.text:SetWidth(width - 20)
     frame.note.text:SetText(table.concat(notes, " "))
     frame.note:SetHeight(math.max(W.LINE, math.ceil(frame.note.text:GetStringHeight() or W.LINE) + 4))
     frame.note:Show(); items[#items + 1] = frame.note
   else
     frame.note:Hide()
   end
+  local pb = frame.profitBox
+  pb:Show(); pb:SetHeight(W.Stack(pb, items, pb.top, 1, 10) + 8)
+  items = {}
   frame.shop:Show(); items[#items + 1] = frame.shop
   frame.matHead:Show(); items[#items + 1] = frame.matHead
 
@@ -374,6 +425,7 @@ function Panel.Refresh()
     elseif row.buy > 0 then unknown = true end
     -- the name column is narrow: how it is got shows as the name's colour, spelled out on hover
     local nm = itemName(row.id)
+    r.icon:SetTexture(W.Icon(row.id))
     r.name:SetText(row.vendor and ("|cff9fc5ff" .. nm .. "|r") or how == "craft" and ("|cffffd100" .. nm .. "|r") or nm)
     r.how = row.vendor and "Sold by vendors" or how == "craft" and "Cheaper to craft from its own materials: priced at that cost" or nil
     r.need:SetText(row.need); r.own:SetText(row.owned); r.buy:SetText(row.buy)
@@ -387,9 +439,11 @@ function Panel.Refresh()
   rows.vendorTotal:Set("Vendor cost", C.Coins(vendTotal)); rows.vendorTotal:SetShown(vendTotal > 0)
   items[#items + 1] = rows.ahTotal
   if vendTotal > 0 then items[#items + 1] = rows.vendorTotal end
-  if ns.Modules.IsOn("shopping") then frame.buttons:Show(); items[#items + 1] = frame.buttons else frame.buttons:Hide() end
+  frame.buttons:SetShown(ns.Modules.IsOn("shopping"))
+  local sb = frame.shopBox
+  sb:Show(); sb:SetHeight(W.Stack(sb, items, sb.top, 1, 10) + 8)
 
-  local height = W.Stack(content, items, 0, 1) + 4
+  local height = W.Stack(content, { pb, sb }, 0, 8) + 2
   content:SetHeight(height)
   -- The scrollbar shows only when the content is taller than the panel.
   local sf = frame.scroll

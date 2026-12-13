@@ -172,10 +172,10 @@ local function build()
   frame.list:SetWidth(LIST_W)
 
   -- Add box: shift-click an item into it, or type a name you have seen.
-  frame.add = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+  frame.add = W.Edit(frame)
   frame.add:SetSize(300, 20); frame.add:SetAutoFocus(false)
   frame.add:SetPoint("TOPLEFT", frame.list, "BOTTOMLEFT", 6, -8)
-  frame.add.hint = W.Text(frame.add, "GameFontDisableSmall"); frame.add.hint:SetPoint("LEFT", 2, 0)
+  frame.add.hint = W.Text(frame.add, "GameFontDisableSmall"); frame.add.hint:SetPoint("LEFT", 6, 0)
   frame.add.hint:SetText("Shift-click an item or type its name")
   local function doAdd()
     local id, why = WW.Add(frame.add:GetText())

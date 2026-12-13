@@ -189,7 +189,7 @@ check(#ns.Diagnostics.Errors() == 0, "no errors after slash commands: " .. tostr
 form:Init({ recipeID = 77 })
 local panel = _G.MerchantsEyePanel
 check(panel ~= nil and panel.shown, "panel built and shown")
-check(panel.title.text == "Item5000", "panel title is the crafted item: " .. tostring(panel.title.text))
+check(tostring(panel.title.text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Item5000", "panel title is the crafted item: " .. tostring(panel.title.text))
 ns.DetailPanel.SetCrafts(5)
 -- recipe needs 2 x item 2589 per craft, 3 owned: need 10, buy 7 at 1s each
 -- Money is coin-coloured on screen; the checks read it as plain text.

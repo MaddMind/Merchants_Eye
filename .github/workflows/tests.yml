@@ -18,7 +18,9 @@ jobs:
       - name: Module switches
         run: lua5.1 Tests/modules.lua
       - name: Window layout
-        run: lua5.1 Tests/ui/run.lua
+        run: |
+          lua5.1 Tests/ui/run.lua
+          EYE_THEME=slate lua5.1 Tests/ui/run.lua
       - name: Merchant's Hand (calculations, load, window layout)
         run: |
           lua5.1 Hand/Tests/run.lua

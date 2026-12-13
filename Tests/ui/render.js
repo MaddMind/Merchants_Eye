@@ -1,11 +1,12 @@
 // Turns the UI test's SVGs (Tests/ui/out/*.svg) into PNGs beside them, using the Playwright
 // Chromium that comes with the dev environment. Run after lua5.1 Tests/ui/run.lua:
-//   node Tests/ui/render.js [name ...]
+//   node Tests/ui/render.js [name ...]   (EYE_THEME=slate: the screens in Tests/ui/out/slate)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 (async () => {
-  const dir = path.join(__dirname, 'out');
+  const theme = process.env.EYE_THEME;
+  const dir = path.join(__dirname, 'out', theme && theme !== 'lantern' ? theme : '');
   const want = process.argv.slice(2);
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.svg') && (!want.length || want.includes(f.slice(0, -4))));
   const browser = await chromium.launch();

@@ -327,6 +327,8 @@ eq(sv.scan.under, nil, "old under-vendor listings dropped"); eq(sv.scan.at, 1, "
 eq(sv.byMarket["PvP/Horde"].scan.under, nil, "dropped in other markets too")
 eq(old.settings.tooltip.categories.crate, true, "crates priced by us now")
 eq(Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.5 } } }).settings.appearance.opacity, 0.5, "chosen opacity kept")
+eq(Cfg.Load({ schema = 4, settings = { appearance = { panelWidth = 300 } } }).settings.appearance.panelWidth, 340, "old recipe panel width widened")
+eq(Cfg.Load({ schema = 4, settings = { appearance = { panelWidth = 360 } } }).settings.appearance.panelWidth, 360, "other panel width kept")
 Cfg.DEFAULTS.profit.feeBps = 500; eq(Cfg.DEFAULTS.sources.order[1], "ahledger", "defaults not mutated")
 
 -- Adapters against stubbed addon APIs
