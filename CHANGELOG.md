@@ -5,6 +5,9 @@
 - The "Give OneForAll Eye's prices" setting is now "Answer TSM price requests with Eye's prices
   while TSM is off". It always worked for any addon that asks TSM for prices, not only OneForAll.
   Your existing choice is kept, and it still never runs while TradeSkillMaster is on.
+- Baganator's auction value (through Syndicator) now gets Eye's prices too when TSM is off: Eye
+  answered only TSM price names written exactly as OneForAll writes them, and Syndicator writes
+  them in lower case.
 - Sell tab: posting several copies of the same gear (10 maces, say) is now one click each on the
   same button. The game only lets an addon post one item auction per click, so after each mace
   goes up Hand picks the next one at the same price and duration, and the button reads

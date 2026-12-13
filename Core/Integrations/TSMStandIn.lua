@@ -18,8 +18,9 @@ ns.TSMStandIn = T
 
 T.MAX_AGE = 3 * 24 * 3600 -- an older scan is not handed out; OneForAll, for one, uses a 3-day limit too
 -- The TSM price sources answered. Everything else (region sale rates, history) gets nil, as TSM
--- gives for an item it has no data on.
-T.SOURCES = { DBMinBuyout = true, DBMarket = true, DBRecent = true }
+-- gives for an item it has no data on. TSM ignores the case of a source name, and callers rely on
+-- it (Syndicator, behind Baganator's bag search, asks "dbmarket" and "dbrecent"), so keys are lower case.
+T.SOURCES = { dbminbuyout = true, dbmarket = true, dbrecent = true }
 
 -- "i:2589", "i:2589::...", "2589", 2589 or an item link -> 2589
 function T.ItemID(item)
@@ -31,7 +32,7 @@ end
 
 -- Pure: the price for one call, from a scan table { at, items = { [id] = { listed, lowestEach, buyEach } } }.
 function T.Price(source, item, scan, now)
-  if not T.SOURCES[source] then return nil end
+  if type(source) ~= "string" or not T.SOURCES[source:lower()] then return nil end
   local id = T.ItemID(item)
   if not (id and type(scan) == "table" and scan.at and type(scan.items) == "table") then return nil end
   if now and now - scan.at > T.MAX_AGE then return nil end
