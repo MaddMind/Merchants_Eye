@@ -71,7 +71,7 @@ step = function()
     message = message or "Nothing left to buy"
   else
     local need = lastNeeds[id]
-    if not ns.LiveAH.Fresh(id, need, FRESH) then ns.LiveAH.Check({ { id = id, qty = need } }) end
+    if not ns.LiveAH.Fresh(id, need, FRESH) then ns.LiveAH.Check({ { id = id, qty = need } }, true) end
   end
   LW.Refresh()
 end
