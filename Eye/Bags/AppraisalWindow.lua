@@ -9,7 +9,6 @@ ns.AppraisalWindow = AW
 
 local WIDTH, HEIGHT = 860, 520
 local frame
-local BAGS = { 0, 1, 2, 3, 4, 5 }
 
 local function S() return ns.db.settings.appraisal end
 local money = W.Money
@@ -27,25 +26,19 @@ end
 -- The bags' contents, one entry per item ID.
 function AW.Collect(now)
   local by, out = {}, {}
-  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return out end
   local keep = S().keepListItems and listItems() or {}
-  for _, bag in ipairs(BAGS) do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.itemID then
-        local e = by[info.itemID]
-        if not e then
-          local sell = ns.Unsellable.SellPrice(info.itemID)
-          e = { id = info.itemID, name = ns.Items.Label(info.itemID), count = 0, sell = (not info.hasNoValue) and sell or nil,
-            bound = info.isBound or nil, quality = info.quality, keep = keep[info.itemID] or nil,
-            quote = ns.Market.Quote(info.itemID, now),
-            de = (info.quality or 0) >= 2 and ns.Disenchant and ns.Disenchant.ForItem(info.itemID, now) or nil }
-          by[info.itemID] = e; out[#out + 1] = e
-        end
-        e.count = e.count + (info.stackCount or 1)
-      end
+  ns.Items.EachSlot(function(_, _, info)
+    local e = by[info.itemID]
+    if not e then
+      local sell = ns.Unsellable.SellPrice(info.itemID)
+      e = { id = info.itemID, name = ns.Items.Label(info.itemID), count = 0, sell = (not info.hasNoValue) and sell or nil,
+        bound = info.isBound or nil, quality = info.quality, keep = keep[info.itemID] or nil,
+        quote = ns.Market.Quote(info.itemID, now),
+        de = (info.quality or 0) >= 2 and ns.Disenchant and ns.Disenchant.ForItem(info.itemID, now) or nil }
+      by[info.itemID] = e; out[#out + 1] = e
     end
-  end
+    e.count = e.count + (info.stackCount or 1)
+  end)
   return out
 end
 
@@ -53,17 +46,7 @@ end
 -- array of { id, name, count, option = { qty, name, id, unit, need, buy, cost } }.
 function AW.CrateFills(now)
   local out = {}
-  if not (C_Container and C_Container.GetContainerNumSlots) then return out end
-  local counts, order = {}, {}
-  for _, bag in ipairs(BAGS) do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.itemID then
-        if not counts[info.itemID] then counts[info.itemID] = 0; order[#order + 1] = info.itemID end
-        counts[info.itemID] = counts[info.itemID] + (info.stackCount or 1)
-      end
-    end
-  end
+  local counts, order = ns.Items.Counts()
   for _, id in ipairs(order) do
     local saved = ns.db.crates[id]
     local bundles = saved and saved.bundles

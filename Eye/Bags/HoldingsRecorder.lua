@@ -9,20 +9,8 @@ ns.HoldingsRecorder = HR
 local function who() return ns.LedgerRecorder and ns.LedgerRecorder.Who() or nil end
 local function db() return ns.db and ns.db.holdings end
 
-local function scanContainers(ids)
-  local counts = {}
-  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return counts end
-  for _, bag in ipairs(ids) do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.itemID then counts[info.itemID] = (counts[info.itemID] or 0) + (info.stackCount or 1) end
-    end
-  end
-  return counts
-end
-
--- The last bag you carry (with a reagent bag on clients that have one); bank bags follow it.
-local function lastBag() return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 end
+local function scanContainers(ids) return (ns.Items.Counts(ids)) end
+local function lastBag() return ns.Items.LastBag() end
 
 function HR.Bags()
   local ids = {}
