@@ -58,9 +58,9 @@ local function rowsWithIcons(t, onItem)
   return W.Table(t, {
     columns = {
       { key = "name", label = "Item", width = 200, text = function(it) return it.name end, sort = function(it) return (it.name or ""):lower() end },
-      { key = "sold", label = "Sold", width = 50, justify = "RIGHT", text = function(it) return tostring(it.sold) end, sort = function(it) return it.sold end },
-      { key = "income", label = "After AH cut", width = 105, justify = "RIGHT", text = function(it) return money(it.income) end, sort = function(it) return it.income end },
-      { key = "profit", label = "Profit", width = 100, justify = "RIGHT",
+      { key = "sold", label = "Sold", tip = "How many you sold in this period.", width = 50, justify = "RIGHT", text = function(it) return tostring(it.sold) end, sort = function(it) return it.sold end },
+      { key = "income", label = "After AH cut", tip = "What the sales brought, after the AH cut.", width = 105, justify = "RIGHT", text = function(it) return money(it.income) end, sort = function(it) return it.income end },
+      { key = "profit", label = "Profit", tip = "Sales after the AH cut, less what the sold items cost you (* crafted: their materials).", width = 100, justify = "RIGHT",
         text = function(it) local c = it.profit >= 0 and "|cff40cc59" or "|cffe64d40"
           return (it.costFrom == "materials" and MATERIALS_MARK or "") .. c .. signed(it.profit) .. "|r" end,
         sort = function(it) return it.profit end },
