@@ -72,6 +72,7 @@ Core\Integrations\PublicAPI.lua
 Core\Integrations\TSMStandIn.lua
 Eye\Crafting\RecipeColumn.lua
 Core\UI\Widgets.lua
+Core\UI\Chart.lua
 Eye\Crafting\DetailPanel.lua
 Eye\Shopping\ListWindow.lua
 Eye\Tooltip\Tooltip.lua

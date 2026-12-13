@@ -76,6 +76,30 @@ function WL.Pattern(points, wday, dayKey)
   return days, { points = n, dates = nDates, weeks = weeks }
 end
 
+-- Day by day, for the price history chart: one entry per calendar day from the first look to the
+-- last (days without a look have no figures). dayStart(t) -> the local midnight before t.
+-- Returns { { start, price (lowest seen that day), listed (most listed that day), looks } }.
+function WL.Daily(points, dayStart)
+  local out, by = {}, {}
+  if not (points and points[1]) then return out end
+  local d0, d1 = dayStart(points[1][1]), dayStart(points[#points][1])
+  local d = d0
+  while d <= d1 do
+    local row = { start = d, looks = 0 }
+    out[#out + 1] = row; by[d] = row
+    d = dayStart(d + 86400 + 7200) -- the next midnight (an hour's slack either way for clock changes)
+  end
+  for _, p in ipairs(points) do
+    local row = by[dayStart(p[1])]
+    if row then
+      row.looks = row.looks + 1
+      if p[3] and (not row.price or p[3] < row.price) then row.price = p[3] end
+      if p[2] and (not row.listed or p[2] > row.listed) then row.listed = p[2] end
+    end
+  end
+  return out
+end
+
 -- The day each figure peaks: { busiest, priciest, cheapest, emptiest } as weekday numbers (or nil),
 -- and enough = at least 4 different days seen, below which a pattern means little.
 function WL.Peaks(days, totals)

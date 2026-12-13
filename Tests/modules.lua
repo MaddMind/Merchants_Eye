@@ -973,7 +973,12 @@ do
   ns.Watch.Record(ns.db.watchHist, 14047, time() - 3600, 40, 3900)
   ns.MainWindow.Open("watch")
   for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
-  local btn = _G.MerchantsEyeWatch.detail.remove
+  local det = _G.MerchantsEyeWatch.detail
+  check(det.days == 0 and det.chart.wait:IsShown(), "watchlist chart: one day seen, it waits")
+  table.insert(ns.db.watchHist[14047], 1, { time() - 3 * 86400, 60, 4100 }) -- a look three days ago
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+  check(det.days >= 3 and not det.chart.wait:IsShown(), "watchlist chart: days drawn: " .. tostring(det.days))
+  local btn = det.remove
   btn:Click()
   check(ns.Watch.Has(ns.db.watchlist, 14047) and ns.db.watchHist[14047] ~= nil, "watchlist: one click does not delete")
   check(btn:GetText():find("Sure?", 1, true), "watchlist: the button asks Sure?: " .. tostring(btn:GetText()))

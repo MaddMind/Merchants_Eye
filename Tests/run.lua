@@ -1189,6 +1189,12 @@ do
   eq(peaks.busiest, 3, "busiest Tuesday"); eq(peaks.priciest, 2, "priciest Monday"); eq(peaks.enough, true, "enough days")
   eq(WL.Advice(peaks), "Sells most on Tuesday: list on Monday evening", "advice")
   eq(WL.Advice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))), nil, "too few days: no advice")
+  -- day by day (price history chart): a gap day stays empty; lowest price and most listed per day
+  local mid = function(t) return math.floor(t / DAY) * DAY end
+  local daily = WL.Daily({ { DAY + 10, 50, 900 }, { DAY + 500, 60, 800 }, { 3 * DAY + 5, 40, nil } }, mid)
+  eq(#daily, 3, "three calendar days"); eq(daily[1].price, 800, "lowest that day"); eq(daily[1].listed, 60, "most listed that day")
+  eq(daily[2].looks, 0, "a day without looks"); eq(daily[2].price, nil, "no price on it"); eq(daily[3].price, nil, "seen without a price")
+  eq(#WL.Daily(nil, mid), 0, "no history")
   WL.Record(hist, 17029, t0 + 100 * DAY, 10, nil)
   eq(#hist[17029], 1, "old points dropped after eight weeks")
   WL.Remove(list, hist, 17029); eq(hist[17029], nil, "removing forgets its history")
