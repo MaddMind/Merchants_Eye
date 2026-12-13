@@ -356,10 +356,9 @@ function Panel.Refresh()
       show("skill", "Levelling", skillText, skillTone)
     end
     if model and model.reagents and #model.reagents > 0 then
-      local have = {}
-      for _, r in ipairs(model.reagents) do have[r.id] = owned(r.id) end
-      local n = ns.Crafting.CanMake(model.reagents, have)
-      if n then show("canMake", "You can craft now", n == 0 and "none" or tostring(n), n > 0 and "good" or "missing") end
+      local n = ns.Crafting.CanMakeNow(model.reagents)
+      local label = S().profit.canMakeFrom == "alts" and "You can craft, with alts" or "You can craft now"
+      if n then show("canMake", label, n == 0 and "none" or tostring(n), n > 0 and "good" or "missing") end
     end
     if res.estimated then notes[#notes + 1] = "Some materials are priced at their median, not a current listing." end
     if res.variableYield then notes[#notes + 1] = "Variable yield: costed at the guaranteed amount." end

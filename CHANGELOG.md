@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Professions tab's recipe lists have a "Make" column: how many your materials make. A new
+  setting (Settings > Profession window) picks where it counts materials: bags only, bags and bank,
+  or also your alts on this realm and faction (as last seen). The recipe panel's "You can craft
+  now" line follows the same setting.
 - Inventory has a "Last sold" column (from the ledger) so stock that sits can be spotted: sort by
   it, and anything not sold in 30 days or more, or never, is dimmed. A picked item says when it
   last sold.
