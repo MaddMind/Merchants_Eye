@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Ledger's Chart on Today shows each hour's profit (and gold on hand by the hour) instead of
+  asking you to pick 7 days.
 - New Theme setting (Settings > Appearance): Lantern Market, the warm gold look, stays the
   default, and Night Slate is a dark mode with flat charcoal panels and an amber accent. A theme
   change shows after a /reload.

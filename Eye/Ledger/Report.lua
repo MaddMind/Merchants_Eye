@@ -53,7 +53,8 @@ local function kindOf(e, c)
   return "farmed"
 end
 
--- opts: { from, to (unix seconds; from nil = first entry), tz, top (default 5), craftCost }
+-- opts: { from, to (unix seconds; from nil = first entry), tz, top (default 5), craftCost,
+--   hours = true: also rep.hours, the range in hour buckets (for a one-day period's chart) }
 function R.Build(ledger, opts)
   opts = opts or {}
   local entries = ledger.entries or {}
@@ -71,6 +72,15 @@ function R.Build(ledger, opts)
     local row = { day = d, start = d * 86400 - tz, income = 0, spent = 0, profit = 0, trades = 0 }
     days[#days + 1] = row; byDay[d] = row
   end
+  -- Hours: from the hour of `first` to the hour of now (at most a day and a bit).
+  local hours, h0
+  if opts.hours then
+    hours, h0 = {}, math.floor(first / 3600) * 3600
+    for h = h0, math.min(now, h0 + 2 * 86400), 3600 do
+      hours[#hours + 1] = { start = h, income = 0, spent = 0, profit = 0, trades = 0 }
+    end
+  end
+  local function hourOf(at) return hours and hours[math.floor((at - h0) / 3600) + 1] end
   local t = { income = 0, spent = 0, fees = 0, deposits = 0, profit = 0, costOfSold = 0, buys = 0, sales = 0, ahSales = 0,
     expired = 0, cancelled = 0, depositsLost = 0 }
   -- t.deposits: paid back with sales (not a cost). t.depositsLost: kept by the auction house on
@@ -87,6 +97,7 @@ function R.Build(ledger, opts)
   for _, e in ipairs(entries) do
     if e.t >= first and e.t <= now then
       local row = byDay[R.Day(e.t, tz)]
+      local hr = hourOf(e.t)
       local k = key(e.name)
       local it = items[k]
       if not it then it = { name = e.name, profit = 0, income = 0, sold = 0, costFrom = c[k] and c[k].crafted and "materials" or nil }; items[k] = it end
@@ -94,6 +105,7 @@ function R.Build(ledger, opts)
       if e.kind == "buy" then
         t.spent, t.buys = t.spent + e.total, t.buys + 1
         if row then row.spent = row.spent + e.total; row.trades = row.trades + 1 end
+        if hr then hr.spent = hr.spent + e.total; hr.trades = hr.trades + 1 end
       else
         local net = e.total - (e.fee or 0)
         local ci = c[k]
@@ -106,6 +118,7 @@ function R.Build(ledger, opts)
         kd.income, kd.profit, kd.sales = kd.income + net, kd.profit + p, kd.sales + 1
         it.profit, it.income, it.sold = it.profit + p, it.income + net, it.sold + e.qty
         if row then row.income, row.profit, row.trades = row.income + net, row.profit + p, row.trades + 1 end
+        if hr then hr.income, hr.profit, hr.trades = hr.income + net, hr.profit + p, hr.trades + 1 end
       end
     end
   end
@@ -117,6 +130,8 @@ function R.Build(ledger, opts)
     if not best or d.profit > best.profit then best = d end
   end
   t.bestDay = best and best.profit > 0 and best or nil
+  run = 0
+  for _, h in ipairs(hours or {}) do run = run + h.profit; h.running = run end
   t.avgDaily = #days > 0 and math.floor(t.profit / #days + 0.5) or 0
   -- Best and worst items by realised profit (sold items only).
   local list = {}
@@ -147,7 +162,7 @@ function R.Build(ledger, opts)
   for _, d in ipairs(days) do if d.trades > 0 then active = active + 1 end end
   local firstEver
   for _, e in ipairs(entries) do if not firstEver or e.t < firstEver then firstEver = e.t end end
-  return { days = days, totals = t, kinds = kinds, top = top, worst = worst, stock = stock, items = list,
+  return { days = days, hours = hours, totals = t, kinds = kinds, top = top, worst = worst, stock = stock, items = list,
     activeDays = active, firstTrade = firstEver }
 end
 
@@ -172,15 +187,20 @@ end
 -- Gold at the end of each day from..to, summed over characters (who = nil) or one character.
 -- A character's balance carries forward on days without a reading. Returns array of
 -- { day, start, money } with money nil before the first reading.
-function R.GoldSeries(log, who, from, to, tz)
-  local d0, d1 = R.Day(from, tz), R.Day(to, tz)
+-- step = 3600: hour buckets from the hour of `from` (default: days in local time).
+function R.GoldSeries(log, who, from, to, tz, step)
   local out = {}
-  for d = d0, d1 do out[#out + 1] = { day = d, start = d * 86400 - (tz or 0) } end
+  if step then
+    for h = math.floor(from / step) * step, to, step do out[#out + 1] = { start = h } end
+  else
+    for d = R.Day(from, tz), R.Day(to, tz) do out[#out + 1] = { day = d, start = d * 86400 - (tz or 0) } end
+  end
+  step = step or 86400
   for name, list in pairs(log or {}) do
     if not who or name == who then
       local i, last = 1, nil
       for _, row in ipairs(out) do
-        local dayEnd = row.start + 86400
+        local dayEnd = row.start + step
         while list[i] and list[i].t < dayEnd do last = list[i].m; i = i + 1 end
         if last then row.money = (row.money or 0) + last end
       end

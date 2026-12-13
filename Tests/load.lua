@@ -694,8 +694,14 @@ check(rep.drawn >= 1 and not lw.report.chart.wait:IsShown(), "chart draws once t
 ns.LedgerReport.SetChart("gold"); ns.LedgerWindow.Refresh(); ns.LedgerReport.SetChart("profit")
 check(#ns.Diagnostics.Errors() == 0, "gold chart draws: " .. tostring(ns.Diagnostics.Errors()[1]))
 table.remove(ns.db.ledger.entries, 1)
+-- Today is charted by the hour: the trades made today are drawn, not "pick 7 days"
 ns.LedgerWindow.SetPeriod("1"); ns.LedgerWindow.SetView("chart")
-check((lw.report.chart.wait:GetText() or ""):find("Pick 7 days", 1, true), "Today has no chart")
+rep = ns.LedgerWindow.Refresh()
+check(rep.hours and #rep.hours >= 1 and rep.drawn >= 1 and not lw.report.chart.wait:IsShown()
+  and not (lw.report.chart.wait:GetText() or ""):find("Pick 7 days", 1, true), "Today's chart by the hour: " .. tostring(rep.drawn))
+check((lw.report.chartTitle:GetText() or "") == "Profit by hour", "Today's chart title: " .. tostring(lw.report.chartTitle:GetText()))
+ns.LedgerReport.SetChart("gold"); ns.LedgerWindow.Refresh(); ns.LedgerReport.SetChart("profit")
+check(#ns.Diagnostics.Errors() == 0, "Today's gold chart draws: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.LedgerWindow.SetPeriod("7")
 -- clicking a Summary row opens the item on By item
 ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh()

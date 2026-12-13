@@ -625,6 +625,7 @@ screen("ledger-items-crafted", main, function()
   end
 end)
 screen("ledger-today", main, function() ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.SetPeriod("1") end)
+screen("ledger-today-chart", main, function() ns.LedgerWindow.SetView("chart"); ns.LedgerWindow.SetPeriod("1") end)
 screen("ledger-all", main, function() ns.LedgerWindow.SetPeriod("all") end)
 -- Restock: merchants with long names must stay inside the "Bought from" column (cut with "...").
 screen("restock", main, function()

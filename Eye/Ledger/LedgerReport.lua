@@ -82,10 +82,14 @@ end
 local function dayText(start)
   return date and date("%b %d", start) or tostring(start)
 end
+local function hourText(start)
+  return date and date("%H:00", start) or tostring(start)
+end
 
 -- Draws series (array of numbers or nil) as bars (kind "bars") plus an optional line series.
 -- Returns the number of bars drawn (for tests).
-local function draw(chart, days, barValues, lineValues, barTip)
+local function draw(chart, days, barValues, lineValues, barTip, label)
+  label = label or dayText
   local w, h = chart:GetWidth() or 0, chart:GetHeight() or 0
   if w < 10 then w = 560 end
   if h < 10 then h = 150 end
@@ -119,8 +123,8 @@ local function draw(chart, days, barValues, lineValues, barTip)
   chart.zero:SetPoint("BOTTOMRIGHT", chart, "BOTTOMRIGHT", 0, zero)
   chart.hi:SetText(short(barValues and bhi or lhi)); chart.lo:SetText(short(barValues and blo or llo))
   if chart.lineHi then chart.lineHi:SetText(both and short(lhi) or ""); chart.lineLo:SetText(both and llo < 0 and short(llo) or "") end
-  chart.first:SetText(n > 0 and dayText(days[1].start) or "")
-  chart.last:SetText(n > 1 and dayText(days[n].start) or "")
+  chart.first:SetText(n > 0 and label(days[1].start) or "")
+  chart.last:SetText(n > 1 and label(days[n].start) or "")
   local bw = math.min(w / math.max(1, n), 28) -- a few days stay thin bars, not blocks
   local x0 = (w - bw * n) / 2
   local drawn = 0
@@ -298,6 +302,10 @@ end
 
 -- Whether the chart has enough to show, and the message when it doesn't.
 function RP.ChartReady(rep, now)
+  if rep.hours then -- Today: by the hour
+    for _, h in ipairs(rep.hours) do if h.trades > 0 then return true end end
+    return false, "Nothing bought or sold today yet. The chart shows each hour's profit once you trade."
+  end
   if #rep.days < RP.CHART_MIN_DAYS then return false, "Pick 7 days or more above to see the chart." end
   local first = rep.firstTrade
   local have = first and (math.floor((now - first) / 86400) + 1) or 0
@@ -308,37 +316,39 @@ function RP.ChartReady(rep, now)
 end
 
 local function drawChart(rep, now, tz)
-  local days, chart = rep.days, panel.chart
+  local hourly = rep.hours ~= nil
+  local days, chart = rep.hours or rep.days, panel.chart
+  local label, unit = hourly and hourText or dayText, hourly and "hour" or "day"
   local ready, why = RP.ChartReady(rep, now)
-  if chartMode == "gold" and #days >= RP.CHART_MIN_DAYS then ready, why = true, nil end
+  if chartMode == "gold" and (hourly or #days >= RP.CHART_MIN_DAYS) then ready, why = true, nil end
   for _, r in ipairs({ chart.zero, chart.hi, chart.lo, chart.first, chart.last, chart.legend }) do r:SetShown(ready) end
   chart.wait:SetShown(not ready); chart.wait:SetText(why or "")
   if not ready then
     draw(chart, {}, nil, nil, function() return {} end)
-    panel.chartTitle:SetText(chartMode == "gold" and "Gold on hand (all characters)" or "Profit by day")
+    panel.chartTitle:SetText(chartMode == "gold" and "Gold on hand (all characters)" or ("Profit by " .. unit))
     panel.toggle:SetText(chartMode == "gold" and "Show profit" or "Show gold")
     return 0
   end
   if chartMode == "gold" then
-    local g = ns.Report.GoldSeries(ns.db.gold, nil, days[1].start, now, tz)
+    local g = ns.Report.GoldSeries(ns.db.gold, nil, days[1].start, now, tz, hourly and 3600 or nil)
     local vals = {}
     for i, d in ipairs(g) do vals[i] = d.money end
     panel.chartTitle:SetText("Gold on hand (all characters)")
     panel.toggle:SetText("Show profit")
-    chart.legend:SetText("gold line: end of each day")
+    chart.legend:SetText("gold line: end of each " .. unit)
     return draw(chart, g, nil, vals, function(d)
-      return { dayText(d.start), d.money and ("Gold: " .. money(d.money)) or "No reading" }
-    end)
+      return { label(d.start), d.money and ("Gold: " .. money(d.money)) or "No reading" }
+    end, label)
   end
   local vals, run = {}, {}
   for i, d in ipairs(days) do vals[i] = d.profit; run[i] = d.running end
-  panel.chartTitle:SetText("Profit by day")
+  panel.chartTitle:SetText("Profit by " .. unit)
   panel.toggle:SetText("Show gold")
-  chart.legend:SetText("bars: profit that day (left scale)   |cffffd100line: running total (right)|r")
+  chart.legend:SetText("bars: profit that " .. unit .. " (left scale)   " .. ns.Widgets.Hex("gold") .. "line: running total (right)|r")
   return draw(chart, days, vals, run, function(d)
-    return { dayText(d.start), "Profit: " .. signed(d.profit), "Sales: " .. money(d.income), "Spent: " .. money(d.spent),
+    return { label(d.start), "Profit: " .. signed(d.profit), "Sales: " .. money(d.income), "Spent: " .. money(d.spent),
       "Running total: " .. signed(d.running), d.trades .. (d.trades == 1 and " trade" or " trades") }
-  end)
+  end, label)
 end
 
 local function drawSummary(rep)
@@ -402,7 +412,9 @@ function RP.Refresh(since, phrase, mode)
   local now = time()
   local tz = tzOffset(now)
   local craftCost = ns.LedgerCraftCost and ns.LedgerCraftCost.ForGame(ns.db.ledger, now) or nil
-  local rep = ns.Report.Build(ns.db.ledger, { from = since, to = now, tz = tz, craftCost = craftCost })
+  -- a period of a day or less (Today) is charted by the hour
+  local hourly = since ~= nil and now - since <= 86400
+  local rep = ns.Report.Build(ns.db.ledger, { from = since, to = now, tz = tz, craftCost = craftCost, hours = hourly or nil })
   panel.summary:SetShown(mode == "summary")
   panel.chartPanel:SetShown(mode == "chart")
   if mode == "chart" then rep.drawn = drawChart(rep, now, tz) else drawSummary(rep) end

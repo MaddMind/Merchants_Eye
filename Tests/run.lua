@@ -758,6 +758,14 @@ do
   local g = RP.GoldSeries(log, nil, 0, 2 * D + 10)
   eq(g[1].money, 50000, "end of day 0"); eq(g[2].money, 65000, "day 1 sums characters"); eq(g[3].money, 65000, "carried forward")
   eq(RP.GoldSeries(log, "B", 0, 2 * D)[1].money, nil, "no reading yet")
+  local gh = RP.GoldSeries(log, nil, 0, 3600 + 10, nil, 3600)
+  eq(#gh, 2, "gold by the hour: two hours"); eq(gh[1].money, 50000, "hour 0 ends on the last reading in it")
+  -- a day's report by the hour (Today's chart)
+  local hr = RP.Build(led, { from = 12 * D, to = 12 * D + 2 * 3600 + 5, hours = true })
+  eq(#hr.hours, 3, "three hour buckets"); eq(hr.hours[1].trades, 3, "this morning's trades in the first hour")
+  eq(hr.hours[1].running, hr.hours[1].profit, "running total starts at the first hour's profit")
+  eq(hr.hours[3].running, hr.totals.profit, "running total ends at the day's profit")
+  eq(RP.Build(led, { from = 12 * D, to = 12 * D + 1000 }).hours, nil, "no hours unless asked")
 end
 
 
