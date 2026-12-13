@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Selling a bagful at once (a junk seller addon, or quick right-clicks) when a merchant refuses
+  one item no longer flags the wrong item as unsellable or takes back the wrong sale. Eye now
+  flags only the item still left in your bags, and says so instead when it can't tell.
+- Postage is counted in the ledger only once the mail actually goes. A mail the server refuses
+  (no such player) no longer counts as an expense.
 - The shopping list's live prices and Hand's searches now share one auction house search queue,
   so they no longer send searches over each other, and an item both want is searched once.
 - On a client without a reagent bag, bag 5 (your first bank bag) is no longer counted as carried

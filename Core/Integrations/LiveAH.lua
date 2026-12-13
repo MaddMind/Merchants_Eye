@@ -134,15 +134,16 @@ function Live.Fresh(id, qty, maxAge, now)
   if w and w.need == qty and (now or time()) - (w.at or 0) <= (maxAge or 60) then return w end
 end
 
--- Searches each commodity on the list (items: { {id, qty} }). Returns how many were queued.
-function Live.Check(items)
+-- Searches each commodity on the list (items: { {id, qty} }); first = ahead of anything queued
+-- (the list's Buy, which waits on it). Returns how many were queued.
+function Live.Check(items, first)
   if not Live.open then return 0 end
   local ids = {}
   for _, it in ipairs(items) do
     wanted[it.id] = it.qty
     if Live.IsCommodity(it.id) then ids[#ids + 1] = it.id end
   end
-  return Live.Queue(ids)
+  return Live.Queue(ids, first)
 end
 
 -- auxForever replaces the auction house window while it is open (aux_frame is its window's

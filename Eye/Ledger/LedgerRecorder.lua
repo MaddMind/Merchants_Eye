@@ -42,36 +42,27 @@ function R.VendorSell(bag, slot)
   local name = itemName(info.itemID)
   if not name then return end
   local e = ns.Ledger.Add(ledger(), { t = time(), kind = "sell", src = "vendor", id = info.itemID, name = name, qty = qty, total = sell * qty })
-  R.lastVendorSell = e
   return e
 end
 
 -- The merchant refused the item just offered (Core/Unsellable.lua): the sale recorded for it
 -- never happened. Returns true when an entry was taken back.
 function R.UndoVendorSell(id)
-  local e = R.lastVendorSell
-  R.lastVendorSell = nil
-  if not (e and e.id == id) or math.abs(time() - (e.t or 0)) > 10 then return false end
-  local list = ledger().entries
-  for i = #list, 1, -1 do
-    if list[i] == e then table.remove(list, i); return true end
+  local list, now = ledger().entries, time()
+  -- the newest vendor sale of that item in the last few seconds (others may have sold after it)
+  for i = #list, math.max(1, #list - 50), -1 do
+    local e = list[i]
+    if e.kind == "sell" and e.src == "vendor" and e.id == id and math.abs(now - (e.t or 0)) <= 10 then
+      table.remove(list, i)
+      return true
+    end
   end
   return false
 end
 
 local function idFromLink(link) return link and tonumber(link:match("item:(%d+)")) end
 
-local function idFromName(name)
-  if ns.Items and ns.Items.IdByName then
-    local id = ns.Items.IdByName(name)
-    if id then return id end
-  end
-  if C_Item and C_Item.GetItemInfoInstant then
-    local id = C_Item.GetItemInfoInstant(name)
-    if type(id) == "number" then return id end
-  end
-  return nil
-end
+local function idFromName(name) return ns.Items.IdByName(name) end
 
 -- "Auction expired: %s" -> a Lua pattern that captures the item name.
 local function subjectPattern(fmt, fallback)
@@ -182,8 +173,9 @@ local function hook()
   if RepairAllItems then hooksecurefunc("RepairAllItems", safe(R.Repaired)) end
   if TakeTaxiNode then hooksecurefunc("TakeTaxiNode", safe(R.Flew)) end
   if SendMail and GetSendMailPrice then
-    -- the price is read as the mail goes (the send form still holds it)
-    hooksecurefunc("SendMail", safe(function() R.Posted(GetSendMailPrice()) end))
+    -- the price is read as the mail goes (the send form still holds it), and counted once the
+    -- server says it went: a mail it refuses (no such player) costs nothing
+    hooksecurefunc("SendMail", safe(function() R.sending = GetSendMailPrice() end))
   end
   if BuyMerchantItem then
     hooksecurefunc("BuyMerchantItem", function(index, quantity)
@@ -213,6 +205,12 @@ On("PLAYER_LOGIN", hook)
 On("PLAYER_LOGIN", gold)
 On("PLAYER_MONEY", gold)
 On("MERCHANT_SHOW", readRepairCost)
+On("MAIL_SEND_SUCCESS", function()
+  local price = R.sending
+  R.sending = nil
+  if price then R.Posted(price) end
+end)
+On("MAIL_FAILED", function() R.sending = nil end)
 On("UPDATE_INVENTORY_DURABILITY", function() if MerchantFrame and MerchantFrame:IsShown() then readRepairCost() end end)
 On("MAIL_INBOX_UPDATE", function()
   local ok, err = pcall(R.ScanMail)

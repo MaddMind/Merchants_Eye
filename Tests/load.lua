@@ -564,6 +564,7 @@ bagInfo["0:1"] = { itemID = 2589, stackCount = 4 }
 C_Container.UseContainerItem(0, 1)
 local e2 = ns.db.ledger.entries[#ns.db.ledger.entries]
 check(e2.kind == "sell" and e2.src == "vendor" and e2.total == 20 and e2.qty == 4, "vendor sale recorded")
+bagInfo["0:1"] = nil -- sold: the merchant took it
 -- Items with a sell price that merchants refuse (Core/Unsellable.lua): known ones count as worth
 -- nothing to a vendor; a refusal takes back the sale just recorded and flags the item.
 do
@@ -571,6 +572,7 @@ do
   C_Item.GetItemInfo = function(id)
     if id == 5530 then return "Blinding Powder", nil, 1, 1, 1, "", "", 20, "", 0, 125 end
     if id == 4444 then return "Odd Dust", nil, 1, 1, 1, "", "", 20, "", 0, 50 end
+    if id == 4445 then return "Plain Dust", nil, 1, 1, 1, "", "", 20, "", 0, 40 end
     return oldInfo(id)
   end
   local U = ns.Unsellable
@@ -601,6 +603,19 @@ do
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
   check(not U.Is(4444), "a late refusal flags nothing")
   GetTime = oldTime
+  -- a bagful sold at once (a junk seller): the refusal can't be pinned on one, so none is flagged
+  bagInfo["0:4"] = { itemID = 4445, stackCount = 1 }
+  C_Container.UseContainerItem(0, 3); C_Container.UseContainerItem(0, 4)
+  fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  check(not U.Is(4444) and not U.Is(4445), "several items offered: nothing flagged")
+  local function sales(id) local n = 0; for _, e in ipairs(ns.db.ledger.entries) do if e.id == id and e.kind == "sell" then n = n + 1 end end; return n end
+  local s44, s45 = sales(4444), sales(4445)
+  C_Container.UseContainerItem(0, 3); C_Container.UseContainerItem(0, 4)
+  bagInfo["0:4"] = nil -- that one sold; the refused one is still in its slot
+  fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  check(U.Is(4444) and not U.Is(4445), "the one left in the bags is the refused one")
+  check(sales(4444) == s44 and sales(4445) == s45 + 1, "its sale is taken back, not the one sold after it")
+  U.Set(4444, false)
   MerchantFrame.shown = false
   C_Container.UseContainerItem(0, 3)
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
@@ -618,7 +633,7 @@ check(vtext:find("Vendor sells for=20c", 1, true) and vtext:find("You bought=3 a
 -- other costs: Repair All (not from the guild bank), postage, flights
 fire("MERCHANT_SHOW")
 RepairAllItems(); RepairAllItems(true)
-TakeTaxiNode(2); SendMail("Bob", "hi", "")
+TakeTaxiNode(2); SendMail("Nobody", "hi", ""); fire("MAIL_FAILED"); SendMail("Bob", "hi", ""); fire("MAIL_SEND_SUCCESS")
 local ex = ns.Ledger.Expenses(ns.db.ledger)
 check(ex.repair == 512 and ex.flight == 150 and ex.postage == 30 and ex.total == 692, "repairs, flights and postage recorded: " .. ex.total)
 fire("MERCHANT_CLOSED")
