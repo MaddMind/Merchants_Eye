@@ -27,7 +27,13 @@ end
 function Stub.RegisterEvent(o, e) registered[e] = true end
 function Stub.SetScript(o, name, fn) local sc = rawget(o, "scripts") or {}; rawset(o, "scripts", sc); sc[name] = fn; if name == "OnEvent" then events.handler = fn end end
 function Stub.CreateFontString(o) local fs = newObject("FontString"); return fs end
-function Stub.CreateTexture(o) return newObject("Texture") end
+-- Animation groups (LibDBIcon's fade): every method does nothing; CreateAnimation gives another.
+local AnimMT = {}
+local function anim() return setmetatable({}, AnimMT) end
+AnimMT.__index = function(_, k) if k == "CreateAnimation" then return anim end return function() end end
+function Stub.CreateAnimationGroup() return anim() end
+function Stub.CreateTexture(o) local t = newObject("Texture"); rawset(t, "parent", o); return t end
+function Stub.GetParent(o) return rawget(o, "parent") end
 function Stub.SetText(o, t) o.text = t end
 function Stub.GetText(o) return o.text end
 function Stub.SetWidth(o, w) o.w = w end
@@ -778,7 +784,16 @@ MWn.Open("shopping")
 check(lwf.MerchantsEyeEmbedded and not MWn.ListIsAlone(), "the shopping tab pulls the list back in")
 fire("AUCTION_HOUSE_CLOSED")
 MWn.Hide()
-check(_G.MerchantsEyeMinimapButton ~= nil, "minimap button made")
+check(_G.LibDBIcon10_MerchantsEye ~= nil, "minimap button made")
+-- The old minimap settings move into LibDBIcon's: off stays off, the angle becomes its position.
+local look = ns.db.settings.appearance
+look.minimapIcon, look.minimap, look.minimapAngle = nil, false, -90
+check(not MWn.MinimapShown() and look.minimapIcon.hide and look.minimapIcon.minimapPos == 270
+  and look.minimap == nil and look.minimapAngle == nil, "old minimap settings migrate")
+MWn.SetMinimapShown(true)
+check(MWn.MinimapShown() and look.minimapIcon.hide == nil, "minimap button turned back on")
+look.minimapIcon, look.minimapAngle = nil, 200
+check(MWn.MinimapShown() and look.minimapIcon.minimapPos == 200, "a shown button keeps its place")
 check(#ns.Diagnostics.Errors() == 0, "no errors in the main window: " .. tostring(ns.Diagnostics.Errors()[1]))
 -- Crate fills to the shopping list from the Bags tab
 bagInfo["0:1"] = { itemID = 7777, stackCount = 2 }

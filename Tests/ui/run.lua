@@ -141,6 +141,24 @@ ns.Lists.Add(ns.db.lists, nil, { { id = 13461, buy = 20 } }, 1)
 -- Checks ---------------------------------------------------------------------------------------
 local LAYERS = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4 }
 local problems, warnings, screens = {}, {}, {}
+
+-- Minimap button: LibDBIcon puts it just outside the minimap's real edge (half its width plus
+-- 5), and again when a minimap addon resizes the map and asks it to (SetButtonRadius), as
+-- OpenMap does. The old hand-made button sat 80 px out whatever the size, so inside a big map.
+do
+  local DBIcon = LibStub("LibDBIcon-1.0")
+  local function out()
+    local b = _G.LibDBIcon10_MerchantsEye
+    local bx, by = b:GetCenter(); local mx, my = Minimap:GetCenter()
+    if not bx then return -1 end
+    return math.sqrt((bx - mx) ^ 2 + (by - my) ^ 2)
+  end
+  local function want(d, msg) if math.abs(out() - d) > 0.5 then problems[#problems + 1] = { screen = "minimap", msg = msg .. ": " .. out() } end end
+  want(75, "button not on a 140 px minimap's edge")
+  Minimap:SetSize(260, 260); DBIcon:SetButtonRadius(DBIcon.radius); M.Settle()
+  want(135, "button not on a 260 px minimap's edge")
+  Minimap:SetSize(140, 140); DBIcon:SetButtonRadius(DBIcon.radius); M.Settle()
+end
 local function rect(o) local l, r, b, t = M.Rect(o); return l and { l = l, r = r, b = b, t = t } end
 local function plain(t) return (M.Plain(t):gsub("|T[^|]*|t", "##"):gsub("|A[^|]*|a", "##")) end
 local function label(fs) local t = plain(fs._text or ""); return #t > 40 and (t:sub(1, 37) .. "...") or t end

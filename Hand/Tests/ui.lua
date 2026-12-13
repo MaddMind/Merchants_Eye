@@ -14,6 +14,7 @@ CreateFrame = M.CreateFrame
 UIParent = M.UIParent
 UISpecialFrames = {}
 GameTooltip = M.CreateFrame("GameTooltip", "GameTooltip", UIParent)
+Minimap = M.CreateFrame("Frame", "Minimap", UIParent); Minimap:SetSize(140, 140); Minimap:SetPoint("TOPRIGHT", -20, -20)
 AuctionHouseFrame = M.CreateFrame("Frame", "AuctionHouseFrame", UIParent)
 AuctionHouseFrame:SetSize(800, 538); AuctionHouseFrame:SetPoint("TOPLEFT", 16, -100)
 AuctionHouseFrame.CommoditiesSellFrame, AuctionHouseFrame.ItemSellFrame = false, false

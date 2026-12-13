@@ -15,7 +15,13 @@ Stub.__index = function(o, k)
 end
 function Stub.SetScript(o, name, fn) local sc = rawget(o, "scripts") or {}; rawset(o, "scripts", sc); sc[name] = fn; if name == "OnEvent" then handler = fn end end
 function Stub.CreateFontString() return newObject("FontString") end
-function Stub.CreateTexture() return newObject("Texture") end
+-- Animation groups (LibDBIcon's fade): every method does nothing; CreateAnimation gives another.
+local AnimMT = {}
+local function anim() return setmetatable({}, AnimMT) end
+AnimMT.__index = function(_, k) if k == "CreateAnimation" then return anim end return function() end end
+function Stub.CreateAnimationGroup() return anim() end
+function Stub.CreateTexture(o) local t = newObject("Texture"); rawset(t, "parent", o); return t end
+function Stub.GetParent(o) return rawget(o, "parent") end
 function Stub.SetText(o, t) o.text = t end
 function Stub.GetText(o) return o.text end
 function Stub.Show(o) o.shown = true end
@@ -44,7 +50,7 @@ function GetMoney() return 1000000 end
 local timers = {}
 C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 local function runTimers() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
-UIParent = newObject("UIParent"); UISpecialFrames = {}; GameTooltip = newObject("GameTooltip")
+UIParent = newObject("UIParent"); UISpecialFrames = {}; GameTooltip = newObject("GameTooltip"); Minimap = newObject("Minimap")
 AuctionHouseFrame = newObject("AuctionHouseFrame")
 C_AddOns = { GetAddOnMetadata = function() return "test" end }
 local chat = {}

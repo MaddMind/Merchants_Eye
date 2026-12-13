@@ -82,6 +82,12 @@ Region.__index = function(o, k)
   end
 end
 
+-- Animation groups (LibDBIcon's fade): every method does nothing; CreateAnimation gives another.
+local AnimMT = {}
+local function anim() return setmetatable({}, AnimMT) end
+AnimMT.__index = function(_, k) if k == "CreateAnimation" then return anim end return function() end end
+function Region:CreateAnimationGroup() return anim() end
+
 local function new(kind, name, parent)
   local o = setmetatable({ _kind = kind, _name = name, _parent = parent, _points = {}, _shown = true, _children = {},
     _regions = {}, _scripts = {}, _layer = "ARTWORK", _level = 0, _order = #all + 1 }, Region)

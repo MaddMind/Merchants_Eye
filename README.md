@@ -270,3 +270,7 @@ Credits: prices from AHledger (ahledger.com) are shown with the credit line its 
 (`AHledgerAPI.CREDIT`); AHledger, Auctionator, auxForever, TradeSkillMaster, OneForAll and
 ForeverDB are separate addons read at runtime through their public APIs, and none of their code is
 included. Data from ForeverDB.net (https://foreverdb.net), when its addon is installed.
+
+The minimap button is made by the standard libraries LibDBIcon-1.0, LibDataBroker-1.1,
+CallbackHandler-1.0 and LibStub, embedded unchanged in `Libs/` under their own licenses (see
+[Libs/README.md](Libs/README.md)).

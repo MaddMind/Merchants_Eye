@@ -59,6 +59,7 @@ local function run(off, before)
   for _, id in ipairs(off) do modules[id] = false end
   MerchantsEyeDB = { settings = { modules = modules } }
   MerchantsEyeAPI = nil
+  LibStub = nil -- each run is a fresh game session: the embedded libraries load again
   local ns, ran = {}, {}
   for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
     if not line:match("^##") and line:match("%.lua$") then

@@ -11,6 +11,11 @@
 ## IconTexture: Interface\AddOns\MerchantsEye\Media\Icon
 ## AddonCompartmentFunc: MerchantsEye_OnAddonCompartmentClick
 
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+
 Core\Currency.lua
 Core\Sources.lua
 Core\Config.lua
