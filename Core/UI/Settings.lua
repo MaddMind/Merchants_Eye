@@ -109,7 +109,7 @@ local function entries()
   grid("Price these kinds of items", { "reagent", "equipment", "consumable", "other", "crate" }, CAT_TEXT, TC)
 
   section("Vendor flips", "At a merchant, items that sell on the auction house for more than the vendor asks get a small +profit marker.", "vendor")
-  check("Mark profitable items in the merchant window", V, "markers")
+  check("Mark profitable items in the merchant window", V, "markers", "A small +profit on items that sell on the AH, after its cut, for more than the merchant asks")
   check("Show the flip in merchant item tooltips", V, "tooltip", "Profit each, the AH price it is based on, and how many to list at a time")
   silver("Only mark flips that make at least", V, "minProfit", "Profit per item after the auction house cut")
   add({ kind = "number", label = "...and that sell at least", unit = "a day", min = 0, max = 100000,
@@ -118,24 +118,24 @@ local function entries()
   section("Bag appraisal", "Sorts what you carry into keep, sell on the AH, sell to a vendor and no value. It never sells anything for you.", "bags")
   add({ kind = "button", label = "See where your bags are worth most", button = "Appraise bags", run = function() ns.AppraisalWindow.Show() end })
   silver("AH must beat the vendor by", AP, "minGain", "Per stack, after the auction house cut. Below that, the vendor is suggested")
-  check("Keep what your shopping list needs", AP, "keepListItems")
+  check("Keep what your shopping list needs", AP, "keepListItems", "Puts materials your list needs in Keep, so they are not counted as things to sell")
   check("Suggest disenchanting gear worth more as materials", AP, "disenchant", "Adds a Disenchant group, soulbound gear included")
   check("Count items with unknown sales pace as sellable", AP, "allowUnknownPace", "Off: items with no sales data go to the vendor")
   check("Show an \"Appraise bags\" button under merchants", AP, "merchantButton")
 
   section("Restock", "Vendor items you have flipped before. A merchant that sells one you are short of marks it \"buy N\".", "vendor")
-  check("Mark items to restock at merchants", RS, "enabled")
+  check("Mark items to restock at merchants", RS, "enabled", "\"buy N\" on items you flipped before and have fewer of than you keep on hand")
   add({ kind = "button", label = "Choose how many of each to keep", button = "Open restock", run = function() ns.RestockWindow.Show() end })
 
   section("Ledger", "Records what you buy and sell, at vendors and on the auction house, for the profit report.", "ledger")
   check("Record purchases and sales", LG, "record", "Vendor trades as they happen; auction house trades from their mail")
-  check("Show what you paid and sold for in the details", LG, "tooltip")
+  check("Show what you paid and sold for in the details", LG, "tooltip", "Your average buying and selling price (after the AH cut) and your profit on the item, in its tooltip details")
   add({ kind = "button", label = "Profit report and history", button = "Open ledger", run = function() ns.LedgerWindow.Show() end })
 
   section("Shopping list", "The materials your listed recipes need. It opens beside the auction house when it has something on it.", "shopping")
   check("Open the list with the auction house", SH, "openWithAH", "Only when the list has something on it")
   check("Only list what I'm missing", SH, "missingOnly", "Subtracts what you own, and what is waiting in the mailbox")
-  check("Count the bank as owned", SH, "includeBank")
+  check("Count the bank as owned", SH, "includeBank", "Materials in your bank count as ones you have, so they are not bought again")
   check("Recipe panel: leave out vendor goods", SH, "excludeVendor",
     "Things a vendor sells, like thread and vials, in the recipe panel's materials. The shopping list always shows them, marked vendor, and never buys them on the auction house")
   add({ kind = "button", label = "Shopping list window", button = "Dock beside AH", run = function() ns.ListWindow.ResetPosition() end })
@@ -156,8 +156,10 @@ local function entries()
     get = function() return S().planner.overtime end, set = function(v) S().planner.overtime = math.floor(v) end })
 
   section("Profit math", "How profit is worked out everywhere: recipes, flips and bag appraisal.")
-  cycle("Count sales at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis")
+  cycle("Count sales at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis",
+    "What a crafted item's sale is counted at: the lowest listing (what you would have to match) or the market median (steadier, but you may not get it)")
   add({ kind = "number", label = "Auction house cut", unit = "%", min = 0, max = 50,
+    tip = "The share the auction house keeps from each sale. Every figure marked \"after the AH cut\" takes it off",
     get = function() return P().feeBps / 100 end, set = function(v) P().feeBps = math.floor(v * 100 + 0.5) end })
   check("Price materials you can craft at their own cost", P, "craftIntermediates",
     "When a recipe you know makes a material more cheaply than buying it (open the profession once so it is known)")

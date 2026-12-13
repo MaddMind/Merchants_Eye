@@ -29,6 +29,13 @@
   "Profit so far" with how many sold. The picked item's long names are cut to fit.
 - Hover tips on the column titles of Restock, the Ledger's By item, Resales and History tabs and the
   profession recipe lists (before or after the AH cut, actual or estimate).
+- Merchant's Hand: Sell's money column reads as a sum (Buyers pay, AH cut, then You get in gold
+  with a line above it); the deposit sits apart. My Auctions no longer shows empty labels with
+  nothing picked, its picked auction's lines have tips, and the bottom's worth says it is at buyout,
+  before the AH cut. Search & Buy's "Mkt" column is now "% of market". Every one of these has a
+  hover tip.
+- Settings: hover tips added to the options that had none (the AH cut, what sales count at, the
+  merchant markers, restock marks, the bank as owned, keeping list items).
 
 ## 0.6.1
 

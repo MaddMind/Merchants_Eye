@@ -270,14 +270,33 @@ local function build(parent)
   local tx = 446
   local div2 = top:CreateTexture(nil, "ARTWORK"); div2:SetColorTexture(CW.C("divider"))
   div2:SetPoint("TOPLEFT", tx - 10, -10); div2:SetSize(1, 148)
+  -- Reads as a sum: the sale, less the AH cut, is what you get (the line that matters, in gold);
+  -- the deposit sits apart, as it comes back when the auction sells. Each line has a hover tip.
   f.sum = {}
-  for i, l in ipairs({ "Total", "AH cut", "You get", "Deposit" }) do
-    local a = text(top); a:SetPoint("TOPLEFT", tx, -10 - (i - 1) * 18); a:SetText(l)
-    local v = text(top, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -10, -10 - (i - 1) * 18); v:SetWidth(84)
+  local SUM = {
+    { "Buyers pay", "The sale before the AH cut: price each times how many." },
+    { "AH cut", "The auction house's share, taken when it sells." },
+    { "You get", "After the AH cut: what reaches your mailbox when everything sells." },
+    { "Deposit", "Paid now, when you post. It comes back if the auction sells; it is lost if the auction expires or you cancel it." },
+  }
+  local y = -10
+  for i, l in ipairs(SUM) do
+    if i == 3 then
+      local rule = top:CreateTexture(nil, "ARTWORK"); rule:SetColorTexture(CW.C("divider"))
+      rule:SetPoint("TOPLEFT", tx, y - 1); rule:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, y - 1); rule:SetHeight(1)
+      y = y - 4
+    elseif i == 4 then y = y - 4 end
+    local a = text(top); a:SetPoint("TOPLEFT", tx, y); a:SetText(l[1])
+    local v = text(top, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -10, y); v:SetWidth(84)
+    if i == 3 then a:SetTextColor(CW.C("gold")) elseif i == 4 then a:SetTextColor(CW.C("tan")) end
+    local hit = CreateFrame("Frame", nil, top)
+    hit:SetPoint("TOPLEFT", a, "TOPLEFT", 0, 2); hit:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, -2)
+    CW.Tip(hit, l[1], l[2])
     f.sum[i] = v
+    y = y - 18
   end
-  f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -84)
-  f.totals:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, -84)
+  f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -92)
+  f.totals:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, -92)
   if f.totals.SetWordWrap then f.totals:SetWordWrap(true) end
   f.post = button(top, "Post", 126, function() Win.Post() end)
   f.post:SetHeight(30); f.post:SetPoint("BOTTOMRIGHT", -10, 10)

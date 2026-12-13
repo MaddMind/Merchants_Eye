@@ -486,8 +486,9 @@ function P.Draw()
   for _, t in ipairs(f.toggles) do t:Refresh() end
 end
 
-local function header(parent, label, col, w, x, justify)
+local function header(parent, label, col, w, x, justify, tip)
   local b = CreateFrame("Button", nil, parent)
+  if tip then ns.Widgets.Tip(b, label, tip .. "|n|cff9d9d9dClick to sort.|r"); b.tipAnchor = "ANCHOR_TOP" end
   b:SetSize(w, 16); b:SetPoint("TOPLEFT", x, 0)
   b.text = W.Text(b, "GameFontNormalSmall", justify); b.text:SetAllPoints(); b.text:SetText(label)
   b:SetScript("OnClick", function()
@@ -574,9 +575,9 @@ local function build(parent)
   f.head = CreateFrame("Frame", nil, rv)
   f.head:SetPoint("TOPLEFT", 0, 0); f.head:SetSize(LIST_W, 16)
   header(f.head, "Name", "name", 400, 20, "LEFT")
-  header(f.head, "Qty", "qty", 60, 424, "RIGHT")
-  header(f.head, "Price", "price", 80, 488, "RIGHT")
-  header(f.head, "Mkt", "pct", 60, 572, "RIGHT")
+  header(f.head, "Qty", "qty", 60, 424, "RIGHT", "How many are for sale.")
+  header(f.head, "Price", "price", 80, 488, "RIGHT", "The cheapest one's buyout, what you would pay.")
+  header(f.head, "% of market", "pct", 76, 556, "RIGHT", "The price against the market's usual price (the median): under 100% is cheaper than usual.")
   f.list = CreateFrame("Frame", nil, rv)
   f.list:SetPoint("TOPLEFT", 0, -18); f.list:SetSize(LIST_W, ROWS * ROW_H)
   f.list:EnableMouseWheel(true)
