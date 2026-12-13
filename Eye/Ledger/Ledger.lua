@@ -308,4 +308,38 @@ function L.History(ledger, since, limit)
   return out
 end
 
+-- The ledger as CSV text (a spreadsheet's import format) from `since` on (nil = all): trades,
+-- auctions that came back, and expenses, oldest first. Money columns are copper. fmt(t) -> the
+-- date text (default ISO "YYYY-MM-DD HH:MM" in local time).
+L.CSV_HEADER = "date,type,where,item,item_id,qty,total_copper,ah_cut_copper,deposit_copper"
+local function csvField(v)
+  v = v == nil and "" or tostring(v)
+  if v:find('[,"\r\n]') then v = '"' .. v:gsub('"', '""') .. '"' end
+  return v
+end
+function L.CSV(ledger, since, fmt)
+  fmt = fmt or function(t) return date and date("%Y-%m-%d %H:%M", t) or tostring(t) end
+  local rows = {}
+  local function add(t, ...) rows[#rows + 1] = { t = t, cells = { fmt(t), ... } } end
+  for _, e in ipairs(ledger and ledger.entries or {}) do
+    if not since or e.t >= since then
+      add(e.t, e.kind, e.src == "ah" and "auction house" or "vendor", e.name, e.id, e.qty, e.total, e.fee or 0, e.deposit or 0)
+    end
+  end
+  for _, f in ipairs(ledger and ledger.failed or {}) do
+    if not since or f.t >= since then add(f.t, f.reason, "auction house", f.name, f.id, f.qty, 0, 0, f.deposit or 0) end
+  end
+  for _, x in ipairs(ledger and ledger.expenses or {}) do
+    if not since or x.t >= since then add(x.t, x.kind, "", L.EXPENSE_TEXT[x.kind] or x.kind, "", "", x.total, 0, 0) end
+  end
+  table.sort(rows, function(a, b) return a.t < b.t end)
+  local out = { L.CSV_HEADER }
+  for _, r in ipairs(rows) do
+    local cells = {}
+    for i = 1, 9 do cells[i] = csvField(r.cells[i]) end
+    out[#out + 1] = table.concat(cells, ",")
+  end
+  return table.concat(out, "\n"), #rows
+end
+
 return L

@@ -313,6 +313,8 @@ local function build()
     frame.restock:Hide()
     frame.reset:ClearAllPoints(); frame.reset:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 5)
   end
+  frame.export = W.Button(frame, "Export CSV", 90, function() LG.Export() end)
+  frame.export:SetPoint("RIGHT", frame.reset, "LEFT", -W.GAP, 0)
   frame.reset:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Reset the ledger", 1, 0.82, 0)
@@ -323,7 +325,7 @@ local function build()
   frame.reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
   frame.sub = W.Text(frame, "GameFontDisableSmall")
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
-  frame.sub:SetPoint("RIGHT", frame.reset, "LEFT", -W.GAP, 0)
+  frame.sub:SetPoint("RIGHT", frame.export, "LEFT", -W.GAP, 0)
   frame.sub:SetText(SUB_TEXT)
   frame:SetScript("OnShow", function() LG.Refresh() end)
 end
@@ -336,6 +338,18 @@ function LG.Show()
 end
 -- Two clicks: the first arms it for 5 seconds, the second wipes the ledger and gold history.
 local resetArmed = false
+-- The period's trades, returned auctions and expenses as CSV, in a window to copy them from.
+-- Returns the text and the row count (for tests).
+function LG.Export()
+  local text, n = ns.Ledger.CSV(ns.db.ledger, since())
+  local p = S().period
+  local what = phraseOf(p)
+  local market = ns.Faction.CurrentKey()
+  W.CopyBox("Ledger export", text, n .. (n == 1 and " row" or " rows") .. " (" .. (p == "all" and "all time" or what:lower())
+    .. (market and (", " .. ns.Faction.Label(market)) or "") .. "). Money is in copper: 10000 is 1g.")
+  return text, n
+end
+
 function LG.Reset()
   if not frame then return end
   if not resetArmed then

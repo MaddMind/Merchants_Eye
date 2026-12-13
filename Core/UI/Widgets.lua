@@ -563,6 +563,53 @@ function W.Edit(parent, w, numeric)
   return e
 end
 
+-- A window with text to copy out of the game (addons can't write files): the text is selected
+-- in a read-only box, ready for Ctrl+C. One shared window; W.CopyBox(title, text, note).
+local copyBox
+function W.CopyBox(title, text, note)
+  if not copyBox then
+    local f = W.Panel("MerchantsEyeCopy", UIParent)
+    f:SetSize(560, 380); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
+    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton"); f:SetClampedToScreen(true)
+    f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeCopy") end
+    f.title = W.Text(f, "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", W.PAD, -W.PAD)
+    f.title:SetTextColor(W.C("title"))
+    f.close = W.CloseButton(f); f.close:SetPoint("TOPRIGHT", -8, -8)
+    f.note = W.Text(f, "GameFontHighlightSmall"); f.note:SetPoint("TOPLEFT", W.PAD, -38); f.note:SetPoint("RIGHT", f, "RIGHT", -W.PAD, 0)
+    local box = W.Box(f)
+    box:SetPoint("TOPLEFT", W.PAD, -58); box:SetPoint("BOTTOMRIGHT", -W.PAD, 42)
+    local sf, content = W.Scroll(box, 6, 6, 26, 6)
+    local e = CreateFrame("EditBox", nil, content)
+    e:SetMultiLine(true); e:SetAutoFocus(false); e:SetFontObject("GameFontHighlightSmall")
+    e.eyeReadOnly = true -- (the UI harness's typing check leaves it out)
+    e:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0); e:SetPoint("RIGHT", content, "RIGHT", 0, 0); e:SetHeight(200)
+    e:SetScript("OnEscapePressed", function() f:Hide() end)
+    -- read-only: typing puts the text back and selects it again
+    e:SetScript("OnTextChanged", function(self, user)
+      if user and f.text and self:GetText() ~= f.text then self:SetText(f.text); self:HighlightText() end
+    end)
+    e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    sf:SetScript("OnMouseDown", function() e:SetFocus() end)
+    f.edit, f.scroll, f.content = e, sf, content
+    f.hint = W.Text(f, "GameFontDisableSmall"); f.hint:SetPoint("BOTTOMLEFT", W.PAD + 2, 16)
+    f.hint:SetText("Press Ctrl+C to copy, then paste into a spreadsheet or a text file.")
+    f.done = W.Button(f, "Close", 80, function() f:Hide() end); f.done:SetPoint("BOTTOMRIGHT", -W.PAD, 10)
+    copyBox = f
+  end
+  local f = copyBox
+  f.text = text or ""
+  f.title:SetText(title or "")
+  f.note:SetText(note or "")
+  local lines = 1
+  for _ in f.text:gmatch("\n") do lines = lines + 1 end
+  f.edit:SetHeight(math.max(200, lines * 14 + 8)); f.content:SetHeight(math.max(200, lines * 14 + 8))
+  f.edit:SetText(f.text)
+  f:Show()
+  f.edit:SetFocus(); f.edit:HighlightText()
+  return f
+end
+
 -- A search box with a grey hint while empty; onChange(text) on every key.
 function W.Search(parent, w, hint, onChange)
   local e = CreateFrame("EditBox", nil, parent)

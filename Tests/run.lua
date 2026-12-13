@@ -769,6 +769,21 @@ do
   local ls = LG.LastSold(led)
   eq(ls[8], 12 * D + 100, "last sale of Ore"); eq(ls[7], nil, "Axe sold without an id: not keyed"); eq(ls[10], 12 * D + 300, "vendor sale counts")
   eq(next(LG.LastSold(nil)), nil, "no ledger")
+  -- CSV export: oldest first, quoted names, copper, returned auctions and expenses included
+  local csvLed = LG.New({})
+  LG.Add(csvLed, { t = 200, kind = "sell", src = "ah", id = 8, name = 'Ore, "rich"', qty = 10, total = 800, fee = 40, deposit = 12 })
+  LG.Add(csvLed, { t = 100, kind = "buy", src = "vendor", id = 7, name = "Axe", qty = 4, total = 400 })
+  LG.AddFailed(csvLed, { t = 300, reason = "expired", name = "Axe", id = 7, qty = 1, deposit = 30 })
+  LG.AddExpense(csvLed, { t = 400, kind = "repair", total = 990 })
+  local csv, rows = LG.CSV(csvLed, nil, function(t) return "T" .. t end)
+  local lines = {}
+  for l in csv:gmatch("[^\n]+") do lines[#lines + 1] = l end
+  eq(rows, 4, "four rows"); eq(lines[1], LG.CSV_HEADER, "header first")
+  eq(lines[2], "T100,buy,vendor,Axe,7,4,400,0,0", "buy row")
+  eq(lines[3], 'T200,sell,auction house,"Ore, ""rich""",8,10,800,40,12', "quoted name with comma and quotes")
+  eq(lines[4], "T300,expired,auction house,Axe,7,1,0,0,30", "returned auction")
+  eq(lines[5], "T400,repair,,Repairs,,,990,0,0", "expense")
+  eq(select(2, LG.CSV(csvLed, 250, function(t) return t end)), 2, "since cuts earlier rows")
 end
 
 
