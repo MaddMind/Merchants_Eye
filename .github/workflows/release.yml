@@ -15,6 +15,12 @@ on:
     branches: [main]
     paths: [CHANGELOG.md]
     tags: ["v*"]
+  # Re-publishes a version that is already tagged (Actions tab or the API), e.g. after a failed upload.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, e.g. v0.5.2"
+        required: true
 jobs:
   version:
     runs-on: ubuntu-latest
@@ -27,6 +33,8 @@ jobs:
           fetch-depth: 0
       - id: v
         run: bash .github/release-version.sh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
   tests:
     needs: version
     if: needs.version.outputs.tag != ''
@@ -49,4 +57,11 @@ jobs:
         run: |
           git tag "${{ needs.version.outputs.tag }}"
           git push origin "${{ needs.version.outputs.tag }}"
-      - uses: BigWigsMods/packager@v2
+      - name: Check out the tag
+        run: git checkout --quiet "${{ needs.version.outputs.tag }}"
+      # The packager skips a branch push whose commit carries a tag ("Found future tag"), expecting
+      # the tag's own push to package it. A tag pushed with GITHUB_TOKEN starts no workflow, so
+      # this run packages it: the packager (BigWigsMods/packager v2, the script its action runs) is
+      # told this is not a branch push.
+      - name: Package and upload
+        run: curl -fsSL https://raw.githubusercontent.com/BigWigsMods/packager/v2/release.sh | GITHUB_EVENT_NAME=release bash
