@@ -101,7 +101,7 @@ local function drawDetail()
   end
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
   local t = sel.totals
-  d.state:SetText(t.points == 0 and dim("Not seen on the AH yet") or (t.points .. " looks on " .. t.dates .. " days"))
+  d.state:SetText(t.points == 0 and dim("Not seen on the AH yet") or (t.points .. (t.points == 1 and " look on " or " looks on ") .. t.dates .. (t.dates == 1 and " day" or " days")))
   local p = sel.peaks
   for i, day in ipairs(sel.days) do
     local row = d.rows[i]

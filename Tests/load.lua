@@ -207,7 +207,7 @@ check(#groups == 1 and groups[1].recipeID == 77 and groups[1].crafts == 5, "add 
 panel.buttons.view.scripts.OnClick()
 local lw = _G.MerchantsEyeList
 check(lw ~= nil and lw.shown, "View list opens the list window")
-check(lw.sub.text == "1 recipe, 1 materials to buy", "list window summary: " .. tostring(lw.sub.text))
+check(lw.sub.text == "1 recipe, 1 material to buy", "list window summary: " .. tostring(lw.sub.text))
 check(plain(lw.total.value.text) == "7s 00c", "estimated total 7 x 1s: " .. tostring(lw.total.value.text))
 check(lw.buyAll.enabled == false, "buying off while the AH is closed")
 -- 10 crafts need 20, own 3, buy 17

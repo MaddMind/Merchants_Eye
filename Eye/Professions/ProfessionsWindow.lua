@@ -257,8 +257,23 @@ local function drawDetail()
   for _, r in ipairs(d.rows) do r:Hide() end
   d.add:SetShown(row ~= nil and #(row and row.recipe.reagents or {}) > 0)
   d.pin:Hide()
+  frame.prof.overview:SetShown(row == nil)
   if not row then
-    d.icon:SetTexture(nil); d.name:SetText(dim("Pick a recipe")); d.colours:SetText(""); d.status:SetText("")
+    d.icon:SetTexture(nil); d.name:SetText(""); d.colours:SetText(""); d.status:SetText("")
+    -- nothing picked: what this list holds, what your materials make, and the best earners
+    local rows, canMake, best = frame.prof.rows or {}, 0, {}
+    for _, r in ipairs(rows) do
+      if (r.make or 0) > 0 then canMake = canMake + 1 end
+      if r.profit and r.profit > 0 then best[#best + 1] = r end
+    end
+    table.sort(best, function(a, b) return a.profit > b.profit end)
+    local top = {}
+    for i = 1, math.min(5, #best) do top[i] = { best[i].recipe.itemID and W.Icon(best[i].recipe.itemID) or nil, recipeName(best[i]), signed(best[i].profit) } end
+    frame.prof.overview:Set({ title = page, cards = {
+        { "Interface\\Icons\\INV_Misc_Note_06", #rows .. (#rows == 1 and " recipe" or " recipes"), "in this list" },
+        { "Interface\\Icons\\INV_Fabric_Linen_01", canMake .. (canMake == 1 and " recipe" or " recipes"), "your materials make now" },
+      }, topTitle = "Most profit a craft", top = top,
+      hint = "Pick a recipe for its costs, colours and where to learn it." })
     return
   end
   local r = row.recipe
@@ -367,6 +382,7 @@ local function drawProfession()
   end
   p.list:SetEmpty(empty)
   p.list:SetRows(shown)
+  p.rows = shown
   drawDetail()
   return shown
 end
@@ -413,6 +429,7 @@ local function buildProfession(parent)
   d.add:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 10, 10)
   d.pin = W.Button(db, "Map pin", 80, function(self) pin(self.place, self.place and self.place.name) end)
   d.pin:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", -10, 10)
+  p.overview = W.Overview(db, 12, 2, 5)
   d.status = W.Text(db, "GameFontHighlightSmall"); d.status:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 36)
   d.status:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   return p
@@ -464,8 +481,8 @@ local function build()
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:SetClampedToScreen(true)
   if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeProfessions") end
-  frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+  frame.close = W.CloseButton(frame)
+  frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
   frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -W.PAD)
   frame.title:SetText("Professions")

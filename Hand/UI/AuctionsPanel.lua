@@ -219,7 +219,6 @@ function P.SetFilter(text)
   filter = text or ""
   offset = 0
   if f and f.search and f.search:GetText() ~= filter then f.search:SetText(filter) end
-  if f and f.hint then f.hint:SetShown(filter == "") end
   P.Draw()
 end
 
@@ -328,11 +327,8 @@ local function build(parent)
     f.shows[t[1]] = b
     tx = tx + 98
   end
-  f.search = W.Edit(f, 150)
+  f.search = CW.Search(f, 150, "Search your auctions", function(t) P.SetFilter(t) end) -- Eye's search box
   f.search:SetPoint("BOTTOMRIGHT", lb, "TOPRIGHT", -4, 4)
-  f.search:SetScript("OnTextChanged", function(self) P.SetFilter(self:GetText()) end)
-  f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  f.hint = W.Text(f.search, "GameFontDisableSmall"); f.hint:SetPoint("LEFT", 2, 0); f.hint:SetText("Search your auctions")
 
   f.heads = {}
   for _, c in ipairs(COLS) do

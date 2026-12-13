@@ -182,6 +182,8 @@ end
 function W.Text(parent, template, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
   fs:SetJustifyH(justify or "LEFT")
+  -- the game's gold label fonts take the theme's accent (Night Slate's amber) outside the default
+  if W.theme ~= "lantern" and template and template:find("^GameFontNormal") then fs:SetTextColor(W.C("gold")) end
   if fs.SetWordWrap then fs:SetWordWrap(false) end
   return fs
 end

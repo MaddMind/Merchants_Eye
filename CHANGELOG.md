@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Polish: with nothing picked, the Ledger's By item, Resales and History, Vendor Flips and each
+  profession's recipe list show an overview (counts and the best earners) instead of an empty
+  "Pick an item" box. Night Slate's gold labels use its amber accent. Hand's My Auctions search
+  box matches Eye's. Small wording fixes ("1 look on 1 day", "1 material to buy").
 - The Ledger has an Export CSV button: the period's purchases, sales, auctions that came back and
   expenses as CSV text, selected in a window ready to copy (Ctrl+C) into a spreadsheet. Money is
   in copper.
