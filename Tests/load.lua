@@ -196,9 +196,12 @@ ns.DetailPanel.SetCrafts(5)
 local function plain(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 check(ns.DetailPanel._rows().fee and tostring(ns.DetailPanel._rows().fee.label.text):find("^AH cut"), "recipe panel says AH cut, as everywhere else: " .. tostring(ns.DetailPanel._rows().fee and ns.DetailPanel._rows().fee.label.text))
 local prow = ns.DetailPanel._rows()
+check(not prow.buyInstead.shown and prow.profit.shown, "recipe panel opens on how the profit adds up")
+ns.DetailPanel.SetView("making")
 check(prow.buyInstead.shown and plain(prow.buyInstead.value.text) == "25s 00c (crafting saves 15s 00c)", "craft or buy row: " .. tostring(prow.buyInstead.value.text))
 check(prow.skill.shown and prow.skill.value.text == "Skill-up likely (yellow)", "skill-up row: " .. tostring(prow.skill.value.text))
 check(prow.canMake.shown and prow.canMake.value.text == "1", "can craft now from 3 owned: " .. tostring(prow.canMake.value.text))
+ns.DetailPanel.SetView("profit")
 check(#ns.Diagnostics.Errors() == 0, "no errors after panel refresh: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.DetailPanel.AddToList()
 local groups = ns.Lists.Groups(ns.db.lists, "Shopping")
@@ -1112,7 +1115,7 @@ do
   check(fdbRow and fdbRow.fdb and fdbRow.id == 5000 and fdbRow.vendor == 18 and fdbRow.x == 0.415,
     "ForeverDB's merchant in this zone, priced from what you recorded elsewhere")
   ns.FlipsWindow.Select(fdbRow)
-  check(fw.detail.warn.text:find("From ForeverDB (not visited)", 1, true) and fw.detail.values[7].text:find("not visited", 1, true),
+  check(fw.detail.warn.text:find("From ForeverDB (not visited)", 1, true) and fw.detail.sum.rows[7].value.text:find("not visited", 1, true),
     "detail marks it as from ForeverDB, not visited: " .. tostring(fw.detail.warn.text))
   check(fw.sub.text:find("and from ForeverDB", 1, true), "footer names ForeverDB: " .. tostring(fw.sub.text))
   ns.MainWindow.Hide(); SlashCmdList.MERCHANTSEYE("flips")

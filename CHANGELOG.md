@@ -1,5 +1,15 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Clearer at a glance, starting with the recipe panel and Vendor Flips (the Ledger Summary's approach
+  carried further). The recipe panel's Profit box opens on how the profit adds up: the sale before
+  the AH cut, the cut, the materials, then the profit after the cut. Sales pace, margin and buying
+  it instead are one click away on its Selling tab; what you can craft, levelling and the AH/vendor
+  split of the materials on Making. A picked vendor flip leads with its profit each (after the AH
+  cut), then the sum that makes it, then the rest under "Good to know". Every line has a hover tip,
+  and so do Vendor Flips' column titles.
+
 ## 0.6.1
 
 - The Ledger's Summary is easier to read. The top reads left to right as Sales (before the AH cut),

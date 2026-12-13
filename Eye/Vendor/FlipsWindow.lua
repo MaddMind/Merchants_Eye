@@ -50,21 +50,23 @@ local COLUMNS = {
     sort = function(r) return (r.merchant or ""):lower() end },
   { key = "zone", label = "Zone", width = 90, fit = true, text = function(r) return r.zone and ("|cffaaaaaa" .. r.zone .. "|r") or dim("unknown") end,
     sort = function(r) return (r.zone or "~"):lower() end },
-  { key = "profit", label = "Profit each", width = 70, justify = "RIGHT", text = function(r) return tint("+", C.good) .. money(r.profit) end,
+  { key = "profit", label = "Profit each", width = 70, justify = "RIGHT",
+    tip = "What one flip leaves you: the AH sale after the AH cut, less the vendor price. An estimate from today's AH prices.", text = function(r) return tint("+", C.good) .. money(r.profit) end,
     sort = function(r) return r.profit end },
-  { key = "pace", label = "Sells/day", width = 50, justify = "RIGHT", text = function(r) return pace(r.perDay) end,
+  { key = "pace", label = "Sells/day", width = 50, justify = "RIGHT",
+    tip = "About how many sell on the AH a day (estimated from the AH's own sales data).", text = function(r) return pace(r.perDay) end,
     sort = function(r) return r.perDay or -1 end },
-  { key = "stock", label = "Stock", width = 50, text = stockText, sort = function(r) return r.limited and (r.stock or 1) or 1e9 end },
+  { key = "stock", label = "Stock", width = 50,
+    tip = "Limited stock: how many the merchant had when you were last there. Blank: it never runs out.", text = stockText, sort = function(r) return r.limited and (r.stock or 1) or 1e9 end },
 }
 
 local function drawDetail()
   local dd = frame.detail
   local r = sel
-  for _, v in ipairs(dd.values) do v:SetText("") end
-  for _, l in ipairs(dd.labels) do l:SetShown(r ~= nil) end
+  dd.head:SetShown(r ~= nil)
+  if not r then dd.sum:Hide() end
   if dd.pin then dd.pin:SetShown(r ~= nil and r.map ~= nil and r.x ~= nil) end
   frame.overview:SetShown(r == nil)
-  dd.help:SetShown(r ~= nil)
   if not r then
     dd.icon:SetTexture(nil); dd.name:SetText(""); dd.merchant:SetText(""); dd.where:SetText(""); dd.warn:SetText("")
     -- nothing picked: the flips in this list at a glance and the best of them
@@ -89,10 +91,22 @@ local function drawDetail()
   W.Fit(dd.name, W.Quality(name(r), quality(r.id)))
   W.Fit(dd.merchant, r.merchant or "?")
   W.Fit(dd.where, ns.VendorFlips.Place(r) or dim("Place not known"))
-  dd.labels[5]:SetText("Profit for " .. r.qty)
-  local vals = { money(r.vendor), money(r.sale), money(r.fee), tint(plus(r.profit), C.good), tint(plus(r.value), C.good),
-    r.perDay and pace(r.perDay) or dim("not known"), r.seen and ns.Freshness.Age(r.seen, time()) or dim("not visited") }
-  for i, v in ipairs(dd.values) do v:SetText(vals[i] or "") end
+  -- The answer first (profit each, after the cut), then how it adds up, then the rest.
+  local function neg(v) return "-" .. money(v) end
+  dd.head:Set("Interface\\Icons\\INV_Misc_Coin_02", tint(plus(r.profit), C.good) .. " each",
+    "profit, after the AH cut", nil, nil, nil,
+    "What one flip leaves you: the AH sale after its cut, less what the merchant charges. "
+      .. (r.qty > 1 and ("For " .. r.qty .. ": about a day's sales" .. (r.limited and ", or what the merchant had" or "") .. ".") or ""))
+  dd.sum:Set({
+    { "AH sale, before the cut", money(r.sale), "What one is likely to sell for, before the AH cut: today's lowest price, held to the usual price when a spike or a thin market makes it look higher." },
+    { "AH cut", neg(r.fee), "The auction house's share of the sale." },
+    { "Merchant's price", neg(r.vendor), "What the merchant charges for one." },
+    { "Profit each", tint(plus(r.profit), C.good), "Sale after the AH cut, less the merchant's price. An estimate: the AH price can move before you sell.", sum = true },
+    { head = "Good to know" },
+    { "Profit for " .. r.qty, tint(plus(r.value), C.good), "Profit each times how many to buy: about a day's sales, no more than the merchant had in stock.", quiet = true },
+    { "Sells a day", r.perDay and pace(r.perDay) or dim("not known"), "About how many sell on the AH a day.", quiet = true },
+    { "Last visited", r.seen and ns.Freshness.Age(r.seen, time()) or dim("not visited"), "When you last opened this merchant's window. Stock and price are as you saw them then.", quiet = true },
+  }, 12, -142, 12)
   local warns = ns.VendorFlips.Warnings(r, money)
   for i, w in ipairs(warns) do warns[i] = tint(w, C.warn) end
   if r.fdb then
@@ -224,21 +238,18 @@ local function build()
   dd.name = W.Text(db, "GameFontNormalLarge"); dd.name:SetPoint("TOPLEFT", 52, -12); dd.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   dd.merchant = W.Text(db, "GameFontHighlight"); dd.merchant:SetPoint("TOPLEFT", 12, -56); dd.merchant:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   dd.where = W.Text(db, "GameFontDisableSmall"); dd.where:SetPoint("TOPLEFT", 12, -74); dd.where:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-  for i, l in ipairs({ "Vendor price", "Sells on the AH for", "AH cut", "Profit each", "Profit for 1", "Sells a day", "Last visited" }) do
-    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -98 - (i - 1) * 20); a:SetText(l)
-    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -98 - (i - 1) * 20); v:SetWidth(110)
-    dd.labels[i], dd.values[i] = a, v
-  end
-  dd.warn = W.Text(db); dd.warn:SetPoint("TOPLEFT", 12, -246); dd.warn:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  -- Picked: the profit each as a headline card, how it adds up, then the rest (W.SumRows).
+  dd.head = W.Card(db, nil, 40)
+  dd.head:SetPoint("TOPLEFT", 10, -92); dd.head:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  dd.head.icon:SetSize(26, 26); dd.head.value:SetFontObject("GameFontHighlight")
+  dd.sum = W.SumRows(db, 8, 1)
+  dd.warn = W.Text(db); dd.warn:SetPoint("BOTTOMLEFT", 12, 44); dd.warn:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if dd.warn.SetWordWrap then dd.warn:SetWordWrap(true) end
-  dd.warn:SetJustifyV("TOP")
+  dd.warn:SetJustifyV("BOTTOM")
   if FW.CanPin() then
     dd.pin = W.Button(db, "Set map pin", 150, function() FW.Pin() end)
     dd.pin:SetPoint("BOTTOMLEFT", 12, 12); dd.pin:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   end
-  dd.help = W.Text(db, "GameFontDisableSmall"); dd.help:SetPoint("BOTTOMLEFT", 12, dd.pin and 44 or 12); dd.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-  if dd.help.SetWordWrap then dd.help:SetWordWrap(true) end
-  dd.help:SetText("Merchants show up here once you have visited them: open a merchant's window and Eye saves what it sells and where it stands.")
   frame.overview = W.Overview(db, 12, 2, 5)
 
   frame.sub = W.Text(frame, "GameFontDisableSmall")
