@@ -4,7 +4,7 @@ local _, ns = ...
 local Config = {}
 ns.Config = Config
 
-Config.SCHEMA = 4
+Config.SCHEMA = 5
 
 -- Account-wide defaults, grouped by settings section so each can be reset on its own (Config.Reset).
 Config.DEFAULTS = {
@@ -29,7 +29,7 @@ Config.DEFAULTS = {
   -- limit = most gold to spend up front in copper (0 = none), overtime = Working Overtime rank 0-5.
   planner = { objective = "cost", limit = 0, overtime = 0 },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true, openWithAH = true },
-  appearance = { opacity = 1, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },
+  appearance = { theme = "lantern", opacity = 1, panelWidth = 340, panelCollapsed = false, panelOffset = 0 },
   tooltip = {
     enabled = true,
     detailKey = "shift",   -- shift, alt, ctrl, always or never
@@ -95,6 +95,12 @@ Config.MIGRATIONS = {
     for _, set in pairs(type(db.byMarket) == "table" and db.byMarket or {}) do
       if type(set) == "table" and type(set.scan) == "table" then set.scan.under = nil end
     end
+    return db
+  end,
+  -- 5: the restyled recipe panel is wider so material names fit beside the count columns.
+  [4] = function(db)
+    local a = type(db.settings) == "table" and db.settings.appearance
+    if type(a) == "table" and a.panelWidth == 300 then a.panelWidth = 340 end
     return db
   end,
 }

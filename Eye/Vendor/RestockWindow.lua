@@ -161,7 +161,7 @@ local function build()
     local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 22); v:SetWidth(130)
     dd.values[i] = v; dd.labels[i] = a
   end
-  dd.target = CreateFrame("EditBox", nil, db, "InputBoxTemplate")
+  dd.target = W.Edit(db)
   dd.target:SetSize(46, 20); dd.target:SetAutoFocus(false); dd.target:SetNumeric(true); dd.target:SetJustifyH("CENTER")
   dd.target:SetPoint("TOPRIGHT", db, "TOPRIGHT", -12, -78)
   dd.target:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)

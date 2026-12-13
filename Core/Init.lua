@@ -14,6 +14,8 @@ ns.On("ADDON_LOADED", function(_, loaded)
   if loaded ~= addonName then return end
   MerchantsEyeDB = ns.Config.Load(MerchantsEyeDB)
   ns.db = MerchantsEyeDB
+  -- Every window is built in the saved theme (Core/UI/Widgets.lua), so it is set before any is.
+  ns.Widgets.UseTheme(ns.db.settings.appearance.theme)
   -- This realm and faction's ledger, gold log and version prices (the faction is usually known by now).
   if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
   -- Version prices keep suffix names once, not a full name per entry (older entries are slimmed here).

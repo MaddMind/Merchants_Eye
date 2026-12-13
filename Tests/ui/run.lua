@@ -9,7 +9,9 @@
 local M = dofile("Tests/ui/wow.lua")
 local D = dofile("Tests/ui/data.lua")
 local strict = arg and arg[1] == "--strict"
-local OUT = "Tests/ui/out/"
+-- EYE_THEME=slate draws every screen in that theme, into Tests/ui/out/slate/.
+local THEME = os.getenv("EYE_THEME")
+local OUT = "Tests/ui/out/" .. (THEME and THEME ~= "" and THEME ~= "lantern" and (THEME .. "/") or "")
 os.execute("mkdir -p " .. OUT)
 
 -- Globals the addon reads --------------------------------------------------------------------
@@ -119,7 +121,9 @@ local ns = {}
 for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
   if not line:match("^##") and line:match("%.lua$") then assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns) end
 end
+if THEME and THEME ~= "" then MerchantsEyeDB = { settings = { appearance = { theme = THEME } } } end
 M.FireEvent("ADDON_LOADED", "MerchantsEye")
+assert(not THEME or THEME == "" or ns.Widgets.theme == THEME, "unknown theme " .. tostring(THEME))
 M.FireEvent("PLAYER_LOGIN")
 M.Settle()
 

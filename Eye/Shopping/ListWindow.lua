@@ -182,7 +182,7 @@ local function buildPopup()
   popup:SetMovable(true); popup:EnableMouse(true); popup:RegisterForDrag("LeftButton")
   popup:SetScript("OnDragStart", function(self) self:StartMoving() end)
   popup:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-  popup:SetBackdropBorderColor(0.83, 0.63, 0.09, 1)
+  popup:SetBackdropBorderColor(W.C("frame"))
   popup:Hide()
   popup.title = W.Text(popup, "GameFontNormal", "CENTER")
   popup.title:SetPoint("TOP", popup, "TOP", 0, -W.PAD)
@@ -316,7 +316,7 @@ local function headRow(i)
   h.buy:SetHeight(20)
   h.buy:SetPoint("RIGHT", h, "RIGHT", -(COLS.x + W.GAP), 0)
   h.buy:SetScript("OnClick", function() LW.BuyItems(h.ids or {}) end)
-  h.crafts = CreateFrame("EditBox", nil, h, "InputBoxTemplate")
+  h.crafts = W.Edit(h)
   h.crafts:SetSize(40, 18); h.crafts:SetAutoFocus(false); h.crafts:SetNumeric(true); h.crafts:SetJustifyH("CENTER")
   h.crafts:SetPoint("RIGHT", h.buy, "LEFT", -8, 0)
   h.crafts:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -339,7 +339,7 @@ local function headRow(i)
   h.label = W.Text(h, "GameFontHighlightSmall", "RIGHT"); h.label:SetText("Crafts")
   h.label:SetPoint("RIGHT", h.crafts, "LEFT", -6, 0)
   -- A recipe is a band across the list, with the item it makes, like Hand's grouped lists.
-  h.band = h:CreateTexture(nil, "BACKGROUND"); h.band:SetAllPoints(); h.band:SetColorTexture(1, 0.82, 0, 0.07)
+  h.band = h:CreateTexture(nil, "BACKGROUND"); h.band:SetAllPoints(); h.band:SetColorTexture(W.C("band"))
   h.icon = h:CreateTexture(nil, "ARTWORK"); h.icon:SetSize(ICON + 2, ICON + 2); h.icon:SetPoint("LEFT", h, "LEFT", 2, 0)
   h.name = W.Text(h, "GameFontNormal", "LEFT")
   h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
@@ -369,7 +369,7 @@ local function matRow(i)
   r.cost:SetPoint("RIGHT", r.buy, "LEFT", -W.GAP, 0)
   r.qtyText = W.Text(r, nil, "RIGHT"); r.qtyText:SetWidth(COLS.qty)
   r.qtyText:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP, 0)
-  r.qty = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
+  r.qty = W.Edit(r)
   r.qty:SetSize(COLS.qty - 6, 16); r.qty:SetAutoFocus(false); r.qty:SetNumeric(true); r.qty:SetJustifyH("RIGHT")
   r.qty:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP - 2, 0)
   r.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -662,7 +662,7 @@ local function refresh()
       end
       local notes = {}
       if row.crafting then
-        r.qtyText:SetText(row.make); r.qtyText:SetTextColor(1, 0.82, 0)
+        r.qtyText:SetText(row.make); r.qtyText:SetTextColor(W.C("gold"))
       end
       if not row.loose then notes[#notes + 1] = "Need " .. row.need .. ", have " .. row.owned .. " counted here" end
       if row.crafting then
@@ -674,7 +674,7 @@ local function refresh()
       end
       if (mailMap[row.id] or 0) > 0 then notes[#notes + 1] = mailMap[row.id] .. " bought and waiting in your mailbox" end
       if row.crafting then
-        r.cost:SetText("craft"); r.cost:SetTextColor(1, 0.82, 0)
+        r.cost:SetText("craft"); r.cost:SetTextColor(W.C("gold"))
       elseif row.vendor and row.buy > 0 then
         -- bought at a vendor: its price is shown, outside the auction house total
         local p = ns.Vendor.Price(row.id)

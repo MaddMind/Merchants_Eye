@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- New Theme setting (Settings > Appearance): Lantern Market, the warm gold look, stays the
+  default, and Night Slate is a dark mode with flat charcoal panels and an amber accent. A theme
+  change shows after a /reload.
+- The recipe panel beside the game's profession window has the same look as the main window now:
+  title bar with the Eye emblem, settings and close buttons, the recipe with its icon, and boxed
+  Profit and Material shopping sections with item icons. It is a little wider so material names
+  fit beside the Need, Own, Buy and Cost columns.
+- Text boxes (search, counts, settings numbers) are drawn in the window's own style instead of the
+  game's plain box.
 - Selling a bagful at once (a junk seller addon, or quick right-clicks) when a merchant refuses
   one item no longer flags the wrong item as unsellable or takes back the wrong sale. Eye now
   flags only the item still left in your bags, and says so instead when it can't tell.

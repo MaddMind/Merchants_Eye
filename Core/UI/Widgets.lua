@@ -11,12 +11,84 @@ W.GAP = 4       -- gap between columns
 -- Merchant's Eye's own look (art in Media/UI, painted by Tools/art/make_art.py): warm dark
 -- panels with thin rounded gold-brown edges, gold headings and soft fades. ------------------------
 W.MEDIA = "Interface\\AddOns\\MerchantsEye\\Media\\UI\\"
-W.BG = { 0.067, 0.059, 0.051 }      -- window background
-W.BOX = { 0.098, 0.087, 0.075 }     -- a box inside a window
-W.EDGE_C = { 0.36, 0.29, 0.19 }     -- a box's edge
-W.FRAME_C = { 0.62, 0.48, 0.26 }    -- a window's edge
-W.GOLD = { 1, 0.82, 0.38 }          -- headings, the picked tab
-W.TAN = { 0.74, 0.67, 0.55 }        -- quiet labels
+
+-- Themes (Settings > Appearance > Theme, after /reload): every colour Eye's and Hand's windows
+-- draw with comes from the active one, W.T, so a window never picks its own. Each entry is
+-- { r, g, b [, a] }. "lantern" (Lantern Market, the default) is the warm dark look with gold
+-- edges and the painted banner; "slate" (Night Slate, the dark mode) is flat charcoal with thin
+-- grey edges and one amber accent.
+local function hex(h, a)
+  return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255, a }
+end
+W.THEMES = {
+  lantern = {
+    label = "Lantern Market", banner = true,
+    bg = { 0.067, 0.059, 0.051 },        -- window background
+    box = { 0.098, 0.087, 0.075 },       -- a box inside a window
+    edge = { 0.36, 0.29, 0.19 },         -- a box's edge
+    frame = { 0.62, 0.48, 0.26 },        -- a window's edge
+    gold = { 1, 0.82, 0.38 },            -- headings, column titles, the picked tab's text
+    tan = { 0.74, 0.67, 0.55 },          -- quiet labels
+    shine = { 1, 0.78, 0.4, 0.05 },      -- the soft light along a window's top
+    tabOff = { 0.085, 0.077, 0.066 }, tabOffEdge = { 0.36, 0.28, 0.16 },
+    tabOn = { 0.21, 0.15, 0.08 }, tabOnEdge = { 0.95, 0.76, 0.38 }, tabOnText = { 1, 0.86, 0.45 },
+    tabShine = { 1, 0.78, 0.35, 0.22 }, tabGlow = { 1, 0.8, 0.4, 0.9 }, tabHover = { 1, 0.85, 0.5, 0.07 },
+    button = { 0.16, 0.115, 0.065 }, buttonEdge = { 0.7, 0.54, 0.28 }, buttonEdgeOff = { 0.35, 0.3, 0.24 },
+    buttonShine = { 1, 0.82, 0.45, 0.14 }, hover = { 1, 0.85, 0.5, 0.12 },
+    iconButton = { 0.13, 0.1, 0.065, 0.92 }, iconEdge = { 0.75, 0.58, 0.3 }, glyph = { 1, 0.82, 0.42 },
+    rule = { 0.85, 0.62, 0.25, 0.7 }, divider = { 0.8, 0.6, 0.3, 0.55 },
+    card = { 0.12, 0.105, 0.088 }, cardEdge = { 0.42, 0.33, 0.2 }, cardShine = { 1, 0.8, 0.45, 0.06 },
+    ring = { 0.8, 0.62, 0.3 }, cardHover = { 1, 0.85, 0.5, 0.05 },
+    input = { 0.04, 0.035, 0.03 }, inputEdge = { 0.42, 0.33, 0.2 }, inputFocus = { 0.9, 0.72, 0.38 },
+    glass = { 0.85, 0.7, 0.45 },
+    arrow = { 1, 0.82, 0.4 }, headHover = { 1, 0.85, 0.5, 0.06 },
+    track = { 1, 0.9, 0.7, 0.06 }, thumb = { 0.85, 0.66, 0.32, 0.75 }, thumbHover = { 1, 0.9, 0.6, 0.3 },
+    stripe = { 1, 0.9, 0.75, 0.035 }, pick = { 1, 0.75, 0.3, 0.3 }, pickBar = { 1, 0.8, 0.35 },
+    rowHover = { 1, 0.88, 0.6, 0.07 },
+    title = { 1, 0.84, 0.45 }, titleFont = "GameFontNormalHuge", subtitle = { 0.85, 0.72, 0.5 },
+    emblemGlow = { 1, 0.7, 0.3, 0.55 }, band = { 1, 0.82, 0, 0.07 }, chartGrid = { 1, 1, 1, 0.12 },
+  },
+  slate = {
+    label = "Night Slate (dark mode)", banner = false,
+    bg = hex("14171c"), box = hex("191d23"), edge = hex("2a3039"), frame = hex("343b46"),
+    gold = hex("e8a33d"), tan = hex("8a93a1"),
+    shine = { 1, 1, 1, 0 },
+    tabOff = hex("14171c"), tabOffEdge = hex("2a3039"),
+    tabOn = hex("191d23"), tabOnEdge = hex("343b46"), tabOnText = hex("f1f3f6"),
+    tabShine = { 1, 1, 1, 0 }, tabGlow = hex("e8a33d", 1), tabHover = { 1, 1, 1, 0.05 },
+    button = hex("222831"), buttonEdge = hex("343b46"), buttonEdgeOff = hex("2a3039"),
+    buttonShine = { 1, 1, 1, 0 }, hover = { 1, 1, 1, 0.07 },
+    iconButton = hex("222831"), iconEdge = hex("343b46"), glyph = hex("dfe3ea"),
+    rule = hex("2a3039", 1), divider = hex("343b46", 1),
+    card = hex("1d2229"), cardEdge = hex("2a3039"), cardShine = { 1, 1, 1, 0 },
+    ring = hex("343b46"), cardHover = { 1, 1, 1, 0.04 },
+    input = hex("101318"), inputEdge = hex("343b46"), inputFocus = hex("e8a33d"),
+    glass = hex("8a93a1"),
+    arrow = hex("e8a33d"), headHover = { 1, 1, 1, 0.05 },
+    track = { 1, 1, 1, 0.05 }, thumb = hex("4a525e", 0.9), thumbHover = { 1, 1, 1, 0.2 },
+    stripe = { 1, 1, 1, 0.025 }, pick = hex("e8a33d", 0.2), pickBar = hex("e8a33d"),
+    rowHover = { 1, 1, 1, 0.05 },
+    title = hex("f1f3f6"), titleFont = "GameFontHighlightLarge", subtitle = hex("8a93a1"),
+    emblemGlow = { 1, 1, 1, 0 }, band = hex("e8a33d", 0.07), chartGrid = { 1, 1, 1, 0.08 },
+  },
+}
+W.THEME_ORDER = { "lantern", "slate" }
+
+-- r, g, b, a of the active theme's colour `role` (a overrides its alpha when given).
+function W.C(role, a)
+  local c = W.T[role]
+  return c[1], c[2], c[3], a or c[4] or 1
+end
+
+-- Makes `name` the active theme (unknown names fall back to the default). Windows are built
+-- with it, so a change shows after /reload. W.BG, W.BOX, W.EDGE_C, W.FRAME_C, W.GOLD and W.TAN
+-- name its main colours for the windows that tint their own pieces.
+function W.UseTheme(name)
+  W.theme = W.THEMES[name] and name or "lantern"
+  W.T = W.THEMES[W.theme]
+  W.BG, W.BOX, W.EDGE_C, W.FRAME_C, W.GOLD, W.TAN = W.T.bg, W.T.box, W.T.edge, W.T.frame, W.T.gold, W.T.tan
+end
+W.UseTheme("lantern")
 
 -- Nine textures that draw `file` (a square with `corner`-pixel corners in a `size`-pixel file)
 -- around `owner`'s edges at any size. openBottom leaves the bottom row out (a tab's plate).
@@ -95,7 +167,7 @@ function W.Panel(name, parent)
   W.Skin(f, { c[1], c[2], c[3], ns.db.settings.appearance.opacity or 1 }, W.FRAME_C)
   f.shine = W.FadeTex(f, "BACKGROUND", "fade", "down")
   f.shine:SetPoint("TOPLEFT", 3, -3); f.shine:SetPoint("TOPRIGHT", -3, -3); f.shine:SetHeight(60)
-  f.shine:SetVertexColor(1, 0.78, 0.4, 0.05)
+  f.shine:SetVertexColor(W.C("shine"))
   return f
 end
 
@@ -128,14 +200,15 @@ end
 
 -- Lays out children top to bottom inside parent at full width; hidden children take no space.
 -- items: array of frames, each with a height (or .stackHeight). Returns the total height.
-function W.Stack(parent, items, top, spacing)
+-- inset: room left on both sides (inside a box).
+function W.Stack(parent, items, top, spacing, inset)
   local y = top or 0
-  spacing = spacing or 0
+  spacing, inset = spacing or 0, inset or 0
   for _, item in ipairs(items) do
     if item:IsShown() then
       item:ClearAllPoints()
-      item:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
-      item:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -y)
+      item:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -y)
+      item:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -inset, -y)
       y = y + (item.stackHeight or item:GetHeight()) + spacing
     end
   end
@@ -147,10 +220,10 @@ end
 function W.Button(parent, text, width, onClick)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(width, 22)
-  W.Skin(b, { 0.16, 0.115, 0.065, 1 }, { 0.7, 0.54, 0.28 })
+  W.Skin(b, W.T.button, W.T.buttonEdge)
   b.shine = W.FadeTex(b, "BACKGROUND", "fade", "down")
   b.shine:SetPoint("TOPLEFT", 2, -2); b.shine:SetPoint("TOPRIGHT", -2, -2); b.shine:SetHeight(11)
-  b.shine:SetVertexColor(1, 0.82, 0.45, 0.14)
+  b.shine:SetVertexColor(W.C("buttonShine"))
   local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   fs:SetPoint("CENTER", 0, 0)
   if b.SetFontString then b:SetFontString(fs) end
@@ -159,10 +232,10 @@ function W.Button(parent, text, width, onClick)
     b:SetDisabledFontObject("GameFontDisableSmall")
   end
   b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 2, -2); b.hl:SetPoint("BOTTOMRIGHT", -2, 2)
-  b.hl:SetColorTexture(1, 0.85, 0.5, 0.12)
+  b.hl:SetColorTexture(W.C("hover"))
   b.eyeButton = true
   local function look(on)
-    b:SetBackdropBorderColor(on and 0.7 or 0.35, on and 0.54 or 0.3, on and 0.28 or 0.24, 1)
+    b:SetBackdropBorderColor(W.C(on and "buttonEdge" or "buttonEdgeOff"))
     b.shine:SetShown(on)
   end
   b:SetScript("OnEnable", function() look(true) end)
@@ -216,13 +289,13 @@ function W.Tab(parent, label, w, onClick, bg, icon)
   bg = bg or W.BG
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(w, 26)
-  W.Skin(b, { 0.085, 0.077, 0.066 }, { 0.36, 0.28, 0.16 }, true)
+  W.Skin(b, W.T.tabOff, W.T.tabOffEdge, true)
   b.shine = W.FadeTex(b, "BACKGROUND", "fade", "down")
   b.shine:SetPoint("TOPLEFT", 2, -2); b.shine:SetPoint("TOPRIGHT", -2, -2); b.shine:SetHeight(18)
-  b.shine:SetVertexColor(1, 0.78, 0.35, 0.22)
+  b.shine:SetVertexColor(W.C("tabShine"))
   b.glow = W.FadeTex(b, "ARTWORK", "line")
   b.glow:SetPoint("BOTTOMLEFT", 8, 3); b.glow:SetPoint("BOTTOMRIGHT", -8, 3); b.glow:SetHeight(2)
-  b.glow:SetVertexColor(1, 0.8, 0.4, 0.9)
+  b.glow:SetVertexColor(W.C("tabGlow"))
   b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   if b.SetFontString then b:SetFontString(b.label) end
   if icon then
@@ -243,7 +316,7 @@ function W.Tab(parent, label, w, onClick, bg, icon)
   function b:SetText(t) if setText then setText(self, t) else self.label:SetText(t) end; self:Place() end
   b:SetText(label)
   b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 3, -3); b.hl:SetPoint("BOTTOMRIGHT", -3, 0)
-  b.hl:SetColorTexture(1, 0.85, 0.5, 0.07)
+  b.hl:SetColorTexture(W.C("tabHover"))
   b.join = b:CreateTexture(nil, "OVERLAY")
   b.join:SetPoint("BOTTOMLEFT", 1, -4); b.join:SetPoint("BOTTOMRIGHT", -1, -4); b.join:SetHeight(5)
   b.join:SetColorTexture(bg[1], bg[2], bg[3], 1)
@@ -251,10 +324,10 @@ function W.Tab(parent, label, w, onClick, bg, icon)
   function b:SetSelected(on)
     self.selected = on and true or false
     if on then
-      self:SetBackdropColor(0.21, 0.15, 0.08, 1); self:SetBackdropBorderColor(0.95, 0.76, 0.38, 1)
-      self.label:SetTextColor(1, 0.86, 0.45)
+      self:SetBackdropColor(W.C("tabOn")); self:SetBackdropBorderColor(W.C("tabOnEdge"))
+      self.label:SetTextColor(W.C("tabOnText"))
     else
-      self:SetBackdropColor(0.085, 0.077, 0.066, 1); self:SetBackdropBorderColor(0.36, 0.28, 0.16, 1)
+      self:SetBackdropColor(W.C("tabOff")); self:SetBackdropBorderColor(W.C("tabOffEdge"))
       self.label:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
     end
     if self.icon then
@@ -285,7 +358,7 @@ function W.Heading(parent, text)
   h.text:SetPoint("TOPLEFT", 0, -3); h.text:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   h.line = W.FadeTex(h, "ARTWORK", "fade")
   h.line:SetPoint("TOPLEFT", h.text, "TOPRIGHT", 8, -7); h.line:SetPoint("TOPRIGHT", h, "TOPRIGHT", 0, -10); h.line:SetHeight(1)
-  h.line:SetVertexColor(0.85, 0.62, 0.25, 0.7)
+  h.line:SetVertexColor(W.C("rule"))
   function h:SetText(t) self.text:SetText(t) end
   h:SetText(text or "")
   return h
@@ -297,7 +370,7 @@ end
 function W.Rule(p, fs, y, inset)
   local t = W.FadeTex(p, "ARTWORK", "fade")
   t:SetPoint("TOPLEFT", fs, "TOPRIGHT", 8, -7); t:SetPoint("TOPRIGHT", p, "TOPRIGHT", -(inset or 10), (y or 0) - 7); t:SetHeight(1)
-  t:SetVertexColor(0.85, 0.62, 0.25, 0.7)
+  t:SetVertexColor(W.C("rule"))
   fs:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   return t
 end
@@ -305,7 +378,7 @@ end
 -- A thin divider line that is brightest in the middle.
 function W.Divider(parent)
   local t = W.FadeTex(parent, "ARTWORK", "line")
-  t:SetHeight(1); t:SetVertexColor(0.8, 0.6, 0.3, 0.55)
+  t:SetHeight(1); t:SetVertexColor(W.C("divider"))
   return t
 end
 
@@ -324,22 +397,22 @@ end
 function W.Card(parent, w, h)
   local c = CreateFrame("Button", nil, parent)
   c:SetSize(w or 180, h or 46)
-  W.Skin(c, { 0.12, 0.105, 0.088 }, { 0.42, 0.33, 0.2 })
+  W.Skin(c, W.T.card, W.T.cardEdge)
   c.shine = W.FadeTex(c, "BACKGROUND", "fade", "down")
   c.shine:SetPoint("TOPLEFT", 2, -2); c.shine:SetPoint("TOPRIGHT", -2, -2); c.shine:SetHeight(20)
-  c.shine:SetVertexColor(1, 0.8, 0.45, 0.06)
+  c.shine:SetVertexColor(W.C("cardShine"))
   c.icon = c:CreateTexture(nil, "ARTWORK")
   c.icon:SetSize(30, 30); c.icon:SetPoint("LEFT", 8, 0); c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   c.ring = c:CreateTexture(nil, "OVERLAY")
   c.ring:SetTexture(W.MEDIA .. "edge"); c.ring:SetPoint("TOPLEFT", c.icon, -2, 2); c.ring:SetPoint("BOTTOMRIGHT", c.icon, 2, -2)
-  c.ring:SetVertexColor(0.8, 0.62, 0.3, 1)
+  c.ring:SetVertexColor(W.C("ring"))
   c.value = W.Text(c, "GameFontHighlightLarge")
   c.value:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 8, 1); c.value:SetPoint("RIGHT", c, "RIGHT", -8, 0)
   c.caption = W.Text(c, "GameFontDisableSmall")
   c.caption:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 8, 1); c.caption:SetPoint("RIGHT", c, "RIGHT", -8, 0)
   c.caption:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
   c.hl = c:CreateTexture(nil, "HIGHLIGHT"); c.hl:SetPoint("TOPLEFT", 2, -2); c.hl:SetPoint("BOTTOMRIGHT", -2, 2)
-  c.hl:SetColorTexture(1, 0.85, 0.5, 0.05)
+  c.hl:SetColorTexture(W.C("cardHover"))
   function c:Set(icon, value, caption, r, g, b)
     self.icon:SetTexture(icon)
     self.value:SetText(value or ""); self.value:SetTextColor(r or 1, g or 1, b or 1)
@@ -407,12 +480,12 @@ function W.IconButton(parent, glyph, tip, onClick, size)
   size = size or 24
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(size, size)
-  W.Skin(b, { 0.13, 0.1, 0.065, 0.92 }, { 0.75, 0.58, 0.3 })
+  W.Skin(b, W.T.iconButton, W.T.iconEdge)
   b.glyph = b:CreateTexture(nil, "ARTWORK")
   b.glyph:SetTexture(glyph); b.glyph:SetSize(size - 10, size - 10); b.glyph:SetPoint("CENTER")
-  b.glyph:SetVertexColor(1, 0.82, 0.42)
+  b.glyph:SetVertexColor(W.C("glyph"))
   b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 2, -2); b.hl:SetPoint("BOTTOMRIGHT", -2, 2)
-  b.hl:SetColorTexture(1, 0.85, 0.5, 0.12)
+  b.hl:SetColorTexture(W.C("hover"))
   b.eyeButton = true
   b:SetScript("OnClick", onClick)
   b:SetScript("OnEnter", function(self)
@@ -422,19 +495,37 @@ function W.IconButton(parent, glyph, tip, onClick, size)
   return b
 end
 
+-- A text box in the theme's style (in place of the game's InputBoxTemplate): a dark inset with
+-- the box edge, lit while typing. Escape and Enter leave it. numeric = digits only.
+function W.Edit(parent, w, numeric)
+  local e = CreateFrame("EditBox", nil, parent)
+  e:SetSize(w or 60, 20); e:SetAutoFocus(false)
+  W.Skin(e, W.T.input, W.T.inputEdge)
+  e:SetFontObject("GameFontHighlight")
+  if e.SetTextInsets then e:SetTextInsets(6, 6, 0, 0) end
+  if numeric then e:SetNumeric(true) end
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  if e.HookScript then
+    e:HookScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(W.C("inputFocus")) end)
+    e:HookScript("OnEditFocusLost", function(self) self:SetBackdropBorderColor(W.C("inputEdge")) end)
+  end
+  return e
+end
+
 -- A search box with a grey hint while empty; onChange(text) on every key.
 function W.Search(parent, w, hint, onChange)
   local e = CreateFrame("EditBox", nil, parent)
   e:SetSize(w, 20); e:SetAutoFocus(false)
-  W.Skin(e, { 0.04, 0.035, 0.03, 1 }, { 0.42, 0.33, 0.2 })
+  W.Skin(e, W.T.input, W.T.inputEdge)
   e:SetFontObject("GameFontHighlightSmall")
   if e.SetTextInsets then e:SetTextInsets(20, 6, 0, 0) end
   e.glass = e:CreateTexture(nil, "ARTWORK")
   e.glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon"); e.glass:SetSize(12, 12); e.glass:SetPoint("LEFT", 5, -1)
-  e.glass:SetVertexColor(0.85, 0.7, 0.45)
+  e.glass:SetVertexColor(W.C("glass"))
   e.hint = W.Text(e, "GameFontDisableSmall"); e.hint:SetPoint("LEFT", 20, 0); e.hint:SetText(hint or "Search")
-  e:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(0.9, 0.72, 0.38, 1) end)
-  e:SetScript("OnEditFocusLost", function(self) self:SetBackdropBorderColor(0.42, 0.33, 0.2, 1) end)
+  e:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(W.C("inputFocus")) end)
+  e:SetScript("OnEditFocusLost", function(self) self:SetBackdropBorderColor(W.C("inputEdge")) end)
   e:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
   e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   e:SetScript("OnTextChanged", function(self)
@@ -555,8 +646,8 @@ function W.Table(parent, opts)
     h.text = W.Text(h, "GameFontNormalSmall", c.justify or "LEFT"); h.text:SetAllPoints()
     h.text:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
     h.arrow = h:CreateTexture(nil, "OVERLAY"); h.arrow:SetTexture(W.MEDIA .. "arrow"); h.arrow:SetSize(10, 10)
-    h.arrow:SetVertexColor(1, 0.82, 0.4); h.arrow:Hide()
-    h.hl = h:CreateTexture(nil, "HIGHLIGHT"); h.hl:SetAllPoints(); h.hl:SetColorTexture(1, 0.85, 0.5, 0.06)
+    h.arrow:SetVertexColor(W.C("arrow")); h.arrow:Hide()
+    h.hl = h:CreateTexture(nil, "HIGHLIGHT"); h.hl:SetAllPoints(); h.hl:SetColorTexture(W.C("headHover"))
     h:SetScript("OnClick", function() t:SortBy(c.key) end)
     t.heads[c.key] = h
   end
@@ -569,11 +660,11 @@ function W.Table(parent, opts)
   t.track = CreateFrame("Button", nil, t)
   t.track.eyeScrollbar = true -- the layout test checks no text runs under it
   t.track:SetPoint("TOPRIGHT", -5, -29); t.track:SetPoint("BOTTOMRIGHT", -5, 24); t.track:SetWidth(5)
-  t.track.bg = t.track:CreateTexture(nil, "BACKGROUND"); t.track.bg:SetAllPoints(); t.track.bg:SetColorTexture(1, 0.9, 0.7, 0.06)
+  t.track.bg = t.track:CreateTexture(nil, "BACKGROUND"); t.track.bg:SetAllPoints(); t.track.bg:SetColorTexture(W.C("track"))
   t.thumb = CreateFrame("Button", nil, t.track)
   t.thumb:SetWidth(5)
-  t.thumb.tex = t.thumb:CreateTexture(nil, "ARTWORK"); t.thumb.tex:SetAllPoints(); t.thumb.tex:SetColorTexture(0.85, 0.66, 0.32, 0.75)
-  t.thumb.hl = t.thumb:CreateTexture(nil, "HIGHLIGHT"); t.thumb.hl:SetAllPoints(); t.thumb.hl:SetColorTexture(1, 0.9, 0.6, 0.3)
+  t.thumb.tex = t.thumb:CreateTexture(nil, "ARTWORK"); t.thumb.tex:SetAllPoints(); t.thumb.tex:SetColorTexture(W.C("thumb"))
+  t.thumb.hl = t.thumb:CreateTexture(nil, "HIGHLIGHT"); t.thumb.hl:SetAllPoints(); t.thumb.hl:SetColorTexture(W.C("thumbHover"))
   local function maxOffset() return math.max(0, #(t.rowsData or {}) - t:Visible()) end
   t.track:SetScript("OnClick", function(self)
     local _, cy = GetCursorPosition(); cy = cy / (self:GetEffectiveScale() or 1)
@@ -606,12 +697,12 @@ function W.Table(parent, opts)
     b = CreateFrame("Button", nil, t.list)
     b:SetHeight(RH)
     b:SetPoint("TOPLEFT", 0, -(i - 1) * RH); b:SetPoint("TOPRIGHT", 0, -(i - 1) * RH)
-    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(1, 0.9, 0.75, 0.035)
+    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(W.C("stripe"))
     -- The picked row: a warm gold wash fading to the right and a gold bar on its left edge.
-    b.hl = W.FadeTex(b, "BORDER", "fade"); b.hl:SetAllPoints(); b.hl:SetVertexColor(1, 0.75, 0.3, 0.3); b.hl:Hide()
+    b.hl = W.FadeTex(b, "BORDER", "fade"); b.hl:SetAllPoints(); b.hl:SetVertexColor(W.C("pick")); b.hl:Hide()
     b.mark = b:CreateTexture(nil, "OVERLAY"); b.mark:SetPoint("TOPLEFT"); b.mark:SetPoint("BOTTOMLEFT"); b.mark:SetWidth(2)
-    b.mark:SetColorTexture(1, 0.8, 0.35, 1); b.mark:Hide()
-    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 0.88, 0.6, 0.07)
+    b.mark:SetColorTexture(W.C("pickBar")); b.mark:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(W.C("rowHover"))
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(RH - 4, RH - 4); b.icon:SetPoint("LEFT", 5, 0)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     -- A thin ring in the item's quality colour around its icon.
@@ -671,9 +762,9 @@ function W.Table(parent, opts)
         b.icon:SetTexture(tex)
         local id = tex and opts.item and opts.item(r)
         local q = id and C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
-        local hex = W.QUALITY[q or 1] or "ffffff"
-        if q == 1 or q == nil then hex = "8a7a62" end -- plain items: a quiet bronze ring
-        b.ring:SetVertexColor(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
+        local qhex = W.QUALITY[q or 1] or "ffffff"
+        if q == 1 or q == nil then qhex = "8a7a62" end -- plain items: a quiet bronze ring
+        b.ring:SetVertexColor(tonumber(qhex:sub(1, 2), 16) / 255, tonumber(qhex:sub(3, 4), 16) / 255, tonumber(qhex:sub(5, 6), 16) / 255, 0.9)
         b.ring:SetShown(tex ~= nil)
         for _, c in ipairs(opts.columns) do
           local fs = b.cells[c.key]

@@ -946,12 +946,22 @@ do
   ns.SettingsPanel.Open(); ns.SettingsPanel.Update()
   local reload, ledger
   for _, r in ipairs(ns.SettingsPanel._rows()) do
-    if r.item.state then reload = r end
+    if r.item.state and not reload then reload = r end -- the modules' one comes first
     if r.item.kind == "check" and r.item.label == "Ledger" then ledger = r end
   end
   check(reload and reload.label._text:find("No module changes", 1, true) and not reload.button:IsEnabled(), "settings: nothing waiting, Reload greyed")
   ledger.check:SetChecked(false); ledger.check._scripts.OnClick(ledger.check)
   check(reload.label._text:find("Reload to apply", 1, true) and reload.button:IsEnabled(), "settings: a module switched, Reload lit: " .. reload.label._text)
+  -- the theme: picking Night Slate lights its own Reload row; the windows keep the old one till then
+  local themeRow, themeReload
+  for _, r in ipairs(ns.SettingsPanel._rows()) do
+    if r.item.label == "Theme" then themeRow = r end
+    if r.item.label == "Theme changes apply after a reload" then themeReload = r end
+  end
+  check(themeRow and themeReload and not themeReload.button:IsEnabled(), "settings: theme row, nothing waiting")
+  themeRow.button._scripts.OnClick(themeRow.button, "LeftButton")
+  check(ns.db.settings.appearance.theme == "slate" and themeReload.button:IsEnabled()
+    and themeReload.label._text:find("new theme", 1, true) and ns.Widgets.theme == "lantern", "settings: Night Slate picked, Reload lit")
   ledger.check:SetChecked(true); ledger.check._scripts.OnClick(ledger.check)
   check(not reload.button:IsEnabled(), "settings: switched back, nothing waiting")
 end
