@@ -10,7 +10,7 @@ local W = ns.Widgets
 local PV = {}
 ns.PlanView = PV
 
-local view, state = nil, { target = nil, prof = nil, plan = nil }
+local view, state = nil, { target = nil, prof = nil, plan = nil, side = "cost" }
 
 -- The objectives, as the tabs name them, and the line under the list that says what each counts.
 PV.OBJECTIVES = {
@@ -50,11 +50,11 @@ local function stepName(st)
 end
 
 local COLUMNS = {
-  { key = "skill", label = "Skill", width = 54, text = function(st) return st.from .. "-" .. st.to end, sort = function(st) return st.from end },
+  { key = "skill", label = "Skill", width = 54, tip = "The skill points this step covers.", text = function(st) return st.from .. "-" .. st.to end, sort = function(st) return st.from end },
   { key = "name", label = "Recipe", width = 100, fit = true, text = stepName, sort = function(st) return st.from end },
-  { key = "crafts", label = "Crafts", width = 40, justify = "RIGHT", text = function(st) return tostring(st.crafts) end, sort = function(st) return st.crafts end },
-  { key = "cost", label = "Cost", width = 64, justify = "RIGHT", text = function(st) return money(st.cost) end, sort = function(st) return st.cost end },
-  { key = "learn", label = "Learn", width = 96, text = learnText, sort = function(st) return st.learn and (st.learn.cost or 0) or -1 end },
+  { key = "crafts", label = "Crafts", width = 40, justify = "RIGHT", tip = "How many crafts the step expects, from the recipe's skill-up chance.", text = function(st) return tostring(st.crafts) end, sort = function(st) return st.crafts end },
+  { key = "cost", label = "Cost", width = 64, justify = "RIGHT", tip = "The step's materials at today's prices (what you own included).", text = function(st) return money(st.cost) end, sort = function(st) return st.cost end },
+  { key = "learn", label = "Learn", width = 96, tip = "Where to get the recipe and what it costs, when you don't know it yet.", text = learnText, sort = function(st) return st.learn and (st.learn.cost or 0) or -1 end },
 }
 
 -- Works out the plan for a profession with a context from the Professions tab (skill, known,
@@ -85,45 +85,64 @@ function PV.Compute(prof, ctx, mine, target, objective, limit, bonus)
   return plan
 end
 
-local function drawSide(plan, ctx)
-  local d = view.side
-  for _, r in ipairs(d.rows) do r:Hide() end
-  local lines = {}
-  if plan then
-    lines[#lines + 1] = { "Skill", plan.from .. " to " .. plan.reached .. (plan.reached < plan.target and dim(" of " .. plan.target) or "") }
-    local safe = plan.safe and plan.safe > plan.crafts and dim(" (" .. plan.safe .. " to be safe)") or ""
-    lines[#lines + 1] = { "Crafts", tostring(plan.crafts) .. safe }
-    lines[#lines + 1] = { "Materials", money(plan.cost) }
-    if plan.learnCost > 0 then lines[#lines + 1] = { "Recipes to learn", money(plan.learnCost) } end
-    lines[#lines + 1] = { "Gold up front, after what you own", money(plan.cash or 0) .. (plan.unpriced and dim(" +?") or "") }
-    if plan.limit then
-      local how = plan.within == "cut" and "runs out at " .. plan.reached or plan.within == "leaned" and "kept to it" or "fits"
-      lines[#lines + 1] = { "Spending limit " .. money(plan.limit), how }
+-- The side: two headline cards (gold up front, crafts), then the details behind tabs: what it
+-- costs (a sum), the materials to get, and where to learn the recipes.
+PV.SIDE_VIEWS = { { "cost", "Cost" }, { "mats", "Materials" }, { "learn", "Learn" } }
+local function sideRows(plan, ctx)
+  local out = {}
+  if state.side == "mats" then
+    for _, m in ipairs(ns.Planner.Materials(plan, ctx.owned)) do
+      local nm = ns.Items.Label(m.id) or ("Item " .. m.id)
+      out[#out + 1] = { m.qty .. "x " .. nm, m.missing > 0 and (m.missing .. " to get") or rgb({ 0.3, 0.9, 0.3 }, "have"),
+        "Needed for the whole plan: " .. m.qty .. ". " .. (m.missing > 0 and ("You have " .. (m.qty - m.missing) .. ", so " .. m.missing .. " to buy or make.") or "You have them all.") }
     end
-    if plan.value > 0 then lines[#lines + 1] = { "The crafts sell for", money(plan.value) } end
-    if plan.objective == "balanced" and plan.credit and plan.credit > 0 then
-      lines[#lines + 1] = { "Sales counted", money(plan.credit) }
-    elseif plan.objective == "net" and plan.value > 0 then
-      local net = plan.cost + plan.learnCost - plan.value
-      lines[#lines + 1] = { net < 0 and "Profit if all sell" or "Net of all sales", money(math.abs(net)) }
-    end
-    local mats = ns.Planner.Materials(plan, ctx.owned)
-    -- Where each recipe to learn is to be had (the nearest place you know of).
+    if #out == 0 then out[1] = { "No materials needed", "" } end
+    return out
+  elseif state.side == "learn" then
     for _, st in ipairs(plan.steps) do
       local l = st.learn
       local place = l and ((l.trainer) or (l.vendors and l.vendors[1] and l.vendors[1].merchant))
       if place then
-        lines[#lines + 1] = { "Learn at " .. (place.name or "?"), place.zone or dim("?") }
+        out[#out + 1] = { place.name or "?", place.zone or dim("?"), "Teaches " .. stepName(st) .. ": the nearest place you know of." }
       end
     end
-    lines[#lines + 1] = { "", "" }
-    for _, m in ipairs(mats) do
-      if #lines >= #d.rows then break end
-      local nm = ns.Items.Label(m.id) or ("Item " .. m.id)
-      lines[#lines + 1] = { m.qty .. "x " .. nm, m.missing > 0 and (m.missing .. " to get") or rgb({ 0.3, 0.9, 0.3 }, "have") }
+    if #out == 0 then out[1] = { "Nothing to learn for this plan", "" } end
+    return out
+  end
+  out[#out + 1] = { "Materials, all crafts", money(plan.cost), "Every craft's materials at today's prices, including ones you already own." }
+  if plan.learnCost > 0 then out[#out + 1] = { "Recipes to learn", money(plan.learnCost), "What the trainers and vendors charge for the recipes the plan learns." } end
+  out[#out + 1] = { "Total cost", money(plan.cost + plan.learnCost), "Materials and recipes together, at today's prices. Gold up front (above) is less: it leaves out what you own.", sum = true }
+  if plan.limit then
+    local how = plan.within == "cut" and "runs out at " .. plan.reached or plan.within == "leaned" and "kept to it" or "fits"
+    out[#out + 1] = { "Spending limit " .. money(plan.limit), how, "The most gold up front you set. The plan stops or leans cheaper to stay within it." }
+  end
+  if plan.value > 0 then
+    out[#out + 1] = { head = "If you sell the crafts" }
+    out[#out + 1] = { "They sell for, after AH cut", money(plan.value), "What the crafts would bring on the AH at today's prices, after the AH cut. An estimate, and not part of the cost above.", quiet = true }
+    if plan.objective == "balanced" and plan.credit and plan.credit > 0 then
+      out[#out + 1] = { "Sales counted", money(plan.credit), "The part of the sales the Balanced plan counts against the cost (only items that sell steadily).", quiet = true }
+    elseif plan.objective == "net" then
+      local net = plan.cost + plan.learnCost - plan.value
+      out[#out + 1] = { net < 0 and "Profit if all sell" or "Cost after all sales", money(math.abs(net)), "Total cost less what the crafts sell for, if every one sells.", quiet = true }
     end
   end
-  for i, x in ipairs(lines) do local r = d.rows[i]; if r then r:Set(x[1], x[2]); r:Show() end end
+  return out
+end
+
+local function drawSide(plan, ctx)
+  local d = view.side
+  d.tabs:Select(state.side)
+  d.box:SetShown(plan ~= nil)
+  for _, c in ipairs(d.cards) do c:SetShown(plan ~= nil) end
+  if not plan then d.sum:Hide(); return end
+  d.cards[1]:Set("Interface\\Icons\\INV_Misc_Coin_02", money(plan.cash or 0) .. (plan.unpriced and dim(" +?") or ""), "gold up front, after what you own", nil, nil, nil,
+    "What you need to start: the materials still to buy after what you own, and the recipes to learn, at today's prices."
+      .. (plan.unpriced and " +? : some materials have no price and are left out." or ""))
+  local safe = plan.safe and plan.safe > plan.crafts and (", " .. plan.safe .. " to be safe") or ""
+  d.cards[2]:Set("Interface\\Icons\\INV_Misc_Note_01", plan.crafts .. (plan.crafts == 1 and " craft" or " crafts"),
+    "skill " .. plan.from .. " to " .. plan.reached .. (plan.reached < plan.target and (" of " .. plan.target) or "") .. safe, nil, nil, nil,
+    "How many crafts the plan expects. Skill-ups are chancy: \"to be safe\" is enough crafts 9 times in 10.")
+  d.sum:Set(sideRows(plan, ctx), 10, -10)
 end
 
 function PV.Draw(prof, ctx, mine)
@@ -175,6 +194,8 @@ function PV.SetLimit(gold)
   settings().limit = (gold and gold > 0) and math.floor(gold * 10000 + 0.5) or 0
 end
 function PV.Current() return state.plan end
+-- The side box's tab: "cost", "mats" or "learn".
+function PV.SetSide(k) state.side = k or "cost" end
 
 -- Every step onto the shopping list, each recipe with its craft count.
 function PV.AddAll()
@@ -231,19 +252,26 @@ function PV.Build(parent, top, sideW, redraw)
   v.note = W.Text(v.list, "GameFontHighlightSmall"); v.note:SetPoint("BOTTOMLEFT", v.list, "BOTTOMLEFT", 10, 6)
   v.note:SetPoint("RIGHT", v.list, "RIGHT", -10, 0)
 
-  local side = W.Box(v)
-  side:SetPoint("TOPLEFT", v.list, "TOPRIGHT", 8, 0)
-  side:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, 0)
-  v.side = { rows = {} }
-  for i = 1, 16 do
-    local r = W.ValueRow(side)
-    r:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -10 - (i - 1) * 17); r:SetPoint("RIGHT", side, "RIGHT", -10, 0)
-    r:Hide(); v.side.rows[i] = r
+  -- The side column: two headline cards level with the list's tabs, then the details box with
+  -- its own tabs (Cost / Materials / Learn) on its top edge.
+  local col = CreateFrame("Frame", nil, v)
+  col:SetPoint("TOPLEFT", v.list, "TOPRIGHT", 8, 26); col:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, 0)
+  v.side = { cards = {} }
+  for i = 1, 2 do
+    local c = W.Card(col, nil, 40)
+    c:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -(i - 1) * 45); c:SetPoint("RIGHT", col, "RIGHT", 0, 0)
+    c.icon:SetSize(26, 26); c.value:SetFontObject("GameFontHighlight")
+    c:Hide(); v.side.cards[i] = c
   end
-  v.add = W.Button(side, "Add all to list", 120, function() PV.AddAll() end)
-  v.add:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 10, 10)
-  v.status = W.Text(side, "GameFontHighlightSmall"); v.status:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 12, 36)
-  v.status:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+  local box = W.Box(col)
+  box:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -(2 * 45 + 26)); box:SetPoint("BOTTOMRIGHT", col, "BOTTOMRIGHT", 0, 0)
+  v.side.box = box
+  v.side.tabs = W.BoxTabs(box, PV.SIDE_VIEWS, 50, function(k) state.side = k; redraw() end)
+  v.side.sum = W.SumRows(box, 14, 1)
+  v.add = W.Button(box, "Add all to list", 120, function() PV.AddAll() end)
+  v.add:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 10, 10)
+  v.status = W.Text(box, "GameFontHighlightSmall"); v.status:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 12, 36)
+  v.status:SetPoint("RIGHT", box, "RIGHT", -10, 0)
   return v
 end
 

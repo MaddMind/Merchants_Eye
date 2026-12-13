@@ -485,7 +485,13 @@ local function build()
   frame.total:SetPoint("TOPLEFT", frame.gold, "BOTTOMLEFT", 0, -1)
   frame.total:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
   frame.left = W.ValueRow(sum)
-  frame.left:SetPoint("TOPLEFT", frame.total, "BOTTOMLEFT", 0, -1)
+  frame.left:SetPoint("TOPLEFT", frame.total, "BOTTOMLEFT", 0, -2)
+  -- reads as a sum: your gold, less the list's cost, leaves this (a line above it, as everywhere)
+  frame.left.rule = W.Divider(sum)
+  frame.left.rule:SetPoint("BOTTOMLEFT", frame.left, "TOPLEFT", 0, 1); frame.left.rule:SetPoint("BOTTOMRIGHT", frame.left, "TOPRIGHT", 0, 1)
+  W.Tip(frame.gold, "Your gold", "What this character carries now.")
+  W.Tip(frame.total, "The list's cost", "What buying everything still missing should cost: the cheapest listings when the AH has been searched (white), else today's prices (an estimate). Vendor goods at the vendor's price.")
+  W.Tip(frame.left, "Left after buying", "Your gold less the list's cost.")
   frame.left:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
   frame.status = W.Text(sum, "GameFontHighlightSmall")
   if frame.status.SetWordWrap then frame.status:SetWordWrap(true) end
@@ -742,10 +748,12 @@ local function refresh()
   local after = gold - total
   if after >= 0 then
     frame.left:Set("Left after buying", C.Coins(after, { compact = 1 }) .. (unknown > 0 and " or less" or ""), 0.25, 0.85, 0.35)
+    frame.left.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   else
     frame.left:Set("Short by", C.Coins(-after, { compact = 1 }), 1, 0.35, 0.3)
+    frame.left.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   end
-  frame.left:SetShown(#merged > 0)
+  frame.left:SetShown(#merged > 0); frame.left.rule:SetShown(#merged > 0)
 
   -- Buy popup
   local st = buyState()

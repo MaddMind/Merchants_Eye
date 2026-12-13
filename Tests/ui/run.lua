@@ -670,8 +670,10 @@ end)
 screen("watchlist-picked", main, function()
   for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
 end)
+screen("watchlist-picked-days", main, function() ns.WatchWindow.SetView("days") end)
 screen("watchlist-few", main, function()
   for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 13463 then ns.WatchWindow.Select(r) end end
+  ns.WatchWindow.SetView("chart")
 end)
 -- Stop watching asks first: its recorded prices go too.
 screen("watchlist-stop-sure", main, function()
@@ -850,6 +852,10 @@ screen("professions-plan", main, function()
   if not (plan and #plan.steps > 0) then problems[#problems + 1] = { screen = "professions-plan", msg = "no plan for Tailoring 268 to 300" } end
   if ns.PlanView.AddAll() ~= #plan.steps then problems[#problems + 1] = { screen = "professions-plan", msg = "Add all to list did not add every step" } end
 end)
+for _, k in ipairs({ "mats", "learn" }) do
+  screen("professions-plan-" .. k, main, function() ns.PlanView.SetSide(k); ns.ProfessionsWindow.Refresh() end)
+end
+screen("professions-plan-cost", main, function() ns.PlanView.SetSide("cost"); ns.ProfessionsWindow.Refresh() end)
 screen("professions-plan-net", main, function() ns.PlanView.SetNet(true); ns.PlanView.SetTarget(280); ns.ProfessionsWindow.Refresh() end)
 screen("professions-plan-full-resale", main, function()
   ns.db.settings.planner.overtime = 3

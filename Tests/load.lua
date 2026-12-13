@@ -769,7 +769,7 @@ check(#apf.list.rowsData == #ap.groups.vendor and apf.shows.byKey.vendor.selecte
 ns.AppraisalWindow.ShowGroup("all"); ns.AppraisalWindow.SetFilter("item5000")
 check(#apf.list.rowsData == 1 and apf.list.rowsData[1].item.id == 5000, "bags: search by name")
 ns.AppraisalWindow.Select(apf.list.rowsData[1])
-check(apf.detail.values[1]:GetText() == "2" and apf.detail.group:GetText():find("Sell on AH", 1, true), "bags: detail box shows the picked item")
+check(apf.detail.sum.rows[1].value:GetText() == "2" and apf.detail.group:GetText():find("Sell on AH", 1, true), "bags: detail box shows the picked item")
 ns.AppraisalWindow.SetFilter("")
 -- Public API for Merchant's Hand
 local api = _G.MerchantsEyeAPI
