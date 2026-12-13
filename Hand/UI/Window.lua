@@ -61,13 +61,10 @@ local function position()
 end
 
 local function build()
-  f = CreateFrame("Frame", "MerchantsHandFrame", UIParent, "BackdropTemplate")
+  local W = ns.Widgets
+  f = W.Panel("MerchantsHandFrame", UIParent)
   f:SetSize(Window.WIDTH, Window.HEIGHT)
   f:SetFrameStrata("HIGH")
-  f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-  f:SetBackdropColor(0.06, 0.06, 0.08, 1)
-  f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
   f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true)
   f:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
   f:RegisterForDrag("LeftButton")
@@ -89,16 +86,15 @@ local function build()
       if ns.Search.IsOpen() and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse() end
     end
   end)
-  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local icon = f:CreateTexture(nil, "ARTWORK")
-  -- Eye's own round emblem (the same file as Eye's header and minimap button): Hand is part of Eye
-  -- now, and Hand's old hand-and-gem art read as an eye with its centre pushed down and right.
-  icon:SetSize(28, 28); icon:SetPoint("TOPLEFT", 7, -5)
-  icon:SetTexture("Interface\\AddOns\\MerchantsEye\\Media\\IconRound")
-  title:SetPoint("TOPLEFT", 40, -12); title:SetText("Merchant's Hand")
-  -- The price sources' credit lines, under the title (AHledger asks for one wherever its prices show).
-  f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  f.credit:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+  -- The title bar, as Eye's windows have it (Core/UI/Widgets.lua W.Header): Eye's round emblem
+  -- (Hand's old hand-and-gem art read as an eye with its centre pushed down and right), the name,
+  -- and under it the price sources' credit lines (AHledger asks for one wherever its prices show).
+  local h = W.Header(f, Window.TOP - 8, { title = "Merchant's Hand", titleFont = "GameFontNormalLarge",
+    emblem = 32, emblemX = 26, glow = true, textX = 50, textY = 10,
+    onSettings = function() ns.HandSettings.Open() end })
+  local title = h.title
+  f.credit = h.subtitle
+  f.settings = h.settings
   -- "Scanning the AH... 12s" while a price addon's full scan runs (see Scan).
   f.scan = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.scan:SetPoint("LEFT", title, "RIGHT", 16, 0)
@@ -107,15 +103,8 @@ local function build()
     f.scanTick = f.scanTick + (elapsed or 0)
     if f.scanTick >= 0.5 then f.scanTick = 0; Window.DrawScan() end
   end)
-  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -2, -2)
-  f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.gameAH:SetSize(104, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  f.gameAH:SetScript("OnClick", function() Window.SwitchToGameAH() end)
-  f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
-  f.settings:SetText("Settings")
-  f.settings:SetScript("OnClick", function() ns.HandSettings.Open() end)
+  f.gameAH = W.Button(f, "Blizzard's AH", 104, function() Window.SwitchToGameAH() end)
+  f.gameAH:SetPoint("RIGHT", h.right, "LEFT", -8, 0)
   -- Tabs along the top edge of the window, as the game's own windows have.
   f.tabs = {}
   local x = 14

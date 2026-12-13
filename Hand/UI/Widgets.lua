@@ -6,43 +6,28 @@ ns.HandWidgets = W
 
 W.Text = ns.Widgets.Text -- the same as Eye's (Core/UI/Widgets.lua)
 
--- A button whose label always fits: a label too wide for it (a count added, a client with a
--- bigger font) drops to the small font instead of spilling over the next button.
-local function setFont(b, small)
-  b.smallFont = small
-  b:SetNormalFontObject(small and "GameFontNormalSmall" or "GameFontNormal")
-  if b.SetHighlightFontObject then b:SetHighlightFontObject(small and "GameFontHighlightSmall" or "GameFontHighlight") end
-  if b.SetDisabledFontObject then b:SetDisabledFontObject(small and "GameFontDisableSmall" or "GameFontDisable") end
-end
+local CW = ns.Widgets
+
+-- A button in Eye's style (Core/UI/Widgets.lua) whose label always fits: a label too wide for it
+-- (a count added, a client with a bigger font) is cut to the button with "..." instead of
+-- spilling over the next button.
 local function fit(b, w)
   local fs = b.GetFontString and b:GetFontString()
-  if not (fs and fs.GetStringWidth and b.SetNormalFontObject) then return end
-  if b.smallFont then setFont(b, false) end -- measure at the normal size
-  if fs.SetWidth then fs:SetWidth(0) end
-  if fs:GetStringWidth() > w - 14 then
-    setFont(b, true)
-    if fs.SetWidth then fs:SetWidth(w - 8) end -- still too wide: the game trims it with "..."
-  end
+  if not (fs and fs.GetStringWidth and fs.SetWidth) then return end
+  fs:SetWidth(w - 8) -- the game trims a longer label with "..."
+  local sw = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+  b.cut = sw > w - 12
 end
 
 function W.Button(parent, label, w, onClick)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, 22)
+  local b = CW.Button(parent, label, w, onClick)
   local setText = b.SetText
   function b:SetText(t) setText(self, t); fit(self, w) end
   b:SetText(label)
-  b:SetScript("OnClick", onClick)
   return b
 end
 
-function W.Edit(parent, w, numeric)
-  local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-  e:SetSize(w, 20); e:SetAutoFocus(false)
-  if numeric then e:SetNumeric(true) end
-  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  return e
-end
+W.Edit = CW.Edit -- Eye's skinned text box
 
 -- Sets a heading that has to fit a fixed width: the large font when it fits on one line, else
 -- the normal one, else the small font on up to two lines (cut off with "..." after that).
@@ -62,17 +47,12 @@ function W.FitText(fs, text, width)
   return "GameFontNormalSmall"
 end
 
--- The panels' bordered box (dark, grey edge). With x, y it is placed at TOPLEFT of parent.
-W.BOX_COLOR = { 0.09, 0.09, 0.11 }
+-- The panels' box: Eye's rounded box. With x, y it is placed at TOPLEFT of parent.
+W.BOX_COLOR = CW.BOX
 function W.Box(parent, x, y, w, h)
-  local b = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+  local b = CW.Box(parent)
   if x then b:SetPoint("TOPLEFT", x, y) end
   if w then b:SetSize(w, h) end
-  if b.SetBackdrop then
-    b:SetBackdrop(ns.Widgets.EDGE)
-    local c = W.BOX_COLOR
-    b:SetBackdropColor(c[1], c[2], c[3], 1); b:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-  end
   return b
 end
 
@@ -88,11 +68,9 @@ W.CloseMenu = closeMenu
 
 local function menuFrame()
   if menu then return menu end
-  menu = CreateFrame("Frame", "MerchantsHandMenu", UIParent, "BackdropTemplate")
+  menu = CreateFrame("Frame", "MerchantsHandMenu", UIParent)
   menu:SetFrameStrata("DIALOG")
-  menu:SetBackdrop(ns.Widgets.EDGE)
-  menu:SetBackdropColor(0.1, 0.1, 0.12, 1)
-  menu:SetBackdropBorderColor(0.5, 0.5, 0.55, 1)
+  CW.Skin(menu, CW.BOX, CW.FRAME_C)
   menu:EnableMouse(true)
   menu.rows = {}
   menu:Hide()
@@ -124,14 +102,14 @@ function W.OpenMenu(anchor, items, onPick, width)
     if not r then
       r = CreateFrame("Button", nil, m)
       r:SetHeight(MENU_ROW)
-      r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 1, 1, 0.15)
+      r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(CW.C("rowHover"))
       r.text = W.Text(r); r.text:SetPoint("LEFT", 6, 0); r.text:SetPoint("RIGHT", -6, 0)
       m.rows[i] = r
     end
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", m, "TOPLEFT", 4, -4 - (i - 1) * MENU_ROW)
     r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, -4 - (i - 1) * MENU_ROW)
-    r.text:SetText((it.checked and "|cff55ff55+|r " or "   ") .. it.text)
+    r.text:SetText((it.checked and (CW.Hex("gold") .. "+|r ") or "   ") .. it.text)
     r:SetScript("OnClick", function() closeMenu(); onPick(it.value, it) end)
     r:Show()
   end
@@ -148,8 +126,7 @@ end
 --   width, items = function() -> { {text, value, checked} }, onPick(value, item),
 --   multi = true keeps the menu open so several can be ticked, label = function() -> button text }
 function W.Dropdown(parent, opts)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(opts.width or 110, 22)
+  local b = CW.Button(parent, "", opts.width or 110)
   -- Long choices are cut to the button ("Shadow Spell Da...") instead of spilling out.
   function b:Refresh()
     self:SetText((opts.label and opts.label()) or "")
@@ -170,14 +147,14 @@ function W.Dropdown(parent, opts)
       if not r then
         r = CreateFrame("Button", nil, m)
         r:SetHeight(MENU_ROW)
-        r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 1, 1, 0.15)
+        r.hl = r:CreateTexture(nil, "HIGHLIGHT"); r.hl:SetAllPoints(); r.hl:SetColorTexture(CW.C("rowHover"))
         r.text = W.Text(r); r.text:SetPoint("LEFT", 6, 0); r.text:SetPoint("RIGHT", -6, 0)
         m.rows[i] = r
       end
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", m, "TOPLEFT", 4, -4 - (i - 1) * MENU_ROW)
       r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, -4 - (i - 1) * MENU_ROW)
-      r.text:SetText((it.checked and "|cff55ff55+|r " or "   ") .. it.text)
+      r.text:SetText((it.checked and (CW.Hex("gold") .. "+|r ") or "   ") .. it.text)
       r:SetScript("OnClick", function()
         opts.onPick(it.value, it)
         self:Refresh()
@@ -215,11 +192,21 @@ end
 -- A tab on the top edge of a window or box: the same as Eye's (Core/UI/Widgets.lua).
 W.Tab = ns.Widgets.Tab
 
+-- Lights a button (a warm plate, bright label) when on: a toggle that is on, the picked one of a
+-- row of choices.
+function W.SetLit(b, on, label)
+  if not b.lit then
+    b.lit = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.lit:SetPoint("TOPLEFT", 2, -2); b.lit:SetPoint("BOTTOMRIGHT", -2, 2); b.lit:SetColorTexture(CW.C("pick"))
+  end
+  b.lit:SetShown(on and true or false)
+  b:SetText(on and (CW.Hex("tabOnText") .. label .. "|r") or label)
+end
+
 -- A toggle button: lit when on.
 function W.Toggle(parent, label, w, get, set)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(w, 22)
-  function b:Refresh() self:SetText(get() and ("|cff55ff55" .. label .. "|r") or label) end
+  local b = CW.Button(parent, label, w)
+  function b:Refresh() W.SetLit(self, get(), label) end
   b:SetScript("OnClick", function(self) set(not get()); self:Refresh() end)
   b:Refresh()
   return b

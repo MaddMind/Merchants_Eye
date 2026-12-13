@@ -6,6 +6,7 @@ local P = {}
 ns.AuctionsPanel = P
 
 local W, C = ns.HandWidgets, ns.Currency
+local CW = ns.Widgets -- Eye\'s widgets and theme colours
 local box = W.Box
 local PAD, ROW_H, ROWS = 12, 20, 19
 local LIST_W, BOX_H = 572, 420             -- the auctions list box; the detail box sits to its right
@@ -351,9 +352,9 @@ local function build(parent)
   for i = 1, ROWS do
     local b = CreateFrame("Button", nil, f.list)
     b:SetSize(LIST_W - 10, ROW_H); b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(1, 1, 1, 0.03)
-    b.hl = b:CreateTexture(nil, "BORDER"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 0.82, 0, 0.18); b.hl:Hide()
-    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 1, 1, 0.08)
+    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(CW.C("stripe"))
+    b.hl = b:CreateTexture(nil, "BORDER"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("pick")); b.hl:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(CW.C("rowHover"))
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 2, 0)
     local function cell(c, template)
       local t = W.Text(b, template, c[5]); t:SetPoint("LEFT", c[3] - 5, 0); t:SetWidth(c[4]); return t
@@ -406,7 +407,7 @@ local function build(parent)
   d.sell = W.Button(db, "Sell more", 848 - DX - 24, function() P.SellMore() end)
   d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -4)
   -- Every undercut auction: one click each (the game allows one cancel per click)
-  local div0 = db:CreateTexture(nil, "ARTWORK"); div0:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  local div0 = db:CreateTexture(nil, "ARTWORK"); div0:SetColorTexture(CW.C("divider"))
   div0:SetPoint("TOPLEFT", 10, -276); div0:SetPoint("TOPRIGHT", -10, -276); div0:SetHeight(1)
   f.nextUC = W.Text(db); f.nextUC:SetPoint("TOPLEFT", 12, -283); f.nextUC:SetWidth(848 - DX - 24)
   f.cancelAll = W.Button(db, "Cancel next undercut", half, function() P.CancelNext(false) end)
@@ -415,7 +416,7 @@ local function build(parent)
   f.repostAll:SetPoint("LEFT", f.cancelAll, "RIGHT", 4, 0)
   -- Reposting waits in the Sell tab: without it, only plain cancels.
   if not ns.Modules.IsOn("sell") then f.repost:Hide(); f.repostAll:Hide() end
-  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(CW.C("divider"))
   div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
   f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 76); f.summary:SetWidth(848 - DX - 24)
   f.worth = W.Text(db); f.worth:SetPoint("TOPLEFT", f.summary, "BOTTOMLEFT", 0, -4); f.worth:SetWidth(848 - DX - 24)

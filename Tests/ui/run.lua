@@ -868,6 +868,27 @@ screen("empty-professions", main, function()
 end)
 screen("empty-professions-page", main, function() ns.ProfessionsWindow.Page("Tailoring") end)
 
+-- Merchant's Hand's AH window in this theme (its panels with data are in Hand/Tests/ui.lua; here
+-- the window's chrome, boxes, buttons and text boxes are drawn and checked like Eye's).
+for _, tab in ipairs({ "search", "post", "auctions" }) do
+  screen("hand-" .. tab, "MerchantsHandFrame", function()
+    if _G.MerchantsEyeMain then _G.MerchantsEyeMain:Hide() end
+    for _, n in ipairs({ "MerchantsEyeList", "MerchantsEyeBuyPopup", "MerchantsEyeSettings" }) do if _G[n] then _G[n]:Hide() end end
+    M.FireEvent("AUCTION_HOUSE_SHOW")
+    ns.Window.Show(tab)
+    if tab == "search" then -- a few results, so the list's rows are drawn in this theme too
+      local rows = {}
+      for i, it in ipairs({ { 14047, "Runecloth", 1, 840, 1300 }, { 12359, "Thorium Bar", 1, 76, 2400 },
+          { 13926, "Golden Pearl", 2, 12, 98000 }, { 1200, "Blade of the Wandering Ancient Monkey King", 4, 1, 1543210 } }) do
+        rows[i] = { key = { itemID = it[1] }, id = it[1], name = it[2], quality = it[3], icon = 134400,
+          commodity = it[3] < 4, qty = it[4], price = it[5], market = it[5] * 1.1, pct = 91 }
+      end
+      ns.Browse.rows = rows
+      ns.SearchPanel.Draw()
+    end
+  end)
+end
+
 -- Report ---------------------------------------------------------------------------------------
 local errs = ns.Diagnostics.Errors()
 for _, e in ipairs(errs) do problems[#problems + 1] = { screen = "addon", msg = "error recorded: " .. tostring(e) } end

@@ -8,6 +8,7 @@ local P = {}
 ns.SearchPanel = P
 
 local W, C, Q = ns.HandWidgets, ns.Currency, ns.Query
+local CW = ns.Widgets -- Eye\'s widgets and theme colours
 local PAD, ROW_H, ROWS, TREE_W, TREE_ROWS, RIGHT_X = 12, 18, 13, 170, 20, 196
 local LIST_W = 640
 local LISTINGS = 4
@@ -521,13 +522,13 @@ local function build(parent)
   f.treeBox:SetPoint("TOPLEFT", PAD, treeTop); f.treeBox:SetSize(TREE_W, TREE_ROWS * 16)
   f.treeBox:EnableMouseWheel(true)
   f.treeBox:SetScript("OnMouseWheel", function(_, delta) treeOffset = math.max(0, treeOffset - delta * 3); drawTree() end)
-  local tbg = f.treeBox:CreateTexture(nil, "BACKGROUND"); tbg:SetAllPoints(); tbg:SetColorTexture(1, 1, 1, 0.04)
+  local tbg = f.treeBox:CreateTexture(nil, "BACKGROUND"); tbg:SetAllPoints(); tbg:SetColorTexture(CW.C("stripe"))
   f.tree = {}
   for i = 1, TREE_ROWS do
     local b = CreateFrame("Button", nil, f.treeBox)
     b:SetSize(TREE_W, 16); b:SetPoint("TOPLEFT", 0, -(i - 1) * 16)
-    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
-    b.sel = b:CreateTexture(nil, "BACKGROUND"); b.sel:SetAllPoints(); b.sel:SetColorTexture(1, 0.82, 0, 0.22); b.sel:Hide()
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("rowHover"))
+    b.sel = b:CreateTexture(nil, "BACKGROUND"); b.sel:SetAllPoints(); b.sel:SetColorTexture(CW.C("pick")); b.sel:Hide()
     b.text = W.Text(b); b.text:SetPoint("RIGHT", -2, 0)
     b:SetScript("OnClick", function(self)
       local n = self.node
@@ -540,7 +541,7 @@ local function build(parent)
 
   -- In words: the whole search read back, under the tree so it stays in view.
   local wordsTop = treeTop - TREE_ROWS * 16 - 8
-  local wl = f:CreateTexture(nil, "ARTWORK"); wl:SetColorTexture(0.6, 0.5, 0.3, 0.6)
+  local wl = f:CreateTexture(nil, "ARTWORK"); wl:SetColorTexture(CW.C("divider"))
   wl:SetPoint("TOPLEFT", PAD, wordsTop); wl:SetSize(TREE_W, 1)
   label(f, "In words", PAD, wordsTop - 6)
   f.words = W.Text(f, "GameFontHighlightSmall")
@@ -584,7 +585,7 @@ local function build(parent)
   for r = 1, ROWS do
     local b = CreateFrame("Button", nil, f.list)
     b:SetSize(LIST_W, ROW_H); b:SetPoint("TOPLEFT", 0, -(r - 1) * ROW_H)
-    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12); b.hl:Hide()
+    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("pick")); b.hl:Hide()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 2, 0)
     b.name = W.Text(b); b.name:SetPoint("LEFT", 20, 0); b.name:SetWidth(400)
     b.qty = W.Text(b, nil, "RIGHT"); b.qty:SetPoint("LEFT", 424, 0); b.qty:SetWidth(60)
@@ -628,14 +629,12 @@ local function build(parent)
   end
 
   -- Filter side panel, opened by Filter > (as the game's own)
-  local fv = CreateFrame("Frame", "MerchantsHandFilters", f, "BackdropTemplate")
+  local fv = CreateFrame("Frame", "MerchantsHandFilters", f)
   f.flyout = fv
   fv:SetSize(250, 404)
   fv:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0) -- beside the window, so the results stay in view
   fv:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
-  fv:SetBackdrop(ns.Widgets.EDGE)
-  fv:SetBackdropColor(0.08, 0.08, 0.1, 1)
-  fv:SetBackdropBorderColor(0.6, 0.5, 0.3, 1)
+  CW.Skin(fv, CW.BOX, CW.FRAME_C)
   fv:EnableMouse(true)
   fv:Hide()
   local x0 = 12
@@ -681,7 +680,7 @@ local function build(parent)
   stat:SetPoint("TOPLEFT", x0, -180)
 
   -- Only show auctions where (all or any of these)
-  local line = fv:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(0.6, 0.5, 0.3, 0.6)
+  local line = fv:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(CW.C("divider"))
   line:SetPoint("TOPLEFT", x0, -212); line:SetSize(226, 1)
   label(fv, "Only show auctions where", x0, -220)
   local match = W.Button(fv, "All", 50, function() choice.any = not choice.any; P.Draw() end)
@@ -732,7 +731,7 @@ local function build(parent)
     local b = CreateFrame("Button", nil, sv)
     b:SetSize(LIST_W, 16); b:SetPoint("TOPLEFT", 0, -20 - (i - 1) * 17)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("rowHover"))
     b.text = W.Text(b); b.text:SetAllPoints()
     b:SetScript("OnClick", function(self, button)
       if not self.item then return end
