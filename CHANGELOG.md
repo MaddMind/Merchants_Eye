@@ -1,6 +1,6 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.5.2
 
 - Skill-up planner: "Count what the crafts sell for" is replaced by four objectives on the plan's
   tabs: Lowest cost, Fastest, Balanced and Full resale. Counting sales no longer makes a profitable
