@@ -632,6 +632,10 @@ screen("ledger-items-crafted", main, function()
     problems[#problems + 1] = { screen = "ledger-items-crafted", msg = "crafted item's cost not explained: " .. note }
   end
 end)
+for _, k in ipairs({ "kinds", "activity" }) do
+  screen("ledger-summary-" .. k, main, function() ns.LedgerReport.SetSide(k); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh() end)
+end
+screen("ledger-summary-net", main, function() ns.LedgerReport.SetSide("net"); ns.LedgerWindow.Refresh() end)
 screen("ledger-today", main, function() ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.SetPeriod("1") end)
 screen("ledger-today-chart", main, function() ns.LedgerWindow.SetView("chart"); ns.LedgerWindow.SetPeriod("1") end)
 screen("ledger-export", "MerchantsEyeCopy", function() ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.Export() end)

@@ -52,12 +52,24 @@ end
 -- Panel ---------------------------------------------------------------------------------------
 RP.CHART_MIN_DAYS = 5
 
+-- A hover tip on any frame: title and one wrapped line, read from frame.tipTitle / frame.tip.
+local function tipped(f)
+  f:EnableMouse(true)
+  f:SetScript("OnEnter", function(self)
+    if not self.tip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText(self.tipTitle or "", 1, 0.82, 0)
+    GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return f
+end
+
 local function rowsWithIcons(t, onItem)
   return W.Table(t, {
     columns = {
-      { key = "name", label = "Item", width = 210, text = function(it) return it.name end, sort = function(it) return (it.name or ""):lower() end },
+      { key = "name", label = "Item", width = 200, text = function(it) return it.name end, sort = function(it) return (it.name or ""):lower() end },
       { key = "sold", label = "Sold", width = 50, justify = "RIGHT", text = function(it) return tostring(it.sold) end, sort = function(it) return it.sold end },
-      { key = "income", label = "Earned", width = 100, justify = "RIGHT", text = function(it) return money(it.income) end, sort = function(it) return it.income end },
+      { key = "income", label = "After AH cut", width = 105, justify = "RIGHT", text = function(it) return money(it.income) end, sort = function(it) return it.income end },
       { key = "profit", label = "Profit", width = 100, justify = "RIGHT",
         text = function(it) local c = it.profit >= 0 and "|cff40cc59" or "|cffe64d40"
           return (it.costFrom == "materials" and MATERIALS_MARK or "") .. c .. signed(it.profit) .. "|r" end,
@@ -70,63 +82,69 @@ local function rowsWithIcons(t, onItem)
   })
 end
 
+-- The side box's three tabs: the money flow first, the finer numbers one click away.
+RP.SIDE_VIEWS = { { "net", "How it adds up" }, { "kinds", "By kind" }, { "activity", "Activity" } }
+local sideView = "net"
+local SIDE_ROWS = 14
+
 -- parent: the ledger's report box. onItem(item) runs when an item row is clicked.
 function RP.Build(parent, onItem)
   panel = CreateFrame("Frame", nil, parent)
   local p = panel
 
   -- Summary ---------------------------------------------------------------------------------
+  -- One sentence, then three tiles that read left to right: sales - costs = net profit.
   local sum = CreateFrame("Frame", nil, p); sum:SetAllPoints(p); p.summary = sum
   p.sentence = W.Text(sum, "GameFontHighlightLarge", "LEFT")
   if p.sentence.SetWordWrap then p.sentence:SetWordWrap(true) end
   p.sentence:SetPoint("TOPLEFT", sum, "TOPLEFT", 2, -2); p.sentence:SetPoint("RIGHT", sum, "RIGHT", -2, 0)
   p.tiles = {}
-  local TILE_ICONS = { "Interface\\Icons\\INV_Misc_Coin_01", "Interface\\Icons\\INV_Misc_Coin_05", "Interface\\Icons\\INV_Misc_Coin_03" }
-  for i = 1, 3 do p.tiles[i] = tile(sum, TILE_ICONS[i]) end
+  local TILE_ICONS = { "Interface\\Icons\\INV_Misc_Coin_02", "Interface\\Icons\\INV_Misc_Coin_05", "Interface\\Icons\\INV_Misc_Coin_01" }
+  for i = 1, 3 do p.tiles[i] = tipped(tile(sum, TILE_ICONS[i])) end
+  p.ops = {}
+  for i, op in ipairs({ "-", "=" }) do
+    local o = W.Text(sum, "GameFontNormalHuge", "CENTER"); o:SetText(op); o:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
+    p.ops[i] = o
+  end
+  local OP_W, TILE_Y = 24, -30
   local function layout(w)
     if not w or w < 100 then w = 816 end
-    local tw = (w - 2 * 6) / 3
+    local tw = (w - 2 * OP_W) / 3
     for i, t in ipairs(p.tiles) do
-      t:ClearAllPoints(); t:SetPoint("TOPLEFT", sum, "TOPLEFT", (i - 1) * (tw + 6), -44); t:SetWidth(tw)
+      t:ClearAllPoints(); t:SetPoint("TOPLEFT", sum, "TOPLEFT", (i - 1) * (tw + OP_W), TILE_Y); t:SetWidth(tw)
+    end
+    for i, o in ipairs(p.ops) do
+      o:ClearAllPoints(); o:SetPoint("CENTER", sum, "TOPLEFT", i * tw + (i - 0.5) * OP_W, TILE_Y - 23)
     end
   end
   layout(p:GetWidth())
   p:SetScript("OnSizeChanged", function(_, w) layout(w); if p:IsShown() and p.drawnOnce then RP.Refresh(p.since, p.phrase, p.mode) end end)
 
-  local SIDE_W = 270
+  local SIDE_W, TOP = 300, -104
   p.items = rowsWithIcons(sum, onItem)
-  p.items:SetPoint("TOPLEFT", sum, "TOPLEFT", 0, -96)
+  p.items:SetPoint("TOPLEFT", sum, "TOPLEFT", 0, TOP)
   p.items:SetPoint("BOTTOMRIGHT", sum, "BOTTOMRIGHT", -(SIDE_W + 8), 0)
   p.items:SetEmpty("Nothing sold in this period")
 
   local side = W.Box(sum)
-  side:SetPoint("TOPRIGHT", sum, "TOPRIGHT", 0, -96)
+  side:SetPoint("TOPRIGHT", sum, "TOPRIGHT", 0, TOP)
   side:SetPoint("BOTTOMRIGHT", sum, "BOTTOMRIGHT", 0, 0)
   side:SetWidth(SIDE_W)
   p.side = side
-  p.leftTitle = W.Text(side, "GameFontNormal"); p.leftTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -10)
-  p.leftTitle:SetText("Where the profit came from"); W.Rule(side, p.leftTitle, -10)
-  p.left = {}
-  for i = 1, #ns.Report.KINDS do
-    local l = W.ValueRow(side)
-    l:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -12 - i * 17); l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
-    p.left[i] = l
+  p.sideTabs = W.BoxTabs(side, RP.SIDE_VIEWS, 60, function(k) sideView = k; RP.Refresh(p.since, p.phrase, "summary") end)
+  -- One set of rows the tabs share: a label and value each, a hover tip, and the look of a sum line.
+  p.rows = {}
+  for i = 1, SIDE_ROWS do
+    local l = tipped(W.ValueRow(side))
+    l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
+    l.rule = W.Divider(side)
+    l.rule:SetPoint("BOTTOMLEFT", l, "TOPLEFT", 0, 1); l.rule:SetPoint("BOTTOMRIGHT", l, "TOPRIGHT", 0, 1)
+    p.rows[i] = l
   end
-  p.moreTitle = W.Text(side, "GameFontNormal"); p.moreTitle:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -124)
-  p.moreTitle:SetText("More numbers"); W.Rule(side, p.moreTitle, -124)
-  p.more = {}
-  for i = 1, 10 do
-    local l = W.ValueRow(side)
-    l:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -126 - i * 17); l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
-    l:EnableMouse(true)
-    l:SetScript("OnEnter", function(self)
-      if not self.tip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText(self.label:GetText() or "", 1, 0.82, 0)
-      GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show()
-    end)
-    l:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    p.more[i] = l
-  end
+  p.heads = {}
+  for i = 1, 2 do p.heads[i] = W.Heading(side) end
+  p.sideNote = W.Intro(side)
+  p.sideNote:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 10, 8); p.sideNote:SetPoint("RIGHT", side, "RIGHT", -10, 0)
 
   -- Chart -----------------------------------------------------------------------------------
   local ch = CreateFrame("Frame", nil, p); ch:SetAllPoints(p); p.chartPanel = ch
@@ -145,20 +163,20 @@ local KIND_SHORT = { flips = "Vendor flips", resale = "AH resales", crafted = "C
   vendor = "Sold to vendors" }
 
 -- The one-line answer at the top of Summary. phrase: "Today", "In the last 7 days", ...
-function RP.Sentence(rep, phrase)
+-- net: the profit after every cost (Waterfall's net); falls back to the profit on items sold.
+function RP.Sentence(rep, phrase, net)
   local t = rep.totals
   phrase = phrase or "So far"
   if t.sales == 0 and t.buys == 0 then return phrase .. ", nothing was bought or sold." end
   if t.sales == 0 then
     return string.format("%s, you spent %s on %d %s and haven't sold anything yet.", phrase, money(t.spent), t.buys, t.buys == 1 and "purchase" or "purchases")
   end
-  local verb = t.profit >= 0 and "made" or "lost"
-  local color = t.profit >= 0 and "|cff40cc59" or "|cffe64d40"
-  local out = string.format("%s, you %s %s%s|r from %d %s.", phrase, verb, color, (t.profit >= 0 and "+" or "-") .. money(math.abs(t.profit)),
+  net = net or t.profit
+  local verb = net >= 0 and "made" or "lost"
+  local color = net >= 0 and "|cff40cc59" or "|cffe64d40"
+  local out = string.format("%s, you %s %s%s|r after all costs, from %d %s.", phrase, verb, color, (net >= 0 and "+" or "-") .. money(math.abs(net)),
     t.sales, t.sales == 1 and "sale" or "sales")
-  local best = rep.top[1]
-  if best then out = out .. string.format(" Best item: %s (|cff40cc59%s|r).", best.name, signed(best.profit)) end
-  return out
+  return out -- the best items are the top of the list below
 end
 
 -- Whether the chart has enough to show, and the message when it doesn't.
@@ -212,56 +230,118 @@ local function drawChart(rep, now, tz)
   end, label)
 end
 
+-- The side box's rows for one tab. Each row: { label, value, tip, color = {r,g,b} | nil,
+-- sum = true (a total: a line above it), quiet = true (not part of the profit: muted) }, or
+-- { head = "Heading" } to start a section.
+local function sideRows(rep, wf, ex)
+  local t = rep.totals
+  local function neg(v) return v > 0 and ("-" .. money(v)) or money(0) end
+  local function pl(v) return v >= 0 and GREEN or RED end
+  if sideView == "net" then
+    local quiet = W.T.tan
+    return {
+      { "Sales, before the AH cut", money(wf.gross), "Everything your sales brought in, before the auction house took its share." },
+      { "AH cut", neg(wf.cut), "The auction house's share of your auction sales." },
+      { "What the sold items cost you", neg(wf.costOfSold),
+        "What you paid for the items you sold, at their average buying price. Items you crafted count their materials (marked * in the list). "
+          .. "An item's cost is only counted here once it sells." },
+      { "Profit on items sold", signed(wf.trading), "Sales after the AH cut, less what the sold items cost you.", color = pl(wf.trading), sum = true },
+      { "Repairs, postage, flights", neg(wf.expenses), ex.parts or "Repair All at a merchant, mail you send and flights are counted here." },
+      { "Deposits lost", neg(wf.depositsLost),
+        "Deposits kept by the auction house on auctions that expired or were cancelled. Deposits on auctions that sold came back with the sale." },
+      { "Net profit", signed(wf.net), "What you actually came out ahead in this period: profit on items sold, less repairs, postage, flights and lost deposits.",
+        color = pl(wf.net), sum = true },
+      { head = "Not counted in profit" },
+      { "Gold spent buying", money(t.spent),
+        "All the gold you spent buying in this period, including on items you haven't sold yet. Spending only counts against profit when the item sells.",
+        quiet = quiet },
+      { "Unsold stock, at what you paid", money(rep.stock),
+        "Items you bought and still hold, at what you paid (all time). An estimate of gold tied up, not of what they will sell for.", quiet = quiet },
+    }
+  elseif sideView == "kinds" then
+    local out = {}
+    for _, k in ipairs(ns.Report.KINDS) do
+      local kd = rep.kinds[k]
+      if kd.sales > 0 then
+        out[#out + 1] = { KIND_SHORT[k] .. " (" .. kd.sales .. ")", signed(kd.profit), "Profit on items sold this way, before repairs and lost deposits.",
+          color = pl(kd.profit) }
+      end
+    end
+    if #out == 0 then out[1] = { "No sales in this period", "" } end
+    out[#out + 1] = { "Profit on items sold", signed(wf.trading), "The kinds above added up.", color = pl(wf.trading), sum = true }
+    return out
+  end
+  local per1g = t.margin and math.floor(t.margin * 100 + 0.5) or nil -- profit per 1g (10000c) of cost
+  local sold, failed, rate = ns.Ledger.SaleRate(t.ahSales, (t.expired or 0) + (t.cancelled or 0))
+  local out = {
+    { "Purchases and sales", t.buys .. " / " .. t.sales, "How many purchases and sales were recorded in this period." },
+    { "Your auctions that sold", rate and (sold .. " of " .. (sold + failed) .. " (" .. math.floor(rate * 100 + 0.5) .. "%)") or "--",
+      "Auction sales against auctions that came back unsold, counted per mail. Pick an item on By item for its own rate." },
+    { "Expired / cancelled", (t.expired or 0) .. " / " .. (t.cancelled or 0),
+      "Auctions that came back in the mail this period. Each keeps its deposit (see Deposits lost)." },
+    { t.bestDay and ("Best day, " .. dayText(t.bestDay.start)) or "Profit per day", t.bestDay and signed(t.bestDay.profit) or signed(t.avgDaily),
+      t.bestDay and "The day in this period with the most profit on items sold." or "Average profit on items sold per day in this period." },
+    { "Profit per 1g of cost", per1g and signed(per1g) or "--", "For every 1g the sold items cost you, this much came back as profit." },
+    { head = "Costs in detail" },
+  }
+  for _, k in ipairs(ns.Ledger.EXPENSE_KINDS) do
+    out[#out + 1] = { ns.Ledger.EXPENSE_TEXT[k], money(ex[k] or 0), "Counted from the game as you pay it." }
+  end
+  out[#out + 1] = { "AH cut", money(t.fees), "The auction house's share of your auction sales." }
+  out[#out + 1] = { "Deposits lost", money(t.depositsLost or 0),
+    "Exact for what Merchant's Hand posted, worked out from the vendor price for the rest." }
+  return out
+end
+
 local function drawSummary(rep)
   local t = rep.totals
-  panel.sentence:SetText(RP.Sentence(rep, panel.phrase))
-  local tl = panel.tiles
-  tl[1]:Set("Profit on what sold", signed(t.profit), t.profit >= 0 and GREEN or RED)
-  tl[2]:Set("Sold, after the AH cut", money(t.income))
-  tl[3]:Set("Spent", money(t.spent))
-  panel.items:SetRows(rep.items)
-
-  local li = 0
-  for _, k in ipairs(ns.Report.KINDS) do
-    local kd = rep.kinds[k]
-    if kd.sales > 0 and li < #panel.left then
-      li = li + 1
-      local c = kd.profit >= 0 and GREEN or RED
-      panel.left[li]:Set(KIND_SHORT[k] .. " (" .. kd.sales .. ")", signed(kd.profit), c[1], c[2], c[3]); panel.left[li]:Show()
-    end
-  end
-  if li == 0 then li = 1; panel.left[1]:Set("No sales in this period", ""); panel.left[1]:Show() end
-  for i = li + 1, #panel.left do panel.left[i]:Hide() end
-
-  local per1g = t.margin and math.floor(t.margin * 100 + 0.5) or nil -- profit per 1g (10000c) spent
-  local rows = {
-    { "Profit per 1g spent", per1g and signed(per1g) or "--", "For every 1g the sold items cost you, this much came back as profit." },
-    { "What the sold items cost you", money(t.costOfSold),
-      "What you paid for the items you sold, at their average buying price. Items you crafted count their materials (marked * in the list)." },
-    { "Bought, not sold yet", money(rep.stock), "Items you bought and still hold, at what you paid. All time, not just this period." },
-    { "AH cut paid", money(t.fees), "The auction house's share of your sales." },
-    { t.bestDay and ("Best day, " .. dayText(t.bestDay.start)) or "Profit per day", t.bestDay and signed(t.bestDay.profit) or signed(t.avgDaily),
-      t.bestDay and "The day in this period with the most profit." or "Average profit per day in this period." },
-    { "Purchases and sales", t.buys .. " / " .. t.sales, "How many purchases and sales were recorded in this period." },
-  }
-  local sold, failed, rate = ns.Ledger.SaleRate(t.ahSales, (t.expired or 0) + (t.cancelled or 0))
-  rows[#rows + 1] = { "Your auctions that sold", rate and (sold .. " of " .. (sold + failed) .. " (" .. math.floor(rate * 100 + 0.5) .. "%)") or "--",
-    "Auction sales against auctions that came back unsold, counted per mail. Hover an item on By item for its own rate." }
   local ex = ns.Ledger.Expenses(ns.db.ledger, panel.since, time())
   local parts = {}
   for _, k in ipairs(ns.Ledger.EXPENSE_KINDS) do
-    if ex[k] > 0 then parts[#parts + 1] = ns.Ledger.EXPENSE_TEXT[k] .. " " .. money(ex[k]) end
+    if (ex[k] or 0) > 0 then parts[#parts + 1] = ns.Ledger.EXPENSE_TEXT[k] .. " " .. money(ex[k]) end
   end
-  rows[#rows + 1] = { "Repairs, postage, flights", money(ex.total),
-    #parts > 0 and table.concat(parts, ", ") or "Repair All at a merchant, mail you send and flights are counted here." }
-  local lost = t.depositsLost or 0
-  local after = t.profit - ex.total - lost
-  rows[#rows + 1] = { "Profit after those costs", signed(after),
-    "Profit on what sold, less repairs, postage, flights and the deposits lost on auctions that came back, in this period." }
-  rows[#rows + 1] = { "Expired / cancelled", (t.expired or 0) .. " / " .. (t.cancelled or 0) .. (lost > 0 and (", -" .. money(lost)) or ""),
-    "Auctions that came back in the mail this period, and the deposits they lost: an expired or cancelled auction keeps its deposit. "
-      .. "Exact for what Merchant's Hand posted, worked out from the vendor price for the rest. Deposits on auctions that sold came back with the sale." }
-  for i, r in ipairs(rows) do panel.more[i]:Set(r[1], r[2]); panel.more[i].tip = r[3] end
+  ex.parts = #parts > 0 and table.concat(parts, ", ") or nil
+  local wf = ns.Report.Waterfall(t, ex)
+  panel.waterfall = wf
+  panel.sentence:SetText(RP.Sentence(rep, panel.phrase, wf.net))
+  local tl = panel.tiles
+  tl[1]:Set("Sales, before the AH cut", money(wf.gross))
+  tl[1].tipTitle, tl[1].tip = "Sales", "What your " .. t.sales .. (t.sales == 1 and " sale" or " sales") .. " brought in, before the auction house's cut."
+  tl[2]:Set("Costs", money(wf.costs))
+  tl[2].tipTitle, tl[2].tip = "Costs", "The AH cut, what the sold items cost you, repairs, postage, flights and lost deposits. "
+    .. "Open How it adds up on the right for each one."
+  tl[3]:Set("Net profit", signed(wf.net), wf.net >= 0 and GREEN or RED)
+  tl[3].tipTitle, tl[3].tip = "Net profit", "Sales less every cost: what you came out ahead. Unsold stock is not in it."
+  panel.items:SetRows(rep.items)
+
+  panel.sideTabs:Select(sideView)
+  local rows, y, ri, hi = sideRows(rep, wf, ex), -10, 0, 0
+  for _, r in ipairs(rows) do
+    if r.head then
+      hi = hi + 1
+      local h = panel.heads[hi]
+      h:ClearAllPoints(); h:SetPoint("TOPLEFT", panel.side, "TOPLEFT", 10, y - 6); h:SetPoint("RIGHT", panel.side, "RIGHT", -10, 0)
+      h:SetText(r.head); h:Show()
+      y = y - 28
+    elseif ri < #panel.rows then
+      ri = ri + 1
+      local l = panel.rows[ri]
+      if r.sum then y = y - 5 end
+      l:ClearAllPoints(); l:SetPoint("TOPLEFT", panel.side, "TOPLEFT", 10, y); l:SetPoint("RIGHT", panel.side, "RIGHT", -10, 0)
+      local c = r.color or r.quiet
+      l:Set(r[1], r[2], c and c[1], c and c[2], c and c[3])
+      if r.quiet then l.label:SetTextColor(r.quiet[1], r.quiet[2], r.quiet[3])
+      elseif r.sum then l.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
+      else l.label:SetTextColor(1, 1, 1) end
+      l.rule:SetShown(r.sum == true)
+      l.tipTitle, l.tip = r[1], r[3]
+      l:Show()
+      y = y - (r.sum and 22 or 18)
+    end
+  end
+  for i = ri + 1, #panel.rows do panel.rows[i]:Hide(); panel.rows[i].rule:Hide() end
+  for i = hi + 1, #panel.heads do panel.heads[i]:Hide() end
+  panel.sideNote:SetText(sideView == "net" and "Hover any line for what it counts." or "")
 end
 
 -- Redraws for the period starting at `since` (nil = all time). phrase opens the sentence;
@@ -285,5 +365,7 @@ end
 function RP.Show() if panel then panel:Show() end end
 function RP.Hide() if panel then panel:Hide() end end
 function RP.SetChart(mode) chartMode = mode end
+-- The Summary side box's tab: "net" (How it adds up), "kinds" or "activity".
+function RP.SetSide(k) sideView = k end
 
 return RP

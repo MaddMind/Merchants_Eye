@@ -755,7 +755,7 @@ do
   check(ns.LedgerWindow.Refresh() == 1, "ledger: a search finds a trade older than the newest 500")
   local function totalSpent()
     local fr = _G.MerchantsEyeLedger
-    for _, row in ipairs(fr and fr.totals or {}) do if row.label._text == "Total spent" then return row.value._text end end
+    for _, row in ipairs(fr and fr.totals or {}) do if row.label._text == "Spent buying" then return row.value._text end end
   end
   local searched = totalSpent()
   ns.LedgerWindow.SetFilter("")

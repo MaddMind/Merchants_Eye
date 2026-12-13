@@ -588,6 +588,13 @@ do
   eq(LG.ForItem(led, 7).profit, 1980 - 98 - 200, "item profit is still what the sales made")
   eq(ns.Report.Build(led, { from = 0, to = 600 }).totals.depositsLost, 35, "report: deposits lost")
   eq(ns.Report.Build(led, { from = 0, to = 600 }).totals.deposits, LG.ForItem(led, 7).deposits, "report: deposits paid back with sales kept apart")
+  local wrep = ns.Report.Build(led, { from = 0, to = 600 })
+  local wf = ns.Report.Waterfall(wrep.totals, LG.Expenses(led, 0, 600))
+  eq(wf.gross - wf.cut - wf.costOfSold, wf.trading, "waterfall: gross less cut and cost is the profit on items sold")
+  eq(wf.trading - wf.expenses - wf.depositsLost, wf.net, "waterfall: net is after expenses and lost deposits")
+  eq(wf.expenses, 430, "waterfall: repairs and postage"); eq(wf.depositsLost, 35, "waterfall: deposits lost")
+  eq(wf.gross - wf.costs, wf.net, "waterfall: costs are everything between gross and net")
+  eq(ns.Report.Waterfall(wrep.totals, nil).net, wrep.totals.profit - 35, "waterfall: no expenses")
   led.failed[#led.failed] = nil
   eq(frep.totals.expired, 1, "report counts expired"); eq(frep.totals.cancelled, 1, "report counts cancelled"); eq(frep.totals.ahSales, 2, "report AH sales")
   -- mail invoices are counted once
