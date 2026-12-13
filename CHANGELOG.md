@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- The "Give OneForAll Eye's prices" setting is now "Answer TSM price requests with Eye's prices
-  while TSM is off". It always worked for any addon that asks TSM for prices, not only OneForAll.
+- The TSM stand-in setting is now "Answer TSM price requests with Eye's prices while TSM is off".
+  It works for any addon that asks TSM for prices.
   Your existing choice is kept, and it still never runs while TradeSkillMaster is on.
 - Baganator's auction value (through Syndicator) now gets Eye's prices too when TSM is off: Eye
   answered only TSM price names written exactly as OneForAll writes them, and Syndicator writes
