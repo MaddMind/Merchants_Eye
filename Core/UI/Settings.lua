@@ -143,6 +143,9 @@ local function entries()
   section("Profession window", "The profit column in the recipe list, and the panel beside the selected recipe.", "crafting")
   cycle("Column shows", ns.RowFormat.MODES, MODE_TEXT, P, "listMode")
   check("Also show sales pace", P, "showPace", "Units the market sells a day, beside the column")
+  cycle("Can make counts materials in", ns.Crafting.MAKE_FROM,
+    { bags = "Bags only", bank = "Bags and bank", alts = "Bags, bank and alts" }, P, "canMakeFrom",
+    "For the Professions tab's Make column and the recipe panel's \"You can craft now\". Alts: your other characters on this realm and faction, as last seen")
   check("Compact numbers (more room for recipe names)", P, "compactList", "Profit as +2.7s instead of +2s 70c")
   add({ kind = "number", label = "Move the recipe panel out by", unit = "px", min = -200, max = 400,
     tip = "Extra space between the profession window and our panel", get = function() return A().panelOffset end, set = function(v) A().panelOffset = math.floor(v) end })

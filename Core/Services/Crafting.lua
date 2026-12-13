@@ -121,4 +121,36 @@ function Crafting.CanMake(reagents, owned)
   return n
 end
 
+-- Where "can make" counts materials from (the Profession window setting profit.canMakeFrom):
+-- "bags" this character's bags, "bank" its bags and bank, "alts" also the bags, bank and mail of
+-- your other characters on this realm and faction (as last seen).
+Crafting.MAKE_FROM = { "bags", "bank", "alts" }
+local function makeFrom() local p = ns.db and ns.db.settings.profit; return p and p.canMakeFrom or "alts" end
+
+-- How many of item `id` count towards crafting. cache: optional table reused for one redraw.
+function Crafting.Have(id, from, cache)
+  if cache and cache[id] then return cache[id] end
+  from = from or makeFrom()
+  local count = C_Item and C_Item.GetItemCount or GetItemCount
+  local n = count and count(id, from ~= "bags") or 0
+  local market = from == "alts" and ns.db and ns.db.holdings and ns.Faction.CurrentKey()
+  if market then -- only alts whose materials can reach this auction house's market
+    local me = ns.Faction.Who()
+    for who, c in pairs(ns.db.holdings) do
+      if who ~= me and ns.Faction.Of(who, c) == market then
+        for _, place in ipairs({ "bags", "bank", "mail" }) do n = n + (c[place] and c[place][id] or 0) end
+      end
+    end
+  end
+  if cache then cache[id] = n end
+  return n
+end
+
+-- How many crafts the materials you have cover (see Crafting.Have). nil without reagents.
+function Crafting.CanMakeNow(reagents, from, cache)
+  local have = {}
+  for _, r in ipairs(reagents or {}) do have[r.id] = Crafting.Have(r.id, from, cache) end
+  return Crafting.CanMake(reagents, have)
+end
+
 return Crafting

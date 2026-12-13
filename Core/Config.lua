@@ -24,6 +24,7 @@ Config.DEFAULTS = {
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
     showPace = false,      -- extra sales-pace column beside any mode
     compactList = true,    -- short numbers and narrow columns, so recipe names keep their room
+    canMakeFrom = "alts",  -- "can make" counts materials in: bags, bank (bags + bank), alts (+ other characters)
   },
   -- Skill-up planner (Eye/Professions/Planner.lua): objective "cost" | "fast" | "balanced" | "net",
   -- limit = most gold to spend up front in copper (0 = none), overtime = Working Overtime rank 0-5.

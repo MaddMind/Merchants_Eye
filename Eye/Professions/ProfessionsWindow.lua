@@ -245,6 +245,10 @@ local COLUMNS = {
     sort = function(row) return row.cost or 1e12 end },
   { key = "profit", label = "Profit", width = 72, justify = "RIGHT", text = function(row) return row.profit and signed(row.profit) or dim("--") end,
     sort = function(row) return row.profit or -1e12 end },
+  -- how many your materials make (Settings: bags, bank, or with alts)
+  { key = "make", label = "Make", width = 36, justify = "RIGHT",
+    text = function(row) return row.make and row.make > 0 and tostring(row.make) or dim(row.make and "0" or "-") end,
+    sort = function(row) return row.make or -1 end },
 }
 
 local function drawDetail()
@@ -336,6 +340,8 @@ local function drawProfession()
   if planning then return ns.PlanView.Draw(page, frame.ctx, mine) end
 
   local rows = ns.ProfessionView.Rows(recipes, frame.ctx)
+  local have = {} -- one count per material for this redraw
+  for _, row in ipairs(rows) do row.make = ns.Crafting.CanMakeNow(row.recipe.reagents, nil, have) end
   local shown, counts, picked = {}, {}, nil
   local needle = filter:lower()
   for _, g in ipairs(GROUPS) do counts[g[1]] = 0 end

@@ -841,6 +841,24 @@ check(me and ns.db.holdings[me] and ns.db.holdings[me].bags[2589] == 4, "bags re
 ns.Holdings.Set(ns.db.holdings, "Alt-Elsewhere", "bank", { [2589] = 6 }, 1)
 MWn.Open("inventory")
 local inv = ns.InventoryWindow.Refresh()
+do -- "Can make" counts materials per the setting: bags, bank, or with alts on this market
+  local Cr = ns.Crafting
+  local oldKey = ns.Faction.CurrentKey
+  ns.Faction.CurrentKey = function() return "Test/Alliance" end
+  ns.Holdings.Set(ns.db.holdings, "Makealt-Test", "bags", { [2589] = 7 }, time(), "Test/Alliance")
+  ns.Holdings.Set(ns.db.holdings, "Makealt-Test", "bank", { [2589] = 2 }, time(), "Test/Alliance")
+  ns.Holdings.Set(ns.db.holdings, "Faraway-Test", "bags", { [2589] = 50 }, time(), "Other/Horde")
+  local reag = { { id = 2589, qty = 2 } }
+  check(Cr.CanMakeNow(reag, "bags") == 1, "bags only: 3 cloth make 1")
+  check(Cr.Have(2589, "alts") == 12 and Cr.CanMakeNow(reag, "alts") == 6, "with alts on this market: 12 cloth make 6: " .. Cr.Have(2589, "alts"))
+  ns.db.settings.profit.canMakeFrom = "bags"
+  check(Cr.CanMakeNow(reag) == 1, "the setting picks bags only")
+  ns.db.settings.profit.canMakeFrom = "alts"
+  ns.Faction.CurrentKey = function() return nil end
+  check(Cr.Have(2589, "alts") == 3, "market unknown: alts not counted")
+  ns.Faction.CurrentKey = oldKey
+  ns.Holdings.Forget(ns.db.holdings, "Makealt-Test"); ns.Holdings.Forget(ns.db.holdings, "Faraway-Test")
+end
 do -- "Last sold": days, "today", "never"; idle stock (30 days or more) dimmed
   local T, D = ns.InventoryWindow.LastSoldText, 86400
   check(T(nil, D):find("never", 1, true) and T(nil, D):find("|cff777777", 1, true), "never sold: dimmed")
