@@ -150,7 +150,7 @@ local function entries()
   add({ kind = "sources" })
 
   section("Window and other addons")
-  add({ kind = "check", label = "Minimap button", get = function() return A().minimap ~= false end,
+  add({ kind = "check", label = "Minimap button", get = function() return ns.MainWindow.MinimapShown() end,
     set = function(v) ns.MainWindow.SetMinimapShown(v) end })
   add({ kind = "button", label = "Main window", button = "Reset position", run = function() ns.MainWindow.ResetPosition() end })
   check("Ask AHledger to run as a scanner only (asks once)", CO, "askScannerOnly", "AHledger keeps collecting prices and hides its own displays. AHledger asks you this once")

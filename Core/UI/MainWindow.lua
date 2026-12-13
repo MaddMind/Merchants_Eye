@@ -288,61 +288,53 @@ for _, t in ipairs(tabs) do
 end
 
 -- Minimap button: left-click opens or closes the window, right-click opens settings; drag it
--- around the minimap.
-local mini
-function MW.MinimapButton()
-  if mini or not Minimap then return mini end
+-- around the minimap. Made by LibDBIcon-1.0 (Libs), the library most addons use, so it follows the
+-- minimap's real size and shape (GetMinimapShape) and minimap addons can place or collect it.
+-- Its saved state is appearance.minimapIcon { hide, minimapPos }; the older minimap /
+-- minimapAngle settings move into it once.
+local ICON_NAME = "MerchantsEye"
+local function iconDB()
   local s = A()
-  if s.minimap == false then return nil end
-  mini = CreateFrame("Button", "MerchantsEyeMinimapButton", Minimap)
-  mini:SetSize(31, 31)
-  mini:SetFrameStrata("MEDIUM")
-  mini:SetFrameLevel(8)
-  mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  mini:RegisterForDrag("LeftButton")
-  -- The emblem already cut to a circle in the file (no mask), and named .icon, so minimap button
-  -- collectors (EllesmereUI's flyout and the like) find it and can resize or re-crop it safely.
-  local icon = mini:CreateTexture(nil, "BACKGROUND")
-  icon:SetTexture(MW.ICON_ROUND)
-  icon:SetSize(21, 21); icon:SetPoint("TOPLEFT", mini, "TOPLEFT", 6, -5)
-  mini.icon = icon
-  local border = mini:CreateTexture(nil, "OVERLAY")
-  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-  border:SetSize(53, 53); border:SetPoint("TOPLEFT", mini, "TOPLEFT", 0, 0)
-  local function placeMini()
-    local a = math.rad(s.minimapAngle or 200)
-    mini:ClearAllPoints()
-    mini:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+  if type(s.minimapIcon) ~= "table" then
+    s.minimapIcon = { hide = s.minimap == false or nil, minimapPos = (s.minimapAngle or 200) % 360 }
   end
-  placeMini()
-  mini:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then ns.SettingsPanel.Open() else MW.Toggle() end
-  end)
-  mini:SetScript("OnDragStart", function(self)
-    self:SetScript("OnUpdate", function()
-      local mx, my = Minimap:GetCenter()
-      local cx, cy = GetCursorPosition()
-      local scale = Minimap:GetEffectiveScale()
-      s.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
-      placeMini()
-    end)
-  end)
-  mini:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-  mini:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Merchant's Eye", 1, 0.6, 0.1)
-    GameTooltip:AddLine("Click: open or close", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
-    GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
-    GameTooltip:Show()
-  end)
-  mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  return mini
+  s.minimap, s.minimapAngle = nil, nil
+  return s.minimapIcon
 end
 
+local broker
+function MW.MinimapButton()
+  local DBIcon = LibStub and LibStub("LibDBIcon-1.0", true)
+  if not DBIcon or not Minimap then return nil end
+  local db = iconDB()
+  if not DBIcon:IsRegistered(ICON_NAME) then
+    local LDB = LibStub("LibDataBroker-1.1")
+    broker = broker or LDB:GetDataObjectByName(ICON_NAME) or LDB:NewDataObject(ICON_NAME, {
+      type = "launcher",
+      label = "Merchant's Eye",
+      icon = MW.ICON_ROUND,
+      OnClick = function(_, button)
+        if button == "RightButton" then ns.SettingsPanel.Open() else MW.Toggle() end
+      end,
+      OnTooltipShow = function(tip)
+        tip:SetText("Merchant's Eye", 1, 0.6, 0.1)
+        tip:AddLine("Click: open or close", 1, 1, 1)
+        tip:AddLine("Right-click: settings", 1, 1, 1)
+        tip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
+      end,
+    })
+    DBIcon:Register(ICON_NAME, broker, db)
+  end
+  return DBIcon:GetMinimapButton(ICON_NAME)
+end
+
+function MW.MinimapShown() return not iconDB().hide end
+
 function MW.SetMinimapShown(v)
-  A().minimap = v and true or false
-  if v then MW.MinimapButton(); if mini then mini:Show() end elseif mini then mini:Hide() end
+  local db = iconDB()
+  db.hide = (not v) or nil
+  local DBIcon = MW.MinimapButton() and LibStub("LibDBIcon-1.0")
+  if DBIcon then if v then DBIcon:Show(ICON_NAME) else DBIcon:Hide(ICON_NAME) end end
 end
 
 -- The game's addon menu (the compartment by the minimap), when the client has one.
