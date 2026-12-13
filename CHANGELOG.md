@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Sell tab: posting several copies of the same gear (10 maces, say) is now one click each on the
+  same button. The game only lets an addon post one item auction per click, so after each mace
+  goes up Hand picks the next one at the same price and duration, and the button reads
+  "Post 4 of 10". It stops when they are all up or a post fails. If someone lists one cheaper
+  partway through, the price updates and the next click only confirms you saw it.
 - Found a bug or have an idea? Report it at
   https://github.com/MaddMind/Merchants_Eye-issues/issues/new/choose (also the Issues link on
   CurseForge).

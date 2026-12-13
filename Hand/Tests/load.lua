@@ -981,6 +981,83 @@ do
   fire("AUCTION_HOUSE_CLOSED")
 end
 
+-- Several copies of the same gear: one Post per copy (the game posts one item auction per click),
+-- each press posts the next copy at the same price, with a "Post 2 of 3" count, and the batch
+-- stops at the end, on a failed post, and for one click when someone lists it cheaper meanwhile
+do
+  local AH = C_AuctionHouse
+  local oldSlots = C_Container.GetContainerNumSlots
+  C_Container.GetContainerNumSlots = function(b) return (b == 0 and 3) or (b == 1 and 3) or 0 end
+  for s = 1, 3 do bag["1:" .. s] = { itemID = 1200, stackCount = 1 } end
+  local itemPosts = {}
+  local oldKey, oldPost = AH.GetItemKeyFromItem, AH.PostItem
+  AH.GetItemKeyFromItem = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return { itemID = i.itemID, itemLevel = 30 } end
+  AH.PostItem = function(loc, d, q, bid, buyout) itemPosts[#itemPosts + 1] = { loc = loc, q = q, buyout = buyout } end
+  local oldNum, oldInfo = AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo
+  local gear = { { auctionID = 301, quantity = 1, buyoutAmount = 1500 } }
+  AH.GetNumItemSearchResults = function() return #gear end
+  AH.GetItemSearchResultInfo = function(_, i) return gear[i] end
+  local oldUC = ns.hand.settings.post.undercut
+  ns.hand.settings.post.undercut = 1
+  ns.hand.settings.post.itemModes[1200] = "undercut"
+  fire("AUCTION_HOUSE_SHOW")
+  ns.Window.Show("post")
+  local pw = _G.MerchantsHandPost
+  local first
+  for _, r in ipairs(ns.PostWindow.Refresh()) do if r.item and not first then first = r end end
+  ns.PostWindow.Select(first)
+  fire("ITEM_SEARCH_RESULTS_UPDATED", first.key)
+  check(pw.price.text == "14s 99c" and pw.post.text == "Post 1 of 3", "three swords: the button counts them: " .. pw.post.text)
+  -- you pick your own price; the batch keeps it for every copy
+  pw.price:SetText("16s"); ns.PostWindow.UpdateTotals()
+  local function postOne(leaveBags)
+    local was = ns.PostWindow.Selected()
+    ns.PostWindow.Post()
+    if leaveBags then bag[was.bag .. ":" .. was.slot] = nil end
+    fire("AUCTION_HOUSE_AUCTION_CREATED", 9)
+    return was
+  end
+  local p1 = postOne(false) -- the bag update comes after the auction is up
+  local s2 = ns.PostWindow.Selected()
+  check(#itemPosts == 1 and itemPosts[1].buyout == 1600 and itemPosts[1].q == 1, "first copy posted at your price")
+  check(s2 and s2.uid ~= p1.uid and s2.id == 1200, "the next copy is picked")
+  check(pw.price.text == ns.Currency.Format(1600) and pw.post.text == "Post 2 of 3", "same price, button says 2 of 3: " .. pw.price.text .. " / " .. pw.post.text)
+  check(ns.PostWindow.Status():find("Posted 1 of 3", 1, true), "status counts: " .. ns.PostWindow.Status())
+  bag[p1.bag .. ":" .. p1.slot] = nil
+  fire("BAG_UPDATE_DELAYED")
+  check(ns.PostWindow.Selected().uid == s2.uid and pw.post.text == "Post 2 of 3", "the bag update keeps the next copy picked")
+  -- someone lists one cheaper before the second: the price updates and one click only says you saw it
+  gear = { { auctionID = 303, quantity = 1, buyoutAmount = 1400 }, { auctionID = 301, quantity = 1, buyoutAmount = 1500 } }
+  fire("ITEM_SEARCH_RESULTS_UPDATED", s2.key)
+  check(pw.price.text == "13s 99c" and pw.post.text:find("New price", 1, true), "undercut mid-batch: new price shown: " .. pw.price.text .. " / " .. pw.post.text)
+  local okP, whyP = ns.PostWindow.Post()
+  check(not okP and whyP == "paused" and #itemPosts == 1 and pw.post.text == "Post 2 of 3", "that click posts nothing: " .. pw.post.text)
+  postOne(true)
+  check(#itemPosts == 2 and itemPosts[2].buyout == 1399, "second copy at the new price")
+  check(pw.price.text == "13s 99c" and pw.post.text == "Post 3 of 3", "third keeps it: " .. pw.post.text)
+  postOne(true)
+  check(#itemPosts == 3 and not ns.PostWindow.Selected() and not ns.PostWindow.Batch(), "all posted: the batch ends")
+  check(ns.PostWindow.Status():find("Posted all 3", 1, true), "says so: " .. ns.PostWindow.Status())
+  -- a post the auction house never answers stops the batch
+  for s = 1, 2 do bag["1:" .. s] = { itemID = 1200, stackCount = 1 } end
+  fire("BAG_UPDATE_DELAYED")
+  for _, r in ipairs(ns.PostWindow.Refresh()) do if r.item then ns.PostWindow.Select(r); break end end
+  fire("ITEM_SEARCH_RESULTS_UPDATED", ns.PostWindow.Selected().key)
+  postOne(true)
+  check(ns.PostWindow.Batch() and pw.post.text == "Post 2 of 2", "a new batch of two: " .. pw.post.text)
+  ns.PostWindow.Post()
+  runTimers()
+  check(not ns.PostWindow.Batch() and ns.PostWindow.Status():find("stopped after 1 of 2", 1, true), "no answer stops it: " .. ns.PostWindow.Status())
+  for k in pairs(bag) do if k:match("^1:") then bag[k] = nil end end
+  ns.hand.settings.post.undercut = oldUC
+  ns.hand.settings.post.itemModes[1200] = nil
+  AH.GetItemKeyFromItem, AH.PostItem = oldKey, oldPost
+  AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo = oldNum, oldInfo
+  C_Container.GetContainerNumSlots = oldSlots
+  fire("AUCTION_HOUSE_CLOSED")
+  fire("BAG_UPDATE_DELAYED")
+end
+
 -- Low price guard: a price far under market (a typo) asks first; the next click posts
 do
   fire("AUCTION_HOUSE_SHOW")
