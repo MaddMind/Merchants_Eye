@@ -28,8 +28,8 @@ function PV.Value(r, ctx)
   if not (r.itemID and ctx.prices and ctx.prices.sale) then return nil end
   local unit = ctx.prices.sale(r.itemID)
   if not unit then return nil end
-  local gross = unit * (r.count or 1)
-  return gross - math.floor(gross * (ctx.feeBps or 0) / 10000)
+  local _, net = ns.Profit.Cut(unit * (r.count or 1), ctx.feeBps or 0)
+  return net
 end
 
 -- What selling a craft can be counted on for, for the planner's "balanced" objective
@@ -53,7 +53,7 @@ function PV.Resale(r, ctx)
   if not unit or unit <= 0 then return nil end
   local count = r.count or 1
   local gross = unit * count
-  local value = gross - math.floor(gross * (ctx.feeBps or 0) / 10000)
+  local _, value = ns.Profit.Cut(gross, ctx.feeBps or 0)
   local pace = ctx.prices.pace and ctx.prices.pace(r.itemID) or nil
   local perDay = pace and pace.perDay or nil
   local out = { value = value, each = value, perDay = perDay }

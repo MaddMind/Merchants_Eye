@@ -361,6 +361,10 @@ local function matRow(i)
   r.buy = buyButton(r, COLS.buy, "Buy")
   r.buy:SetPoint("RIGHT", r, "RIGHT", -(COLS.x + W.GAP), 0)
   r.buy:SetScript("OnClick", function() LW.BuyItems({ r.itemID }) end)
+  -- in the Buy button's place on a vendor good: it is bought at a vendor, not here
+  r.vendor = W.Text(r, "GameFontHighlightSmall", "CENTER"); r.vendor:SetWidth(COLS.buy)
+  r.vendor:SetPoint("CENTER", r.buy, "CENTER", 0, 0); r.vendor:SetText("Vendor"); r.vendor:SetTextColor(0.6, 0.8, 1)
+  r.vendor:Hide()
   r.cost = W.Text(r, nil, "RIGHT"); r.cost:SetWidth(COLS.cost)
   r.cost:SetPoint("RIGHT", r.buy, "LEFT", -W.GAP, 0)
   r.qtyText = W.Text(r, nil, "RIGHT"); r.qtyText:SetWidth(COLS.qty)
@@ -529,7 +533,7 @@ local function place()
 end
 
 -- The list's plan. Owned = bags (and bank, by setting) plus purchases still in the mailbox;
--- vendor goods are left off.
+-- vendor goods are shown but bought at a vendor (never searched or bought on the AH).
 plan = function()
   local ownedMap, skipSet, mailMap = {}, {}, {}
   local now = time()
@@ -553,7 +557,7 @@ plan = function()
   end
   local prices
   local function craftCheaper(id)
-    prices = prices or ns.Market.CraftPrices(now, S().profit.saleBasis, ns.Vendor.Price)
+    prices = prices or ns.Market.RecipePrices(now)
     local _, how = ns.Crafting.ReagentPrice(prices, id)
     return how == "craft"
   end
@@ -566,16 +570,10 @@ plan = function()
   end
   local groups, needs = ns.Lists.Plan(ns.db.lists, listName(), ownedMap, skipSet,
     { missingOnly = S().shopping.missingOnly, recipeOf = recipeOf, craftCheaper = craftCheaper })
-  -- The vendor goods left off (direct materials, and those of materials you craft), to say so.
+  -- The vendor goods still to buy (direct materials, and those of materials you craft), to say so.
   local vendorLeft = {}
-  for _, g in ipairs(ns.Lists.Groups(ns.db.lists, listName())) do
-    for _, r in ipairs(g.reagents) do if skipSet[r.id] then vendorLeft[r.id] = true end end
-  end
   for _, g in ipairs(groups) do
-    for _, row in ipairs(g.rows) do
-      local rec = row.crafting and recipeOf(row.id)
-      if rec then for _, sr in ipairs(rec.reagents) do if skipSet[sr.id] then vendorLeft[sr.id] = true end end end
-    end
+    for _, row in ipairs(g.rows) do if row.vendor and row.buy > 0 then vendorLeft[row.id] = true end end
   end
   return groups, needs, mailMap, vendorLeft
 end
@@ -618,7 +616,7 @@ local function refresh()
     local h = headRow(hi)
     h.recipeID, h.itemID, h.craftsValue = g.recipeID, g.outputID, g.crafts
     h.ids = {}
-    for _, r in ipairs(g.rows) do if r.buy > 0 then h.ids[#h.ids + 1] = r.id end end
+    for _, r in ipairs(g.rows) do if r.buy > 0 and not r.vendor then h.ids[#h.ids + 1] = r.id end end
     h.icon:SetTexture(g.recipeID and itemIcon(g.outputID) or nil)
     if g.recipeID then
       h.name:SetText(itemName(g.outputID))
@@ -638,7 +636,7 @@ local function refresh()
     put(h, HEAD)
 
     local rowsIn = {}
-    for _, r in ipairs(g.rows) do rowsIn[#rowsIn + 1] = { id = r.id, qty = r.buy } end
+    for _, r in ipairs(g.rows) do rowsIn[#rowsIn + 1] = { id = r.id, qty = r.vendor and 0 or r.buy } end
     local costed = ns.Lists.Cost(rowsIn, ns.LiveAH.results, estimate, now, needs)
     for k, c in ipairs(costed) do
       local row = g.rows[k]
@@ -677,6 +675,13 @@ local function refresh()
       if (mailMap[row.id] or 0) > 0 then notes[#notes + 1] = mailMap[row.id] .. " bought and waiting in your mailbox" end
       if row.crafting then
         r.cost:SetText("craft"); r.cost:SetTextColor(1, 0.82, 0)
+      elseif row.vendor and row.buy > 0 then
+        -- bought at a vendor: its price is shown, outside the auction house total
+        local p = ns.Vendor.Price(row.id)
+        r.cost:SetText(p and C.Coins(p * row.buy, { compact = 1 }) or "--")
+        r.cost:SetTextColor(0.6, 0.8, 1)
+        notes[#notes + 1] = "Sold by a vendor" .. (ns.Vendor.Where(row.id) and (" (" .. ns.Vendor.Where(row.id) .. ")") or "")
+          .. ": buy it there. Not in the auction house total"
       elseif row.buy == 0 then
         r.cost:SetText("--"); r.cost:SetTextColor(0.5, 0.5, 0.5)
         notes[#notes + 1] = "Nothing to buy"
@@ -701,7 +706,8 @@ local function refresh()
       end
       r.note = table.concat(notes, ". ")
       local commodity = ns.LiveAH.IsCommodity(row.id)
-      r.buy:SetShown(canBuy and row.buy > 0)
+      r.buy:SetShown(canBuy and row.buy > 0 and not row.vendor)
+      r.vendor:SetShown(row.vendor and row.buy > 0 or false)
       r.buy:SetEnabled(open and not busy and commodity)
       r.buy.tip = not open and "Open the auction house to buy"
         or (not commodity and "Not sold by the stack: buy it in the auction house window")
@@ -728,7 +734,7 @@ local function refresh()
   frame.head:SetShown(#groups > 0)
   frame.sub:SetText(#groups == 0 and "Empty"
     or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"
-      .. (vendorGoods > 0 and ("; " .. vendorGoods .. (vendorGoods == 1 and " vendor good" or " vendor goods") .. " left off: buy at a vendor") or "")))
+      .. (vendorGoods > 0 and ("; " .. vendorGoods .. (vendorGoods == 1 and " vendor good" or " vendor goods") .. " to buy at a vendor") or "")))
   frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Coins(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)
   local gold = GetMoney and GetMoney() or 0
@@ -802,6 +808,20 @@ function LW.Refresh()
   end
 end
 
+-- The one way a recipe goes on the shopping list, from the game's profession window, the
+-- Professions tab and the skill-up planner alike: { recipeID, outputID, crafts, reagents }.
+-- Returns a status line for the caller, and the craft count now on the list (0 when nothing went on).
+function LW.AddRecipe(entry)
+  if not (entry and entry.recipeID and #(entry.reagents or {}) > 0) then
+    return "This recipe has no materials to add", 0
+  end
+  local name, crafts = ns.Lists.AddRecipe(ns.db.lists, ns.Lists.DEFAULT, {
+    recipeID = entry.recipeID, outputID = entry.outputID, crafts = entry.crafts or 1, reagents = entry.reagents,
+  }, time())
+  if LW.IsShown() then LW.Refresh() end
+  return crafts .. (crafts == 1 and " craft" or " crafts") .. " on \"" .. name .. "\": View list to see it", crafts
+end
+
 -- Two clicks: the first arms it for a few seconds, so a stray click cannot empty the list.
 function LW.Clear()
   if not clearArmed then
@@ -838,6 +858,7 @@ function LW.Toggle()
 end
 
 function LW.IsShown() return frame ~= nil and frame:IsShown() end
+function LW._mats() return mats end -- for tests
 
 -- Forget a dragged position and go back to docking beside the auction house.
 function LW.ResetPosition()

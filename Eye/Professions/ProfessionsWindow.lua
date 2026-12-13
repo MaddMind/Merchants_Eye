@@ -49,7 +49,7 @@ local function context(prof)
     skill = mine and mine.skill or nil,
     known = mine and mine.known or nil,
     colours = mine and mine.colours or nil,
-    prices = ns.Market.CraftPrices(now, s.saleBasis, ns.Vendor.Steady),
+    prices = ns.Market.RecipePrices(now),
     feeBps = s.feeBps,
     trainers = ns.Trainers.Known(ns.db, faction()),
     merchants = ns.Merchants.Known(),
@@ -420,10 +420,7 @@ function PW.AddToList()
   local row = sel
   if not (row and frame) then return end
   local r = row.recipe
-  local name, crafts = ns.Lists.AddRecipe(ns.db.lists, ns.Lists.DEFAULT, { recipeID = r.spellID, outputID = r.itemID, crafts = 1,
-    reagents = r.reagents }, time())
-  frame.detail.status:SetText(crafts .. (crafts == 1 and " craft" or " crafts") .. " on \"" .. name .. "\"")
-  if ns.ListWindow and ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
+  frame.detail.status:SetText((ns.ListWindow.AddRecipe({ recipeID = r.spellID, outputID = r.itemID, crafts = 1, reagents = r.reagents })))
 end
 
 -- Window ------------------------------------------------------------------------------------------

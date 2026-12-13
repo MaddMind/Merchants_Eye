@@ -97,4 +97,13 @@ function Market.CraftPrices(now, basis, vendorPrice, depth)
   }
 end
 
+-- The one set of recipe prices every crafting view uses (the game's profession window, its recipe
+-- panel, the Professions tab and planner, the shopping list and the ledger), so they all agree:
+-- your sale-price setting, and a vendor's price only for goods a merchant always stocks
+-- (Vendor.Steady; a limited-stock herb is bought on the AH, as the shopping list does).
+function Market.RecipePrices(now)
+  local s = ns.db and ns.db.settings.profit or {}
+  return Market.CraftPrices(now or time(), s.saleBasis, ns.Vendor and ns.Vendor.Steady)
+end
+
 return Market

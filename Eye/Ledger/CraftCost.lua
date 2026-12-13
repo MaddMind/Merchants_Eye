@@ -90,7 +90,7 @@ function CC.ForGame(ledger, now)
       return ok and m or nil
     end,
     price = function(id)
-      prices = prices or ns.Market.CraftPrices(now, ns.db.settings.profit.saleBasis, ns.Vendor and ns.Vendor.Price)
+      prices = prices or ns.Market.RecipePrices(now)
       return ns.Crafting.ReagentPrice(prices, id)
     end,
     idByName = ns.Items and ns.Items.IdByName,

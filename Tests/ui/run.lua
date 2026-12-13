@@ -132,6 +132,8 @@ ns.Report.RecordGold(ns.db.gold, "Ajtrader-Nightslayer", 123456789, D.NOW - 3600
 ns.Report.RecordGold(ns.db.gold, "Ajsbankalt-Nightslayer", 4567890123, D.NOW - 3600)
 ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 14047, qty = 5 }, { id = 4338, qty = 2 } } }, 1)
 ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14048, qty = 4 }, { id = 13463, qty = 2 }, { id = 12359, qty = 2 } } }, 1)
+-- a vendor good on a recipe: shown on the list marked vendor, with a big price to test its width
+ns.db.vendor[12359] = { p = 123456, t = D.NOW - 3600, who = "Kuna Thunderhorn the Wanderer" }
 -- a material you craft (Bolt of Runecloth from Runecloth), known from the profession window
 M.FireEvent("TRADE_SKILL_SHOW"); M.FireEvent("TRADE_SKILL_LIST_UPDATE")
 ns.Lists.Add(ns.db.lists, nil, { { id = 13461, buy = 20 } }, 1)
