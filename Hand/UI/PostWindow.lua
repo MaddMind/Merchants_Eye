@@ -11,6 +11,12 @@ local f, rows, sel, offset = nil, {}, nil, 0
 local edited = {} -- price/qty the player typed for the selected item, kept until it changes
 local guarded -- the item, price and quantity the low price guard has asked about (the next click posts)
 local status = ""
+-- Several copies of the same gear (10 maces): each is its own auction and the game lets an addon
+-- post only one per click, so the Post button walks through them. After each one goes up the next
+-- copy is picked at the same price and duration ("Post 4 of 10"); it stops when they're all up,
+-- on a failed post, or for one click when someone lists it cheaper meanwhile (the price is updated).
+-- { id, ks, unit, posted, total, low = lowest other seller, done = { [uid] = true }, paused, guardOk }
+local run
 
 local function S() return ns.hand.settings end
 
@@ -73,6 +79,27 @@ end
 
 -- Two bag rows are the same pick: same item ID for a commodity, same bag slot for gear.
 local function same(a, b) return a and b and (a.uid or a.id) == (b.uid or b.id) end
+
+-- Gear copies count as one batch when they share the item and its auction house item key.
+local function keyOf(row) return row and row.item and ns.Results.KeyString(row.key) or nil end
+local function inRun(row) return run ~= nil and row ~= nil and row.item and row.id == run.id and keyOf(row) == run.ks end
+
+-- The bag rows that are copies of the gear row (itself included), not yet posted in this run.
+local function copiesOf(row)
+  local out, ks = {}, keyOf(row)
+  if not ks then return out end
+  for _, r in ipairs(rows) do
+    if r.item and r.id == row.id and keyOf(r) == ks and not (run and run.done[r.uid]) then out[#out + 1] = r end
+  end
+  return out
+end
+
+-- The cheapest other seller in the row's loaded listings, or nil.
+local function lowestOther(res)
+  local low
+  for _, t in ipairs(res and res.tiers or {}) do if not low or t.unitPrice < low then low = t.unitPrice end end
+  return low
+end
 
 function Win.SuggestFor(row)
   local res = resultsFor(row)
@@ -544,7 +571,11 @@ function Win.UpdateTotals()
       or (dep and "|cff888888Deposit comes back if it sells, lost if it expires or you cancel|r" or "")
     f.totals:SetText(warn)
     if Win.Guarded() then f.post:SetText("|cffffcc66Confirm low price|r")
-    elseif not ns.Poster.Warned() then f.post:SetText("Post " .. qty .. (qty == 1 and " item" or " items")) end
+    elseif ns.Poster.Warned() then -- the game's Confirm, set above
+    elseif inRun(sel) and run.paused then f.post:SetText("|cffffcc66New price: OK|r")
+    elseif inRun(sel) then f.post:SetText("Post " .. (run.posted + 1) .. " of " .. run.total)
+    elseif sel.item and qty == 1 and #copiesOf(sel) > 1 then f.post:SetText("Post 1 of " .. #copiesOf(sel))
+    else f.post:SetText("Post " .. qty .. (qty == 1 and " item" or " items")) end
   else
     f.totals:SetText(f.price:GetText() ~= "" and not unit and "|cffff5555Price not understood: try 1g 2s 3c|r" or "")
   end
@@ -558,7 +589,11 @@ local function lookUp(row)
 end
 
 function Win.Select(row)
-  if not same(sel, row) then edited = {}; ns.Poster.Abandon(); f.post:SetText("Post") end
+  if not inRun(row) then run = nil end
+  if not same(sel, row) then
+    edited = run and { price = C.Format(run.unit), qty = "1" } or {}
+    ns.Poster.Abandon(); f.post:SetText("Post")
+  end
   sel, status = row, ""
   lookUp(row)
   Win.DrawList(); Win.DrawDetail()
@@ -599,6 +634,13 @@ function Win.Post()
     return ok, why
   end
   if not sel then return end
+  if run and run.paused and inRun(sel) then
+    -- Someone listed it cheaper mid-batch: this click only says you've seen the new price.
+    run.paused = nil
+    status = "Price checked: click Post " .. (run.posted + 1) .. " of " .. run.total .. " to go on"
+    Win.UpdateTotals()
+    return false, "paused"
+  end
   local unit, qty = C.Parse(f.price:GetText()), tonumber(f.qty:GetText())
   local reason = Win.GuardReason(sel, unit)
   if reason and not Win.Guarded() then
@@ -607,6 +649,14 @@ function Win.Post()
     Win.UpdateTotals()
     return false, "guard"
   end
+  if sel.item and not inRun(sel) then
+    local n = #copiesOf(sel)
+    run = n > 1 and { id = sel.id, ks = keyOf(sel), posted = 0, total = n, done = {} } or nil
+  end
+  if inRun(sel) then
+    run.unit, run.guardOk = unit, reason ~= nil
+    run.low = lowestOther(resultsFor(sel))
+  end
   guarded = nil
   local ok, why = ns.Poster.Post(sel, qty, unit, S().post.duration)
   status = ok and "Posting..." or ("|cffff5555" .. why .. "|r")
@@ -614,15 +664,40 @@ function Win.Post()
   return ok, why
 end
 
+-- Picks the next copy of the batch at the same price, or ends the batch when none are left.
+local function advance()
+  local left = {}
+  for _, r in ipairs(rows) do if inRun(r) and not run.done[r.uid] then left[#left + 1] = r end end
+  local each = C.Coins(run.unit)
+  if #left == 0 then
+    status = "|cff55ff55Posted all " .. run.posted .. " at " .. each .. " each|r"
+    sel, run, edited, guarded = nil, nil, {}, nil
+    return
+  end
+  sel = left[1]
+  run.total = run.posted + #left
+  edited = { price = C.Format(run.unit), qty = "1" }
+  guarded = run.guardOk and guardKey(run.unit, 1) or nil -- a low price you confirmed stays confirmed
+  status = "|cff55ff55Posted " .. run.posted .. " of " .. run.total .. " at " .. each .. " each|r"
+  Win.Reveal(sel)
+  lookUp(sel) -- fresh listings, to catch anyone listing it cheaper meanwhile
+end
+
 function Win.Refresh()
   if not (f and f:IsShown()) then return end
   rows = ns.Bags.Postable(true)
+  if run then -- a posted copy that has left your bags is done with; its slot may hold another later
+    local here = {}
+    for _, r in ipairs(rows) do here[r.uid] = true end
+    for uid in pairs(run.done) do if not here[uid] then run.done[uid] = nil end end
+  end
   if sel then
     local keep
     for _, r in ipairs(rows) do if same(r, sel) then keep = r end end
-    if not keep then edited = {} end
+    if not keep and not run then edited = {} end
     sel = keep
   end
+  if run and (not sel or run.done[sel.uid]) then advance() end
   Win.DrawList(); Win.DrawDetail()
   return rows
 end
@@ -693,7 +768,16 @@ end)
 
 ns.Browse.Listen(function(kind, ks)
   if kind ~= "listings" or not (f and f:IsShown() and sel and sel.item) then return end
-  if ks == ns.Results.KeyString(sel.key) then Win.DrawList(); Win.DrawDetail() end
+  if ks ~= ns.Results.KeyString(sel.key) then return end
+  local low = run and not run.paused and run.posted > 0 and inRun(sel) and lowestOther(resultsFor(sel))
+  if low and low < (run.low or run.unit) then
+    -- Listed cheaper since the batch began: show the new suggestion and hold the next click.
+    run.paused, run.low = true, low
+    edited.price = nil
+    status = "|cffffcc66Someone listed one at " .. C.Coins(low) .. " (you were posting at " .. C.Coins(run.unit)
+      .. "): the price is updated, check it|r"
+  end
+  Win.DrawList(); Win.DrawDetail()
 end)
 
 ns.Poster.onUpdate = function(kind, id, info)
@@ -702,6 +786,11 @@ ns.Poster.onUpdate = function(kind, id, info)
     status = "|cff55ff55Posted " .. info.qty .. " at " .. C.Coins(info.unitPrice) .. " each|r"
     ns.Reposts.Posted(id, info.qty)
     edited = {}
+    if run and info.row and inRun(info.row) then
+      run.posted, run.unit = run.posted + 1, info.unitPrice
+      run.done[info.row.uid] = true
+      edited = { price = C.Format(run.unit), qty = "1" }
+    end
     if ns.Search.IsOpen() and not info.item then ns.Search.Queue({ id }, true) end
   elseif kind == "warning" then
     status = "|cffffcc66The game says this price is unusual: click Confirm to post anyway|r"
@@ -710,12 +799,18 @@ ns.Poster.onUpdate = function(kind, id, info)
     return
   elseif kind == "failed" then
     status = "|cffff5555" .. tostring(info) .. "|r"
+    if run then -- stop the batch: check your auctions before going on
+      if run.posted > 0 then status = status .. " |cffaaaaaa(stopped after " .. run.posted .. " of " .. run.total .. ")|r" end
+      run = nil
+    end
   end
   Win.Refresh()
   Win.UpdateTotals()
 end
 
 On("BAG_UPDATE_DELAYED", function() Win.Refresh() end)
+On("AUCTION_HOUSE_CLOSED", function() run = nil end)
+function Win.Batch() return run end
 
 ns.Window.Add("post", "Sell", function(parent) build(parent); return f end, function() Win.Refresh() end)
 

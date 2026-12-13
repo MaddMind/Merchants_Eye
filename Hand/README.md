@@ -52,7 +52,9 @@ swaps to the game's window, which gets a **Merchant's Hand** tab to swap back), 
 - Never below your **floor**: what you paid (from Eye's ledger) or the vendor price, after the cut.
 - Quantity: about a day's sales (from Eye), minus what you already have listed.
 - Gear and other non-stacking items post too, one piece at a time (each listed with its item level),
-  priced against the auctions for that same item level and suffix.
+  priced against the auctions for that same item level and suffix. Several copies of the same piece
+  post one per click on the same button ("Post 4 of 10"), each at the price of the first; if someone
+  lists it cheaper partway through, the price updates and the next click only confirms it.
 - **Post** puts it up; if the game warns that a price is unusual, the button turns into **Confirm**.
 - **Low price guard**: a price under half of market (or under your floor) turns the button into
   **Confirm low price** first, to catch a typo like 1s for 1g. The percent is in Settings (0 turns it off).
