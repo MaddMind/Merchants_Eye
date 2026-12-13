@@ -37,9 +37,8 @@ end
 function Column.Evaluate(recipeID, now)
   local cached = results[recipeID]
   if cached and now - cached.at < RESULT_SECONDS then return cached.res end
-  local s = settings().profit
   local model = ns.Professions.Model(recipeID)
-  local res = ns.Crafting.Evaluate(model, ns.Market.RecipePrices(now), { feeBps = s.feeBps })
+  local res = ns.Crafting.Evaluate(model, ns.Market.RecipePrices(now), { feeBps = ns.Profit.FeeBps() })
   results[recipeID] = { at = now, res = res }
   return res
 end

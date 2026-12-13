@@ -83,13 +83,7 @@ function U.SellPrice(id)
 end
 
 -- An item ID from what was typed: a link, a number or a name seen before.
-function U.Parse(text)
-  if type(text) ~= "string" then return nil end
-  local id = tonumber(text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$"))
-  if id then return id end
-  local name = text:match("%[(.-)%]") or text:match("^%s*(.-)%s*$")
-  return ns.Items and ns.Items.IdByName(name) or nil
-end
+function U.Parse(text) return ns.Items.Parse(text) end
 
 -- /meye nosell [item]: flags or clears an item; with no item, lists the flagged ones.
 function U.Command(arg)

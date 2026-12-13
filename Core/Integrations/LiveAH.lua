@@ -1,6 +1,6 @@
--- Live auction house prices for shopping list items, read while the auction house is open.
--- Read-only: it searches and reads commodity listings; buying goes through Hand's ns.Buy
--- (Hand/Integrations/Buy.lua).
+-- Live commodity listings, read while the auction house is open, for the shopping list and for
+-- Hand (ns.Search is this). Read-only: it searches and reads commodity listings; buying goes
+-- through Hand's ns.Buy (Hand/Integrations/Buy.lua).
 --   * Passive: whenever the game loads commodity listings for an item on the list (the player
 --     opened it in the auction house), the listings are walked for the list's quantity.
 --   * On request: Live.Check(items) searches each commodity item in turn, one at a time,
@@ -12,37 +12,66 @@ ns.LiveAH = Live
 
 local TIMEOUT = 4
 local wanted = {}       -- itemID -> quantity the list needs
+-- One queue of commodity searches for all of Eye and Hand: the auction house answers one search
+-- at a time behind its throttle, so two queues would only trip over each other.
 local queue, busy, gen = {}, nil, 0
 
-local function notify() if Live.onUpdate then Live.onUpdate() end end
+-- Commodity listings as last read: listings[id] = { tiers = other sellers cheapest first
+-- {unitPrice, quantity}, ownQty, ownLowest, complete, at }. Your own auctions are kept apart:
+-- you cannot buy from or undercut yourself. Hand's Search & Buy and Sell tabs read this too.
+Live.listings = {}
+
+-- Listeners, called with the item read (nil when the queue empties or the AH opens or closes).
+local listeners = {}
+function Live.Listen(fn) listeners[#listeners + 1] = fn end
+local function notify(id)
+  -- the shopping list redraws for its own items only
+  if Live.onUpdate and (id == nil or wanted[id]) then Live.onUpdate() end
+  for _, fn in ipairs(listeners) do
+    local ok, err = pcall(fn, id)
+    if not ok and ns.Diagnostics then ns.Diagnostics.Record("Search listener", err) end
+  end
+end
 
 function Live.Want(itemID, qty) wanted[itemID] = qty end
 function Live.ClearWants() wanted = {} end
 function Live.IsOpen() return Live.open end
--- Drops an item's live result, so the next check reads it again (after a purchase).
-function Live.Forget(id) Live.results[id] = nil end
-local function readTiers(id)
+function Live.Pending() return #queue + (busy and 1 or 0) end
+-- Drops an item's listings and live walk, so the next look reads them again (after a purchase).
+function Live.Forget(id) Live.results[id] = nil; Live.listings[id] = nil end
+
+-- Reads the loaded commodity listings for an item into Live.listings[id] and returns them.
+function Live.Read(id)
   local AH = C_AuctionHouse
   local n = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0
-  local tiers = {}
+  local r = { tiers = {}, ownQty = 0 }
   for i = 1, n do
-    local r = AH.GetCommoditySearchResultInfo(id, i)
-    -- The player's own auctions cannot be bought from, so they do not count.
-    local qty = r and r.quantity and (r.quantity - (r.numOwnerItems or 0)) or 0
-    if r and r.unitPrice and qty > 0 then tiers[#tiers + 1] = { unitPrice = r.unitPrice, quantity = qty } end
+    local x = AH.GetCommoditySearchResultInfo(id, i)
+    if x and x.unitPrice and x.quantity then
+      local mine = x.numOwnerItems or 0
+      if mine > 0 then
+        r.ownQty = r.ownQty + mine
+        r.ownLowest = r.ownLowest and math.min(r.ownLowest, x.unitPrice) or x.unitPrice
+      end
+      local others = x.quantity - mine
+      if others > 0 then r.tiers[#r.tiers + 1] = { unitPrice = x.unitPrice, quantity = others } end
+    end
   end
-  local complete = not AH.HasFullCommoditySearchResults or AH.HasFullCommoditySearchResults(id)
-  return tiers, complete and true or false
+  table.sort(r.tiers, function(a, b) return a.unitPrice < b.unitPrice end)
+  r.complete = (not AH.HasFullCommoditySearchResults) or AH.HasFullCommoditySearchResults(id) and true or false
+  r.at = time()
+  Live.listings[id] = r
+  return r
 end
 
-local function record(id)
+-- The shopping list's walk for an item it wants, from the listings just read.
+local function record(id, r)
   local need = wanted[id]
   if not need or need <= 0 then return false end
-  local tiers, complete = readTiers(id)
-  local w = ns.Depth.Walk(tiers, need)
-  w.at, w.complete = time(), complete
+  local w = ns.Depth.Walk(r.tiers, need)
+  w.at, w.complete = r.at, r.complete
   -- Listings not all loaded: an unmet quantity may only be unloaded, not missing.
-  w.partial = (not w.sufficient and not complete) or nil
+  w.partial = (not w.sufficient and not r.complete) or nil
   Live.results[id] = w
   return true
 end
@@ -62,7 +91,6 @@ local pump
 local function finish(id)
   if busy ~= id then return end
   busy = nil
-  notify()
   pump()
 end
 
@@ -71,13 +99,33 @@ pump = function()
   local AH = C_AuctionHouse
   if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then return end -- resumes on the ready event
   local id = table.remove(queue, 1)
-  if not id then notify(); return end
+  if not id then notify(nil); return end
   busy = id
   local myGen = gen
   local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
   local ok = pcall(AH.SendSearchQuery, AH.MakeItemKey(id), sorts, false)
   if not ok then finish(id); return end
-  C_Timer.After(TIMEOUT, function() if gen == myGen then finish(id) end end)
+  -- no answer in time: given up, so the queue goes on and the tabs stop waiting for it
+  C_Timer.After(TIMEOUT, function() if gen == myGen and busy == id then finish(id); notify(id) end end)
+end
+
+-- Searches the items (ids), in order, skipping any already queued. first = true puts them ahead
+-- of anything queued. Returns how many were added (0 while the auction house is closed).
+function Live.Queue(ids, first)
+  if not Live.open then return 0 end
+  local inQueue = {}
+  for _, id in ipairs(queue) do inQueue[id] = true end
+  local add = {}
+  for _, id in ipairs(ids) do
+    if not inQueue[id] and busy ~= id then inQueue[id] = true; add[#add + 1] = id end
+  end
+  if first then
+    for i = #add, 1, -1 do table.insert(queue, 1, add[i]) end
+  else
+    for _, id in ipairs(add) do queue[#queue + 1] = id end
+  end
+  pump()
+  return #add
 end
 
 -- A live walk for exactly qty, at most maxAge seconds old, or nil.
@@ -89,15 +137,12 @@ end
 -- Searches each commodity on the list (items: { {id, qty} }). Returns how many were queued.
 function Live.Check(items)
   if not Live.open then return 0 end
-  gen = gen + 1
-  queue, busy = {}, nil
+  local ids = {}
   for _, it in ipairs(items) do
     wanted[it.id] = it.qty
-    if Live.IsCommodity(it.id) then queue[#queue + 1] = it.id end
+    if Live.IsCommodity(it.id) then ids[#ids + 1] = it.id end
   end
-  local n = #queue
-  pump()
-  return n
+  return Live.Queue(ids)
 end
 
 -- auxForever replaces the auction house window while it is open (aux_frame is its window's
@@ -107,18 +152,20 @@ function Live.AuxShown()
   return type(f) == "table" and f.IsShown and f:IsShown() and true or false
 end
 
-ns.On("AUCTION_HOUSE_SHOW", function() Live.open = true; notify() end)
+ns.On("AUCTION_HOUSE_SHOW", function() Live.open = true; notify(nil) end)
 ns.On("AUCTION_HOUSE_CLOSED", function()
   Live.open = false
   gen = gen + 1
   queue, busy = {}, nil
-  notify()
+  notify(nil)
 end)
 ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pump() end)
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
-  if id and record(id) then
-    if busy == id then finish(id) else notify() end
-  end
+  if not id then return end
+  local r = Live.Read(id)
+  record(id, r)
+  notify(id)
+  finish(id)
 end)
 
 return Live

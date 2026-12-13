@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The shopping list's live prices and Hand's searches now share one auction house search queue,
+  so they no longer send searches over each other, and an item both want is searched once.
+- On a client without a reagent bag, bag 5 (your first bank bag) is no longer counted as carried
+  by bag appraisal, crate fills or the Sell tab while the bank is open.
+- `/meye price` takes an item name or link as well as an item ID, like the other item commands.
+- Under the hood: the AH cut, the after-cut sale price, item parsing, quality colours and the bag
+  walk each live in one shared place now, so every window works them out the same way.
 - Merchant's Hand's Below Vendor tab is gone. What it found was nearly always bought out already
   or not worth the trip, and full scans no longer collect listings under vendor price.
 - The minimap button no longer ends up inside the minimap when an addon makes the minimap bigger

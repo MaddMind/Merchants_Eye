@@ -22,9 +22,8 @@ function A.Classify(item, opts)
   local ahUnit
   if q and not item.bound then
     -- Same price rule as vendor flips: spikes and thin markets are held to the usual price.
-    local sale, warn = ns.VendorDeals.SalePrice(q)
-    item.warn, item.sale = warn, sale
-    if sale and sale > 0 then ahUnit = sale - math.floor(sale * (opts.feeBps or 0) / 10000) end
+    local net, sale, warn = ns.VendorDeals.NetSale(q, opts.feeBps)
+    item.warn, item.sale, ahUnit = warn, sale, net
   end
   local n = item.count or 1
   local r = { ahUnit = ahUnit, vendorUnit = vendorUnit }

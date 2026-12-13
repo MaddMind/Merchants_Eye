@@ -521,6 +521,18 @@ check(AuctionHouseFrame.alpha == 1, "not hidden while auxForever is loaded")
 fire("AUCTION_HOUSE_CLOSED")
 aux_frame = nil
 check(ns.Search.Queue({ 2589 }) == 0, "no searches while closed")
+-- One queue for the shopping list and Hand: an item both ask for is searched once
+fire("AUCTION_HOUSE_SHOW")
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589) -- whatever was waiting
+local before = #sent
+check(ns.Search.Queue({ 2589, 4306 }) == 2, "Hand queues two")
+check(ns.LiveAH.Check({ { id = 2589, qty = 5 }, { id = 4306, qty = 2 } }) == 0, "the list's check adds nothing already queued")
+check(#sent == before + 1 and sent[#sent] == 2589, "one search at a time")
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+check(ns.Search.results[2589] and ns.LiveAH.results[2589] and ns.LiveAH.results[2589].need == 5, "one answer feeds both")
+check(#sent == before + 2 and sent[#sent] == 4306, "then the next")
+fire("AUCTION_HOUSE_CLOSED")
+ns.LiveAH.ClearWants()
 
 
 -- My Auctions: 3 Linen at 52c each (others sell at 50c), a Sword at 1000 (others at 900), one sold

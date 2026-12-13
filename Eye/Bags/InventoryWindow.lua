@@ -17,8 +17,8 @@ local function n(v) return v > 0 and tostring(v) or "|cff555555-|r" end
 -- What one unit is worth: the AH sale price after the cut (spikes held to the usual price), else
 -- what a vendor pays. Returns copper, "ah" | "vendor", or nil.
 function IW.UnitValue(id, now)
-  local sale = ns.VendorDeals.SalePrice(ns.Market.Quote(id, now))
-  if sale then return sale - math.floor(sale * ns.db.settings.profit.feeBps / 10000), "ah" end
+  local net = ns.VendorDeals.NetSale(ns.Market.Quote(id, now), ns.Profit.FeeBps())
+  if net then return net, "ah" end
   local sell = ns.Unsellable.SellPrice(id)
   if sell and sell > 0 then return sell, "vendor" end
   return nil

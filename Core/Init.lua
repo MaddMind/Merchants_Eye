@@ -125,11 +125,10 @@ SlashCmdList.MERCHANTSEYE = function(msg)
   elseif msg == "status" then
     ns.Diagnostics.Status()
   elseif msg:match("^price ") then
-    local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
-    ns.Diagnostics.Price(id)
+    ns.Diagnostics.Price(ns.Items.Parse(raw:match("^%S+%s+(.+)$")))
   elseif msg == "deposits" or msg == "deposit" or msg:match("^deposits? ") then
     local arg = raw:match("^%S+%s+(.+)$")
-    local id = arg and tonumber(arg:match("item:(%d+)") or arg:match("^(%d+)")) or (arg and ns.Items.IdByName((arg:gsub("%s+[xX]?%d+%s*$", ""))))
+    local id = arg and ns.Items.Parse((arg:gsub("%s+[xX]?%d+%s*$", ""))) -- an item, then an optional count
     local qty = arg and tonumber(arg:match("%s[xX]?(%d+)%s*$")) or 1
     if arg and not id then ns.Print("item not found: shift-click it in, or use its item ID")
     else for _, l in ipairs(ns.Deposit.Report(id, qty)) do ns.Print(l) end end

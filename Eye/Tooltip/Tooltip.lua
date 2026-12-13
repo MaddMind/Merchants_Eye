@@ -351,7 +351,7 @@ local function flipLines(itemID, now)
   local r = ns.VendorMarkers.Flip(itemID, ns.Vendor.Current(itemID), now)
   local money = coins
   local out = {}
-  for _, l in ipairs(ns.VendorDeals.Lines(r, money, ns.db.settings.profit.feeBps / 100)) do
+  for _, l in ipairs(ns.VendorDeals.Lines(r, money, ns.Profit.FeeBps() / 100)) do
     local c = ns.RowFormat.COLORS[l.tone] or ns.RowFormat.COLORS.neutral
     if l.right then
       out[#out + 1] = { left = l.left, right = l.right, r = 1, g = 0.82, b = 0, rr = c[1], rg = c[2], rb = c[3] }
@@ -374,9 +374,7 @@ function Tip.DisenchantInline(itemID, q, now)
   if mode == "off" then return nil end
   local de = ns.Disenchant.ForItem(itemID, now)
   if not de then return nil end
-  local feeBps = ns.db.settings.profit.feeBps
-  local sale = q and ns.VendorDeals.SalePrice(q)
-  local ah = sale and (sale - math.floor(sale * feeBps / 10000)) or nil
+  local ah = q and ns.VendorDeals.NetSale(q, ns.Profit.FeeBps()) or nil
   local vendor = ns.Unsellable.SellPrice(itemID)
   local best, gain, close = ns.Disenchant.BestUse(de, ah, vendor)
   if mode == "best" and best ~= "disenchant" then return nil end

@@ -39,7 +39,6 @@ local function myProf(prof) return ns.Skills.Get(ns.db.profs, me(), prof) end
 -- The pricing and learning context for the profession views.
 local function context(prof)
   local now = time()
-  local s = ns.db.settings.profit
   local mine = myProf(prof)
   local owned = {}
   for _, it in ipairs(ns.Holdings.Items(ns.db.holdings, function(who, c) return ns.Faction.Of(who, c) == market() or not market() end)) do
@@ -50,7 +49,7 @@ local function context(prof)
     known = mine and mine.known or nil,
     colours = mine and mine.colours or nil,
     prices = ns.Market.RecipePrices(now),
-    feeBps = s.feeBps,
+    feeBps = ns.Profit.FeeBps(),
     trainers = ns.Trainers.Known(ns.db, faction()),
     merchants = ns.Merchants.Known(),
     patternPrice = function(id) return ns.Market.BuyPrice(ns.Market.Quote(id, now)) end,
