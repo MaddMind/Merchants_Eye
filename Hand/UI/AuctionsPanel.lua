@@ -109,6 +109,8 @@ end
 
 local function drawDetail()
   local d = f.detail
+  for i, a in ipairs(d.labels) do a:SetShown(sel ~= nil); d.hits[i]:SetShown(sel ~= nil) end
+  d.hint:SetShown(sel == nil)
   if not sel then
     d.icon:SetTexture(nil); W.FitText(d.name, "|cff888888Pick an auction|r", 848 - DX - 62)
     for _, v in ipairs(d.values) do v:SetText("") end
@@ -182,7 +184,7 @@ function P.Draw()
       sum.sold > 0 and (", " .. sum.sold .. " sold") or "", sum.undercut > 0 and "|cffff5555" or "|cff55ff55",
       sum.undercut, ns.Owned.Checking() and "  |cff888888(checking prices...)|r" or ""))
   end
-  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value, { compact = 100 })) or ""
+  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value, { compact = 100 }) .. " at buyout, before the AH cut") or ""
   if sum.undercut > 0 then
     local dep, known = ns.Owned.UndercutDeposits()
     worth = worth .. "\nReposting the undercut ones loses " .. (known and "" or "at least ") .. C.Coins(dep, { compact = 1 }) .. " in deposits"
@@ -388,11 +390,28 @@ local function build(parent)
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetWidth(848 - DX - 62)
   d.state = W.Text(db); d.state:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -4)
-  for i, l in ipairs({ "Quantity", "Price each", "Buyout", "Lowest other", "Under your price", "Sells through in", "Time left" }) do
-    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -58 - (i - 1) * 18); a:SetText(l)
+  d.labels, d.hits = {}, {}
+  local LINES = {
+    { "Quantity", "How many are in this auction." },
+    { "Price each", "Your buyout for one, before the AH cut." },
+    { "Buyout", "The whole auction at your price, before the AH cut." },
+    { "Lowest other", "The cheapest one someone else lists, at the last check." },
+    { "Under your price", "How many others list for less than you: they sell first." },
+    { "Sells through in", "How long the market takes to buy those cheaper ones, at its usual pace. An estimate." },
+    { "Time left", "Until the auction ends and comes back in the mail (its deposit is lost then)." },
+  }
+  for i, l in ipairs(LINES) do
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -58 - (i - 1) * 18); a:SetText(l[1])
     local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -58 - (i - 1) * 18); v:SetWidth(140)
-    d.values[i] = v
+    local hit = CreateFrame("Frame", nil, db)
+    hit:SetPoint("TOPLEFT", a, "TOPLEFT", 0, 2); hit:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, -2)
+    CW.Tip(hit, l[1], l[2])
+    d.values[i], d.labels[i], d.hits[i] = v, a, hit
   end
+  -- With nothing picked: a short line on what picking one shows, in place of empty labels.
+  d.hint = W.Text(db, "GameFontDisableSmall"); d.hint:SetPoint("TOPLEFT", 12, -58); d.hint:SetWidth(848 - DX - 24)
+  if d.hint.SetWordWrap then d.hint:SetWordWrap(true) end
+  d.hint:SetText("Pick an auction for its price, the cheapest other seller, how fast the cheaper ones sell, and what cancelling it loses.")
   d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -190); d.lose:SetWidth(848 - DX - 24)
   if d.lose.SetWordWrap then d.lose:SetWordWrap(true) end
   local half = math.floor((848 - DX - 28) / 2)
