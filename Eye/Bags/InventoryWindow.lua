@@ -14,6 +14,17 @@ local SHOWS = { { "all", "All" }, { "bags", "Bags" }, { "bank", "Bank" }, { "mai
 local money, icon = W.Money, W.Icon
 local function n(v) return v > 0 and tostring(v) or "|cff555555-|r" end
 
+-- Stock not sold for this long (or never) is idle: its "Last sold" is dimmed.
+IW.IDLE_DAYS = 30
+local function daysSince(t, now) return t and math.floor((now - t) / 86400) or nil end
+-- "today", "12d", "never"; dimmed when idle.
+function IW.LastSoldText(t, now)
+  local d = daysSince(t, now)
+  if not d then return "|cff777777never|r" end
+  local text = d < 1 and "today" or (d .. "d")
+  return d >= IW.IDLE_DAYS and ("|cff777777" .. text .. "|r") or text
+end
+
 -- What one unit is worth: the AH sale price after the cut (spikes held to the usual price), else
 -- what a vendor pays. Returns copper, "ah" | "vendor", or nil.
 function IW.UnitValue(id, now)
@@ -32,6 +43,8 @@ local COLUMNS = {
   { key = "mail", label = "Mail", width = 40, justify = "RIGHT", text = function(it) return n(it.mail) end, sort = function(it) return it.mail end },
   { key = "ah", label = "AH", width = 40, justify = "RIGHT", text = function(it) return n(it.ah) end, sort = function(it) return it.ah end },
   { key = "total", label = "Total", width = 44, justify = "RIGHT", text = function(it) return it.total end, sort = function(it) return it.total end },
+  { key = "sold", label = "Last sold", width = 58, justify = "RIGHT", text = function(it) return IW.LastSoldText(it.lastSold, time()) end,
+    sort = function(it) return it.lastSold or 0 end },
   { key = "value", label = "Worth", width = 80, justify = "RIGHT",
     text = function(it) return it.value and money(it.value) or "|cff888888--|r" end, sort = function(it) return it.value or 0 end },
 }
@@ -83,7 +96,10 @@ local function drawDetail(totalValue, gold)
     return
   end
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
-  d.state:SetText(sel.unit and ((sel.how == "ah" and "AH " or "Vendor ") .. money(sel.unit) .. " each") or "|cff888888No price|r")
+  local soldDays = daysSince(sel.lastSold, time())
+  d.state:SetText((sel.unit and ((sel.how == "ah" and "AH " or "Vendor ") .. money(sel.unit) .. " each") or "|cff888888No price|r")
+    .. "  |cff888888" .. (not soldDays and "never sold" or soldDays < 1 and "sold today"
+      or ("last sold " .. soldDays .. (soldDays == 1 and " day" or " days") .. " ago")) .. "|r")
   local whos = {}
   for who in pairs(sel.chars) do whos[#whos + 1] = who end
   table.sort(whos)
@@ -109,7 +125,9 @@ function IW.Refresh()
   local items = ns.Holdings.Items(ns.db.holdings, function(who, c) return not mine or ns.Faction.Of(who, c) == mine end)
   local counts, shown, needle, totalValue = { all = #items, bags = 0, bank = 0, mail = 0, ah = 0 }, {}, filter:lower(), 0
   local picked = nil
+  local lastSold = ns.Ledger.LastSold(ns.db.ledger)
   for _, it in ipairs(items) do
+    it.lastSold = lastSold[it.id]
     it.name = ns.Items.Label(it.id)
     it.quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(it.id) or nil
     it.unit, it.how = IW.UnitValue(it.id, now)

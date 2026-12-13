@@ -841,6 +841,12 @@ check(me and ns.db.holdings[me] and ns.db.holdings[me].bags[2589] == 4, "bags re
 ns.Holdings.Set(ns.db.holdings, "Alt-Elsewhere", "bank", { [2589] = 6 }, 1)
 MWn.Open("inventory")
 local inv = ns.InventoryWindow.Refresh()
+do -- "Last sold": days, "today", "never"; idle stock (30 days or more) dimmed
+  local T, D = ns.InventoryWindow.LastSoldText, 86400
+  check(T(nil, D):find("never", 1, true) and T(nil, D):find("|cff777777", 1, true), "never sold: dimmed")
+  check(T(D, D + 60) == "today" and T(D, 4 * D) == "3d", "recent sales: " .. T(D, 4 * D))
+  check(T(D, 40 * D) == "|cff777777" .. "39d|r", "idle stock dimmed: " .. T(D, 40 * D))
+end
 local cloth
 for _, it in ipairs(inv or {}) do if it.id == 2589 then cloth = it end end
 check(_G.MerchantsEyeInventory and _G.MerchantsEyeInventory.MerchantsEyeEmbedded and cloth and cloth.total >= 10 and cloth.bank == 6,
