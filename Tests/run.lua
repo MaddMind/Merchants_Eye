@@ -1177,7 +1177,7 @@ do
   WL.Remove(list, hist, 17029); eq(hist[17029], nil, "removing forgets its history")
 end
 
--- TSM stand-in for OneForAll: Eye's own scan, by TSM's call shape
+-- TSM stand-in for addons that ask TSM: Eye's own scan, by TSM's call shape
 do
   local T = ns.TSMStandIn
   local scan = { at = 1000, items = { [2589] = { 447, 28 }, [17029] = { 10, nil }, [4306] = { 5, 0 } } }
@@ -1187,6 +1187,8 @@ do
   eq(T.ItemID(2589), 2589, "stand-in: number")
   eq(T.Price("DBMinBuyout", "i:2589", scan, 2000), 28, "stand-in: lowest buyout")
   eq(T.Price("DBMarket", "i:2589", scan, 2000), 28, "stand-in: market falls to the same lowest buyout")
+  eq(T.Price("dbmarket", "i:2589", scan, 2000), 28, "stand-in: source names ignore case, as TSM's do (Syndicator)")
+  eq(T.Price(nil, "i:2589", scan, 2000), nil, "stand-in: no source gives nil")
   eq(T.Price("DBRegionSoldPerDay", "i:2589", scan, 2000), nil, "stand-in: sources Eye cannot answer give nil")
   eq(T.Price("DBMinBuyout", "i:17029", scan, 2000), nil, "stand-in: only own listings seen gives nil")
   eq(T.Price("DBMinBuyout", "i:4306", scan, 2000), nil, "stand-in: zero is not a price")

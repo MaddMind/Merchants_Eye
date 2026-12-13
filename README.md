@@ -17,12 +17,16 @@ public APIs, in the order you choose:
 If the first source has no price for an item, the next one is asked. A price always comes whole
 from one source, so its age and market are consistent.
 
-**OneForAll without TSM.** OneForAll reads auction prices only from Auctionator or TSM. While
-TradeSkillMaster is not installed or is switched off, Eye defines a small stand-in `TSM_API` whose
-`GetCustomPriceValue("DBMinBuyout" / "DBMarket", "i:<id>")` returns the lowest buyout per unit from
-the last full auction house scan Eye read for your realm and faction (scans up to 3 days old).
-Set OneForAll's "Auction prices from" to TSM or Auto. Nothing is defined while the real TSM can
-load. Off in Settings > Window and other addons (after /reload).
+**Prices for addons that expect TSM.** Some addons read auction prices only from TradeSkillMaster.
+While TradeSkillMaster is not installed or is switched off, Eye defines a small stand-in `TSM_API`
+whose `GetCustomPriceValue("DBMinBuyout" / "DBMarket" / "DBRecent", "i:<id>")` returns what buying a
+few costs each from the last full auction house scan Eye read for your realm and faction (scans up
+to 3 days old). Nothing is defined while the real TSM can load, so it never gets in TSM's way.
+Two addons this helps: Baganator/Syndicator's auction value (pick TSM as its source) and
+OneForAll (set its "Auction prices from" to TSM or Auto). Off in Settings >
+Window and other addons, "Answer TSM price requests with Eye's prices" (after /reload).
+The stand-in is Merchant's Eye's own code, not TradeSkillMaster: it says so in `TSM_API._standIn`,
+and problems with it belong in Eye's issues, not TSM's.
 
 ## Status
 

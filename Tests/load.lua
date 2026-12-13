@@ -134,7 +134,7 @@ box.callbacks.init(nil, hdr, rows[2].node)
 local ok = true
 local function check(cond, msg) if not cond then ok = false; print("FAIL " .. msg) end end
 
--- Without TradeSkillMaster, Eye stands in for TSM's price call so OneForAll gets Eye's scan prices.
+-- Without TradeSkillMaster, Eye stands in for TSM's price call so addons that ask TSM (OneForAll, say) get Eye's scan prices.
 check(ns.TSMStandIn.IsActive(), "TSM stand-in installed at login without TSM")
 do
   local saved = ns.db.scan

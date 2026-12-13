@@ -154,8 +154,8 @@ local function entries()
     set = function(v) ns.MainWindow.SetMinimapShown(v) end })
   add({ kind = "button", label = "Main window", button = "Reset position", run = function() ns.MainWindow.ResetPosition() end })
   check("Ask AHledger to run as a scanner only (asks once)", CO, "askScannerOnly", "AHledger keeps collecting prices and hides its own displays. AHledger asks you this once")
-  check("Give OneForAll Eye's prices while TSM is off", CO, "oneForAllPrices",
-    "OneForAll reads prices from TSM or Auctionator. Without TSM, Eye answers in its place with the lowest prices from your last full auction house scan. Takes effect after /reload")
+  check("Answer TSM price requests with Eye's prices while TSM is off", CO, "oneForAllPrices",
+    "Some addons (OneForAll, for example) only read prices from TSM. While TSM is not installed or is off, Eye answers those requests with prices from your last full auction house scan. Never active while TSM is on. Takes effect after /reload")
   return e
 end
 
