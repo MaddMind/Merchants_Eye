@@ -9,6 +9,20 @@
   split of the materials on Making. A picked vendor flip leads with its profit each (after the AH
   cut), then the sum that makes it, then the rest under "Good to know". Every line has a hover tip,
   and so do Vendor Flips' column titles.
+- The skill-up planner leads with two figures, gold up front and crafts (with the skill range).
+  What it costs (materials, recipes, total), the materials to get and where to learn moved behind
+  the side box's Cost, Materials and Learn tabs. What the crafts sell for sits apart as "If you
+  sell the crafts".
+- Inventory leads with your net worth, and its All tab shows one "Where" column (bags, bank, mail,
+  AH) in place of four count columns; each place's tab shows that place's count. Items, gold and
+  net worth at the bottom read as a sum.
+- Bags leads with "Best value, all of it", and the totals at the bottom add up to it (AH after the
+  cut, vendor, disenchant).
+- A picked Watchlist item leads with its advice ("Sells most on Tuesday..."), then the price chart,
+  with the day-by-day table on a By weekday tab.
+- The shopping list's money box reads as a sum (your gold, the list's cost, left after buying).
+- Hover tips on the column titles of Inventory, Bags, Watchlist and the planner, and on overview
+  cards.
 
 ## 0.6.1
 

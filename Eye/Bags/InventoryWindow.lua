@@ -35,17 +35,30 @@ function IW.UnitValue(id, now)
   return nil
 end
 
+-- On All, one "Where" column names the places an item sits; a place's tab shows that place's
+-- count instead (the full split per character is in the detail box when an item is picked).
+local PLACE_WORD = { bags = "Bags", bank = "Bank", mail = "Mail", ah = "AH" }
+function IW.WhereText(it)
+  local bits = {}
+  for _, place in ipairs({ "bags", "bank", "mail", "ah" }) do
+    if (it[place] or 0) > 0 then bits[#bits + 1] = PLACE_WORD[place] end
+  end
+  return table.concat(bits, ", ")
+end
+local WHERE_LABEL = { all = "Where", bags = "In bags", bank = "In bank", mail = "In mail", ah = "On AH" }
+local whereCol = { key = "where", label = "Where", width = 110, tip = "Where you have it: bags, bank, mail or on the AH (any of your characters). Pick an item for each character's count.",
+  text = function(it) if show == "all" then return IW.WhereText(it) end return n(it[show] or 0) end,
+  sort = function(it) if show == "all" then return IW.WhereText(it) end return it[show] or 0 end }
+
 local COLUMNS = {
-  { key = "name", label = "Item", width = 190, text = function(it) return W.Quality(it.name, it.quality) end,
+  { key = "name", label = "Item", width = 210, text = function(it) return W.Quality(it.name, it.quality) end,
     sort = function(it) return (it.name or ""):lower() end },
-  { key = "bags", label = "Bags", width = 44, justify = "RIGHT", text = function(it) return n(it.bags) end, sort = function(it) return it.bags end },
-  { key = "bank", label = "Bank", width = 44, justify = "RIGHT", text = function(it) return n(it.bank) end, sort = function(it) return it.bank end },
-  { key = "mail", label = "Mail", width = 40, justify = "RIGHT", text = function(it) return n(it.mail) end, sort = function(it) return it.mail end },
-  { key = "ah", label = "AH", width = 40, justify = "RIGHT", text = function(it) return n(it.ah) end, sort = function(it) return it.ah end },
-  { key = "total", label = "Total", width = 44, justify = "RIGHT", text = function(it) return it.total end, sort = function(it) return it.total end },
-  { key = "sold", label = "Last sold", width = 58, justify = "RIGHT", text = function(it) return IW.LastSoldText(it.lastSold, time()) end,
-    sort = function(it) return it.lastSold or 0 end },
-  { key = "value", label = "Worth", width = 80, justify = "RIGHT",
+  whereCol,
+  { key = "total", label = "Total", width = 44, justify = "RIGHT", tip = "How many you have everywhere, on all your characters of this faction.",
+    text = function(it) return it.total end, sort = function(it) return it.total end },
+  { key = "sold", label = "Last sold", width = 58, justify = "RIGHT", tip = "When you last sold one (from the ledger). Dimmed after 30 days: stock that isn't moving.",
+    text = function(it) return IW.LastSoldText(it.lastSold, time()) end, sort = function(it) return it.lastSold or 0 end },
+  { key = "value", label = "Worth", width = 80, justify = "RIGHT", tip = "All of them at today's AH price after the AH cut, or what a vendor pays when the AH has no price. An estimate.",
     text = function(it) return it.value and money(it.value) or "|cff888888--|r" end, sort = function(it) return it.value or 0 end },
 }
 
@@ -68,10 +81,13 @@ end
 
 local function drawDetail(totalValue, gold)
   local d = frame.detail
-  frame.totals[1]:Set("Items, at AH or vendor value", money(totalValue))
   local key = ns.Faction.CurrentKey()
-  frame.totals[2]:Set("Gold, " .. (key and ns.Faction.Label(key) or ns.Faction.Current() or ns.Faction.DEFAULT) .. " characters", money(gold))
-  frame.totals[3]:Set("Net worth", money(totalValue + gold), 1, 0.82, 0)
+  local who = (key and ns.Faction.Label(key) or ns.Faction.Current() or ns.Faction.DEFAULT) .. " characters"
+  frame.totals:Set({
+    { "Items, after AH cut", money(totalValue), "Everything listed, at today's AH price after the AH cut (or what a vendor pays). An estimate of what it would bring." },
+    { "Gold, " .. who, money(gold), "The gold each of your " .. who .. " had when last logged in." },
+    { "Net worth", money(totalValue + gold), "Items and gold together.", color = W.GOLD, sum = true },
+  }, 12, -(HEIGHT - 44 - 30 - 70), 12) -- the detail box is the window less its top and bottom margins
   for _, r in ipairs(d.rows) do r:Hide() end
   frame.overview:SetShown(sel == nil)
   if not sel then
@@ -81,10 +97,12 @@ local function drawDetail(totalValue, gold)
     for _, it in ipairs(items) do
       for place in pairs(byPlace) do byPlace[place] = byPlace[place] + (it.unit or 0) * (it[place] or 0) end
     end
-    local cards = {}
+    local cards = { { "Interface\\Icons\\INV_Misc_Coin_01", money(totalValue + gold), "net worth: items and gold", W.GOLD[1], W.GOLD[2], W.GOLD[3],
+      tip = "Your items (after the AH cut) and gold, on this faction's characters. How it adds up is at the bottom." } }
     for _, pl in ipairs(PLACE_CARDS) do
       local n = frame.counts and frame.counts[pl[1]] or 0
-      cards[#cards + 1] = { pl[3], money(byPlace[pl[1]]), n .. (n == 1 and " item " or " items ") .. pl[2] }
+      cards[#cards + 1] = { pl[3], money(byPlace[pl[1]]), n .. (n == 1 and " item " or " items ") .. pl[2],
+        tip = "What the items " .. pl[2] .. " are worth, after the AH cut." }
     end
     local sorted = {}
     for _, it in ipairs(items) do if it.value then sorted[#sorted + 1] = it end end
@@ -92,7 +110,7 @@ local function drawDetail(totalValue, gold)
     local top = {}
     for i = 1, math.min(5, #sorted) do top[i] = { icon(sorted[i].id), W.Quality(sorted[i].name, sorted[i].quality), money(sorted[i].value) } end
     frame.overview:Set({ title = "Where your worth sits", cards = cards, topTitle = "Worth the most", top = top,
-      hint = "Pick an item to see which character holds it, and where." })
+      hint = "Pick an item for who holds it, and where." })
     return
   end
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
@@ -193,15 +211,10 @@ local function build()
     r:SetPoint("TOPLEFT", db, "TOPLEFT", 12, -60 - (i - 1) * 18); r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
     r:Hide(); d.rows[i] = r
   end
-  frame.overview = W.Overview(db, 78, 4, 5)
-  local div = W.Divider(db)
-  div:SetPoint("BOTTOMLEFT", 10, 70); div:SetPoint("BOTTOMRIGHT", -10, 70)
-  frame.totals = {}
-  for i = 1, 3 do
-    local r = W.ValueRow(db)
-    r:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 48 - (i - 1) * 18); r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-    frame.totals[i] = r
-  end
+  frame.overview = W.Overview(db, 78, 5, 3)
+  -- At the bottom, always: how the net worth adds up.
+  frame.detailBox = db
+  frame.totals = W.SumRows(db, 3, 0)
 
   frame.sub = W.Text(frame, "GameFontDisableSmall")
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
