@@ -52,17 +52,7 @@ end
 -- Panel ---------------------------------------------------------------------------------------
 RP.CHART_MIN_DAYS = 5
 
--- A hover tip on any frame: title and one wrapped line, read from frame.tipTitle / frame.tip.
-local function tipped(f)
-  f:EnableMouse(true)
-  f:SetScript("OnEnter", function(self)
-    if not self.tip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText(self.tipTitle or "", 1, 0.82, 0)
-    GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show()
-  end)
-  f:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  return f
-end
+local function tipped(f) return W.Tip(f) end
 
 local function rowsWithIcons(t, onItem)
   return W.Table(t, {
@@ -132,17 +122,9 @@ function RP.Build(parent, onItem)
   side:SetWidth(SIDE_W)
   p.side = side
   p.sideTabs = W.BoxTabs(side, RP.SIDE_VIEWS, 60, function(k) sideView = k; RP.Refresh(p.since, p.phrase, "summary") end)
-  -- One set of rows the tabs share: a label and value each, a hover tip, and the look of a sum line.
-  p.rows = {}
-  for i = 1, SIDE_ROWS do
-    local l = tipped(W.ValueRow(side))
-    l:SetPoint("RIGHT", side, "RIGHT", -10, 0)
-    l.rule = W.Divider(side)
-    l.rule:SetPoint("BOTTOMLEFT", l, "TOPLEFT", 0, 1); l.rule:SetPoint("BOTTOMRIGHT", l, "TOPRIGHT", 0, 1)
-    p.rows[i] = l
-  end
-  p.heads = {}
-  for i = 1, 2 do p.heads[i] = W.Heading(side) end
+  -- One set of rows the tabs share (W.SumRows: label, value, hover tip, the look of a sum line).
+  p.sum = W.SumRows(side, SIDE_ROWS, 2)
+  p.rows, p.heads = p.sum.rows, p.sum.heads
   p.sideNote = W.Intro(side)
   p.sideNote:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 10, 8); p.sideNote:SetPoint("RIGHT", side, "RIGHT", -10, 0)
 
@@ -238,7 +220,6 @@ local function sideRows(rep, wf, ex)
   local function neg(v) return v > 0 and ("-" .. money(v)) or money(0) end
   local function pl(v) return v >= 0 and GREEN or RED end
   if sideView == "net" then
-    local quiet = W.T.tan
     return {
       { "Sales, before the AH cut", money(wf.gross), "Everything your sales brought in, before the auction house took its share." },
       { "AH cut", neg(wf.cut), "The auction house's share of your auction sales." },
@@ -254,9 +235,9 @@ local function sideRows(rep, wf, ex)
       { head = "Not counted in profit" },
       { "Gold spent buying", money(t.spent),
         "All the gold you spent buying in this period, including on items you haven't sold yet. Spending only counts against profit when the item sells.",
-        quiet = quiet },
+        quiet = true },
       { "Unsold stock, at what you paid", money(rep.stock),
-        "Items you bought and still hold, at what you paid (all time). An estimate of gold tied up, not of what they will sell for.", quiet = quiet },
+        "Items you bought and still hold, at what you paid (all time). An estimate of gold tied up, not of what they will sell for.", quiet = true },
     }
   elseif sideView == "kinds" then
     local out = {}
@@ -315,32 +296,7 @@ local function drawSummary(rep)
   panel.items:SetRows(rep.items)
 
   panel.sideTabs:Select(sideView)
-  local rows, y, ri, hi = sideRows(rep, wf, ex), -10, 0, 0
-  for _, r in ipairs(rows) do
-    if r.head then
-      hi = hi + 1
-      local h = panel.heads[hi]
-      h:ClearAllPoints(); h:SetPoint("TOPLEFT", panel.side, "TOPLEFT", 10, y - 6); h:SetPoint("RIGHT", panel.side, "RIGHT", -10, 0)
-      h:SetText(r.head); h:Show()
-      y = y - 28
-    elseif ri < #panel.rows then
-      ri = ri + 1
-      local l = panel.rows[ri]
-      if r.sum then y = y - 5 end
-      l:ClearAllPoints(); l:SetPoint("TOPLEFT", panel.side, "TOPLEFT", 10, y); l:SetPoint("RIGHT", panel.side, "RIGHT", -10, 0)
-      local c = r.color or r.quiet
-      l:Set(r[1], r[2], c and c[1], c and c[2], c and c[3])
-      if r.quiet then l.label:SetTextColor(r.quiet[1], r.quiet[2], r.quiet[3])
-      elseif r.sum then l.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
-      else l.label:SetTextColor(1, 1, 1) end
-      l.rule:SetShown(r.sum == true)
-      l.tipTitle, l.tip = r[1], r[3]
-      l:Show()
-      y = y - (r.sum and 22 or 18)
-    end
-  end
-  for i = ri + 1, #panel.rows do panel.rows[i]:Hide(); panel.rows[i].rule:Hide() end
-  for i = hi + 1, #panel.heads do panel.heads[i]:Hide() end
+  panel.sum:Set(sideRows(rep, wf, ex), 10, -10)
   panel.sideNote:SetText(sideView == "net" and "Hover any line for what it counts." or "")
 end
 

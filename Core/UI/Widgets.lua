@@ -444,6 +444,83 @@ function W.Intro(parent)
   return fs
 end
 
+-- A hover tip on any frame: a gold title and one wrapped line. W.Tip(f, title, text) sets them;
+-- W.Tip(f) only wires the hover, reading f.tipTitle / f.tip when shown (so a redraw can change
+-- them). No tip text, no tooltip. Every figure Eye shows should carry one (what it counts,
+-- before or after the AH cut, estimate or actual).
+function W.Tip(f, title, text)
+  if title ~= nil or text ~= nil then f.tipTitle, f.tip = title, text end
+  if f.eyeTipped then return f end
+  f.eyeTipped = true
+  f:EnableMouse(true)
+  local enter, leave = f:GetScript("OnEnter"), f:GetScript("OnLeave")
+  f:SetScript("OnEnter", function(self, ...)
+    if enter then enter(self, ...) end
+    if not self.tip or not GameTooltip then return end
+    GameTooltip:SetOwner(self, self.tipAnchor or "ANCHOR_LEFT"); GameTooltip:SetText(self.tipTitle or "", W.GOLD[1], W.GOLD[2], W.GOLD[3])
+    GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function(self, ...)
+    if leave then leave(self, ...) end
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  return f
+end
+
+-- A column of label/value lines that reads as a sum: the parts, then a total with a line above
+-- it, then (optionally) a quiet section of figures that are NOT part of the total. Each line has
+-- a hover tip. Used wherever a figure is built from others (the ledger's net profit, a recipe's
+-- profit, a flip's profit, a skill-up plan's cost), so every "how it adds up" looks the same.
+-- sr = W.SumRows(parent, nRows, nHeads); height = sr:Set(rows, x, y[, rightInset]) lays them out
+-- from parent's TOPLEFT (x, y) and returns the height used. A row: { label, value, tip,
+-- color = {r,g,b} (the value's), sum = true (a total), quiet = true (muted, not counted) }, or
+-- { head = "Heading" } to start a section.
+function W.SumRows(parent, nRows, nHeads)
+  local sr = { rows = {}, heads = {} }
+  for i = 1, nRows or 12 do
+    local l = W.Tip(W.ValueRow(parent))
+    l.rule = W.Divider(parent)
+    l.rule:SetPoint("BOTTOMLEFT", l, "TOPLEFT", 0, 1); l.rule:SetPoint("BOTTOMRIGHT", l, "TOPRIGHT", 0, 1)
+    l:Hide(); l.rule:Hide()
+    sr.rows[i] = l
+  end
+  for i = 1, nHeads or 2 do sr.heads[i] = W.Heading(parent); sr.heads[i]:Hide() end
+  function sr:Set(rows, x, y, right)
+    x, y, right = x or 10, y or -10, right or 10
+    local top, ri, hi = y, 0, 0
+    for _, r in ipairs(rows) do
+      if r.head then
+        hi = hi + 1
+        local h = self.heads[hi]
+        if h then
+          h:ClearAllPoints(); h:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 6); h:SetPoint("RIGHT", parent, "RIGHT", -right, 0)
+          h:SetText(r.head); h:Show()
+          y = y - 28
+        end
+      elseif ri < #self.rows then
+        ri = ri + 1
+        local l = self.rows[ri]
+        if r.sum then y = y - 5 end
+        l:ClearAllPoints(); l:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y); l:SetPoint("RIGHT", parent, "RIGHT", -right, 0)
+        local c = r.color or (r.quiet and W.TAN)
+        l:Set(r[1], r[2], c and c[1], c and c[2], c and c[3])
+        if r.quiet then l.label:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
+        elseif r.sum then l.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
+        else l.label:SetTextColor(1, 1, 1) end
+        l.rule:SetShown(r.sum == true)
+        l.tipTitle, l.tip = r[1], r[3]
+        l:Show()
+        y = y - (r.sum and 22 or 18)
+      end
+    end
+    for i = ri + 1, #self.rows do self.rows[i]:Hide(); self.rows[i].rule:Hide() end
+    for i = hi + 1, #self.heads do self.heads[i]:Hide() end
+    return top - y
+  end
+  function sr:Hide() for _, l in ipairs(self.rows) do l:Hide(); l.rule:Hide() end; for _, h in ipairs(self.heads) do h:Hide() end end
+  return sr
+end
+
 -- A card: a framed icon, a big value and a caption under it, in a small rounded box.
 -- card:Set(icon, value, caption, r, g, b) (colour for the value, default white).
 function W.Card(parent, w, h)
@@ -465,7 +542,10 @@ function W.Card(parent, w, h)
   c.caption:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
   c.hl = c:CreateTexture(nil, "HIGHLIGHT"); c.hl:SetPoint("TOPLEFT", 2, -2); c.hl:SetPoint("BOTTOMRIGHT", -2, 2)
   c.hl:SetColorTexture(W.C("cardHover"))
-  function c:Set(icon, value, caption, r, g, b)
+  W.Tip(c)
+  -- tip: what the figure counts (hover); nil leaves the card without a tooltip.
+  function c:Set(icon, value, caption, r, g, b, tip)
+    self.tipTitle, self.tip = caption, tip
     self.icon:SetTexture(icon)
     self.value:SetText(value or ""); self.value:SetTextColor(r or 1, g or 1, b or 1)
     W.Fit(self.value)
@@ -477,7 +557,8 @@ end
 -- What a detail box shows while no row is picked: a heading, a stack of cards, and a short list
 -- of top rows (icon, name, value), with a quiet hint at the bottom. Fills `box` above `bottom`
 -- px from its bottom. ov:Set{ title, cards = { {icon, value, caption, r, g, b}, ... },
--- topTitle, top = { {icon, name, value}, ... }, hint } ; ov:Hide() / ov:Show().
+-- topTitle, top = { {icon, name, value}, ... }, hint } ; ov:Hide() / ov:Show(). A card's
+-- tip = "..." (a named field) is shown on hover: say what the figure counts.
 function W.Overview(box, bottom, nCards, nTop)
   local ov = CreateFrame("Frame", nil, box)
   ov:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -10); ov:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -10, bottom or 10)
@@ -511,7 +592,7 @@ function W.Overview(box, bottom, nCards, nTop)
     self.head:SetText(o.title or "")
     for i, c in ipairs(self.cards) do
       local d = o.cards and o.cards[i]
-      if d then c:Set(d[1], d[2], d[3], d[4], d[5], d[6]); c:Show() else c:Hide() end
+      if d then c:Set(d[1], d[2], d[3], d[4], d[5], d[6], d.tip); c:Show() else c:Hide() end
     end
     local top = o.top or {}
     self.topHead:SetText(#top > 0 and (o.topTitle or "") or "")
@@ -748,6 +829,8 @@ function W.Table(parent, opts)
     h.arrow:SetVertexColor(W.C("arrow")); h.arrow:Hide()
     h.hl = h:CreateTexture(nil, "HIGHLIGHT"); h.hl:SetAllPoints(); h.hl:SetColorTexture(W.C("headHover"))
     h:SetScript("OnClick", function() t:SortBy(c.key) end)
+    -- c.tip: what the column counts (before/after the AH cut, estimate or actual), on hover.
+    if c.tip then W.Tip(h, c.label, c.tip .. "|n|cff9d9d9dClick to sort.|r"); h.tipAnchor = "ANCHOR_TOP" end
     t.heads[c.key] = h
   end
   t.headLine = W.Divider(t)

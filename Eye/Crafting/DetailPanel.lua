@@ -11,9 +11,13 @@ ns.DetailPanel = Panel
 local MAX_CRAFTS = 10000
 local COLS = { need = 30, own = 30, buy = 30, cost = 56 } -- material table widths (px)
 
-local state = { recipeID = nil, crafts = {}, lastPlan = nil }
+local state = { recipeID = nil, crafts = {}, lastPlan = nil, view = "profit" }
 local frame, content, tab
 local rows = {}        -- value rows (profit section)
+
+-- The profit box's tabs: how the profit adds up first; selling and making facts one click away.
+Panel.VIEWS = { { "profit", "Profit" }, { "selling", "Selling" }, { "making", "Making" } }
+function Panel.SetView(k) state.view = k or "profit"; Panel.Refresh() end
 local matRows = {}     -- pooled material table rows
 
 local function S() return ns.db.settings end
@@ -121,11 +125,17 @@ local function build()
   sf, content = W.Scroll(frame, W.PAD - 2, HEADER + RECIPE + 8, W.PAD + 20, W.PAD + 14 + 4 + 40 + 4)
   frame.scroll = sf
 
-  -- Profit: the value rows and any notes, in a box.
-  frame.profitBox = section("Profit")
-  for _, key in ipairs({ "materials", "ahMats", "vendorMats", "sale", "fee", "profit", "roi", "margin", "pace", "buyInstead", "skill", "canMake" }) do
-    rows[key] = W.ValueRow(frame.profitBox)
+  -- Profit: the answer first (how the profit adds up), selling and making facts one tab away.
+  local pb = W.Box(content)
+  pb.top = 12
+  frame.profitBox = pb
+  pb.tabs = W.BoxTabs(pb, Panel.VIEWS, 56, function(k) Panel.SetView(k) end)
+  for _, key in ipairs({ "sale", "fee", "materials", "profit", "roi", "pace", "margin", "buyInstead", "canMake", "skill", "ahMats", "vendorMats" }) do
+    rows[key] = W.Tip(W.ValueRow(pb))
   end
+  rows.profit.rule = W.Divider(rows.profit)
+  rows.profit.rule:SetPoint("TOPLEFT", rows.profit, "TOPLEFT", 0, -2); rows.profit.rule:SetPoint("TOPRIGHT", rows.profit, "TOPRIGHT", 0, -2)
+  rows.profit:SetHeight(W.LINE + 8) -- room for the sum line above it
   frame.note = CreateFrame("Frame", nil, frame.profitBox)
   frame.note.text = W.Text(frame.note, "GameFontDisableSmall")
   frame.note.text:SetPoint("TOPLEFT", frame.note, "TOPLEFT", 0, 0)
@@ -295,55 +305,72 @@ function Panel.Refresh()
   local crafts = Panel.Crafts()
   res = ns.Crafting.Scale(res, crafts)
   local per = crafts > 1 and (" x" .. crafts) or ""
+  local view = state.view
   local order, notes = {}, {}
-  local function show(key, label, value, t)
+  -- Each row and note belongs to one tab (where); only the picked tab's are shown.
+  local function show(key, label, value, t, tip, where)
     local r = rows[key]
     if t then r:Set(label, value, tone(t)) else r:Set(label, value) end
-    r:Show(); order[#order + 1] = r
+    r.label:SetTextColor(1, 1, 1)
+    r.tipTitle, r.tip = label, tip
+    if (where or "profit") == view then r:Show(); order[#order + 1] = r end
   end
+  local function note(text, where) if (where or "profit") == view then notes[#notes + 1] = text end end
   for _, r in pairs(rows) do r:Hide() end
+  local profitTabs = frame.profitBox.tabs
+  profitTabs:Select(view)
   if res.status == "unsupported" then
-    notes[#notes + 1] = "Profit unknown: " .. tostring(res.reason) .. "."
+    note("Profit unknown: " .. tostring(res.reason) .. ".")
   else
-    show("materials", "Material cost" .. per, C.Coins(res.materialCost or res.partialMaterialCost))
-    if (res.vendorMaterials or 0) > 0 then
-      show("ahMats", "   Auction materials", C.Coins(res.auctionMaterials))
-      show("vendorMats", "   Vendor materials", C.Coins(res.vendorMaterials))
-    end
+    local function neg(c) return "-" .. C.Coins(c) end
     if res.revenue then
-      show("sale", "Expected sale" .. (res.items > 1 and (" (" .. res.items .. " items)") or ""), C.Coins(res.revenue))
-      show("fee", "AH cut " .. (ns.Profit.FeeBps() / 100) .. "%", "-" .. C.Coins(res.fee))
+      show("sale", "Sale, before the AH cut" .. (res.items > 1 and (" (" .. res.items .. ")") or ""), C.Coins(res.revenue), nil,
+        "What the result should sell for on the AH (Settings: sale price), before the auction house's cut. An estimate from today's prices.")
+      show("fee", "AH cut " .. (ns.Profit.FeeBps() / 100) .. "%", neg(res.fee), nil, "The auction house's share of the sale.")
     end
+    local mats = res.materialCost or res.partialMaterialCost
+    show("materials", "Materials" .. per, mats and neg(mats) or C.Coins(mats), nil,
+      "What the materials cost at today's prices: the cheaper of the AH and a vendor for each. "
+        .. ((res.vendorMaterials or 0) > 0 and "See Making for the AH and vendor parts." or ""))
     if res.status == "ok" then
       local t = ns.RowFormat.Tone(res.roi)
-      show("profit", "Net profit" .. per, C.Coins(res.netProfit), t)
-      show("roi", "Return on materials", C.Percent(res.roi), t)
-      show("margin", "Profit margin", C.Percent(res.margin))
+      show("profit", "Profit, after the AH cut" .. per, C.Coins(res.netProfit), t,
+        "Sale after the AH cut, less the materials. An estimate: prices can move before you sell.")
+      rows.profit.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
+      show("roi", "Return on materials", C.Percent(res.roi), t, "Profit as a share of what the materials cost.")
+      rows.roi.label:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
+      show("margin", "Profit margin", C.Percent(res.margin), nil, "Profit as a share of the sale price.", "selling")
     elseif res.status == "no_sale_price" then
-      notes[#notes + 1] = "No sale price for the result, so profit is unknown."
+      note("No sale price for the result, so profit is unknown.")
     else
-      notes[#notes + 1] = "Some materials have no price; the cost shown is partial."
+      note("Some materials have no price; the cost shown is partial.")
+    end
+    if (res.vendorMaterials or 0) > 0 then
+      show("ahMats", "Auction materials", C.Coins(res.auctionMaterials), nil, "The part of the materials bought on the AH.", "making")
+      show("vendorMats", "Vendor materials", C.Coins(res.vendorMaterials), nil, "The part of the materials a vendor sells.", "making")
     end
     if res.pace then
       local paceText = ns.RowFormat.PerDay(res.pace.perDay)
-      show("pace", "Sales pace", (paceText:gsub("/d$", " per day")), ns.RowFormat.PaceTone(res.pace))
+      show("pace", "Sales pace", (paceText:gsub("/d$", " per day")), ns.RowFormat.PaceTone(res.pace),
+        "About how many of the result sell on the AH a day (estimated from the AH's sales data).", "selling")
       if res.sellDays and res.items > 1 then
         local d = res.sellDays
         local when = d < 1 and "under a day" or (d < 2 and "about 1 day" or string.format("about %.0f days", d))
-        notes[#notes + 1] = string.format("The market sells %d of these in %s at its current pace.", res.items, when)
+        note(string.format("The market sells %d of these in %s at its current pace.", res.items, when), "selling")
       end
-      if res.pace.perDay <= 0 then notes[#notes + 1] = "No recent sales of the result: profit may never be realised." end
+      if res.pace.perDay <= 0 then note("No recent sales of the result: profit may never be realised.") end
     elseif res.status == "ok" then
-      notes[#notes + 1] = "No sales-pace data for the result."
+      note("No sales-pace data for the result.", "selling")
     end
     -- Craft or buy: what the finished item costs on the AH against the materials.
     local outBuy = outQ and ns.Market.BuyPrice(outQ)
     local cob = ns.Crafting.CraftOrBuy(res, outBuy)
     if cob then
+      local tip = "What buying the finished item on the AH would cost, against crafting it from these materials."
       if cob.cheaper == "buy" then
-        show("buyInstead", "Buying it instead", C.Coins(cob.buyTotal, { compact = 1 }) .. " (saves " .. C.Coins(-cob.saving, { compact = 1 }) .. ")", "warn")
+        show("buyInstead", "Buying it instead", C.Coins(cob.buyTotal, { compact = 1 }) .. " (saves " .. C.Coins(-cob.saving, { compact = 1 }) .. ")", "warn", tip, "making")
       else
-        show("buyInstead", "Buying it instead", C.Coins(cob.buyTotal, { compact = 1 }) .. " (crafting saves " .. C.Coins(cob.saving, { compact = 1 }) .. ")")
+        show("buyInstead", "Buying it instead", C.Coins(cob.buyTotal, { compact = 1 }) .. " (crafting saves " .. C.Coins(cob.saving, { compact = 1 }) .. ")", nil, tip, "making")
       end
     end
     -- Skill-ups, and what levelling costs when the craft loses money.
@@ -353,17 +380,19 @@ function Panel.Refresh()
       if res.status == "ok" and res.netProfit < 0 and info.relativeDifficulty < 3 then
         skillText = skillText .. ", costs " .. C.Coins(math.floor(-res.netProfit / crafts + 0.5)) .. " each"
       end
-      show("skill", "Levelling", skillText, skillTone)
+      show("skill", "Levelling", skillText, skillTone, "How likely a craft is to raise your skill, from the recipe's colour.", "making")
     end
     if model and model.reagents and #model.reagents > 0 then
       local n = ns.Crafting.CanMakeNow(model.reagents)
       local label = S().profit.canMakeFrom == "alts" and "You can craft, with alts" or "You can craft now"
-      if n then show("canMake", label, n == 0 and "none" or tostring(n), n > 0 and "good" or "missing") end
+      if n then show("canMake", label, n == 0 and "none" or tostring(n), n > 0 and "good" or "missing",
+        "How many crafts the materials you have make (Settings: count materials from).", "making") end
     end
-    if res.estimated then notes[#notes + 1] = "Some materials are priced at their median, not a current listing." end
-    if res.variableYield then notes[#notes + 1] = "Variable yield: costed at the guaranteed amount." end
-    if model and model.choice then notes[#notes + 1] = "A choice slot is priced at its first option." end
+    if res.estimated then note("Some materials are priced at their median, not a current listing.") end
+    if res.variableYield then note("Variable yield: costed at the guaranteed amount.", "making") end
+    if model and model.choice then note("A choice slot is priced at its first option.", "making") end
   end
+  if #order == 0 and #notes == 0 then note("Nothing to show here for this recipe.", view) end
 
   -- Shopping section
   if not frame.shop.count:HasFocus() then frame.shop.count:SetText(tostring(crafts)) end -- not while typing in it
@@ -427,7 +456,7 @@ function Panel.Refresh()
   local sb = frame.shopBox
   sb:Show(); sb:SetHeight(W.Stack(sb, items, sb.top, 1, 10) + 8)
 
-  local height = W.Stack(content, { pb, sb }, 0, 8) + 2
+  local height = W.Stack(content, { pb, sb }, 26, 8) + 2 -- room for the profit box's tabs
   content:SetHeight(height)
   -- The scrollbar shows only when the content is taller than the panel.
   local sf = frame.scroll
