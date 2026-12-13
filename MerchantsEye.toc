@@ -92,7 +92,6 @@ Hand\Services\Pricing.lua
 Hand\Services\Query.lua
 Hand\Services\Results.lua
 Hand\Services\Undercut.lua
-Hand\Services\BelowVendor.lua
 Hand\Integrations\Eye.lua
 Hand\Integrations\Bags.lua
 Hand\Integrations\Search.lua
@@ -108,7 +107,6 @@ Hand\UI\Window.lua
 Hand\UI\SearchPanel.lua
 Hand\UI\PostWindow.lua
 Hand\UI\AuctionsPanel.lua
-Hand\UI\VendorPanel.lua
 Hand\UI\Settings.lua
 Hand\Core\Init.lua
 Core\Init.lua

@@ -142,19 +142,6 @@ EyeFeed = { VERSION = 1,
   GetSoldPerDay = function() return 12.5 end,
   GetCostBasis = function(id) return ITEMS[id] and ITEMS[id][4] * 2 end,
   GetAuctionCutBps = function() return 500 end,
-  -- the last full scan's listings under vendor price (sell price = ITEMS[id][4])
-  -- (items flagged as refused by vendors left out, as the real one does)
-  GetBelowVendor = function()
-    local U = MerchantsEyeTestUnsellable
-    local out = { at = now - 3 * 3600, flags = U and U.Version() or 0, items = {} }
-    for _, it in ipairs({
-      { id = 2589, units = 640, cost = 640 * 5, vendor = 13, lowest = 5, listed = 12000 },
-      { id = 22861, units = 3, cost = 3 * 4000, vendor = 9000, lowest = 4000, listed = 40 },
-      { id = 1200, units = 1, cost = 99999, vendor = 154321, lowest = 99999, listed = 3 },
-      { id = 28483, units = 2, cost = 30000, vendor = 25000, lowest = 15000, listed = 2 },
-    }) do if not (U and U.Is(it.id)) then out.items[#out.items + 1] = it end end
-    return out
-  end,
   GetShoppingList = function() return { { id = 2589, qty = 400, name = "Linen Cloth" }, { id = 22457, qty = 6, name = "Primal Mana" } } end,
 }
 AuctionCategories = {
@@ -176,7 +163,6 @@ end
 local function fire(e, ...) handler(nil, e, ...) end
 local function runTimers(times) for _ = 1, times or 3 do local t = timers; timers = {}; for _, fn in ipairs(t) do pcall(fn) end end end
 ns.PublicAPI = setmetatable({}, { __index = function(_, k) return EyeFeed and EyeFeed[k] or function() end end })
-MerchantsEyeTestUnsellable = ns.Unsellable
 fire("ADDON_LOADED", "MerchantsEye")
 fire("PLAYER_LOGIN")
 
@@ -441,82 +427,6 @@ for _, r in ipairs(arows) do
   end
 end
 
--- Below Vendor: the scan's rows, a commodity checked live and bought, an item bought per auction
-do
-  local AH = C_AuctionHouse
-  local started, confirmed, bid
-  AH.StartCommoditiesPurchase = function(id, qty) started = { id, qty } end
-  AH.ConfirmCommoditiesPurchase = function(id, qty) confirmed = { id, qty } end
-  AH.CancelCommoditiesPurchase = function() end
-  AH.PlaceBid = function(aid, amount) bid = { aid, amount } end
-  local VP = ns.VendorPanel
-  ns.Window.Show("vendor")
-  check("vendor", main)
-  local vrows = VP.Rows()
-  if not (#vrows == 4 and vrows[1].id == 1200 and vrows[1].profit == 154321 - 99999) then
-    problems[#problems + 1] = "below vendor: rows by profit: " .. tostring(vrows[1] and vrows[1].id)
-  end
-  VP.Show("commodity")
-  if #VP.Rows() ~= 3 then problems[#problems + 1] = "below vendor: stackable tab has " .. #VP.Rows() end
-  VP.Show("all")
-  local linen
-  for _, r in ipairs(vrows) do if r.id == 2589 then linen = r end end
-  results[2589] = { { unitPrice = 5, quantity = 600, numOwnerItems = 0 }, { unitPrice = 9, quantity = 30, numOwnerItems = 0 },
-    { unitPrice = 40, quantity = 900, numOwnerItems = 0 } }
-  VP.Select(linen)
-  check("vendor-checking", main)
-  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-  local f = VP.Frame()
-  if f.detail.values[5]:GetText() ~= "630 for " .. ns.Currency.Short(600 * 5 + 30 * 9) then
-    problems[#problems + 1] = "below vendor: live line " .. tostring(f.detail.values[5]:GetText())
-  end
-  check("vendor-commodity-live", main)
-  VP.Buy()
-  if not (started and started[1] == 2589 and started[2] == 630) then problems[#problems + 1] = "below vendor: commodity quote not asked for 630" end
-  -- the price rose to the vendor price: given up, nothing bought
-  fire("COMMODITY_PRICE_UPDATED", 13, 630 * 13)
-  if ns.Buy.order or not VP.Status():find("nothing bought", 1, true) then problems[#problems + 1] = "below vendor: a quote at vendor price was not given up" end
-  check("vendor-quote-too-high", main)
-  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-  VP.Buy()
-  fire("COMMODITY_PRICE_UPDATED", 6, 3500)
-  if f.buy:GetText() ~= "Confirm: pay " .. ns.Currency.Short(3500) then problems[#problems + 1] = "below vendor: Confirm label " .. tostring(f.buy:GetText()) end
-  check("vendor-confirm", main)
-  VP.Buy()
-  if not (confirmed and confirmed[1] == 2589 and confirmed[2] == 630) then problems[#problems + 1] = "below vendor: Confirm did not buy" end
-  fire("COMMODITY_PURCHASE_SUCCEEDED")
-  check("vendor-bought", main)
-  -- gear: one auction per click, only those under vendor price
-  local keep = { itemResults[1], itemResults[2] }
-  itemResults[1] = { auctionID = 91, quantity = 1, buyoutAmount = 99999 }
-  itemResults[2] = { auctionID = 92, quantity = 1, buyoutAmount = 200000 }
-  local blade
-  for _, r in ipairs(VP.Rows()) do if r.id == 1200 then blade = r end end
-  VP.Select(blade)
-  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1200 })
-  check("vendor-item-live", main)
-  VP.Buy()
-  if not (ns.Buy.order and ns.Buy.order.auction.auctionID == 91 and ns.Buy.order.from == "vendor") then
-    problems[#problems + 1] = "below vendor: the cheap auction was not armed"
-  end
-  VP.Buy()
-  if not (bid and bid[1] == 91 and bid[2] == 99999) then problems[#problems + 1] = "below vendor: Confirm did not bid on it" end
-  fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 91)
-  itemResults[1], itemResults[2] = keep[1], keep[2]
-  -- "Vendors won't buy this": the item leaves the tab at once and comes back when cleared
-  for _, r in ipairs(VP.Rows()) do if r.id == 2589 then linen = r end end
-  VP.Select(linen)
-  if not (f.noSell:IsEnabled() and VP.NoSell()) then problems[#problems + 1] = "below vendor: no-sell button" end
-  for _, r in ipairs(VP.Rows()) do if r.id == 2589 then problems[#problems + 1] = "below vendor: flagged item still listed" end end
-  if VP.Selected() or #VP.Rows() ~= 3 or not VP.Status():find("left out of vendor prices", 1, true) then
-    problems[#problems + 1] = "below vendor: after no-sell " .. #VP.Rows() .. " rows, " .. VP.Status()
-  end
-  check("vendor-nosell", main)
-  ns.Unsellable.Set(2589, false)
-  if #VP.Rows() ~= 4 then problems[#problems + 1] = "below vendor: cleared item not back" end
-  VP.Select(nil)
-  check("vendor-none-picked", main)
-end
 
 ns.HandSettings.Open()
 local sp = _G.MerchantsHandSettings

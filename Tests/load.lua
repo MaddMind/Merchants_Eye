@@ -575,7 +575,6 @@ do
   end
   local U = ns.Unsellable
   check(U.SellPrice(5530) == 0 and U.SellPrice(4444) == 50 and U.SellPrice(1) == nil, "a known unsellable item is worth nothing to a vendor")
-  check(ns.VersionRecorder.VendorPrice(5530) == 0, "scans see no vendor price for it")
   local before = #ns.db.ledger.entries
   bagInfo["0:2"] = { itemID = 5530, stackCount = 3 }
   C_Container.UseContainerItem(0, 2)
@@ -585,7 +584,7 @@ do
   check(#ns.db.ledger.entries == before + 1, "a sale is recorded before the merchant answers")
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
   check(#ns.db.ledger.entries == before and U.Is(4444) and U.Why(4444) == "auto", "a refusal takes the sale back and flags the item")
-  check(ns.VersionRecorder.VendorPrice(4444) == 0 and U.SellPrice(4444) == 0, "a flagged item has no vendor price")
+  check(U.SellPrice(4444) == 0, "a flagged item has no vendor price")
   SlashCmdList.MERCHANTSEYE("nosell 4444")
   check(not U.Is(4444) and U.SellPrice(4444) == 50, "/meye nosell clears a flag")
   SlashCmdList.MERCHANTSEYE("nosell item:5530")
@@ -930,27 +929,6 @@ do
     check(#c == 1 and VR.CheapAverage(c) == 50, "a big cheaper stack covers it alone")
     local few = {}; VR.AddCheap(few, 80, 2); VR.AddCheap(few, 120, 1)
     check(VR.CheapAverage(few) == 94, "fewer than ten listed: their average")
-    -- listings a vendor pays more for (Hand's Below Vendor tab)
-    local u = {}
-    VR.AddUnder(u, 7, 20, 1900, 100)  -- 20 for 19s, vendor 1s each: under
-    VR.AddUnder(u, 7, 5, 500, 100)    -- exactly the vendor price: no profit, left out
-    VR.AddUnder(u, 7, 1, 60, 100)
-    VR.AddUnder(u, 8, 1, 50, 0)       -- a vendor pays nothing
-    check(u[7] and u[7][1] == 21 and u[7][2] == 1960 and u[7][3] == 100 and u[8] == nil, "under-vendor listings summed")
-    local oldGet = C_Item.GetItemInfo
-    C_Item.GetItemInfo = function(id) if id == 7 then return "Seven", nil, 1, 1, 1, "", "", 20, "", 0, 100 end end
-    check(VR.VendorPrice(7) == 100 and VR.VendorPrice(8) == nil, "vendor price, nil while not loaded")
-    C_Item.GetItemInfo = oldGet
-    local keep = ns.db.scan
-    u[5530] = { 10, 500, 125 } -- Blinding Powder: vendors refuse it (Core/Unsellable.lua)
-    ns.db.scan = { at = 77, items = { [7] = { 40, 60 } }, under = u }
-    local bv = MerchantsEyeAPI.GetBelowVendor()
-    local it = bv and bv.items[1]
-    check(bv and bv.at == 77 and #bv.items == 1 and it.id == 7 and it.units == 21 and it.cost == 1960 and it.vendor == 100
-      and it.lowest == 60 and it.listed == 40, "API gives the scan's under-vendor listings")
-    it.units = 0
-    check(ns.db.scan.under[7][1] == 21, "API returns a copy")
-    ns.db.scan = keep
   end
   fire("AUCTION_HOUSE_CLOSED")
   C_Timer.After = oldAfter

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Merchant's Hand's Below Vendor tab is gone. What it found was nearly always bought out already
+  or not worth the trip, and full scans no longer collect listings under vendor price.
 - The minimap button no longer ends up inside the minimap when an addon makes the minimap bigger
   or square (OpenMap, EllesmereUI and the like). It is now a standard LibDBIcon button, like most
   addons' buttons: it sits on the minimap's real edge, follows its shape, and minimap and button

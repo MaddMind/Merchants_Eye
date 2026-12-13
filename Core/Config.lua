@@ -4,7 +4,7 @@ local _, ns = ...
 local Config = {}
 ns.Config = Config
 
-Config.SCHEMA = 3
+Config.SCHEMA = 4
 
 -- Account-wide defaults, grouped by settings section so each can be reset on its own (Config.Reset).
 Config.DEFAULTS = {
@@ -87,6 +87,14 @@ Config.MIGRATIONS = {
   [2] = function(db)
     local t = type(db.settings) == "table" and db.settings.tooltip
     if type(t) == "table" and type(t.categories) == "table" then t.categories.crate = true end
+    return db
+  end,
+  -- 4: Hand's Below Vendor tab is gone; full scans no longer keep the listings under vendor price.
+  [3] = function(db)
+    if type(db.scan) == "table" then db.scan.under = nil end
+    for _, set in pairs(type(db.byMarket) == "table" and db.byMarket or {}) do
+      if type(set) == "table" and type(set.scan) == "table" then set.scan.under = nil end
+    end
     return db
   end,
 }

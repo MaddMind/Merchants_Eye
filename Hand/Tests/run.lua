@@ -1,6 +1,6 @@
 -- Runs Merchant's Hand's pure modules outside WoW: lua5.1 Hand/Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Hand/Services/Pricing.lua", "Hand/Services/Query.lua", "Hand/Services/Results.lua", "Hand/Services/Undercut.lua", "Hand/Services/BelowVendor.lua" }) do assert(loadfile(f))("MerchantsEye", ns) end
+for _, f in ipairs({ "Core/Currency.lua", "Hand/Services/Pricing.lua", "Hand/Services/Query.lua", "Hand/Services/Results.lua", "Hand/Services/Undercut.lua" }) do assert(loadfile(f))("MerchantsEye", ns) end
 
 local passed, failed = 0, 0
 local function eq(a, b, msg)
@@ -299,30 +299,6 @@ eq(Q.TREE, Q.STATIC_TREE, "built-in tree restored")
 
 eq(Q.Words({ path = "Weapons > One-Handed > Wands", qualities = {}, stats = { { "damage", "spells" } } }), "Wands, with Spell Damage", "plural category reads plainly")
 eq(Q.Words(Q.Parse("/in weapons")[1]), "Weapons", "top category alone")
--- Below vendor
-do
-  local BV = ns.BelowVendor
-  local rows = BV.Rows({ at = 1, items = {
-    { id = 1, units = 10, cost = 800, vendor = 100, lowest = 70, listed = 30 },
-    { id = 2, units = 1, cost = 5000, vendor = 9000, lowest = 5000, listed = 1 },
-    { id = 3, units = 4, cost = 400, vendor = 100 }, -- nothing to gain
-  } })
-  eq(#rows, 2, "rows with no profit are left out")
-  eq(rows[1].profit, 200, "profit = vendor x units - cost"); eq(rows[1].value, 1000, "what a vendor pays")
-  eq(rows[1].pct, 0.25, "gain per copper spent")
-  BV.Sort(rows, "profit", true)
-  eq(rows[1].id, 2, "most profit first"); BV.Sort(rows, "pct", false); eq(rows[1].id, 1, "least gain first")
-  local sum = BV.Summary(rows)
-  eq(sum.items, 2, "summary items"); eq(sum.units, 11, "summary units"); eq(sum.cost, 5800, "summary cost"); eq(sum.profit, 4200, "summary profit")
-  local live = BV.Live({ { unitPrice = 60, quantity = 3 }, { unitPrice = 99, quantity = 2 }, { unitPrice = 100, quantity = 50 } }, 100)
-  eq(live.units, 5, "live: units under vendor"); eq(live.cost, 378, "live: their cost"); eq(live.profit, 122, "live: profit")
-  eq(live.cheapest, 60, "live: cheapest")
-  live = BV.Live({ { unitPrice = 150, quantity = 3 } }, 100)
-  eq(live.units, 0, "live: none under vendor"); eq(live.profit, 0, "live: no profit"); eq(live.cheapest, 150, "live: cheapest still shown")
-  eq(BV.Live({}, 100).cheapest, nil, "live: nothing listed")
-  eq(BV.Rows(nil)[1], nil, "no scan: no rows")
-end
-
 -- Eye's demand check: a caution halves the day's sales; none changes nothing
 do
   local base = { tiers = { { unitPrice = 500, quantity = 3 } }, have = 20, perDay = 6, cutBps = 500 }
