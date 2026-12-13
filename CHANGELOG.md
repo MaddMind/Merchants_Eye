@@ -11,6 +11,10 @@
   fit beside the Need, Own, Buy and Cost columns.
 - Text boxes (search, counts, settings numbers) are drawn in the window's own style instead of the
   game's plain box.
+- Merchant's Hand's auction house window now follows the theme too: the same title bar, boxes,
+  buttons and text boxes as Eye's windows (no more red game buttons), and a picked choice (Exact,
+  a duration, a pricing mode) is lit instead of turning its label green. Its dropdown menus and
+  the filter panel match, as do the Professions tab's cards and the list and ledger row colours.
 - Selling a bagful at once (a junk seller addon, or quick right-clicks) when a merchant refuses
   one item no longer flags the wrong item as unsellable or takes back the wrong sale. Eye now
   flags only the item still left in your bags, and says so instead when it can't tell.

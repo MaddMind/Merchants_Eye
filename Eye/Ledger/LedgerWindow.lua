@@ -279,7 +279,7 @@ local function build()
   if d.note.SetWordWrap then d.note:SetWordWrap(true) end
   d.note:SetPoint("TOPLEFT", side, "TOPLEFT", 12, -60 - 8 * 20 - 6); d.note:SetPoint("RIGHT", side, "RIGHT", -12, 0)
   if d.note.SetSpacing then d.note:SetSpacing(3) end
-  local div = side:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  local div = side:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(W.C("divider"))
   div:SetPoint("BOTTOMLEFT", 10, 70); div:SetPoint("BOTTOMRIGHT", -10, 70); div:SetHeight(1)
   frame.totals = {}
   for i = 1, 3 do

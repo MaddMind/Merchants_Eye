@@ -11,6 +11,7 @@ W.GAP = 4       -- gap between columns
 -- Merchant's Eye's own look (art in Media/UI, painted by Tools/art/make_art.py): warm dark
 -- panels with thin rounded gold-brown edges, gold headings and soft fades. ------------------------
 W.MEDIA = "Interface\\AddOns\\MerchantsEye\\Media\\UI\\"
+W.ICON_ROUND = "Interface\\AddOns\\MerchantsEye\\Media\\IconRound" -- the round emblem (header, minimap)
 
 -- Themes (Settings > Appearance > Theme, after /reload): every colour Eye's and Hand's windows
 -- draw with comes from the active one, W.T, so a window never picks its own. Each entry is
@@ -78,6 +79,13 @@ W.THEME_ORDER = { "lantern", "slate" }
 function W.C(role, a)
   local c = W.T[role]
   return c[1], c[2], c[3], a or c[4] or 1
+end
+
+-- The colour code ("|cffRRGGBB") of the active theme's colour `role`, for coloured text.
+function W.Hex(role)
+  local c = W.T[role]
+  local function byte(v) return math.floor(v * 255 + 0.5) end
+  return string.format("|cff%02x%02x%02x", byte(c[1]), byte(c[2]), byte(c[3]))
 end
 
 -- Makes `name` the active theme (unknown names fall back to the default). Windows are built
@@ -345,6 +353,48 @@ end
 -- another OnClick.
 function W.CloseButton(parent, onClick)
   return W.IconButton(parent, W.MEDIA .. "close", CLOSE or "Close", onClick or function() parent:Hide() end, 22)
+end
+
+-- A window's title bar, height px tall: the market-street banner (Lantern Market only) with a
+-- divider under it, the round emblem (in a soft glow when o.glow), a title and a small subtitle,
+-- and icon buttons on the right: close (o.onClose) and Settings (o.onSettings, optional).
+-- o = { title, titleFont, emblem (size), emblemX, glow, textX, textY, button (size), edge }.
+-- Returns { banner, line, glow, emblem, title, subtitle, close, settings }.
+function W.Header(f, height, o)
+  o = o or {}
+  local h, bs = {}, o.button or 24
+  h.banner = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+  h.banner:SetTexture(W.MEDIA .. "banner")
+  h.banner:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2); h.banner:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+  h.banner:SetHeight(height)
+  h.banner:SetShown(W.T.banner) -- Night Slate: a plain title bar
+  h.line = W.Divider(f)
+  h.line:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -height - 1); h.line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -height - 1)
+  local ex, es = o.emblemX or 24, o.emblem or 28
+  if o.glow then
+    h.glow = f:CreateTexture(nil, "BORDER")
+    h.glow:SetTexture(W.MEDIA .. "glow"); h.glow:SetVertexColor(W.C("emblemGlow"))
+    h.glow:SetSize(es * 1.6, es * 1.6); h.glow:SetPoint("CENTER", f, "TOPLEFT", ex, -height / 2)
+  end
+  h.emblem = f:CreateTexture(nil, "ARTWORK")
+  h.emblem:SetTexture(W.ICON_ROUND)
+  h.emblem:SetSize(es, es); h.emblem:SetPoint("CENTER", f, "TOPLEFT", ex, -height / 2)
+  h.close = W.IconButton(f, W.MEDIA .. "close", CLOSE or "Close", o.onClose or function() f:Hide() end, bs)
+  h.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -(o.edge or 10), -(height - bs) / 2)
+  local right = h.close
+  if o.onSettings then
+    h.settings = W.IconButton(f, W.MEDIA .. "gear", "Settings", o.onSettings, bs)
+    h.settings:SetPoint("RIGHT", h.close, "LEFT", -6, 0)
+    right = h.settings
+  end
+  h.title = W.Text(f, o.titleFont or W.T.titleFont)
+  h.title:SetPoint("TOPLEFT", f, "TOPLEFT", o.textX or 44, -(o.textY or 9))
+  h.title:SetText(o.title or ns.title); h.title:SetTextColor(W.C("title"))
+  h.right = right
+  h.subtitle = W.Text(f, "GameFontNormalSmall")
+  h.subtitle:SetPoint("TOPLEFT", h.title, "BOTTOMLEFT", 1, -3)
+  h.subtitle:SetTextColor(W.C("subtitle"))
+  return h
 end
 
 -- Headings, intros, cards and icon buttons -------------------------------------------------

@@ -84,26 +84,11 @@ local function build()
 
   -- Title bar, as Eye's main window has it: the banner (Lantern Market), the emblem, the name and
   -- what this panel is, with Settings and a close that folds the panel to its tab.
-  frame.banner = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
-  frame.banner:SetTexture(W.MEDIA .. "banner")
-  frame.banner:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, -2); frame.banner:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
-  frame.banner:SetHeight(HEADER)
-  frame.banner:SetShown(W.T.banner)
-  frame.headLine = W.Divider(frame)
-  frame.headLine:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -HEADER - 1); frame.headLine:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -HEADER - 1)
-  frame.emblem = frame:CreateTexture(nil, "ARTWORK")
-  frame.emblem:SetTexture(ns.MainWindow and ns.MainWindow.ICON_ROUND or "Interface\\AddOns\\MerchantsEye\\Media\\IconRound")
-  frame.emblem:SetSize(28, 28); frame.emblem:SetPoint("CENTER", frame, "TOPLEFT", 24, -HEADER / 2)
-  frame.collapse = W.CloseButton(frame, function() Panel.SetCollapsed(true) end)
-  frame.collapse:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -10, -(HEADER - 22) / 2)
-  frame.gear = W.IconButton(frame, W.MEDIA .. "gear", "Settings", function() ns.SettingsPanel.Open() end, 22)
-  frame.gear:SetPoint("RIGHT", frame.collapse, "LEFT", -5, 0)
-  frame.brand = W.Text(frame, "GameFontNormalLarge")
-  frame.brand:SetPoint("TOPLEFT", frame, "TOPLEFT", 44, -9); frame.brand:SetPoint("RIGHT", frame.gear, "LEFT", -6, 0)
-  frame.brand:SetText(ns.title); frame.brand:SetTextColor(W.C("title"))
-  frame.kind = W.Text(frame, "GameFontNormalSmall")
-  frame.kind:SetPoint("TOPLEFT", frame.brand, "BOTTOMLEFT", 1, -2)
-  frame.kind:SetText("RECIPE DETAILS"); frame.kind:SetTextColor(W.C("subtitle"))
+  local h = W.Header(frame, HEADER, { titleFont = "GameFontNormalLarge", button = 22,
+    onClose = function() Panel.SetCollapsed(true) end, onSettings = function() ns.SettingsPanel.Open() end })
+  h.title:SetPoint("RIGHT", h.right, "LEFT", -6, 0)
+  h.subtitle:SetText("RECIPE DETAILS")
+  frame.banner, frame.brand, frame.collapse = h.banner, h.title, h.close
 
   -- The recipe: its result's icon, name in its quality colour, and where the prices come from.
   frame.icon = frame:CreateTexture(nil, "ARTWORK")

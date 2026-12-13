@@ -728,7 +728,7 @@ check(db.watch.onOpen == false, "watch switched off")
 db.window = { point = "CENTER", x = 5 }
 byLabel["Window position"].button.scripts.OnClick(byLabel["Window position"].button)
 check(db.window.point == nil, "position reset")
-check(ns.Window.Frame().settings and ns.Window.Frame().settings.text == "Settings", "Settings button on the window")
+check(ns.Window.Frame().settings and ns.Window.Frame().settings.scripts.OnClick ~= nil, "Settings button on the window")
 
 -- Real tabs: the shown panel's tab is selected, the others not
 ns.Window.Show("post")
@@ -859,12 +859,12 @@ do
   pf.listings[1].scripts.OnClick(pf.listings[1])
   check(pf.price.text == "50c", "clicking a listing uses its price: " .. pf.price.text)
   pf.durations[1].scripts.OnClick(pf.durations[1])
-  check(ns.hand.settings.post.duration == 1 and pf.durations[1].text:find("55ff55", 1, true), "duration picked and lit green")
+  check(ns.hand.settings.post.duration == 1 and pf.durations[1].lit.shown, "duration picked and lit")
   check(not pf.durations[2].text:find("|c", 1, true), "the other durations stay plain")
   check(pf.sum[3].text ~= "" and pf.sum[4].text ~= "", "you get and deposit shown")
   pf.modes[2].scripts.OnClick(pf.modes[2])
   check(ns.hand.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
-  check(pf.modes[2].text:find("55ff55", 1, true) and not pf.modes[1].text:find("55ff55", 1, true), "the picked pricing is lit green")
+  check(pf.modes[2].lit.shown and not pf.modes[1].lit.shown, "the picked pricing is lit")
   ns.hand.settings.post.duration = 3
   fire("AUCTION_HOUSE_CLOSED")
 end
@@ -1137,16 +1137,15 @@ do
   EyeFeed.GetQuote = oldQ
 end
 
--- A button label too wide for its button drops to the small font
+-- A button label too wide for its button is cut to the button instead of spilling over
 do
   local b = ns.HandWidgets.Button(UIParent, "Go", 100, function() end)
-  local fs = { w = 0, GetStringWidth = function(self) return self.w end, SetWidth = function() end }
+  local fs = { w = 0, GetStringWidth = function(self) return self.w end, SetWidth = function(self, w) self.width = w end }
   b.GetFontString = function() return fs end
-  b.SetNormalFontObject = function(self, font) self.font = font end
   fs.w = 140; b:SetText("Cancel to repost next (2)")
-  check(b.smallFont and b.font == "GameFontNormalSmall", "long label: small font")
+  check(b.cut and fs.width == 92, "long label: cut to the button")
   fs.w = 40; b:SetText("Go")
-  check(not b.smallFont and b.font == "GameFontNormal", "short label: normal font again")
+  check(not b.cut and fs.width == 92, "short label: not cut")
 end
 
 -- A random-suffix result's tooltip: the auction's own link when known, else the item-key

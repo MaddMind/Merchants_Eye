@@ -21,6 +21,7 @@ local run
 local function S() return ns.hand.settings end
 
 local W = ns.HandWidgets
+local CW = ns.Widgets -- Eye\'s widgets and theme colours
 local text, button, editBox, box = W.Text, W.Button, W.Edit, W.Box
 
 -- The AH cut is Merchant's Eye's setting (Profit math); 5% if it cannot be read.
@@ -156,10 +157,9 @@ local function segmented(parent, items, w, onPick)
     b.value = it[1]
     out[i] = b
   end
-  -- The picked one is green, as Hand's on/off toggles are when on; the others keep the button's
-  -- own gold, so the pick stands out.
+  -- The picked one is lit, as Hand's on/off toggles are when on.
   function out.Refresh(cur)
-    for _, b in ipairs(out) do b:SetText(b.value == cur and ("|cff55ff55" .. b.label .. "|r") or b.label) end
+    for _, b in ipairs(out) do W.SetLit(b, b.value == cur, b.label) end
   end
   for i, it in ipairs(items) do out[i].label = it[2] end
   return out
@@ -183,8 +183,8 @@ local function build(parent)
     local b = CreateFrame("Button", nil, f.list)
     b:SetHeight(ITEM_H)
     b:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_H); b:SetPoint("TOPRIGHT", 0, -(i - 1) * ITEM_H)
-    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 0.82, 0, 0.18); b.hl:Hide()
-    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 1, 1, 0.08)
+    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("pick")); b.hl:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(CW.C("rowHover"))
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(22, 22); b.icon:SetPoint("LEFT", 2, 0)
     b.count = text(b, "NumberFontNormalSmall", "RIGHT"); b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 1, 0)
     b.price = text(b, nil, "RIGHT"); b.price:SetPoint("RIGHT", -4, 0); b.price:SetWidth(56)
@@ -227,7 +227,7 @@ local function build(parent)
 
   -- Right, middle: how it is priced
   local mx = 228
-  local div1 = top:CreateTexture(nil, "ARTWORK"); div1:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  local div1 = top:CreateTexture(nil, "ARTWORK"); div1:SetColorTexture(CW.C("divider"))
   div1:SetPoint("TOPLEFT", mx - 10, -10); div1:SetSize(1, 148)
   local short = { undercut = "Undercut", match = "Match", market = "Market", pct = "% mkt", margin = "Margin" }
   local modes = {}
@@ -268,7 +268,7 @@ local function build(parent)
 
   -- Right, top right: totals and Post
   local tx = 446
-  local div2 = top:CreateTexture(nil, "ARTWORK"); div2:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  local div2 = top:CreateTexture(nil, "ARTWORK"); div2:SetColorTexture(CW.C("divider"))
   div2:SetPoint("TOPLEFT", tx - 10, -10); div2:SetSize(1, 148)
   f.sum = {}
   for i, l in ipairs({ "Total", "AH cut", "You get", "Deposit" }) do
@@ -293,7 +293,7 @@ local function build(parent)
   for i = 1, LIST_ROWS do
     local b = CreateFrame("Button", nil, lb)
     b:SetSize(848 - RX - 10, LIST_H); b:SetPoint("TOPLEFT", 5, -26 - (i - 1) * LIST_H)
-    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 1, 1, 0.08)
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(CW.C("rowHover"))
     b.cells = {}
     for k, c in ipairs(cols) do
       local t = text(b, nil, c[4]); t:SetPoint("LEFT", c[2] - 5, 0); t:SetWidth(c[3]); b.cells[k] = t

@@ -32,7 +32,7 @@ local function A() return ns.db.settings.appearance end
 local function usable(key) local t = key and byKey[key]; return t ~= nil and ns.Modules.IsOn(t.module) end
 local function firstUsable() for _, t in ipairs(tabs) do if usable(t.key) then return t.key end end end
 MW.ICON = "Interface\\AddOns\\MerchantsEye\\Media\\Icon"
-MW.ICON_ROUND = "Interface\\AddOns\\MerchantsEye\\Media\\IconRound"
+MW.ICON_ROUND = W.ICON_ROUND
 
 local function savePoint()
   local point, _, relPoint, x, y = host:GetPoint(1)
@@ -76,31 +76,11 @@ local function build()
   host:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
   -- The header: our market-street banner across the top, the emblem in a soft glow, the title,
   -- and the market this character trades in (realm and faction).
-  host.banner = host:CreateTexture(nil, "BACKGROUND", nil, 2)
-  host.banner:SetTexture(W.MEDIA .. "banner")
-  host.banner:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -2); host.banner:SetPoint("TOPRIGHT", host, "TOPRIGHT", -2, -2)
-  host.banner:SetHeight(HEADER)
-  host.banner:SetShown(W.T.banner) -- Night Slate: a plain title bar
-  host.bannerLine = W.Divider(host)
-  host.bannerLine:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -HEADER - 1); host.bannerLine:SetPoint("TOPRIGHT", host, "TOPRIGHT", -10, -HEADER - 1)
-  host.iconGlow = host:CreateTexture(nil, "BORDER")
-  host.iconGlow:SetTexture(W.MEDIA .. "glow"); host.iconGlow:SetVertexColor(W.C("emblemGlow"))
-  host.iconGlow:SetSize(64, 64); host.iconGlow:SetPoint("CENTER", host, "TOPLEFT", 34, -HEADER / 2)
-  host.icon = host:CreateTexture(nil, "ARTWORK")
-  host.icon:SetTexture(MW.ICON_ROUND)
-  host.icon:SetSize(40, 40)
-  host.icon:SetPoint("CENTER", host, "TOPLEFT", 34, -HEADER / 2)
-  host.title = W.Text(host, W.T.titleFont)
-  host.title:SetPoint("TOPLEFT", host, "TOPLEFT", 62, -12)
-  host.title:SetText("Merchant's Eye")
-  host.title:SetTextColor(W.C("title"))
-  host.market = W.Text(host, "GameFontNormalSmall")
-  host.market:SetPoint("TOPLEFT", host.title, "BOTTOMLEFT", 1, -3)
-  host.market:SetTextColor(W.C("subtitle"))
-  host.close = W.IconButton(host, W.MEDIA .. "close", CLOSE or "Close", function() MW.Hide() end)
-  host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", -12, -(HEADER - 24) / 2)
-  host.settings = W.IconButton(host, W.MEDIA .. "gear", "Settings", function() ns.SettingsPanel.Open() end)
-  host.settings:SetPoint("RIGHT", host.close, "LEFT", -6, 0)
+  local h = W.Header(host, HEADER, { title = "Merchant's Eye", emblem = 40, emblemX = 34, glow = true,
+    textX = 62, textY = 12, edge = 12, onClose = function() MW.Hide() end,
+    onSettings = function() ns.SettingsPanel.Open() end })
+  host.banner, host.icon, host.title, host.market = h.banner, h.emblem, h.title, h.subtitle
+  host.close, host.settings = h.close, h.settings
 
   -- Tabs along the top edge of the window, as the game's own windows (and Merchant's Hand) have.
   host.tabs = {}
