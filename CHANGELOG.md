@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Ledger has an Export CSV button: the period's purchases, sales, auctions that came back and
+  expenses as CSV text, selected in a window ready to copy (Ctrl+C) into a spreadsheet. Money is
+  in copper.
 - The Watchlist shows a picked item's price history: how many were listed each day (bars) and the
   lowest price (line), over the eight weeks it keeps. It is drawn from the looks already recorded,
   so nothing more is saved.

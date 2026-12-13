@@ -703,6 +703,14 @@ check((lw.report.chartTitle:GetText() or "") == "Profit by hour", "Today's chart
 ns.LedgerReport.SetChart("gold"); ns.LedgerWindow.Refresh(); ns.LedgerReport.SetChart("profit")
 check(#ns.Diagnostics.Errors() == 0, "Today's gold chart draws: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.LedgerWindow.SetPeriod("7")
+-- Export CSV: the period's rows in a copy window, text selected
+do
+  local text, n = ns.LedgerWindow.Export()
+  local cw = _G.MerchantsEyeCopy
+  check(n >= 1 and text:find(ns.Ledger.CSV_HEADER, 1, true) == 1 and cw and cw:IsShown(), "export: CSV in the copy window: " .. tostring(n))
+  check(cw.edit:GetText() == text, "export: the box holds the CSV")
+  cw:Hide()
+end
 -- clicking a Summary row opens the item on By item
 ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh()
 ns.LedgerWindow.ShowItem(lw.report.items.rowsData[1])

@@ -287,15 +287,23 @@ local function checkScreen(name, root)
     local p = a; while p do if p == b then return true end; p = p._parent end
     p = b; while p do if p == a then return true end; p = p._parent end
   end
+  -- a control inside a scroll frame only shows within it: only that part can overlap
+  local function shown(c)
+    local r, cl = rect(c), clipOf(c)
+    if r and cl then
+      r = { l = math.max(r.l, cl.l), r = math.min(r.r, cl.r), t = math.min(r.t, cl.t), b = math.max(r.b, cl.b) }
+      if r.r <= r.l or r.t <= r.b then return nil end
+    end
+    return r
+  end
   for i = 1, #controls do
-    local a = rect(controls[i])
+    local a = shown(controls[i])
     for j = i + 1, #controls do
-      local b = a and rect(controls[j])
+      local b = a and shown(controls[j])
       if b and not related(controls[i], controls[j]) then
         local ox = math.min(a.r, b.r) - math.max(a.l, b.l)
         local oy = math.min(a.t, b.t) - math.max(a.b, b.b)
-        local ca = clipOf(controls[i])
-        if ox > 1 and oy > 1 and not (ca and (a.t < ca.b or a.b > ca.t)) then
+        if ox > 1 and oy > 1 then
           local function what(c) return c._kind == "EditBox" and "search/edit box" or (c._fontString and ("\"" .. plain(c._fontString._text) .. "\"") or c._kind) end
           found[#found + 1] = report(name, "error", controls[i]._fontString or controls[i],
             string.format("controls overlap by %.0f x %.0f px: %s / %s", ox, oy, what(controls[i]), what(controls[j])))
@@ -565,7 +573,7 @@ local function typeCheck(name, root)
   local boxes = {}
   local function walk(o)
     if not o._shown then return end
-    if o._kind == "EditBox" and o._enabled ~= false then boxes[#boxes + 1] = o end
+    if o._kind == "EditBox" and o._enabled ~= false and not o.eyeReadOnly then boxes[#boxes + 1] = o end
     for _, c in ipairs(o._children) do walk(c) end
   end
   walk(root)
@@ -626,6 +634,8 @@ screen("ledger-items-crafted", main, function()
 end)
 screen("ledger-today", main, function() ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.SetPeriod("1") end)
 screen("ledger-today-chart", main, function() ns.LedgerWindow.SetView("chart"); ns.LedgerWindow.SetPeriod("1") end)
+screen("ledger-export", "MerchantsEyeCopy", function() ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.Export() end)
+screen("ledger-after-export", main, function() _G.MerchantsEyeCopy:Hide(); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh() end)
 screen("ledger-all", main, function() ns.LedgerWindow.SetPeriod("all") end)
 -- Restock: merchants with long names must stay inside the "Bought from" column (cut with "...").
 screen("restock", main, function()
