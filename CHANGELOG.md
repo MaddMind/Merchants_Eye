@@ -1,5 +1,16 @@
 # Merchant's Eye
 
+## Unreleased
+
+- The Ledger's Summary is easier to read. The top reads left to right as Sales (before the AH cut)
+  - Costs = Net profit, and the sentence gives the net after every cost. The box on the right
+  starts on "How it adds up": sales, AH cut, what the sold items cost, profit on items sold,
+  repairs/postage/flights, lost deposits, then net profit. Gold spent buying and unsold stock sit
+  apart under "Not counted in profit". Profit by kind and the activity numbers (sale rate, best
+  day, each cost) moved behind the box's By kind and Activity tabs. Every line has a hover tip.
+- Clearer Ledger labels elsewhere: "Spent buying", "Sales, after the AH cut", "Profit on items
+  sold" on By item, and "before cut"/"after cut" on every sale figure.
+
 ## 0.6.0
 
 - Polish: with nothing picked, the Ledger's By item, Resales and History, Vendor Flips and each

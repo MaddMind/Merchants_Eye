@@ -43,6 +43,7 @@ local function profitText(s)
   return (s.costKnown and "" or s.costFrom == "materials" and MATERIALS_MARK or "~") .. signed(s.profit)
 end
 local SUB_TEXT = "Auction house trades are read from their mail when you open the mailbox."
+local SUB_SUMMARY = "An item's cost counts when it sells. " .. MATERIALS_MARK .. " crafted: cost from its materials. AH trades are read from mail at the mailbox."
 local SUB_ITEMS = "Profit marks: " .. MATERIALS_MARK .. " cost from the materials of a recipe you know,  ~ nothing bought, so the whole sale."
 -- The ledger summary with crafted items costed from their materials (one resolver per redraw).
 local function summary(from)
@@ -53,7 +54,7 @@ local ITEM_COLS = {
   { key = "name", label = "Item", width = 190, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
   { key = "bought", label = "Bought", width = 110, justify = "RIGHT",
     text = function(s) return s.bought > 0 and (s.bought .. " for " .. money(s.spent)) or "|cff888888--|r" end, sort = function(s) return s.spent or 0 end },
-  { key = "sold", label = "Sold (after cut)", width = 120, justify = "RIGHT",
+  { key = "sold", label = "Sold, after AH cut", width = 120, justify = "RIGHT",
     text = function(s) return s.sold > 0 and (s.sold .. " for " .. money(s.revenue - s.fees)) or "|cff888888--|r" end,
     sort = function(s) return (s.revenue or 0) - (s.fees or 0) end },
   { key = "profit", label = "Profit", width = 90, justify = "RIGHT",
@@ -66,7 +67,7 @@ local function pct(s) local n = netEach(s); return (n and s.avgCost and s.avgCos
 local RESALE_COLS = {
   { key = "name", label = "Item", width = 170, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
   { key = "buy", label = "Avg buy", width = 76, justify = "RIGHT", text = function(s) return money(s.avgCost) end, sort = function(s) return s.avgCost or 0 end },
-  { key = "sell", label = "Avg sale (net)", width = 90, justify = "RIGHT", text = function(s) return money(netEach(s)) end,
+  { key = "sell", label = "Avg sale, after cut", width = 90, justify = "RIGHT", text = function(s) return money(netEach(s)) end,
     sort = function(s) return netEach(s) or 0 end },
   { key = "pct", label = "Profit %", width = 64, justify = "RIGHT",
     text = function(s) local v = pct(s); return v and ((v >= 0 and hex("good") .. "+" or hex("bad")) .. math.floor(v + 0.5) .. "%|r") or "--" end,
@@ -143,7 +144,7 @@ local function drawDetail(totals, data)
   if sel and (view == "items" or view == "resales") then
     d.icon:SetTexture(icon(sel.id)); d.name:SetText(sel.name)
     d.state:SetText(sel.last and ("Last trade " .. when(sel.last)) or "")
-    labels = { "Bought", "Average cost", "Sold", "Average sale", "AH cut paid", "Profit", "Auctions sold", "Came back" }
+    labels = { "Bought", "Average cost", "Sold, before cut", "Each, before cut", "AH cut paid", "Profit", "Auctions sold", "Came back" }
     vals = { sel.bought > 0 and (sel.bought .. " for " .. money(sel.spent)) or "--", sel.avgCost and money(sel.avgCost) or "--",
       sel.sold > 0 and (sel.sold .. " for " .. money(sel.revenue)) or "--", sel.avgSale and money(sel.avgSale) or "--",
       money(sel.fees or 0), sel.profit and signed(sel.profit) or "--",
@@ -171,10 +172,10 @@ local function drawDetail(totals, data)
   frame.overview:SetShown(sel == nil)
   if not sel then drawOverview(data or {}) end
   for i = 1, #d.labels do d.labels[i]:SetText(labels[i] or ""); d.values[i]:SetText(vals[i] or "") end
-  frame.totals[1]:Set("Total spent", money(totals.spent))
-  frame.totals[2]:Set("Earned (after the AH cut)", money(totals.earned))
+  frame.totals[1]:Set("Spent buying", money(totals.spent))
+  frame.totals[2]:Set("Sales, after the AH cut", money(totals.earned))
   local c = ns.RowFormat.COLORS[totals.profit >= 0 and "good" or "bad"]
-  frame.totals[3]:Set("Profit on what you sold", (totals.profit >= 0 and "+" or "-") .. money(math.abs(totals.profit)), c[1], c[2], c[3])
+  frame.totals[3]:Set("Profit on items sold", (totals.profit >= 0 and "+" or "-") .. money(math.abs(totals.profit)), c[1], c[2], c[3])
 end
 
 -- Redraws. Returns the report on the Report tab, else how many rows the list holds (for tests).
@@ -188,7 +189,7 @@ function LG.Refresh()
   frame.reportBox:SetShown(isReport)
   frame.search:SetShown(not isReport)
   for _, f in ipairs({ frame.itemList, frame.resaleList, frame.histList, frame.side }) do f:SetShown(false) end
-  if isReport then frame.sub:SetText(SUB_TEXT); return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
+  if isReport then frame.sub:SetText(view == "summary" and SUB_SUMMARY or SUB_TEXT); return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
   local list = view == "items" and frame.itemList or view == "resales" and frame.resaleList or frame.histList
   list:Show(); frame.side:Show()
   frame.sub:SetText(view == "items" and SUB_ITEMS or SUB_TEXT)
@@ -236,6 +237,12 @@ function LG.ShowItem(it) view = "items"; filter = ""; if frame then frame.search
   sel = { name = it.name }; if frame then LG.Refresh() end end
 
 local LIST_W = 560
+-- Hover tips on the totals under the detail box (they add up the rows the list shows).
+local TOTAL_TIPS = {
+  "Gold spent buying the items in the list, in this period. Not a cost until they sell.",
+  "What the items in the list sold for, less the auction house's cut.",
+  "Sales after the AH cut, less what the sold items cost you. Repairs, postage and lost deposits are on the Summary tab.",
+}
 local function build()
   -- the ledger used to open on All time; open on 7 days until a period is picked
   if not S().periodPicked then S().period = "7" end
@@ -311,6 +318,13 @@ local function build()
     r:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 12, 48 - (i - 1) * 18)
     r:SetPoint("RIGHT", side, "RIGHT", -12, 0)
     frame.totals[i] = r
+    r.tip = TOTAL_TIPS[i]
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_LEFT"); GameTooltip:SetText(self.label:GetText() or "", 1, 0.82, 0)
+      GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
   frame.spent, frame.earned, frame.profit = frame.totals[1], frame.totals[2], frame.totals[3]
   frame.overview = W.Overview(side, 78, 2, 5)

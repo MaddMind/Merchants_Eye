@@ -166,6 +166,19 @@ function R.Build(ledger, opts)
     activeDays = active, firstTrade = firstEver }
 end
 
+-- How a period's net profit adds up, from the report's totals and the period's expenses
+-- (ns.Ledger.Expenses). gross = sales before the AH cut; trading = profit on the items sold
+-- (gross - cut - what they cost); net = trading - repairs/postage/flights - deposits lost.
+-- costs = everything taken off gross on the way to net.
+function R.Waterfall(t, ex)
+  local expenses, lost = ex and ex.total or 0, t.depositsLost or 0
+  local w = { gross = t.income + t.fees, cut = t.fees, costOfSold = t.costOfSold, trading = t.profit,
+    expenses = expenses, depositsLost = lost }
+  w.net = t.profit - expenses - lost
+  w.costs = w.gross - w.net
+  return w
+end
+
 -- Gold log ------------------------------------------------------------------------------------
 R.GOLD_GAP = 3600       -- at most one reading an hour per character, unless it changed by 10%
 R.GOLD_MAX = 3000       -- readings kept per character
