@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Watchlist shows a picked item's price history: how many were listed each day (bars) and the
+  lowest price (line), over the eight weeks it keeps. It is drawn from the looks already recorded,
+  so nothing more is saved.
 - The Professions tab's recipe lists have a "Make" column: how many your materials make. A new
   setting (Settings > Profession window) picks where it counts materials: bags only, bags and bank,
   or also your alts on this realm and faction (as last seen). The recipe panel's "You can craft

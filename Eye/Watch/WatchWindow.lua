@@ -18,6 +18,30 @@ local function dim(s) return "|cff888888" .. s .. "|r" end
 local function wday(t) return tonumber(date("%w", t)) + 1 end
 local function dayKey(t) return date("%Y-%m-%d", t) end
 local function short(i) return i and ns.Watch.SHORT[i] or dim("--") end
+local function dayStart(t) local d = date("*t", t); return t - ((d.hour or 0) * 3600 + (d.min or 0) * 60 + (d.sec or 0)) end
+local function dayText(t) return date("%b %d", t) end
+
+-- The picked item's price history: listed each day (bars) and the lowest price (line).
+-- Returns the days drawn (for tests).
+local function drawChart(on)
+  local d = frame.detail
+  local chart = d.chart
+  d.chartTitle:SetShown(on); chart:SetShown(on); chart.wait:SetShown(false)
+  if not on then chart:ShowAxes(false); return 0 end
+  local daily = ns.Watch.Daily(ns.db.watchHist[sel.id], dayStart)
+  local enough = #daily >= 2
+  chart:ShowAxes(enough); chart.wait:SetShown(not enough)
+  chart.wait:SetText("The chart starts once it has been seen on two days.")
+  if not enough then chart:Plot({}, {}, nil, function() return {} end, dayText); return 0 end
+  local listed, price = {}, {}
+  for i, day in ipairs(daily) do listed[i], price[i] = day.listed, day.price end
+  chart.legend:SetText("")
+  chart:Plot(daily, listed, price, function(day)
+    return { dayText(day.start), day.price and ("Lowest: " .. money(day.price)) or "Not seen that day",
+      day.listed and ("Listed: " .. day.listed) or nil }
+  end, dayText, { barFmt = tostring, barColor = W.T.edge })
+  return #daily
+end
 
 -- One row per watched item: { id, name, quality, last = point, days, totals, peaks }.
 function WW.Rows()
@@ -54,6 +78,7 @@ local function drawDetail()
   for _, row in ipairs(d.rows) do for _, c in ipairs(row) do c:SetText("") end end
   frame.overview:SetShown(sel == nil)
   for _, h in ipairs(d.heads) do h:SetShown(sel ~= nil) end
+  d.days = drawChart(sel ~= nil)
   if not sel then
     d.icon:SetTexture(nil); d.name:SetText(""); d.state:SetText(""); d.advice:SetText("")
     local rows, looks, votes, top = frame.rows or {}, 0, {}, {}
@@ -215,6 +240,14 @@ local function build()
   end
   d.advice = W.Text(db); d.advice:SetPoint("TOPLEFT", 12, -60 - 8 * 18 - 8); d.advice:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if d.advice.SetWordWrap then d.advice:SetWordWrap(true) end
+  -- Price history, for the eight weeks kept: listed each day (bars, left scale) and the lowest
+  -- price (gold line, right scale).
+  d.chartTitle = W.Text(db, "GameFontNormalSmall"); d.chartTitle:SetPoint("TOPLEFT", 12, -60 - 8 * 18 - 44)
+  d.chartTitle:SetText("Each day: listed (bars) and " .. W.Hex("gold") .. "lowest price|r")
+  d.chart = W.Chart(db)
+  d.chart:SetPoint("TOPLEFT", d.chartTitle, "BOTTOMLEFT", 36, -18)
+  d.chart:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", -12, 78)
+  d.chart.wait:SetWidth(240)
   d.remove = W.Button(db, "Stop watching", 150, function() WW.AskRemove() end)
   d.remove:SetPoint("BOTTOMLEFT", 12, 34); d.remove:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   d.help = W.Text(db, "GameFontDisableSmall"); d.help:SetPoint("BOTTOMLEFT", 12, 10); d.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
