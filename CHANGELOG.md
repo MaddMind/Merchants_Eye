@@ -8,7 +8,7 @@
   "Post 4 of 10". It stops when they are all up or a post fails. If someone lists one cheaper
   partway through, the price updates and the next click only confirms you saw it.
 - Found a bug or have an idea? Report it at
-  https://github.com/MaddMind/Merchants_Eye-issues/issues/new/choose (also the Issues link on
+  https://github.com/MaddMind/Merchants_Eye/issues/new/choose (also the Issues link on
   CurseForge).
 
 ## 0.5.2
