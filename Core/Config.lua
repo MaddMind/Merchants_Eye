@@ -51,7 +51,7 @@ Config.DEFAULTS = {
   restock = { enabled = true },
   ledger = { record = true, tooltip = true, period = "7" }, -- period: all, 90, 30, 7, 1 (days)
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30,
-    oneForAllPrices = true, -- stand in for TSM's price API while TSM is off (Core/Integrations/TSMStandIn.lua)
+    oneForAllPrices = true, -- answer TSM price requests while TSM is off (key name kept from 0.4 for saved settings) (Core/Integrations/TSMStandIn.lua)
   },
 }
 
