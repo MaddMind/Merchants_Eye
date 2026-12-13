@@ -732,8 +732,8 @@ local function refresh()
   for _ in pairs(vendorLeft) do vendorGoods = vendorGoods + 1 end
   frame.empty:SetShown(#groups == 0)
   frame.head:SetShown(#groups > 0)
-  frame.sub:SetText(#groups == 0 and "Empty"
-    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"
+  frame.sub:SetText(#groups == 0 and "" -- the box says how to fill it
+    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. (#merged == 1 and " material" or " materials") .. " to buy"
       .. (vendorGoods > 0 and ("; " .. vendorGoods .. (vendorGoods == 1 and " vendor good" or " vendor goods") .. " to buy at a vendor") or "")))
   frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Coins(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)

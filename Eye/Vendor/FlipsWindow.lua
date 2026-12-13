@@ -63,8 +63,26 @@ local function drawDetail()
   for _, v in ipairs(dd.values) do v:SetText("") end
   for _, l in ipairs(dd.labels) do l:SetShown(r ~= nil) end
   if dd.pin then dd.pin:SetShown(r ~= nil and r.map ~= nil and r.x ~= nil) end
+  frame.overview:SetShown(r == nil)
+  dd.help:SetShown(r ~= nil)
   if not r then
-    dd.icon:SetTexture(nil); dd.name:SetText(dim("Pick a flip")); dd.merchant:SetText(""); dd.where:SetText(""); dd.warn:SetText("")
+    dd.icon:SetTexture(nil); dd.name:SetText(""); dd.merchant:SetText(""); dd.where:SetText(""); dd.warn:SetText("")
+    -- nothing picked: the flips in this list at a glance and the best of them
+    local rows, best, here = frame.rows or {}, {}, 0
+    for _, f in ipairs(rows) do best[#best + 1] = f; if f.profit and f.profit > 0 then here = here + 1 end end
+    table.sort(best, function(a, b) return (a.value or 0) > (b.value or 0) end)
+    local top = {}
+    for i = 1, math.min(5, #best) do top[i] = { icon(best[i].id), W.Quality(name(best[i]), quality(best[i].id)), plus(best[i].value or 0) } end
+    local merchants = {}
+    for _, f in ipairs(rows) do if f.merchant then merchants[f.merchant] = true end end
+    local nm = 0
+    for _ in pairs(merchants) do nm = nm + 1 end
+    frame.overview:Set({ title = "Flips at a glance", cards = {
+        { "Interface\\Icons\\INV_Misc_Coin_02", here .. (here == 1 and " flip" or " flips"), "buy from a vendor, sell on the AH" },
+        { "Interface\\Icons\\INV_Misc_Bag_10", nm .. (nm == 1 and " merchant" or " merchants"), "with a flip in this list" },
+      }, topTitle = "Most profit for one buy", top = top,
+      hint = #rows == 0 and "Merchants show up here once you have visited them: open a merchant's window and Eye saves what it sells and where it stands."
+        or "Pick a flip for its numbers and where the merchant stands." })
     return
   end
   dd.icon:SetTexture(icon(r.id))
@@ -143,6 +161,7 @@ function FW.Refresh()
   else empty = "None here" end
   frame.list:SetEmpty(empty)
   frame.list:SetRows(shown)
+  frame.rows = shown
   local hint = HINTS[ns.ForeverMerchants.Status()]
   frame.sub:SetText((fdb and "Flips at merchants you have visited and from ForeverDB, at today's AH prices."
     or "Flips at merchants you have visited, at today's AH prices.") .. (hint or (here.zone and (" You are in " .. here.zone .. ".") or "")))
@@ -220,6 +239,7 @@ local function build()
   dd.help = W.Text(db, "GameFontDisableSmall"); dd.help:SetPoint("BOTTOMLEFT", 12, dd.pin and 44 or 12); dd.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if dd.help.SetWordWrap then dd.help:SetWordWrap(true) end
   dd.help:SetText("Merchants show up here once you have visited them: open a merchant's window and Eye saves what it sells and where it stands.")
+  frame.overview = W.Overview(db, 12, 2, 5)
 
   frame.sub = W.Text(frame, "GameFontDisableSmall")
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)

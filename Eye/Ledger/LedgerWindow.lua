@@ -114,7 +114,29 @@ local function costNote(s)
   return ""
 end
 
-local function drawDetail(totals)
+-- With nothing picked on By item, Resales or History: what the period's list adds up to and its
+-- best items, instead of an empty box. data: the rows shown.
+local function drawOverview(data)
+  local ov = frame.overview
+  local items = view == "history" and summary(since()) or data
+  local made, top = 0, {}
+  local best = {}
+  for _, s in ipairs(items) do if s.profit then best[#best + 1] = s end end
+  table.sort(best, function(a, b) return a.profit > b.profit end)
+  for _, s in ipairs(best) do if s.profit > 0 then made = made + 1 end end
+  for i = 1, math.min(5, #best) do
+    if best[i].profit > 0 then top[#top + 1] = { icon(best[i].id), best[i].name, signed(best[i].profit) } end
+  end
+  local n = #data
+  local what = view == "history" and (n .. (n == 1 and " trade" or " trades")) or (n .. (n == 1 and " item" or " items"))
+  ov:Set({ title = phraseOf(S().period), cards = {
+      { "Interface\\Icons\\INV_Misc_Note_01", what, view == "resales" and "both bought and sold" or "in this list" },
+      { "Interface\\Icons\\INV_Misc_Coin_02", tostring(made), made == 1 and "item sold at a profit" or "items sold at a profit" },
+    }, topTitle = "Made the most", top = top,
+    hint = view == "history" and "Pick a trade to see it in full." or "Pick an item for its buys, sales and how its auctions sold." })
+end
+
+local function drawDetail(totals, data)
   local d = frame.detail
   local labels, vals = {}, {}
   d.note:SetText("")
@@ -144,8 +166,10 @@ local function drawDetail(totals)
       sel.fee and sel.fee > 0 and money(sel.fee) or "--", sel.qty > 0 and money(math.floor(sel.total / sel.qty + 0.5)) or "--",
       sel.kind == "sell" and (sel.deposit or 0) > 0 and money(sel.deposit) or "--" }
   else
-    d.icon:SetTexture(nil); d.name:SetText(view == "history" and "|cff888888Pick a trade|r" or "|cff888888Pick an item|r"); d.state:SetText("")
+    d.icon:SetTexture(nil); d.name:SetText(""); d.state:SetText("")
   end
+  frame.overview:SetShown(sel == nil)
+  if not sel then drawOverview(data or {}) end
   for i = 1, #d.labels do d.labels[i]:SetText(labels[i] or ""); d.values[i]:SetText(vals[i] or "") end
   frame.totals[1]:Set("Total spent", money(totals.spent))
   frame.totals[2]:Set("Earned (after the AH cut)", money(totals.earned))
@@ -195,7 +219,7 @@ function LG.Refresh()
   -- The totals add up what the search shows (everything when there is no search).
   local sums = view == "items" and data or {}
   if view ~= "items" then for _, s in ipairs(summary(from)) do if matches(s.name) then sums[#sums + 1] = s end end end
-  drawDetail(ns.Ledger.Totals(sums))
+  drawDetail(ns.Ledger.Totals(sums), data)
   return #data
 end
 
@@ -289,6 +313,7 @@ local function build()
     frame.totals[i] = r
   end
   frame.spent, frame.earned, frame.profit = frame.totals[1], frame.totals[2], frame.totals[3]
+  frame.overview = W.Overview(side, 78, 2, 5)
 
   -- The period, top right: a row of small toggles (Today, 7 days, 30 days, 90 days, All)
   frame.periods = {}
