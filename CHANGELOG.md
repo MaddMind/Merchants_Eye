@@ -1,6 +1,6 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.6.1
 
 - The Ledger's Summary is easier to read. The top reads left to right as Sales (before the AH cut),
   minus Costs, equals Net profit, and the sentence gives the net after every cost. The box on the right
