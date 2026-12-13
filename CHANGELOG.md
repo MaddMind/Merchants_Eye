@@ -1,5 +1,11 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Found a bug or have an idea? Report it at
+  https://github.com/MaddMind/Merchants_Eye-issues/issues/new/choose (also the Issues link on
+  CurseForge).
+
 ## 0.5.2
 
 - Skill-up planner: "Count what the crafts sell for" is replaced by four objectives on the plan's

@@ -207,6 +207,12 @@ After that, double-click the desktop shortcut to update. It says whether `/reloa
 A git checkout shows its version as "dev". `Tests\`, `docs\` and this script are not listed in the
 `.toc`, so the game never loads them, and they are left out of the CurseForge zip.
 
+## Bugs and ideas
+
+Report bugs and request features at
+https://github.com/MaddMind/Merchants_Eye-issues/issues/new/choose (a public repo with a bug
+form and a feature form; this source repo is private). CurseForge's Issues link points there too.
+
 ## Releasing
 
 Add changes under `## Unreleased` at the top of `CHANGELOG.md` as they merge. To release, rename
