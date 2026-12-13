@@ -49,6 +49,17 @@ function Items.IdByName(name)
   return nil
 end
 
+-- An item ID from what a player typed: an item link, an item ID, or a name seen before ("[Name]"
+-- too). nil when none of those fits. Every command and box that takes an item goes through here.
+function Items.Parse(text)
+  if type(text) ~= "string" then return nil end
+  text = text:match("^%s*(.-)%s*$")
+  if text == "" then return nil end
+  local id = tonumber(text:match("item:(%d+)") or text:match("^(%d+)$"))
+  if id then return id end
+  return Items.IdByName(text:match("%[(.-)%]") or text)
+end
+
 -- The name, or a placeholder that says it is still loading.
 function Items.Label(id)
   return Items.Name(id) or (id and ("Loading item " .. id .. "...")) or "?"

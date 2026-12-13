@@ -106,13 +106,7 @@ function WW.Refresh()
 end
 
 -- The item ID in a link, a number or a name seen before, or nil.
-function WW.ParseItem(text)
-  text = (text or ""):match("^%s*(.-)%s*$")
-  if text == "" then return nil end
-  local id = tonumber(text:match("item:(%d+)") or text:match("^(%d+)$"))
-  if id then return id end
-  return ns.Items.IdByName(text:gsub("^%[", ""):gsub("%]$", ""))
-end
+function WW.ParseItem(text) return ns.Items.Parse(text) end
 
 -- Adds (or with remove, drops) an item; returns the item ID or nil and a reason.
 function WW.Add(text)

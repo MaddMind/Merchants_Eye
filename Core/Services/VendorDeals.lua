@@ -33,6 +33,15 @@ function VD.SalePrice(q)
   return sale, warn, usual
 end
 
+-- What selling one at SalePrice brings after the AH cut (feeBps; nil = no cut): net, sale, warn,
+-- or nil without a sale price. Flips, bag appraisal, inventory value and disenchant all use it.
+function VD.NetSale(q, feeBps)
+  local sale, warn, usual = VD.SalePrice(q)
+  if not sale then return nil end
+  local _, net = ns.Profit.Cut(sale, feeBps or 0)
+  return net, sale, warn, usual
+end
+
 -- args: vendor (copper per unit), quote (market quote or nil), feeBps, minProfit (copper),
 -- minPerDay (sales a day; 0 accepts unknown pace), stack (max stack size, optional),
 -- demand(sale) -> Demand assessment for the sale price (optional, see Core/Services/Demand.lua).
@@ -46,7 +55,7 @@ function VD.Evaluate(args)
   local sale, warn, usual = VD.SalePrice(q)
   if not sale then return nil end
   local listedPrice = q.minBuyout or q.median
-  local fee = math.floor(sale * (args.feeBps or 0) / 10000)
+  local fee = ns.Profit.Cut(sale, args.feeBps or 0)
   local profit = sale - fee - vendor
   local r = { sale = sale, fee = fee, profit = profit, margin = profit / vendor * 100,
     perDay = q.soldPerDay, listed = q.quantity, warn = warn, usual = usual, listedPrice = listedPrice }

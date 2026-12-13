@@ -6,11 +6,10 @@ ns.Pricing = P
 
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
--- What a sale pays after the cut: net, cut.
+-- What a sale pays after the cut: net, cut. The cut is Eye's (Core/Services/Profit.lua).
 function P.Net(unitPrice, qty, cutBps)
-  local total = unitPrice * qty
-  local cut = floor(total * cutBps / 10000)
-  return total - cut, cut
+  local cut, net = ns.Profit.Cut(unitPrice * qty, cutBps or 0)
+  return net, cut
 end
 
 -- The lowest unit price worth posting at: after the cut it must at least return what you paid

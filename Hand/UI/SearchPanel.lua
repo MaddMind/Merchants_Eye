@@ -33,11 +33,7 @@ local function store()
   return s
 end
 
-local QUALITY_COLOR = ns.Widgets.QUALITY
-local function coloured(name, q)
-  local c = QUALITY_COLOR[q or 1] or "ffffff"
-  return "|cff" .. c .. name .. "|r"
-end
+local coloured = ns.Widgets.Quality -- item name in its quality colour
 
 local function pctText(p)
   if not p then return "|cff888888--|r" end

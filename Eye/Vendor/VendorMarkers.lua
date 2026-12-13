@@ -15,7 +15,7 @@ function VM.Flip(itemID, unit, now)
   if not (s and itemID and unit) then return nil end
   local q = ns.Market.Quote(itemID, now or time())
   local stack = C_Item and C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(itemID))
-  return ns.VendorDeals.Evaluate({ vendor = unit, quote = q, feeBps = ns.db.settings.profit.feeBps,
+  return ns.VendorDeals.Evaluate({ vendor = unit, quote = q, feeBps = ns.Profit.FeeBps(),
     minProfit = s.minProfit, minPerDay = s.minPerDay, stack = stack,
     demand = function(sale) return ns.DemandRecorder.For(itemID, sale, now, q) end })
 end

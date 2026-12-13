@@ -43,7 +43,7 @@ end
 
 -- The auction house cut on a sale, in basis points (500 = 5%).
 function API.GetAuctionCutBps()
-  return db() and db().settings.profit.feeBps or 500
+  return ns.Profit.FeeBps()
 end
 
 -- What the ledger knows about an item (nil while the Ledger module is off) (by ID, or by name for items only seen in sale mail):

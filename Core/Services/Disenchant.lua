@@ -126,11 +126,8 @@ function DE.ForItem(itemID, now)
   end
   local yield = DE.Yield({ quality = quality, ilvl = ilvl, classID = classID, equipLoc = equipLoc })
   if not yield then return nil end
-  local feeBps = ns.db and ns.db.settings.profit.feeBps or 500
-  local value = DE.Value(yield, function(id)
-    local sale = ns.VendorDeals.SalePrice(ns.Market.Quote(id, now))
-    return sale and (sale - math.floor(sale * feeBps / 10000)) or nil
-  end)
+  local feeBps = ns.Profit.FeeBps()
+  local value = DE.Value(yield, function(id) return (ns.VendorDeals.NetSale(ns.Market.Quote(id, now), feeBps)) end)
   for _, y in ipairs(yield) do y.name = (ns.Items and ns.Items.Name(y.id)) or y.name end
   return value, yield
 end
