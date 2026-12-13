@@ -54,6 +54,13 @@ function T.TrendText(median, median7d, money)
   return "7 days: " .. (pct > 0 and "up " or "down ") .. r .. "% from " .. money(median7d), pct > 0 and "good" or "bad"
 end
 
+-- What one you own is worth: the same figure as the Inventory and Bags windows (the conservative
+-- AH sale price, spikes held to the usual price, after the AH cut; VendorDeals.NetSale).
+-- ctx.feeBps: the AH cut (default: the setting).
+function T.OwnedEach(q, ctx)
+  return (ns.VendorDeals.NetSale(q, ctx.feeBps or ns.Profit.FeeBps()))
+end
+
 -- q: a market quote (Market.Quote) or nil. ctx: { level, lines = { name = bool }, now, owned,
 -- demand (Demand assessment for the lowest price), own (Demand.Own: your auctions, 90 days),
 -- vendorSell, sourceLabel, money (formats copper; plain Currency.Format by default),
@@ -130,8 +137,8 @@ function T.Build(q, ctx)
   if q then
     if on.history ~= false and q.low30d and q.high30d then add(gray("30 days: ") .. money(q.low30d) .. gray(" to ") .. money(q.high30d)) end
     if on.owned ~= false and ctx.owned and ctx.owned > 0 then
-      local unit = q.minBuyout or q.median
-      if unit then add(gray("Your " .. ctx.owned .. " are worth ") .. money(unit * ctx.owned)) end
+      local unit = T.OwnedEach(q, ctx)
+      if unit then add(gray("Your " .. ctx.owned .. " are worth ") .. money(unit * ctx.owned) .. gray(" after the AH cut")) end
     end
   end
   if level >= 3 and q and on.history ~= false then
@@ -223,8 +230,8 @@ function T.BuildTable(q, ctx)
   if q then
     if on.history ~= false and q.low30d and q.high30d then row("30-day range", money(q.low30d) .. " - " .. money(q.high30d)) end
     if on.owned ~= false and ctx.owned and ctx.owned > 0 then
-      local unit = q.minBuyout or q.median
-      if unit then row("Your " .. ctx.owned .. " are worth", money(unit * ctx.owned)) end
+      local unit = T.OwnedEach(q, ctx)
+      if unit then row("Your " .. ctx.owned .. ", after AH cut", money(unit * ctx.owned)) end
     end
   end
   if level >= 3 and q and on.history ~= false then

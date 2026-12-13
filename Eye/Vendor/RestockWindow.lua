@@ -35,7 +35,7 @@ end
 local COLUMNS = {
   { key = "name", label = "Item", width = 160, fit = true, text = function(d) return d.off and ("|cff888888" .. d.name .. "|r") or d.name end,
     sort = function(d) return (d.name or ""):lower() end },
-  { key = "have", label = "Have", tip = "How many you hold now (bags, and the bank when Settings count it).", width = 34, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
+  { key = "have", label = "Have", tip = "How many you hold now, in your bags and bank.", width = 34, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
   { key = "target", label = "Keep", tip = "How many to keep on hand. Change it in the detail box; empty goes back to the suggested amount.", width = 34, justify = "RIGHT", text = function(d) return d.target end, sort = function(d) return d.target or 0 end },
   { key = "status", label = "Status", tip = "Buy N: short of what you keep. Stocked: you have enough.", width = 70, text = statusText,
     sort = function(d) return d.off and 2 or (d.due and 0 or 1) end },

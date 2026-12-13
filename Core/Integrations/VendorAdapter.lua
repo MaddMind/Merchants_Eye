@@ -12,8 +12,10 @@ local current, slots, offers = {}, {}, {}
 
 -- Unit price at the merchant that is open now, or nil.
 function Vendor.Current(itemID) return itemID and current[itemID] or nil end
--- itemID, unit price for a merchant slot index on the open merchant.
-function Vendor.Slot(index) local s = slots[index]; if s then return s.id, s.p, s.stack end end
+-- itemID, unit price, stack size and the price of that stack for a merchant slot index on the
+-- open merchant. The unit price is rounded up to whole copper (200 arrows for 10c show as 1c
+-- each); the stack price is what the merchant really charges.
+function Vendor.Slot(index) local s = slots[index]; if s then return s.id, s.p, s.stack, s.price end end
 -- The open merchant's gold offers: itemID -> { p = unit price, limited = true or nil, n = how many
 -- it has left when its stock is limited }. The cheapest slot when it sells an item twice.
 function Vendor.Offers() return offers end
@@ -73,7 +75,7 @@ local function record()
         current[id] = unit
         offers[id] = { p = unit, limited = limited, n = limited and numAvailable or nil }
       end
-      slots[i] = { id = id, p = unit, stack = math.max(1, quantity or 1) }
+      slots[i] = { id = id, p = unit, stack = math.max(1, quantity or 1), price = price }
     end
   end
 end

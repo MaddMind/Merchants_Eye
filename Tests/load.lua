@@ -561,6 +561,26 @@ ns.db.settings.vendor.minProfit = 100
 BuyMerchantItem(1, 3)
 local e1 = ns.db.ledger.entries[#ns.db.ledger.entries]
 check(#bought == 1 and e1 and e1.kind == "buy" and e1.id == 5000 and e1.qty == 3 and e1.total == 60, "vendor purchase recorded")
+-- Goods sold in stacks (200 arrows for 10c): the ledger counts the stack's price, not 200 x the
+-- rounded-up 1c each (which recorded 2s for 10c of arrows)
+do
+  local n0, oldNum, oldInfo = #ns.db.ledger.entries, GetMerchantNumItems, GetMerchantItemInfo
+  mprices[3] = { 2512, 10 }
+  GetMerchantNumItems = function() return 3 end
+  GetMerchantItemInfo = function(i) return "x", nil, mprices[i][2], i == 3 and 200 or 1, -1, true, true, false end
+  fire("MERCHANT_UPDATE")
+  BuyMerchantItem(3)
+  local a = ns.db.ledger.entries[#ns.db.ledger.entries]
+  check(a.id == 2512 and a.qty == 200 and a.total == 10, "a stack of 200 for 10c is recorded as 10c: " .. tostring(a.total))
+  BuyMerchantItem(3, 400)
+  check(ns.db.ledger.entries[#ns.db.ledger.entries].total == 20, "two stacks: 20c")
+  check(ns.Vendor.Price(2512) == 1, "the unit price shown stays rounded up to whole copper")
+  for i = #ns.db.ledger.entries, n0 + 1, -1 do table.remove(ns.db.ledger.entries, i) end
+  for i = #bought, 2, -1 do bought[i] = nil end
+  mprices[3], GetMerchantNumItems, GetMerchantItemInfo = nil, oldNum, oldInfo
+  ns.db.vendor[2512] = nil
+  fire("MERCHANT_UPDATE")
+end
 MerchantFrame.shown = true
 C_Item.GetItemInfo = function(id) if id == 2589 then return "Item2589", nil, nil, nil, nil, nil, nil, 20, nil, nil, 5 end end
 bagInfo["0:1"] = { itemID = 2589, stackCount = 4 }
@@ -942,6 +962,14 @@ do
   end
   fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589, itemSuffix = -19 })
   check(ns.Versions.Get(ns.db.versions, 2589, -19).p == 4200, "item search: lowest of others' listings")
+  -- three identical auctions grouped at 40s each: buyoutAmount is the price of one, never / 3
+  local L2 = "|cff1eff00|Hitem:2589::::::-20:777:15:::::|h[Item2589 of the Bear]|h|r"
+  AH.GetNumItemSearchResults = function() return 1 end
+  AH.GetItemSearchResultInfo = function() return { buyoutAmount = 4000, quantity = 3, itemLink = L2 } end
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589, itemSuffix = -20 })
+  check(ns.Versions.Get(ns.db.versions, 2589, -20).p == 4000, "item search: grouped auctions priced each, not split: "
+    .. tostring(ns.Versions.Get(ns.db.versions, 2589, -20).p))
+  ns.db.versions[2589]["-20"] = nil
   AH.GetNumReplicateItems = function() return 3 end
   AH.GetReplicateItemInfo = function(i)
     local own = i == 1 and UnitName("player") or "Someone"
