@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea or improvement for Merchant's Eye.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the feature and what problem it solves for you.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in the addon?
+      description: The window or tab it belongs in (tooltip, Ledger, Professions, Sell tab...), if you know.

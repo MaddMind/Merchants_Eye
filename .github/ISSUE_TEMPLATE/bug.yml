@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in Merchant's Eye is broken or shows a Lua error.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Lua error (if any)
+      description: Paste the full error text. BugSack or /console scriptErrors 1 shows it.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Merchant's Eye version
+      description: Shown in the addon list, CurseForge app, or /meye status.
+      placeholder: "0.5.2"
+  - type: textarea
+    id: addons
+    attributes:
+      label: Other addons
+      description: Any other auction, bag or tooltip addons you run (TSM, OneForAll, Auctionator...).

@@ -210,8 +210,8 @@ A git checkout shows its version as "dev". `Tests\`, `docs\` and this script are
 ## Bugs and ideas
 
 Report bugs and request features at
-https://github.com/MaddMind/Merchants_Eye-issues/issues/new/choose (a public repo with a bug
-form and a feature form; this source repo is private). CurseForge's Issues link points there too.
+https://github.com/MaddMind/Merchants_Eye/issues/new/choose (a bug form and a feature form; a
+free GitHub account is needed). CurseForge's Issues link points there too.
 
 ## Releasing
 
