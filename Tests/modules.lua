@@ -928,7 +928,15 @@ do
   ns.db.vendor[12359] = { p = 500, t = 1 }
   ns.MainWindow.Open("shopping"); ns.ListWindow.Refresh()
   local sub = _G.MerchantsEyeList.sub._text
-  check(sub:find("1 vendor good left off", 1, true), "list: says a vendor good was left off: " .. sub)
+  check(sub:find("1 vendor good to buy at a vendor", 1, true), "list: says a vendor good is to buy at a vendor: " .. sub)
+  -- the vendor good is a row of its own, marked vendor, with no Buy button
+  local shown
+  for _, r in ipairs(ns.ListWindow._mats()) do
+    if r.itemID == 12359 and r:IsShown() then shown = r end
+  end
+  check(shown ~= nil, "list: the vendor good is shown under its recipe")
+  check(shown and shown.vendor:IsShown(), "list: it is marked Vendor")
+  check(shown and not shown.buy:IsShown(), "list: a vendor good has no AH Buy button")
 end
 
 -- Settings: the reload row says whether a reload is waiting.

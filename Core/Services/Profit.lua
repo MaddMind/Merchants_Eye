@@ -18,6 +18,12 @@ local floor, max = math.floor, math.max
 
 Profit.DEFAULT_FEE_BPS = 500 -- 5% AH commission; unverified on Forever, see discovery D6
 
+-- The AH's cut of a sale and what is left: fee, net. Every view takes its cut through here.
+function Profit.Cut(revenue, feeBps)
+  local fee = floor(revenue * (feeBps or Profit.DEFAULT_FEE_BPS) / 10000)
+  return fee, revenue - fee
+end
+
 -- reagents: array of { id, qty, unitCost (copper or nil), vendor (bool) }
 -- returns { cost, auctionCost, vendorCost, missing = {ids}, complete }
 function Profit.MaterialCost(reagents)
@@ -54,8 +60,8 @@ function Profit.Compute(args)
     return res
   end
   local revenue = args.unitSale * outputQty
-  local fee = floor(revenue * feeBps / 10000)
-  res.revenue, res.fee, res.netRevenue = revenue, fee, revenue - fee
+  local fee, net = Profit.Cut(revenue, feeBps)
+  res.revenue, res.fee, res.netRevenue = revenue, fee, net
   if not mats.complete then
     res.status = "missing_materials"
     return res

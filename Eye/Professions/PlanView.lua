@@ -183,13 +183,10 @@ function PV.AddAll()
   local n = 0
   for _, st in ipairs(plan.steps) do
     local r = st.recipe
-    if #(r.reagents or {}) > 0 then
-      ns.Lists.AddRecipe(ns.db.lists, ns.Lists.DEFAULT, { recipeID = r.spellID, outputID = r.itemID, crafts = st.crafts, reagents = r.reagents }, time())
-      n = n + 1
-    end
+    local _, crafts = ns.ListWindow.AddRecipe({ recipeID = r.spellID, outputID = r.itemID, crafts = st.crafts, reagents = r.reagents })
+    if crafts > 0 then n = n + 1 end
   end
   view.status:SetText(n .. (n == 1 and " recipe" or " recipes") .. " added to \"" .. ns.Lists.DEFAULT .. "\"")
-  if ns.ListWindow and ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
   return n
 end
 

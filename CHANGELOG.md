@@ -10,6 +10,14 @@
 - Optional spending limit for the plan, the gold needed up front after what you own, and a
   "to be safe" craft count for bad luck on yellow and green recipes.
 - Working Overtime (Legacy perk) rank in Settings raises the planned skill-up chance.
+- Shopping list: a recipe now shows all its materials. Goods a merchant always stocks (thread,
+  dyes, vials) used to be dropped silently, so Red Linen Robe showed only its cloth; they now show
+  under the recipe marked Vendor with the vendor's price, and are still never bought or searched
+  on the auction house (nor counted in its total).
+- One shared way to add a recipe to the list (game profession window, Professions tab, skill-up
+  planner) and one shared set of recipe prices for every crafting view, so the Professions tab,
+  the game's profession window, the list and the ledger agree on costs. The AH cut is worked out
+  in one place too.
 
 ## 0.5.1
 

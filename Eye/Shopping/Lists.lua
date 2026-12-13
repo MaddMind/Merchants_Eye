@@ -84,7 +84,8 @@ function Lists.Groups(lists, name)
   return l and l.groups or {}
 end
 
--- What to buy, by group. owned: id -> count; skip: id -> true for goods left off (vendor goods);
+-- What to buy, by group. owned: id -> count; skip: id -> true for vendor goods, which stay as rows
+-- with vendor = true (bought at a vendor, so never in needs);
 -- opts.missingOnly subtracts owned stock, handed out to the groups in list order so a stack
 -- you own is counted once. Loose items are bought as listed.
 -- Materials you can craft: opts.recipeOf(id) -> { outputQty, reagents = { {id, qty} } } or nil,
@@ -112,7 +113,13 @@ function Lists.Plan(lists, name, owned, skip, opts)
   for _, g in ipairs(Lists.Groups(lists, name)) do
     local grp = { recipeID = g.recipeID, outputID = g.outputID, crafts = g.crafts, rows = {} }
     for _, r in ipairs(g.reagents) do
-      if not skip[r.id] then
+      if skip[r.id] then
+        -- A vendor good stays on the list so the recipe shows all its materials, but it is
+        -- bought at a vendor: it is not in needs (nothing searches the AH for it).
+        local need = r.qty * g.crafts
+        local have = take(r.id, need)
+        grp.rows[#grp.rows + 1] = { id = r.id, need = need, owned = have, buy = need - have, vendor = true }
+      else
         local need = r.qty * g.crafts
         local have = take(r.id, need)
         local recipe = opts.recipeOf and opts.recipeOf(r.id)
@@ -123,12 +130,13 @@ function Lists.Plan(lists, name, owned, skip, opts)
           local runs = math.ceil(make / math.max(1, recipe.outputQty or 1))
           grp.rows[#grp.rows + 1] = { id = r.id, need = need, owned = have, buy = 0, make = make, crafts = runs, craftable = true, crafting = true }
           for _, sr in ipairs(recipe.reagents or {}) do
-            if not skip[sr.id] and (sr.qty or 0) > 0 then
+            if (sr.qty or 0) > 0 then
               local sneed = sr.qty * runs
               local shave = take(sr.id, sneed)
-              local row = { id = sr.id, need = sneed, owned = shave, buy = sneed - shave, sub = true, parent = r.id }
+              local row = { id = sr.id, need = sneed, owned = shave, buy = sneed - shave, sub = true, parent = r.id,
+                vendor = skip[sr.id] or nil }
               grp.rows[#grp.rows + 1] = row
-              add(row)
+              if not row.vendor then add(row) end
             end
           end
         else

@@ -366,7 +366,7 @@ function Panel.Refresh()
   for i, row in ipairs(plan) do
     local r = matRow(i)
     r.itemID = row.id
-    local unit, how = ns.Crafting.ReagentPrice(ns.Market.CraftPrices(now, S().profit.saleBasis, ns.Vendor.Price), row.id)
+    local unit, how = ns.Crafting.ReagentPrice(ns.Market.RecipePrices(now), row.id)
     local cost = unit and unit * row.buy or nil
     if cost then
       if row.vendor then vendTotal = vendTotal + cost else ahTotal = ahTotal + cost end
@@ -407,15 +407,9 @@ function Panel._rows() return rows end
 
 function Panel.AddToList()
   local model = state.model
-  if not (model and state.recipeID and #model.reagents > 0) then
-    frame.buttons.status:SetText("This recipe has no materials to add")
-    return
-  end
-  local name, crafts = ns.Lists.AddRecipe(ns.db.lists, ns.Lists.DEFAULT, {
+  frame.buttons.status:SetText((ns.ListWindow.AddRecipe(model and {
     recipeID = state.recipeID, outputID = model.outputItemID, crafts = Panel.Crafts(), reagents = model.reagents,
-  }, time())
-  frame.buttons.status:SetText(crafts .. (crafts == 1 and " craft" or " crafts") .. " on \"" .. name .. "\": View list to see it")
-  if ns.ListWindow.IsShown() then ns.ListWindow.Refresh() end
+  })))
 end
 
 function Panel.Select(recipeID)

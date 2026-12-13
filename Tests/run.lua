@@ -178,7 +178,7 @@ L.Add(gl, nil, { { id = 9, buy = 6 } }, 8)
 local gp, needs = L.Plan(gl, nil, { [1] = 17, [3] = 1 }, { [2] = true }, { missingOnly = true })
 eq(#gp, 3, "two recipes and loose items")
 eq(gp[1].rows[1].need, 15, "5 crafts x 3"); eq(gp[1].rows[1].buy, 0, "owned covers first group")
-eq(#gp[1].rows, 1, "skipped vendor good left off")
+eq(#gp[1].rows, 2, "a vendor good stays on the recipe"); eq(gp[1].rows[2].vendor and gp[1].rows[2].buy, 5, "vendor row: 5 to buy at a vendor")
 eq(gp[2].rows[1].owned, 2, "only the leftover stock counts for the second group"); eq(gp[2].rows[1].buy, 2, "second group buys the rest")
 eq(gp[2].rows[2].buy, 1, "item 3: need 2, own 1"); eq(gp[3].recipeID, nil, "loose group last"); eq(gp[3].rows[1].buy, 6, "loose qty")
 eq(needs[1], 2, "merged need item 1"); eq(needs[9], 6, "merged loose"); eq(needs[2], nil, "vendor not needed")
@@ -982,7 +982,8 @@ do
   local opts = { recipeOf = recipeOf, craftCheaper = function() return cheaper end }
   local groups, needs = Lists.Plan(lists, nil, { [2997] = 1, [2592] = 2 }, { [2320] = true }, opts)
   local rows = groups[1].rows
-  eq(#rows, 2, "crafted bolt row plus its wool row")
+  eq(#rows, 3, "crafted bolt row, its wool row, and the vendor thread")
+  eq(rows[3].id == 2320 and rows[3].vendor and rows[3].buy, 2, "thread shown, to buy at a vendor"); eq(needs[2320], nil, "thread never in the AH needs")
   eq(rows[1].crafting and rows[1].make, 5, "6 bolts needed, 1 owned: make 5")
   eq(rows[1].buy, 0, "a crafted material is not bought")
   eq(rows[2].id == 2592 and rows[2].sub and rows[2].need, 15, "5 bolts need 15 wool")
