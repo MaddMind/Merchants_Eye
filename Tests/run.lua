@@ -320,7 +320,11 @@ eq(Cfg.Reset(db, "profit"), true, "reset ok"); eq(db.settings.profit.feeBps, 500
 eq(Cfg.Reset(db, "nope"), false, "reset unknown")
 eq(type(Cfg.Load("garbage").settings), "table", "corrupt db replaced")
 local old = Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.92 } } })
-eq(old.settings.appearance.opacity, 1, "old see-through default migrated to solid"); eq(old.schema, 3, "schema bumped")
+eq(old.settings.appearance.opacity, 1, "old see-through default migrated to solid"); eq(old.schema, Cfg.SCHEMA, "schema bumped")
+local sv = Cfg.Load({ schema = 3, scan = { at = 1, items = {}, under = { [7] = { 1, 2, 3 } } },
+  byMarket = { ["PvP/Horde"] = { scan = { at = 2, under = {} } } } })
+eq(sv.scan.under, nil, "old under-vendor listings dropped"); eq(sv.scan.at, 1, "rest of the scan kept")
+eq(sv.byMarket["PvP/Horde"].scan.under, nil, "dropped in other markets too")
 eq(old.settings.tooltip.categories.crate, true, "crates priced by us now")
 eq(Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.5 } } }).settings.appearance.opacity, 0.5, "chosen opacity kept")
 Cfg.DEFAULTS.profit.feeBps = 500; eq(Cfg.DEFAULTS.sources.order[1], "ahledger", "defaults not mutated")

@@ -28,7 +28,5 @@ function Eye.RecordPost(id, each, qty)
   local ok, err = pcall(function() if ns.DemandRecorder then ns.DemandRecorder.Posted(id, each, qty) end end)
   if not ok then ns.Diagnostics.Record("Eye.RecordPost", err) end
 end
--- What the last full scan saw under vendor price (see PublicAPI.GetBelowVendor), or nil.
-function Eye.BelowVendor() return call("GetBelowVendor") end
 
 return Eye

@@ -3,12 +3,11 @@
 -- hasNoValue, the tooltip's Sell Price line) knows that the server will refuse the sale: the only
 -- sign is the "The merchant doesn't want that item." error after you try. So:
 --  * KNOWN: items confirmed in game on WoW Forever (add a line here for each one found).
---  * Your own flags (MerchantsEyeDB.unsellable): /meye nosell <item>, the Below Vendor tab's
---    "Vendors won't buy this" button, and automatically when a merchant refuses one of your items.
+--  * Your own flags (MerchantsEyeDB.unsellable): /meye nosell <item>, and automatically when a
+--    merchant refuses one of your items.
 --    false there means you said a KNOWN item does sell after all.
 -- Every vendor price Eye and Hand read goes through U.SellPrice, so flagged items count as worth
--- nothing to a vendor everywhere (Below Vendor, bag appraisal, inventory value, tooltips,
--- posting floors) without another pass over the market.
+-- nothing to a vendor everywhere (bag appraisal, inventory value, tooltips, posting floors) without another pass over the market.
 local _, ns = ...
 local U = {}
 ns.Unsellable = U

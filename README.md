@@ -158,9 +158,8 @@ In game:
 - Some items show a vendor price that merchants refuse to pay (Blinding Powder shows 1s 25c). The
   game gives no way to tell these apart, so Eye keeps a short list of known ones, flags an item by
   itself when a merchant refuses it, and lets you flag one with `/meye nosell <item>` (again to
-  undo; `/meye nosell` lists them) or Below Vendor's "Vendors won't buy this" button. Flagged items
-  count as worth nothing to a vendor everywhere: Below Vendor, bag appraisal, inventory value,
-  tooltips and Hand's posting floor.
+  undo; `/meye nosell` lists them). Flagged items count as worth nothing to a vendor everywhere:
+  bag appraisal, inventory value, tooltips and Hand's posting floor.
 - `/meye ledger` opens on a Summary of the period you pick at the top right (Today, 7 days,
   30 days, 90 days or All; it starts on 7 days): one sentence ("In the last 7 days, you made
   +12g 40s from 9 sales. Best item: ..."), profit, sales after the cut and what you spent, the
@@ -173,7 +172,7 @@ In game:
   Profit charges only the average cost of what you sold; "~" marks items you never bought
   (farmed or crafted), where it is just the sales after the cut. Item tooltips show "Vendor sells
   for", and "You bought N at X, sold N at Y" with your profit on them.
-- Merchant's Hand, the auction house window (Search & Buy, Sell, My Auctions, Below Vendor), is part of this
+- Merchant's Hand, the auction house window (Search & Buy, Sell, My Auctions), is part of this
   addon since 0.5: `/mhand` as before; see [Hand/README.md](Hand/README.md). The shopping list's
   Buy buttons use Hand's buying, so they are there while Hand: Search & Buy is switched on.
 - Modules: switch off the parts you don't use under Modules in settings, or with

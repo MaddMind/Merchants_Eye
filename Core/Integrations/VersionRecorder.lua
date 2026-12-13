@@ -1,6 +1,5 @@
 -- Reads full scans for two things: every item's count, lowest price and the price to buy a few
--- (db.scan, used by Market.Quote when it is newer than the price source), the listings priced under
--- what a vendor pays (db.scan.under, Hand's Below Vendor tab), and random-stat versions.
+-- (db.scan, used by Market.Quote when it is newer than the price source), and random-stat versions.
 -- Notes what each random-stat version of an item is listed for, from what the auction house
 -- already shows: browse results (one row per version, with its lowest price), item searches (every
 -- listing of one version) and full scans (ReplicateItems, which AHledger and other addons run).
@@ -125,29 +124,6 @@ function VR.CheapAverage(cheap)
   return units > 0 and math.ceil(total / units) or nil
 end
 
--- Listings a vendor pays more for than they cost: under[id] = { units, cost, vendor each }.
--- buyout is the whole listing's price (count units). Only listings that make money count.
-function VR.AddUnder(under, id, count, buyout, vendor)
-  if not (vendor and vendor > 0 and count and count > 0 and buyout and buyout > 0) then return end
-  if buyout >= vendor * count then return end
-  local u = under[id]
-  if not u then u = { 0, 0, vendor }; under[id] = u end
-  u[1], u[2] = u[1] + count, u[2] + buyout
-end
-
--- What a vendor pays for one (copper): 0 when nothing or vendors refuse it (Core/Unsellable.lua),
--- nil while the item's data is not loaded.
-local function vendorOf(id, ok, name, ...)
-  if not (ok and name) then return nil end
-  if ns.Unsellable and ns.Unsellable.Is(id) then return 0 end
-  return num((select(10, ...))) or 0 -- the 11th value: what a vendor pays
-end
-function VR.VendorPrice(id)
-  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  if not get then return 0 end
-  return vendorOf(id, pcall(get, id)) -- no table per call: this runs for many scan rows
-end
-
 -- A cheap fingerprint of the replicate list: its size and the first and last rows. Asking for a
 -- scan the server refuses (it allows one every 15 minutes) leaves the old list in place, and
 -- reading that again must not make it look new.
@@ -179,7 +155,6 @@ function VR.Replicate()
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
   local items = {} -- itemID -> { listed (all sellers), lowest each, buy each for DEPTH units (others only) }
   local cheap = {} -- itemID -> cheapest listings, see VR.AddCheap
-  local under, vendor = {}, {} -- see VR.AddUnder; vendor: itemID -> vendor price, looked up once
   local function step()
     if myGen ~= scanGen or not open then return end
     local t0 = clock()
@@ -199,9 +174,6 @@ function VR.Replicate()
           local c = cheap[itemID]
           if not c then c = {}; cheap[itemID] = c end
           VR.AddCheap(c, each, count)
-          local v = vendor[itemID]
-          if not v then v = VR.VendorPrice(itemID); vendor[itemID] = v end -- nil: asked again next row
-          if v and v > 0 then VR.AddUnder(under, itemID, count, buyout, v) end
         end
       end
       -- Random-stat gear never stacks; skipping stacks saves asking for most links. Rows whose
@@ -220,7 +192,7 @@ function VR.Replicate()
       if i % 100 == 0 and clock() - t0 > VR.FRAME_MS then break end
     end
     if i < total then C_Timer.After(0, step); return end
-    VR.Finish(readGen, s, total, items, cheap, low, under, sig)
+    VR.Finish(readGen, s, total, items, cheap, low, sig)
   end
   step()
 end
@@ -230,7 +202,7 @@ end
 -- Every row has been read by now, so closing the auction house does not stop these steps; only a
 -- newer scan read does.
 VR.phases = { "cheap", "versions", "prune", "save" }
-function VR.Finish(myRead, s, total, items, cheap, low, under, sig)
+function VR.Finish(myRead, s, total, items, cheap, low, sig)
   local now = time()
   local phase, key, li = 1, nil, 0
   local function step()
@@ -259,7 +231,7 @@ function VR.Finish(myRead, s, total, items, cheap, low, under, sig)
         ns.Versions.Prune(s, now)
       elseif name == "save" then
         if total > 0 and ns.db then
-          ns.db.scan = { at = now, rows = total, items = items, sig = sig, under = under }
+          ns.db.scan = { at = now, rows = total, items = items, sig = sig }
           if ns.Market then ns.Market.Invalidate() end
         end
       end
