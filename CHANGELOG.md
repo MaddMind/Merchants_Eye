@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- The Ledger's Summary is easier to read. The top reads left to right as Sales (before the AH cut)
-  - Costs = Net profit, and the sentence gives the net after every cost. The box on the right
+- The Ledger's Summary is easier to read. The top reads left to right as Sales (before the AH cut),
+  minus Costs, equals Net profit, and the sentence gives the net after every cost. The box on the right
   starts on "How it adds up": sales, AH cut, what the sold items cost, profit on items sold,
   repairs/postage/flights, lost deposits, then net profit. Gold spent buying and unsold stock sit
   apart under "Not counted in profit". Profit by kind and the activity numbers (sale rate, best
