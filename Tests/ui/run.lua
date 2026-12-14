@@ -641,6 +641,23 @@ screen("ledger-today-chart", main, function() ns.LedgerWindow.SetView("chart"); 
 screen("ledger-export", "MerchantsEyeCopy", function() ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.Export() end)
 screen("ledger-after-export", main, function() _G.MerchantsEyeCopy:Hide(); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh() end)
 screen("ledger-all", main, function() ns.LedgerWindow.SetPeriod("all") end)
+-- This character: half the sample trades belong to the logged-in character, the rest are older
+-- trades not tied to one (the line under the list says so)
+do
+  local realWho, me = ns.Faction.Who, "Madd Hellequin-PvP"
+  for _, v in ipairs({ "summary", "chart", "items", "history" }) do
+    screen("ledger-char-" .. v, main, function()
+      ns.Faction.Who = function() return me end
+      for i, e in ipairs(ns.db.ledger.entries) do if i % 2 == 0 then e.who = me end end
+      ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.SetView(v); ns.LedgerWindow.SetScope("char")
+    end)
+  end
+  screen("ledger-char-back", main, function()
+    ns.LedgerWindow.SetScope("all"); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh()
+    for _, e in ipairs(ns.db.ledger.entries) do e.who = nil end
+    ns.Faction.Who = realWho
+  end)
+end
 -- Restock: merchants with long names must stay inside the "Bought from" column (cut with "...").
 screen("restock", main, function()
   ns.db.vendor[12958] = { p = 25000, t = D.NOW - 3600, who = "Kuna Thunderhorn the Wanderer" }

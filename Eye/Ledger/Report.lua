@@ -59,7 +59,9 @@ function R.Build(ledger, opts)
   opts = opts or {}
   local entries = ledger.entries or {}
   local tz, now = opts.tz or 0, opts.to or (time and time()) or (os and os.time())
-  local c = costs(entries, opts.craftCost)
+  -- what an item cost you, over every character's buys (ledger may be one character's view)
+  local everyone = ns.Ledger.CostEntries(ledger)
+  local c = costs(everyone, opts.craftCost)
   local first = opts.from
   if not first then
     for _, e in ipairs(entries) do if not first or e.t < first then first = e.t end end
@@ -143,10 +145,10 @@ function R.Build(ledger, opts)
   local top, worst = {}, {}
   for i = 1, math.min(n, #list) do if list[i].profit > 0 then top[#top + 1] = list[i] end end
   for i = #list, math.max(1, #list - n + 1), -1 do if list[i].profit < 0 then worst[#worst + 1] = list[i] end end
-  -- Unsold stock at cost (all time): bought minus sold, at the average cost.
-  -- Materials that went into crafted items you sold are used up, not still on hand.
+  -- Unsold stock at cost (all time, every character: stock moves between them by mail): bought
+  -- minus sold, at the average cost. Materials that went into crafted items you sold are used up.
   local sold = {}
-  for _, e in ipairs(entries) do if e.kind == "sell" then local k = key(e.name); sold[k] = (sold[k] or 0) + e.qty end end
+  for _, e in ipairs(everyone) do if e.kind == "sell" then local k = key(e.name); sold[k] = (sold[k] or 0) + e.qty end end
   for _, ci in pairs(c) do
     if ci.crafted then
       for _, m in ipairs(ci.materials or {}) do

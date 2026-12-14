@@ -835,11 +835,40 @@ do
   local lines = {}
   for l in csv:gmatch("[^\n]+") do lines[#lines + 1] = l end
   eq(rows, 4, "four rows"); eq(lines[1], LG.CSV_HEADER, "header first")
-  eq(lines[2], "T100,buy,vendor,Axe,7,4,400,0,0", "buy row")
-  eq(lines[3], 'T200,sell,auction house,"Ore, ""rich""",8,10,800,40,12', "quoted name with comma and quotes")
-  eq(lines[4], "T300,expired,auction house,Axe,7,1,0,0,30", "returned auction")
-  eq(lines[5], "T400,repair,,Repairs,,,990,0,0", "expense")
+  eq(lines[2], "T100,buy,vendor,Axe,7,4,400,0,0,", "buy row (no character: recorded before trades were tagged)")
+  eq(lines[3], 'T200,sell,auction house,"Ore, ""rich""",8,10,800,40,12,', "quoted name with comma and quotes")
+  eq(lines[4], "T300,expired,auction house,Axe,7,1,0,0,30,", "returned auction")
+  eq(lines[5], "T400,repair,,Repairs,,,990,0,0,", "expense")
   eq(select(2, LG.CSV(csvLed, 250, function(t) return t end)), 2, "since cuts earlier rows")
+
+  -- One character's view: an alt buys, the main sells; old untagged trades only under all
+  local A, M = "Bow Zangas-PvE", "Madd Mind-PvE"
+  local cl = LG.New({})
+  LG.Add(cl, { t = 10, kind = "buy", src = "vendor", id = 5, name = "Thread", qty = 10, total = 100, who = A })
+  LG.Add(cl, { t = 20, kind = "sell", src = "ah", id = 5, name = "Thread", qty = 10, total = 300, fee = 15, who = M })
+  LG.Add(cl, { t = 30, kind = "sell", src = "vendor", id = 6, name = "Linen", qty = 1, total = 50 }) -- untagged, older data
+  LG.AddFailed(cl, { t = 40, reason = "expired", name = "Thread", id = 5, qty = 1, deposit = 7, who = M })
+  LG.AddExpense(cl, { t = 50, kind = "repair", total = 90, who = A })
+  LG.AddExpense(cl, { t = 60, kind = "postage", total = 30, who = M })
+  eq(LG.View(cl, nil), cl, "no character: the whole ledger")
+  local vm, va = LG.View(cl, M), LG.View(cl, A)
+  eq(#vm.entries, 1, "main: only its sale"); eq(#vm.failed, 1, "main: its returned auction"); eq(#vm.expenses, 1, "main: its postage")
+  eq(#va.entries, 1, "alt: only its buy"); eq(#LG.CostEntries(vm), 3, "cost basis: every character's trades")
+  eq(LG.Untagged(cl), 1, "one trade from before tagging")
+  local sm = LG.Summary(vm)
+  eq(#sm, 1, "main's summary: one item"); eq(sm[1].sold, 10, "main sold 10"); eq(sm[1].bought, 0, "main bought none")
+  eq(sm[1].costKnown, true, "cost known from the alt's buy"); eq(sm[1].profit, 300 - 15 - 100, "profit charges the alt's price")
+  eq(sm[1].failed, 1, "main's returned auction on the item")
+  eq(LG.Summary(va)[1].sold, 0, "alt sold nothing")
+  eq(LG.Expenses(vm).total, 30, "main's expenses"); eq(LG.Expenses(cl).total, 120, "all expenses")
+  local rm = RP.Build(vm, { from = 0, to = 100 })
+  eq(rm.totals.sales, 1, "main's report: one sale"); eq(rm.totals.buys, 0, "no buys on main")
+  eq(rm.totals.profit, 185, "main's report charges the alt's cost"); eq(rm.kinds.flips.sales, 1, "alt's vendor buy makes it a flip")
+  eq(rm.totals.expired, 1, "main's report counts its returned auction")
+  eq(RP.Build(cl, { from = 0, to = 100 }).totals.sales, 2, "all characters: both sales, old one too")
+  local mcsv, mrows = LG.CSV(vm, nil, function(t) return t end)
+  eq(mrows, 3, "main's CSV: sale, returned auction, postage")
+  eq(mcsv:match("\n([^\n]+)"), "20,sell,auction house,Thread,5,10,300,15,0,Madd Mind-PvE", "character column")
 end
 
 

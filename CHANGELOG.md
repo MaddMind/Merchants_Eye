@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Ledger: "All characters / This character" toggle at the bottom left. This character narrows every
+  tab, the chart (gold on hand too) and the CSV export to the character you're logged in on. New
+  trades, returned auctions, repairs, postage and flights now record which character made them, and
+  the CSV has a character column. Auction house trades count for the character whose mailbox the
+  mail reaches (the one who bought or posted). An item's cost is still what you paid on any
+  character, since items move between them by mail. Trades recorded before this update aren't tied
+  to a character, so they show under All characters only.
 - Skill-up plan beside the profession window: the recipe panel has a new "Skill-up plan" tab
   (next to "Recipe") with the same plan as the Professions tab, worked out from the skill the window
   shows, so it moves on as you craft. It leads with crafts left and gold up front, lists the steps
