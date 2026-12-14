@@ -921,9 +921,14 @@ function W.Table(parent, opts)
   -- takes it; short of room the fill column gives way first (down to MIN_FILL), then every column
   -- in proportion. Text longer than its column is cut with "..." (W.Fit), never drawn past it.
   local LEFT, RIGHT, GAP, MIN_FILL, MIN_COL = 28, 10 + 6, 6, 80, 24 -- RIGHT: the bar (5) and a gap
+  -- c.show = fn() -> bool: an optional column (a setting); while it is off it takes no room.
+  local function on(c) return c.show == nil or c.show() and true or false end
   local function place()
-    local cols, sum = opts.columns, 0
-    for _, c in ipairs(cols) do sum = sum + c.width end
+    local cols, sum = {}, 0
+    for _, c in ipairs(opts.columns) do
+      c.off = not on(c)
+      if c.off then c.x, c.shown = 0, 0 else cols[#cols + 1] = c; sum = sum + c.width end
+    end
     local w = t:GetWidth() or 0
     local room = w > 0 and math.floor(w - LEFT - RIGHT - GAP * (#cols - 1)) or sum
     local shown = {}
@@ -946,6 +951,9 @@ function W.Table(parent, opts)
       c.x, c.shown = x, shown[i]
       x = x + c.shown + GAP
     end
+    local sig = {}
+    for _, c in ipairs(opts.columns) do sig[#sig + 1] = c.off and "0" or "1" end
+    t.placedFor = table.concat(sig)
   end
   t.Place = place
   place()
@@ -958,6 +966,7 @@ function W.Table(parent, opts)
     h.arrow:SetVertexColor(W.C("arrow")); h.arrow:Hide()
     h.hl = h:CreateTexture(nil, "HIGHLIGHT"); h.hl:SetAllPoints(); h.hl:SetColorTexture(W.C("headHover"))
     h:SetScript("OnClick", function() t:SortBy(c.key) end)
+    h:SetShown(not c.off)
     -- c.tip: what the column counts (before/after the AH cut, estimate or actual), on hover.
     if c.tip then W.Tip(h, c.label, c.tip .. "|n|cff9d9d9dClick to sort.|r"); h.tipAnchor = "ANCHOR_TOP" end
     t.heads[c.key] = h
@@ -1027,6 +1036,7 @@ function W.Table(parent, opts)
     b.cells, b.checks = {}, {}
     for _, c in ipairs(opts.columns) do
       local fs = W.Text(b, nil, c.justify or "LEFT"); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.shown)
+      fs:SetShown(not c.off)
       b.cells[c.key] = fs
       -- c.check = { get(row) -> bool, set(row, on), tip }: a checkbox in the cell instead of text
       if c.check then
@@ -1100,6 +1110,13 @@ function W.Table(parent, opts)
     return out
   end
   function t:Draw()
+    -- an optional column switched on or off since the last layout: spread the columns again
+    local sig = {}
+    for _, c in ipairs(opts.columns) do sig[#sig + 1] = on(c) and "1" or "0" end
+    if table.concat(sig) ~= self.placedFor then
+      self:Layout()
+      for _, c in ipairs(opts.columns) do if c.off and c.key == self.sortKey then self.sortKey, self.desc = opts.sort, opts.desc and true or false end end
+    end
     local rows = self:Sorted()
     self.shownCount = #rows
     local n = self:Visible()
@@ -1127,7 +1144,7 @@ function W.Table(parent, opts)
         b.ring:SetShown(tex ~= nil)
         for _, c in ipairs(opts.columns) do
           local fs = b.cells[c.key]
-          fs:SetText(c.text and c.text(r) or "")
+          fs:SetText(not c.off and c.text and c.text(r) or "")
           if c.fit ~= false then W.Fit(fs) end
           if c.check then b.checks[c.key]:SetChecked(c.check.get(r) and true or false) end
         end
@@ -1170,10 +1187,10 @@ function W.Table(parent, opts)
     place()
     for _, c in ipairs(opts.columns) do
       local h = self.heads[c.key]
-      h:SetWidth(c.shown); h:ClearAllPoints(); h:SetPoint("TOPLEFT", c.x, -8)
+      h:SetWidth(math.max(1, c.shown)); h:ClearAllPoints(); h:SetPoint("TOPLEFT", c.x, -8); h:SetShown(not c.off)
       for _, b in ipairs(self.lines) do
         local fs = b.cells[c.key]
-        fs:ClearAllPoints(); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.shown)
+        fs:ClearAllPoints(); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(math.max(1, c.shown)); fs:SetShown(not c.off)
       end
     end
   end

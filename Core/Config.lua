@@ -23,6 +23,7 @@ Config.DEFAULTS = {
     craftIntermediates = true, -- price reagents you can craft at their material cost when cheaper
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
     showPace = false,      -- extra sales-pace column beside any mode
+    showSupply = false,    -- Listed column (listed / days to sell) in Eye's crafting window and Professions tab
     compactList = true,    -- short numbers and narrow columns, so recipe names keep their room
     canMakeFrom = "alts",  -- "can make" counts materials in: bags, bank (bags + bank), alts (+ other characters)
   },

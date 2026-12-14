@@ -1,5 +1,13 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Optional Listed column for recipe lists (asked for by a player). Turn on "Show listed and days to
+  sell" in Settings > Profession window, and Eye's crafting window and the Professions tab show
+  how many of each result are on the auction house and about how many days they take to sell
+  ("40 · 10d"), coloured from quick to slow. Off by default; the same figures as the tooltip
+  details (Shift). Sorting by it puts the quickest sellers first.
+
 ## 0.8.0
 
 - Selling knows your place in line. On WoW Forever's auction house the cheapest listing sells
