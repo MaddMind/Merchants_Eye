@@ -64,9 +64,10 @@ function VR.ItemSearch(key)
       local link = type(r.itemLink) == "string" and not (issecretvalue and issecretvalue(r.itemLink)) and r.itemLink or nil
       local lid, lsuffix = ns.Versions.FromLink(link)
       local sfx = lsuffix or suffixOf(key)
+      -- buyoutAmount is the price of one: quantity counts the identical auctions grouped at
+      -- that price (as Hand's Browse and the watchlist read it), so it is never divided
       local each = num(r.buyoutAmount)
       if each and sfx and (not lid or lid == id) then
-        each = each / math.max(1, num(r.quantity) or 1)
         local cur = low[sfx]
         if not cur or each < cur.each then low[sfx] = { each = each, name = link and link:match("%[(.-)%]") } end
       end

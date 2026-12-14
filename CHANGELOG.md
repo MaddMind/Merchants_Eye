@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Fixed wrong figures found by a check of every computed number:
+  - Ledger By item, Resales and their totals for Today, 7, 30 or 90 days only charged what you
+    bought inside the period. An item bought before the period and sold in it counted its whole
+    sale as profit, so these tabs disagreed with the Summary tab. Profit now takes off your average
+    price paid over all your buys of it, as the Summary does, and Resales lists everything you
+    bought and then sold in the period.
+  - Ledger Summary's "Profit per day" divided by the calendar days the period touches (8 for 7
+    days, 31 for 30), so it read about 12% low on 7 days. It now divides by the period's length.
+  - Vendor purchases of goods sold in stacks were recorded at the rounded-up price of one times the
+    count: 200 arrows for 10c went in the ledger as 2s. They now record the stack's real price.
+  - "This version" prices of random-stat gear from an auction house search divided the price of
+    one by how many identical auctions were grouped at it (three at 40s each read as 13s 33c).
+  - The detailed tooltip's "Your N are worth" used the lowest listing before the AH cut, while
+    Inventory and Bags value the same items after the cut (spikes held to the usual price). It now
+    gives the Inventory figure and says it is after the cut.
+  - The shopping list's total tip said it included vendor goods; it doesn't (they show on their
+    rows), and now says so. Restock's Have tip now says it counts the bank too, as it always did.
+
 - Clearer at a glance, starting with the recipe panel and Vendor Flips (the Ledger Summary's approach
   carried further). The recipe panel's Profit box opens on how the profit adds up: the sale before
   the AH cut, the cut, the materials, then the profit after the cut. Sales pace, margin and buying

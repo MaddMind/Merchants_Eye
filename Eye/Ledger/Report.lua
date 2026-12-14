@@ -132,7 +132,9 @@ function R.Build(ledger, opts)
   t.bestDay = best and best.profit > 0 and best or nil
   run = 0
   for _, h in ipairs(hours or {}) do run = run + h.profit; h.running = run end
-  t.avgDaily = #days > 0 and math.floor(t.profit / #days + 0.5) or 0
+  -- per day over the period's length: a 7-day period spans 8 calendar days (part of the first
+  -- and of today), so dividing by the day rows would understate it
+  t.avgDaily = math.floor(t.profit / math.max(1, math.ceil((now - first) / 86400)) + 0.5)
   -- Best and worst items by realised profit (sold items only).
   local list = {}
   for _, it in pairs(items) do if it.sold > 0 then list[#list + 1] = it end end

@@ -212,7 +212,10 @@ eq(basic, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c
 eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 1000, noVendor = true })):find("Vendors won't buy it", 1, true) ~= nil, true,
   "an item vendors refuse says so")
 local detail = texts(TL.Build(tq, { level = "detail", lines = { vendor = false }, now = 1000, owned = 20 }))
-eq(detail, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|30 days: 1s 10c to 2s 05c|Your 20 are worth 26s 00c", "detail tooltip")
+eq(detail, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|30 days: 1s 10c to 2s 05c|Your 20 are worth 24s 80c after the AH cut", "detail tooltip")
+-- what you own is worth what the Inventory window says: 1s 30c less the 5% cut (6c) = 1s 24c each
+eq(TL.OwnedEach(tq, { feeBps = 500 }), 124, "owned: after the cut, per one")
+eq(TL.OwnedEach({ minBuyout = 5000, median = 5000, quantity = 50, median7d = 1000 }, { feeBps = 0 }), 1000, "owned: a spike is held to the usual price")
 local hist = texts(TL.Build(tq, { level = "history", lines = { pace = false, trend = false }, now = 1000 }))
 eq(hist, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|30 days: 1s 10c to 2s 05c|7-day median 1s 57c   30-day 1s 50c", "history tooltip")
 eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 0, credit = "C" })), "Merchant's Eye|No market price for this item", "no price, no credit")
@@ -564,6 +567,21 @@ do
   local tot = LG.Totals(sum)
   eq(tot.spent, 200, "total spent"); eq(tot.earned, 1882 + 380, "total earned"); eq(tot.profit, 1682 + 380, "total profit")
   eq(#LG.Summary(led, 250), 1, "period filter")
+  -- a period that starts after the buy still charges it: the axes cost 1s each whenever bought
+  do
+    local lp = LG.New({})
+    LG.Add(lp, { t = 100, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
+    LG.Add(lp, { t = 1000, kind = "sell", src = "ah", name = "Weighted Throwing Axe", qty = 2, total = 1980, fee = 98 })
+    local p = LG.Summary(lp, 500)[1]
+    eq(p.bought, 0, "period: nothing bought in it"); eq(p.costKnown, true, "period: cost known from the earlier buy")
+    eq(p.avgCost, 100, "period: average paid, all buys"); eq(p.profit, 1980 - 98 - 200, "period: profit 16s 82c, not the whole 18s 82c sale")
+    eq(LG.Totals(LG.Summary(lp, 500)).profit, ns.Report.Build(lp, { from = 500, to = 2000 }).totals.profit, "period: By item totals agree with the Summary tab")
+    -- bought at two prices: 2 at 1s, then 2 at 2s; one sold in the period costs the 1s 50c average
+    LG.Add(lp, { t = 1100, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 400 })
+    LG.Add(lp, { t = 1200, kind = "sell", src = "ah", name = "Weighted Throwing Axe", qty = 1, total = 990, fee = 49 })
+    local q = LG.Summary(lp, 1150)[1]
+    eq(q.avgCost, 150, "period: average over every buy"); eq(q.profit, 990 - 49 - 150, "period: one sold at the average cost")
+  end
   eq(LG.History(led)[1].name, "Linen Cloth", "history newest first"); eq(#LG.History(led, nil, 2), 2, "history limit")
   -- partly sold: cost of only what was sold
   LG.Add(led, { t = 400, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
@@ -855,7 +873,8 @@ do
   LG.Add(early, { t = 1, kind = "buy", src = "ah", id = 20, name = "Azure Gloves", qty = 1, total = 4000 })
   LG.Add(early, { t = 9 * D, kind = "sell", src = "ah", name = "Azure Gloves", qty = 1, total = 5000, fee = 250 })
   local ep = LG.Summary(early, 8 * D, { craftCost = CC.Resolver(early, deps) })[1]
-  eq(ep.costFrom, nil, "bought before the period: not from materials"); eq(ep.profit, 4750, "period view unchanged")
+  eq(ep.costFrom, "paid", "bought before the period: its price paid, not materials")
+  eq(ep.profit, 5000 - 250 - 4000, "bought before the period: what you paid is still taken off")
   local all = LG.Summary(led, nil, { craftCost = CC.Resolver(led, deps) })
   for _, s in ipairs(all) do if s.name == "Heavy Leather" then eq(s.costFrom, "paid", "bought item: cost paid"); eq(s.costEach, 320, "paid each") end end
   local tot = LG.Totals(sum)
@@ -868,6 +887,16 @@ do
   eq(r.kinds.farmed.profit, 2850 + 855, "no known cost stays farmed")
   eq(r.totals.profit, 5460 + 4400 + 2850 + 855, "report profit matches the summary")
   eq(r.totals.costOfSold, 4040 + 3200, "materials counted as the cost of what sold")
+  -- profit per day over a 7-day period: 7s over 7 days is 1s a day, though the period touches 8 calendar days
+  do
+    local pd = LG.New({})
+    local now = 20 * D + 3600
+    LG.Add(pd, { t = now - D, kind = "sell", src = "ah", name = "Linen Cloth", qty = 1, total = 700, fee = 0 })
+    local w = RP.Build(pd, { from = now - 7 * D, to = now })
+    eq(#w.days, 8, "a 7-day period spans 8 day rows"); eq(w.totals.avgDaily, 100, "profit a day: 700 / 7 days, not / 8")
+    eq(RP.Build(pd, { from = now - 30 * D, to = now }).totals.avgDaily, 23, "30 days: 700 / 30 = 23")
+    eq(RP.Build(pd, { from = now - 3600, to = now }).totals.avgDaily, 0, "a period under a day counts as one day")
+  end
   eq(r.totals.spent, 3840, "spending is still the leather bought, once")
   -- 12 leather bought; 2 gloves used 12, 4 kits used 10 (5 per craft of 2): nothing left on hand
   eq(r.stock, 0, "used materials are not unsold stock")

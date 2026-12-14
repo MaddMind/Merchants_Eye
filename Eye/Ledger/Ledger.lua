@@ -186,11 +186,10 @@ end
 -- A sold item you never bought may be one you crafted: opts.craftCost(id, name) -> unitCost,
 -- detail (from LedgerCraftCost, handed in so this file stays pure) gives its cost from the
 -- materials. Sets costFrom = "materials", costEach, materials, outputQty on s; nil leaves it alone.
--- everBought: lowercased names bought at any time (a period may start after the purchase; an item
--- you bought is never costed from materials, the same rule as Report).
-local function fromMaterials(s, craftCost, everBought)
-  if not (craftCost and s.sold > 0 and s.bought == 0) then return end
-  if everBought and everBought[key(s.name)] then return end
+-- Only for an item never bought at any time (an item you bought is never costed from materials,
+-- the same rule as Report).
+local function fromMaterials(s, craftCost)
+  if not (craftCost and s.sold > 0 and not s.costKnown) then return end
   local unit, detail = craftCost(s.id, s.name)
   if not unit then return end
   s.costFrom, s.costEach = "materials", unit
@@ -211,22 +210,31 @@ end
 -- newest first, of { name, id, bought, spent, sold, revenue, fees, deposits (paid back on sales),
 -- depositsLost (on auctions that came back), last, avgCost,
 -- avgSale, profit, costKnown, costFrom, costEach, ahSales, failed, expired, cancelled, saleRate }.
--- profit is net sales minus the cost of what was sold. costKnown is true only when you bought the
--- item yourself (costFrom "paid", costEach = avgCost). An item never bought but made by a recipe
--- you know (opts.craftCost) is costed from its materials: costKnown false, costFrom "materials",
--- costEach the cost per item, materials the detail. Otherwise (farmed, looted, unknown recipe)
--- costFrom is nil and profit is the net sales.
+-- bought and spent are this period's buys; sold, revenue and fees this period's sales.
+-- profit is net sales minus the cost of what was sold. That cost is the item's average price
+-- paid over ALL your buys of it (avgCost), as the Summary tab's report counts it: an item bought
+-- last week and sold today cost what you paid for it, even in a Today view. costKnown is true
+-- when you ever bought the item (costFrom "paid", costEach = avgCost). An item never bought but
+-- made by a recipe you know (opts.craftCost) is costed from its materials: costKnown false,
+-- costFrom "materials", costEach the cost per item, materials the detail. Otherwise (farmed,
+-- looted, unknown recipe) costFrom is nil and profit is the net sales.
 function L.Summary(ledger, since, opts)
   local by, order = {}, {}
+  local paid = {} -- every buy, any time: key -> { bought, spent }
+  local function new(name, id)
+    return { name = name, id = id, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, depositsLost = 0, last = 0,
+      ahSales = 0, failed = 0, expired = 0, cancelled = 0 }
+  end
   for _, e in ipairs(ledger.entries) do
+    local k = key(e.name)
+    if e.kind == "buy" and k then
+      local p = paid[k] or { bought = 0, spent = 0 }
+      paid[k] = p
+      p.bought, p.spent = p.bought + e.qty, p.spent + e.total
+    end
     if not since or e.t >= since then
-      local k = key(e.name)
       local s = by[k]
-      if not s then
-        s = { name = e.name, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, depositsLost = 0, last = 0, ahSales = 0, failed = 0,
-          expired = 0, cancelled = 0 }
-        by[k] = s; order[#order + 1] = s
-      end
+      if not s then s = new(e.name); by[k] = s; order[#order + 1] = s end
       s.id = s.id or e.id
       if e.kind == "buy" then s.bought, s.spent = s.bought + e.qty, s.spent + e.total
       elseif e.kind == "sell" then
@@ -240,33 +248,26 @@ function L.Summary(ledger, since, opts)
     if not since or f.t >= since then
       local k = key(f.name)
       local s = by[k]
-      if not s then
-        s = { name = f.name, id = f.id, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, depositsLost = 0, last = 0, ahSales = 0,
-          failed = 0, expired = 0, cancelled = 0 }
-        by[k] = s; order[#order + 1] = s
-      end
+      if not s then s = new(f.name, f.id); by[k] = s; order[#order + 1] = s end
       s.failed = s.failed + 1
       s[f.reason] = (s[f.reason] or 0) + 1
       s.depositsLost = s.depositsLost + (f.deposit or 0)
       if f.t > s.last then s.last = f.t end
     end
   end
-  local craftCost, everBought = opts and opts.craftCost, nil
-  if craftCost and since then
-    everBought = {}
-    for _, e in ipairs(ledger.entries) do if e.kind == "buy" then everBought[key(e.name) or ""] = true end end
-  end
+  local craftCost = opts and opts.craftCost
   for _, s in ipairs(order) do
-    s.avgCost = s.bought > 0 and math.floor(s.spent / s.bought + 0.5) or nil
+    local p = paid[key(s.name)]
+    s.costKnown = p ~= nil and p.bought > 0
+    s.avgCost = s.costKnown and math.floor(p.spent / p.bought + 0.5) or nil
     s.avgSale = s.sold > 0 and math.floor(s.revenue / s.sold + 0.5) or nil
-    s.costKnown = s.bought > 0
     if s.costKnown then s.costFrom, s.costEach = "paid", s.avgCost end
     local _, _, rate = L.SaleRate(s.ahSales, s.failed)
     s.saleRate = rate
     if s.sold > 0 then
-      s.profit = s.revenue - s.fees - (s.costKnown and math.floor(s.spent / s.bought * s.sold + 0.5) or 0)
+      s.profit = s.revenue - s.fees - (s.costKnown and math.floor(p.spent / p.bought * s.sold + 0.5) or 0)
     end
-    fromMaterials(s, craftCost, everBought)
+    fromMaterials(s, craftCost)
   end
   table.sort(order, function(a, b) if a.last ~= b.last then return a.last > b.last end return a.name < b.name end)
   return order

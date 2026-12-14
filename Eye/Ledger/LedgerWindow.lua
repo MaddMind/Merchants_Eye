@@ -66,7 +66,7 @@ local function netEach(s) return s.sold > 0 and math.floor((s.revenue - s.fees) 
 local function pct(s) local n = netEach(s); return (n and s.avgCost and s.avgCost > 0) and (n - s.avgCost) / s.avgCost * 100 or nil end
 local RESALE_COLS = {
   { key = "name", label = "Item", width = 170, text = function(s) return s.name end, sort = function(s) return (s.name or ""):lower() end },
-  { key = "buy", label = "Avg buy", tip = "What you paid for one, on average.", width = 76, justify = "RIGHT", text = function(s) return money(s.avgCost) end, sort = function(s) return s.avgCost or 0 end },
+  { key = "buy", label = "Avg buy", tip = "What you paid for one, on average over all your buys of it.", width = 76, justify = "RIGHT", text = function(s) return money(s.avgCost) end, sort = function(s) return s.avgCost or 0 end },
   { key = "sell", label = "Avg sale, after cut", tip = "What one brought, on average, after the AH cut.", width = 90, justify = "RIGHT", text = function(s) return money(netEach(s)) end,
     sort = function(s) return netEach(s) or 0 end },
   { key = "pct", label = "Profit %", tip = "Profit as a share of what you paid.", width = 64, justify = "RIGHT",
@@ -131,7 +131,7 @@ local function drawOverview(data)
   local n = #data
   local what = view == "history" and (n .. (n == 1 and " trade" or " trades")) or (n .. (n == 1 and " item" or " items"))
   ov:Set({ title = phraseOf(S().period), cards = {
-      { "Interface\\Icons\\INV_Misc_Note_01", what, view == "resales" and "both bought and sold" or "in this list" },
+      { "Interface\\Icons\\INV_Misc_Note_01", what, view == "resales" and "bought, then sold" or "in this list" },
       { "Interface\\Icons\\INV_Misc_Coin_02", tostring(made), made == 1 and "item sold at a profit" or "items sold at a profit" },
     }, topTitle = "Made the most", top = top,
     hint = view == "history" and "Pick a trade to see it in full." or "Pick an item for its buys, sales and how its auctions sold." })
@@ -198,7 +198,8 @@ function LG.Refresh()
     for _, s in ipairs(summary(from)) do if matches(s.name) then data[#data + 1] = s end end
   elseif view == "resales" then
     for _, s in ipairs(summary(from)) do
-      if s.bought > 0 and s.sold > 0 and matches(s.name) then data[#data + 1] = s end
+      -- sold in this period and bought at any time (an item bought last week and sold today is a resale)
+      if s.costKnown and s.sold > 0 and matches(s.name) then data[#data + 1] = s end
     end
   else
     -- the newest 500 that match the search (searching first, so older matches are found too)
@@ -215,7 +216,7 @@ function LG.Refresh()
   for _, r in ipairs(data) do if sel and keyOf(r) == keyOf(sel) then found = r end end
   sel = found
   list:SetEmpty(filter ~= "" and ("Nothing matches \"" .. filter .. "\"")
-    or view == "resales" and "Nothing both bought and sold in this period" or "Nothing recorded yet")
+    or view == "resales" and "Nothing you bought was sold in this period" or "Nothing recorded yet")
   list:SetRows(data)
   -- The totals add up what the search shows (everything when there is no search).
   local sums = view == "items" and data or {}

@@ -21,10 +21,11 @@ end
 -- Vendor purchase of `quantity` items (nil: the merchant's default stack) from slot `index`.
 function R.VendorBuy(index, quantity)
   if not on() then return end
-  local id, unit, stack = ns.Vendor.Slot(index)
+  local id, unit, stack, price = ns.Vendor.Slot(index)
   if not (id and unit) then return end
   local qty = quantity or stack or 1
-  local total = unit * qty
+  -- from the stack's price, not the rounded-up unit price: 200 arrows for 10c cost 10c, not 2s
+  local total = price and math.floor(price * qty / math.max(1, stack or 1) + 0.5) or unit * qty
   if GetMoney and GetMoney() < total then return end -- the game refuses it
   local name = itemName(id)
   if not name then return end
