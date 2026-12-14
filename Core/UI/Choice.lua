@@ -13,11 +13,9 @@ function Choice.New(name, o)
   local W = ns.Widgets
   local frame
   local function build()
-    frame = W.Panel(name, UIParent)
-    frame:SetSize(o.width or 400, o.height or 196)
-    frame:SetPoint("TOP", UIParent, "TOP", 0, -140)
-    frame:SetFrameStrata("DIALOG")
-    frame:SetClampedToScreen(true)
+    -- a question to answer: Escape leaves it up
+    frame = W.Window(name, { width = o.width or 400, height = o.height or 196, strata = "DIALOG",
+      point = { "TOP", UIParent, "TOP", 0, -140 }, escape = false })
     frame.header = W.Header(frame, 40, { title = o.title, emblem = 24, emblemX = 22, textX = 40, textY = 13,
       onClose = function() frame:Hide() end })
     frame.text = W.Text(frame, "GameFontHighlight")

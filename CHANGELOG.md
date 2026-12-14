@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: two open windows (the crafting window and Hand's auction window, for one) could draw
+  through each other, their lists and buttons mixed together. Every Eye and Hand window is now
+  made the same one way: the one you open or click comes fully on top.
 - Crafting window: the recipe list is grouped under the game's categories again (Camping,
   Reagents, Potions, Elixirs...), in the game's order, each sorted by the column you pick. Click a
   heading to fold it. Unlearned recipes (Show unlearned) come last under their own heading.

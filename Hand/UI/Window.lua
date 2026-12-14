@@ -57,20 +57,12 @@ end
 
 local function build()
   local W = ns.Widgets
-  f = W.Panel("MerchantsHandFrame", UIParent)
-  f:SetSize(Window.WIDTH, Window.HEIGHT)
-  f:SetFrameStrata("HIGH")
-  f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true)
-  f:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local point, _, rel, x, y = self:GetPoint()
-    S().window = { point = point, rel = rel, x = x, y = y }
-  end)
-  f:Hide()
-  table.insert(UISpecialFrames, "MerchantsHandFrame")
+  -- (the tabs above the window stay on screen too: clampInsets)
+  f = W.Window("MerchantsHandFrame", { width = Window.WIDTH, height = Window.HEIGHT, point = false,
+    clampInsets = { 0, 0, 26, 0 }, onDragStop = function(self)
+      local point, _, rel, x, y = self:GetPoint()
+      S().window = { point = point, rel = rel, x = x, y = y }
+    end })
   -- Closing Hand while it hides the game's window closes the auction house, as that window would.
   f:SetScript("OnHide", function()
     ns.HandWidgets.CloseMenu()

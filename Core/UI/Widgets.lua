@@ -179,6 +179,36 @@ function W.Panel(name, parent)
   return f
 end
 
+-- Every Eye and Hand window is made here, so they all stack the same way: one strata ("HIGH"
+-- unless opts.strata), toplevel (a click brings the whole window, lists and all, above the
+-- others), raised when it opens, movable by dragging, kept on screen, closed by Escape. Two open
+-- windows then never draw through each other (their parts interleaving). Never make a window
+-- with W.Panel on UIParent and set these yourself: the UI test fails on it.
+-- opts = { width, height, strata, point = { ... } (default the screen's centre), onDragStop = fn(f),
+--   escape = false (Escape leaves it open), clampInsets = { l, r, t, b } }
+function W.Window(name, opts)
+  opts = opts or {}
+  local f = W.Panel(name, UIParent)
+  f.eyeWindow = true
+  if opts.width then f:SetSize(opts.width, opts.height) end
+  if opts.point ~= false then f:SetPoint(unpack(opts.point or { "CENTER", UIParent, "CENTER", 0, 0 })) end
+  f:SetFrameStrata(opts.strata or "HIGH")
+  if f.SetToplevel then f:SetToplevel(true) end
+  f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+  f:SetClampedToScreen(true)
+  if opts.clampInsets then f:SetClampRectInsets(unpack(opts.clampInsets)) end
+  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); if opts.onDragStop then opts.onDragStop(self) end end)
+  -- raised whenever it opens: a child's OnShow runs then, and the window's own scripts stay free
+  f.raiser = CreateFrame("Frame", nil, f)
+  f.raiser:SetScript("OnShow", function() W.Raise(f) end)
+  f:Hide()
+  if opts.escape ~= false and name and UISpecialFrames then table.insert(UISpecialFrames, name) end
+  return f
+end
+-- Brings a window above the other windows of its strata, with everything in it.
+function W.Raise(f) if f and f.Raise then pcall(f.Raise, f) end end
+
 function W.Text(parent, template, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
   fs:SetJustifyH(justify or "LEFT")
@@ -651,11 +681,7 @@ end
 local copyBox
 function W.CopyBox(title, text, note)
   if not copyBox then
-    local f = W.Panel("MerchantsEyeCopy", UIParent)
-    f:SetSize(560, 380); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
-    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton"); f:SetClampedToScreen(true)
-    f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeCopy") end
+    local f = W.Window("MerchantsEyeCopy", { width = 560, height = 380, strata = "DIALOG" })
     f.title = W.Text(f, "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", W.PAD, -W.PAD)
     f.title:SetTextColor(W.C("title"))
     f.close = W.CloseButton(f); f.close:SetPoint("TOPRIGHT", -8, -8)

@@ -174,16 +174,9 @@ end
 local popup
 local function buildPopup()
   if popup then return end
-  popup = W.Panel("MerchantsEyeBuyPopup", UIParent)
-  popup:SetSize(380, 212)
-  popup:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
-  popup:SetFrameStrata("FULLSCREEN_DIALOG")
-  popup:SetClampedToScreen(true)
-  popup:SetMovable(true); popup:EnableMouse(true); popup:RegisterForDrag("LeftButton")
-  popup:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  popup:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+  popup = W.Window("MerchantsEyeBuyPopup", { width = 380, height = 212, strata = "FULLSCREEN_DIALOG",
+    point = { "CENTER", UIParent, "CENTER", 0, 140 }, escape = false })
   popup:SetBackdropBorderColor(W.C("frame"))
-  popup:Hide()
   popup.title = W.Text(popup, "GameFontNormal", "CENTER")
   popup.title:SetPoint("TOP", popup, "TOP", 0, -W.PAD)
   popup.title:SetText("Merchant's Eye: buy from the auction house")
@@ -422,17 +415,8 @@ end
 
 local function build()
   if frame then return end
-  frame = W.Panel("MerchantsEyeList", UIParent)
-  frame:SetSize(WIDTH, HEIGHT)
-  frame:SetFrameStrata("DIALOG")
-  frame:SetClampedToScreen(true)
-  frame:SetMovable(true)
-  frame:EnableMouse(true)
-  frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
-  frame:Hide()
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeList") end -- Esc closes it
+  frame = W.Window("MerchantsEyeList", { width = WIDTH, height = HEIGHT, strata = "DIALOG", point = false,
+    onDragStop = function() savePoint() end })
   frame:SetScript("OnHide", function() cancelOurs(); queue, qi = nil, 0; LW.HidePopup() end)
 
   frame.close = W.CloseButton(frame)

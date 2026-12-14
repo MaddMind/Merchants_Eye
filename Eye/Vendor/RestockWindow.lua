@@ -128,15 +128,7 @@ end
 
 local LIST_W = 560
 local function build()
-  frame = W.Panel("MerchantsEyeRestock", UIParent)
-  frame:SetSize(WIDTH, HEIGHT)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  frame:SetFrameStrata("HIGH")
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetClampedToScreen(true)
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeRestock") end
+  frame = W.Window("MerchantsEyeRestock", { width = WIDTH, height = HEIGHT })
   frame.close = W.CloseButton(frame)
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
