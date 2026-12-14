@@ -68,8 +68,11 @@ function RB.FromData(prof, spellID, t, lib)
   table.sort(reagents, function(a, b) return a.id < b.id end)
   local borrowed = lib and lib.IsBorrowed and lib:IsBorrowed(spellID, "requiredSkill") or nil
   local learnedAt = num(t.requiredSkill) or num(d[1])
+  -- Recipes new to Forever often carry no learn level, only a placeholder 1 where the orange
+  -- range starts. build() puts a guess from the yellow threshold in its place (learnGuess).
+  local guess = not num(t.requiredSkill) and (learnedAt or 1) <= 1 and yellow > 1 or nil
   return { spellID = spellID, prof = prof, name = t.name, itemID = num(t.craftedItemId), count = 1,
-    learnedAt = learnedAt, learnedAtEstimated = (borrowed or not num(t.requiredSkill)) and true or false,
+    learnedAt = learnedAt, learnedAtEstimated = (borrowed or not num(t.requiredSkill)) and true or false, learnGuess = guess,
     yellow = yellow, green = green, grey = grey, reagents = reagents, recipeItemID = num(t.itemId),
     knownFromStart = lib and lib.IsAutoTaughtRecipe and lib:IsAutoTaughtRecipe(spellID) or false,
     spec = num(t.requiredSpec), from = "data" }
@@ -93,6 +96,40 @@ function RB.Remember(store, r)
   local list = {}
   for _, x in ipairs(r.reagents or {}) do if num(x.id) and num(x.qty) then list[#list + 1] = { x.id, x.qty } end end
   store[r.spellID] = { p = r.prof, n = r.name, o = r.itemID, c = r.count, g = r.category, r = list }
+end
+
+-- How far below yellow a profession's recipes are usually learned: the median gap over the
+-- recipes whose learn level the data does give (15 when it gives none).
+function RB.TypicalGap(list)
+  local gaps = {}
+  for _, r in ipairs(list) do
+    if r.from == "data" and not r.learnedAtEstimated and r.learnedAt and r.yellow and r.yellow >= r.learnedAt then
+      gaps[#gaps + 1] = r.yellow - r.learnedAt
+    end
+  end
+  if #gaps == 0 then return 15 end
+  table.sort(gaps)
+  return gaps[math.ceil(#gaps / 2)]
+end
+
+-- Puts the best known learn level on each recipe, so nothing (the planner, the lists) counts a
+-- recipe from a skill where it cannot be learned yet:
+--   1. a trainer you visited said what skill it needs (Trainers.Requires): that is the game's own
+--      word, and wins over everything;
+--   2. the data gave only a placeholder 1: guessed as yellow less the profession's typical gap,
+--      marked learnedAtEstimated ("~").
+-- Works on the list it is handed; db is Eye's saved table (for the trainers).
+function RB.FixLearnLevels(prof, list, db)
+  local gap = RB.TypicalGap(list) -- before any change below, so trainer levels do not skew it
+  for _, r in ipairs(list) do
+    local need = ns.Trainers and ns.Trainers.Requires(db, prof, r.name)
+    if need then
+      r.learnedAt, r.learnedAtEstimated = need, false
+    elseif r.learnGuess then
+      r.learnedAt, r.learnedAtEstimated = math.max(1, r.yellow - gap), true
+    end
+    r.learnGuess = nil
+  end
 end
 
 local function build(prof)
@@ -139,6 +176,7 @@ local function build(prof)
       end
     end
   end
+  RB.FixLearnLevels(prof, list, ns.db)
   table.sort(list, function(a, b)
     local la, lb = a.learnedAt or 1e9, b.learnedAt or 1e9
     if la ~= lb then return la < lb end

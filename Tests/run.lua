@@ -1460,6 +1460,28 @@ do
   list2.x = nil; list2["9"] = { name = "T", npc = 9, prof = "Alchemy", teaches = { old = { cost = 1 } } }
   TR.Save(list2, { name = "T", npc = 9, prof = "Alchemy", teaches = { new = { cost = 2 } } })
   eq(list2["9"].teaches.old.cost, 1, "trainer: services hidden by the filter are kept"); eq(list2["9"].teaches.new.cost, 2, "trainer: new ones added")
+  -- Learn levels: a trainer's "Requires Alchemy (110)" wins; a placeholder 1 is guessed from yellow.
+  local tdb = { trainers = { Horde = { r = { prof = "Alchemy", teaches = { ["discolored healing potion"] = { cost = 900, skill = 110 } } } },
+    Alliance = { s = { prof = "Tailoring", teaches = { ["discolored healing potion"] = { skill = 300 } } } } } }
+  eq(TR.Requires(tdb, "Alchemy", "Discolored Healing Potion"), 110, "trainer requires: the listed skill (any case)")
+  eq(TR.Requires(tdb, "Alchemy", "Nope"), nil, "trainer requires: nil when no trainer listed it"); eq(TR.Requires(nil, "Alchemy", "x"), nil, "trainer requires: no db")
+  local lib = { IsBorrowed = function() return false end }
+  local real = RB.FromData("Alchemy", 10, { name = "Real", requiredSkill = 50, difficulty = { 50, 65, 80, 95 } }, lib)
+  local real2 = RB.FromData("Alchemy", 11, { name = "Real2", requiredSkill = 60, difficulty = { 60, 85, 90, 95 } }, lib)
+  local disc = RB.FromData("Alchemy", 1244646, { name = "Discolored Healing Potion", difficulty = { 1, 135, 155, 175 } }, lib)
+  local great = RB.FromData("Alchemy", 1244647, { name = "Greater Discolored Healing Potion", difficulty = { 1, 175, 195, 215 } }, lib)
+  local low = RB.FromData("Alchemy", 1245246, { name = "Starter", difficulty = { 1, 10, 12, 15 } }, lib)
+  eq(RB.TypicalGap({ real, real2, disc }), 15, "learn levels: typical gap below yellow from recipes with a real level")
+  RB.FixLearnLevels("Alchemy", { real, real2, disc, great, low }, tdb)
+  eq(disc.learnedAt, 110, "learn levels: the trainer's requirement replaces the placeholder"); eq(disc.learnedAtEstimated, false, "learn levels: trainer word is not an estimate")
+  eq(great.learnedAt, 160, "learn levels: placeholder 1 guessed as yellow less the gap"); eq(great.learnedAtEstimated, true, "learn levels: the guess is marked ~")
+  eq(low.learnedAt, 1, "learn levels: never below 1"); eq(real.learnedAt, 50, "learn levels: a real level stays")
+  eq(PI.Chance(105, disc), 0, "learn levels: no skill-up chance below the trainer's requirement")
+  local Lw = { spellID = 21, name = "Filler", learnedAt = 90, yellow = 115, green = 125, grey = 135, reagents = { { id = 1, qty = 1 } } }
+  local pd = ns.Planner.Plan({ Lw, disc }, 102, 130, { known = { [21] = true }, cost = function(r) return r.spellID == 21 and 500 or 10 end,
+    learn = function(r) return r.spellID == 21 and { kind = "known" } or { kind = "trainer", cost = 90 } end })
+  eq(pd.steps[1].recipe.spellID, 21, "plan: 102-110 uses a recipe learnable now"); eq(pd.steps[1].to, 110, "plan: until the cheaper one can be learned")
+  eq(pd.steps[2].recipe.spellID, 1244646, "plan: the trainer recipe starts at its requirement"); eq(pd.steps[2].from, 110, "plan: from 110, not 102")
 
   -- A profession's rows: cost, value, profit and how each is learned
   local prices = { buy = function(id) return ({ [765] = 10, [2447] = 20 })[id], "listing" end, vendor = function() return nil end,
