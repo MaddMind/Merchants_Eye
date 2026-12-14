@@ -1535,6 +1535,29 @@ do
   eq(noPrice.steps[1].recipe.spellID, 2, "plan: an unpriced recipe is skipped")
   local dropped = PL.Plan({ Cr }, 15, 20, { cost = function() return 1 end, learn = function() return { kind = "pattern" } end })
   eq(#dropped.steps, 0, "plan: a pattern with no price is not planned on")
+  -- The player's own plan: a swap (pin) for some points, a recipe left out, the planner fills the rest.
+  local pinned = PL.Plan({ A, B, Cr }, 1, 25, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.pins = { { spell = 2, from = 1, to = 10 } }; return t end)())
+  eq(pinned.steps[1].recipe.spellID, 2, "custom: the swapped recipe is used for its points"); eq(pinned.steps[1].to, 10, "custom: only for those points")
+  eq(pinned.steps[1].pinned, true, "custom: the step is marked as the player's"); eq(pinned.steps[2].recipe.spellID, 1, "custom: the planner fills the rest")
+  eq(pinned.steps[2].pinned, nil, "custom: a filled step is not marked"); eq(pinned.reached, 25, "custom: still reaches the target")
+  local left = PL.Plan({ A, B, Cr }, 1, 25, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.out = { [1] = true }; return t end)())
+  for _, st in ipairs(left.steps) do if st.recipe.spellID == 1 then eq(true, false, "custom: a left-out recipe is never planned") end end
+  eq(left.steps[1].recipe.spellID, 2, "custom: the next best takes a left-out recipe's points")
+  local greyPin = PL.Plan({ A, B, Cr }, 15, 25, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.pins = { { spell = 1, from = 15, to = 25 } }; return t end)())
+  eq(greyPin.steps[1].to, 20, "custom: a swap stops where its recipe turns grey"); eq(greyPin.reached, 25, "custom: then the planner goes on")
+  local opt = PL.Options({ A, B, Cr }, 1, 10, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.out = { [2] = true }; return t end)())
+  eq(#opt, 2, "options: recipes that give a point at the step's start (Later needs 15)")
+  eq(opt[1].recipe.spellID, 1, "options: cheapest a point first"); eq(opt[1].crafts, 9, "options: crafts for the step's points")
+  eq(opt[2].out, true, "options: a left-out recipe is listed, marked"); eq(opt[1].cost, 90, "options: crafts x materials")
+  local opt2 = PL.Options({ A, B, Cr }, 15, 25, opts)
+  local byId = {}
+  for _, o in ipairs(opt2) do byId[o.recipe.spellID] = o end
+  eq(byId[1].to, 20, "options: where a recipe turns grey"); eq(byId[3].cost, byId[3].crafts * 30 + 50, "options: learning counted when not known")
+  eq(PL.Options({ Cr }, 15, 25, opts, { [3] = true })[1].cost, byId[3].crafts * 30, "options: not paid again when an earlier step learns it")
   local unknownFee = PL.Plan({ Cr }, 15, 20, { cost = function() return 1 end, learn = function() return { kind = "trainer" } end })
   eq(unknownFee.steps[1].learn.kind, "trainer", "plan: a trainer recipe with an unknown fee is still planned")
   -- Objectives. At skill 20: O is orange (a point a craft), G is green (1 in 4) and sells for twice

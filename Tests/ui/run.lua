@@ -926,6 +926,46 @@ end)
 screen("professions-plan-fast", main, function()
   ns.PlanView.SetLimit(nil); ns.db.settings.planner.overtime = 0; ns.PlanView.SetObjective("fast"); ns.ProfessionsWindow.Refresh()
 end)
+-- The player's own plan: Swap tab with no step, a picked step's other recipes, a swap, leave out, reset.
+screen("professions-plan-swap-empty", main, function() ns.PlanView.SetObjective("cost"); ns.PlanView.SetSide("swap"); ns.ProfessionsWindow.Refresh() end)
+screen("professions-plan-swap", main, function()
+  local plan = ns.PlanView.Current()
+  local pick
+  for _, st in ipairs(plan.steps) do
+    if not pick and #ns.Planner.Options(plan.recipes, st.from, st.to, plan.opts) >= 2 then pick = st end
+  end
+  if not pick then problems[#problems + 1] = { screen = "professions-plan-swap", msg = "no step with two recipes to swap between" } end
+  ns.PlanView.Pick(pick); ns.ProfessionsWindow.Refresh()
+end)
+screen("professions-plan-swapped", main, function()
+  local plan = ns.PlanView.Current()
+  local st = ns.PlanView.Picked()
+  local other
+  for _, o in ipairs(ns.Planner.Options(plan.recipes, st.from, st.to, plan.opts)) do if o.recipe ~= st.recipe then other = o; break end end
+  ns.PlanView.Choose(other); ns.ProfessionsWindow.Refresh()
+  local now = ns.PlanView.Current()
+  local got = ns.PlanView.Picked()
+  if not (got and got.recipe == other.recipe and got.pinned and now.swaps == 1) then
+    problems[#problems + 1] = { screen = "professions-plan-swapped", msg = "the swap was not used for the step" } end
+  local saved = ns.ProfessionsWindow.Mine("Tailoring").custom
+  if not (saved and saved.pins[1] and saved.pins[1].spell == other.recipe.spellID) then
+    problems[#problems + 1] = { screen = "professions-plan-swapped", msg = "the swap is not saved on the character's profession" } end
+end)
+screen("professions-plan-left-out", main, function()
+  local st = ns.PlanView.Picked()
+  local spell = st.recipe.spellID
+  ns.PlanView.LeaveOut("Tailoring", spell); ns.ProfessionsWindow.Refresh()
+  for _, s2 in ipairs(ns.PlanView.Current().steps) do
+    if s2.recipe.spellID == spell then problems[#problems + 1] = { screen = "professions-plan-left-out", msg = "a left-out recipe is still planned" } end
+  end
+end)
+screen("professions-plan-reset", main, function()
+  ns.PlanView.Reset("Tailoring"); ns.ProfessionsWindow.Refresh()
+  local plan = ns.PlanView.Current()
+  if plan.swaps + plan.left ~= 0 or ns.ProfessionsWindow.Mine("Tailoring").custom then
+    problems[#problems + 1] = { screen = "professions-plan-reset", msg = "reset kept changes" } end
+  ns.PlanView.Pick(nil); ns.PlanView.SetSide("cost")
+end)
 screen("professions-plan-not-learned", main, function() ns.ProfessionsWindow.Page("Alchemy") end)
 screen("professions-not-learned", main, function() ns.ProfessionsWindow.Plan(false) end)
 
