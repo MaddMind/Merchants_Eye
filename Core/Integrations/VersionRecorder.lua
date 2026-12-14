@@ -141,6 +141,11 @@ function VR.Signature(a, total)
   return table.concat(parts, ",")
 end
 
+-- Tells Merchant's Hand's scan line (when Hand is loaded) how reading the list went.
+local function told(outcome)
+  if ns.Scan and ns.Scan.Read then pcall(ns.Scan.Read, outcome) end
+end
+
 function VR.Replicate()
   local a, s = AH(), store()
   if not (a and s and a.GetNumReplicateItems and a.GetReplicateItemInfo and a.GetReplicateItemLink) then return end
@@ -150,7 +155,8 @@ function VR.Replicate()
   -- The same list as last time (a refused request leaves it in place): keep its own time.
   local sig = total > 0 and VR.Signature(a, total) or nil
   local last = ns.db and ns.db.scan
-  if sig and last and last.sig == sig then return end
+  if not sig then return told("none") end
+  if last and last.sig == sig then return told("same") end
   readGen = readGen + 1 -- a newer list: an older one still finishing stops (a refused re-scan does not)
   local me = UnitName and UnitName("player")
   local low = {} -- "id:suffix" -> { id, suffix, each, name }
@@ -234,6 +240,7 @@ function VR.Finish(myRead, s, total, items, cheap, low, sig)
         if total > 0 and ns.db then
           ns.db.scan = { at = now, rows = total, items = items, sig = sig }
           if ns.Market then ns.Market.Invalidate() end
+          told("new")
         end
       end
       phase = phase + 1

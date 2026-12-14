@@ -579,6 +579,8 @@ local function hasItems()
   local groups = plan()
   return #groups > 0
 end
+-- True when something is on the list (the main window skips an empty list's tab on opening).
+function LW.HasItems() return hasItems() end
 
 local function refresh()
   if not frame then return end

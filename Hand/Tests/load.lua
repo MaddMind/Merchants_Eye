@@ -991,11 +991,31 @@ do
   now = now + 4
   ns.Window.DrawScan()
   check(replicated == 1 and mf.scan.text:find("Scanning the auction house... 4s", 1, true), "scan shown with its time: " .. tostring(mf.scan.text))
+  -- the server is busy with the scan and drops another addon's search: not a refusal
+  fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+  ns.Window.DrawScan()
+  check(not mf.scan.text:find("refused", 1, true) and mf.scan.text:find("Scanning", 1, true), "a dropped search during a scan is not called a refusal: " .. tostring(mf.scan.text))
   fire("REPLICATE_ITEM_LIST_UPDATE")
-  check(mf.scan.text == "", "and cleared when it finishes")
+  check(mf.scan.text:find("reading the prices", 1, true), "the list arrived: Eye reads it: " .. tostring(mf.scan.text))
+  fire("REPLICATE_ITEM_LIST_UPDATE") -- more item data loading: still the same scan
+  check(ns.Scan.Running() == nil and ns.Scan.Reading(), "later updates do not restart it")
+  ns.Scan.Read("new")
+  check(mf.scan.text == "" or mf.scan.text:find("Last scan", 1, true), "and cleared once read: " .. tostring(mf.scan.text))
+  -- the old list came back unchanged: the server refused it after all
+  C_AuctionHouse.ReplicateItems()
+  fire("REPLICATE_ITEM_LIST_UPDATE")
+  ns.Scan.Read("same")
+  check(mf.scan.text:find("refused", 1, true), "an unchanged list is a refusal: " .. tostring(mf.scan.text))
+  now = now + ns.Scan.REFUSED_SHOWN + 1
   C_AuctionHouse.ReplicateItems()
   now = now + ns.Scan.LIMIT + 1
-  check(ns.Scan.Running() == nil, "a scan that never finishes is forgotten")
+  check(ns.Scan.Running() == nil and not ns.Scan.Refused(), "a scan that never arrives is forgotten")
+  -- one that never arrives after the server dropped a request was refused
+  C_AuctionHouse.ReplicateItems()
+  fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+  now = now + ns.Scan.LIMIT + 1
+  check(ns.Scan.Running() == nil and ns.Scan.Refused(), "a dropped scan that never arrives is called refused")
+  now = now + ns.Scan.REFUSED_SHOWN + 1
   -- asked for within 15 minutes of the last scan: the server will refuse it, and Hand says so
   local savedScan = ns.db.scan
   ns.db.scan = { at = time() - 240, rows = 1, items = {} }

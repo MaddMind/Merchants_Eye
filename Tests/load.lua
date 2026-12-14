@@ -877,6 +877,16 @@ local lwf = _G.MerchantsEyeList
 check(lwf.MerchantsEyeEmbedded and lwf.shown and ns.ListWindow.IsShown(), "shopping tab embeds the list")
 MWn.Hide()
 check(not main.shown and not lwf.shown, "closing the main window hides its tab")
+-- Opening with no tab asked for: the Ledger comes first, and an empty shopping list (a blank
+-- page) is skipped even when it was the last tab used.
+local realHas = ns.ListWindow.HasItems
+ns.ListWindow.HasItems = function() return false end
+check(MWn.DefaultTab() == "ledger", "an empty list's tab is not opened by default: " .. tostring(MWn.DefaultTab()))
+ns.ListWindow.HasItems = realHas
+check(MWn.DefaultTab() == "shopping", "a list with items reopens on its tab")
+MWn.Open("restock"); MWn.Hide()
+check(MWn.DefaultTab() == "restock", "otherwise the last tab used")
+ns.db.settings.appearance.mainTab = "shopping"
 ns.DetailPanel.AddToList()
 fire("AUCTION_HOUSE_SHOW")
 check(lwf.shown and not lwf.MerchantsEyeEmbedded and not main.shown and MWn.ListIsAlone(), "list opens as its own window with the AH")
