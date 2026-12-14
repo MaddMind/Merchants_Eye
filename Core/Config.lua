@@ -28,7 +28,12 @@ Config.DEFAULTS = {
   },
   -- Skill-up planner (Eye/Professions/Planner.lua): objective "cost" | "fast" | "balanced" | "net",
   -- limit = most gold to spend up front in copper (0 = none), overtime = Working Overtime rank 0-5.
-  planner = { objective = "cost", limit = 0, overtime = 0 },
+  -- panel: a Skill-up plan tab on the recipe panel beside the game's profession window.
+  -- hideGameWindow: a profession opened from Eye's Professions tab keeps the game's window out of
+  -- sight (it stays open, so Craft works).
+  -- replaceWindow: opening a profession any way shows Eye's Professions page instead of the game's
+  -- window (which stays open, hidden). Off unless chosen.
+  planner = { objective = "cost", limit = 0, overtime = 0, panel = true, hideGameWindow = true, replaceWindow = false },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true, openWithAH = true },
   appearance = { theme = "lantern", opacity = 1, panelWidth = 340, panelCollapsed = false, panelOffset = 0 },
   tooltip = {

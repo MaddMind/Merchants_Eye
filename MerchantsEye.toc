@@ -75,6 +75,8 @@ Core\Integrations\TSMStandIn.lua
 Eye\Crafting\RecipeColumn.lua
 Core\UI\Widgets.lua
 Core\UI\Chart.lua
+Eye\Professions\Craft.lua
+Eye\Professions\PlanPanel.lua
 Eye\Crafting\DetailPanel.lua
 Eye\Shopping\ListWindow.lua
 Eye\Tooltip\Tooltip.lua

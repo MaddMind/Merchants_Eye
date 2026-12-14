@@ -49,6 +49,8 @@ local function stepName(st)
   return rgb(c, r.name or (r.itemID and ns.Items.Label(r.itemID)) or ("Recipe " .. r.spellID))
 end
 
+PV.StepName, PV.LearnText = stepName, learnText
+
 local COLUMNS = {
   { key = "skill", label = "Skill", width = 54, tip = "The skill points this step covers.", text = function(st) return st.from .. "-" .. st.to end, sort = function(st) return st.from end },
   { key = "name", label = "Recipe", width = 100, fit = true, text = stepName, sort = function(st) return st.from end },
@@ -145,13 +147,22 @@ local function drawSide(plan, ctx)
   d.sum:Set(sideRows(plan, ctx), 10, -10)
 end
 
-function PV.Draw(prof, ctx, mine)
-  if not view then return end
-  if prof ~= state.prof then state.prof, state.target = prof, nil end
+-- The plan with the saved settings (objective, spending limit, Working Overtime) and the target
+-- typed on this profession's page, if any: what the Professions tab and the panel beside the game's
+-- profession window both show. Returns plan, why-not, objective, limit.
+function PV.PlanFor(prof, ctx, mine)
   local cfg = settings()
   local objective = PV.Objective()
   local limit = (cfg.limit or 0) > 0 and cfg.limit or nil
-  local plan, why = PV.Compute(prof, ctx, mine, state.target, objective, limit, ns.ProfessionInfo.OvertimeBonus(cfg.overtime))
+  local target = state.prof == prof and state.target or nil
+  local plan, why = PV.Compute(prof, ctx, mine, target, objective, limit, ns.ProfessionInfo.OvertimeBonus(cfg.overtime))
+  return plan, why, objective, limit
+end
+
+function PV.Draw(prof, ctx, mine)
+  if not view then return end
+  if prof ~= state.prof then state.prof, state.target = prof, nil end
+  local plan, why, objective, limit = PV.PlanFor(prof, ctx, mine)
   state.plan = plan
   if not view.target:HasFocus() then view.target:SetText(plan and tostring(plan.target) or "") end
   if not view.limit:HasFocus() then view.limit:SetText(limit and tostring(math.floor(limit / 10000 + 0.5)) or "") end
@@ -198,8 +209,8 @@ function PV.Current() return state.plan end
 function PV.SetSide(k) state.side = k or "cost" end
 
 -- Every step onto the shopping list, each recipe with its craft count.
-function PV.AddAll()
-  local plan = state.plan
+function PV.AddAll(plan, status)
+  plan = plan or state.plan
   if not plan then return 0 end
   local n = 0
   for _, st in ipairs(plan.steps) do
@@ -207,7 +218,8 @@ function PV.AddAll()
     local _, crafts = ns.ListWindow.AddRecipe({ recipeID = r.spellID, outputID = r.itemID, crafts = st.crafts, reagents = r.reagents })
     if crafts > 0 then n = n + 1 end
   end
-  view.status:SetText(n .. (n == 1 and " recipe" or " recipes") .. " added to \"" .. ns.Lists.DEFAULT .. "\"")
+  local fs = status or (view and view.status)
+  if fs then fs:SetText(n .. (n == 1 and " recipe" or " recipes") .. " added to \"" .. ns.Lists.DEFAULT .. "\"") end
   return n
 end
 

@@ -65,6 +65,7 @@ local function openProfession()
   if not p then return nil end
   return p.name, info.skillLevel, info.maxSkillLevel
 end
+PR.OpenProfession = openProfession
 
 -- Reads the open profession window. Returns how many recipes it listed.
 function PR.RecordWindow()

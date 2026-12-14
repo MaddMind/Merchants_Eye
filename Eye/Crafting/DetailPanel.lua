@@ -77,6 +77,32 @@ end
 
 local HEADER, RECIPE = 46, 40 -- the title bar and the recipe line under it (px)
 
+-- The panel's two panes, as its top-edge tabs name them.
+Panel.PANES = { { "recipe", "Recipe", "Interface\\Icons\\INV_Scroll_03" }, { "plan", "Skill-up plan", "Interface\\Icons\\INV_Misc_Note_01" } }
+-- Whether the plan pane can show: the planner's module and its setting on.
+function Panel.PlanOn()
+  local p = S().planner
+  return ns.PlanPanel ~= nil and ns.Modules.IsOn("professions") and not (type(p) == "table" and p.panel == false)
+end
+function Panel.Pane()
+  if not Panel.PlanOn() then return "recipe" end
+  return S().appearance.panelPane == "plan" and "plan" or "recipe"
+end
+-- Shows a pane ("recipe" or "plan"); the choice is kept for the next time the window opens.
+function Panel.SetPane(k)
+  S().appearance.panelPane = k == "plan" and "plan" or "recipe"
+  Panel.Refresh()
+end
+local function showPane()
+  local pane = Panel.Pane()
+  local on = Panel.PlanOn()
+  for k, b in pairs(frame.paneTabs) do b:SetShown(on); b:SetSelected(k == pane) end
+  for _, part in ipairs(frame.recipeParts) do part:SetShown(pane == "recipe") end
+  if frame.plan then frame.plan:SetShown(pane == "plan") end
+  frame.subtitle:SetText(pane == "plan" and "SKILL-UP PLAN" or "RECIPE DETAILS")
+  return pane
+end
+
 local function build()
   if frame then return end
   frame = W.Panel("MerchantsEyePanel", ProfessionsFrame)
@@ -92,7 +118,7 @@ local function build()
     onClose = function() Panel.SetCollapsed(true) end, onSettings = function() ns.SettingsPanel.Open() end })
   h.title:SetPoint("RIGHT", h.right, "LEFT", -6, 0)
   h.subtitle:SetText("RECIPE DETAILS")
-  frame.banner, frame.brand, frame.collapse = h.banner, h.title, h.close
+  frame.banner, frame.brand, frame.collapse, frame.subtitle = h.banner, h.title, h.close, h.subtitle
 
   -- The recipe: its result's icon, name in its quality colour, and where the prices come from.
   frame.icon = frame:CreateTexture(nil, "ARTWORK")
@@ -181,6 +207,21 @@ local function build()
   rows.ahTotal = W.ValueRow(frame.shopBox)
   rows.vendorTotal = W.ValueRow(frame.shopBox)
   rows.cash = W.ValueRow(frame.shopBox)
+
+  -- What the panel shows: the picked recipe's details, or the skill-up plan (Eye/Professions/
+  -- PlanPanel.lua). Real tabs on its top edge, as Eye's windows have; the plan's tab only while the
+  -- planner is on (Settings > Skill-up planner).
+  frame.recipeParts = { frame.icon, frame.title, frame.sub, frame.scroll, frame.buttons, frame.credit }
+  frame.paneTabs = {}
+  local x = 14
+  for _, d in ipairs(Panel.PANES) do
+    local b = W.Tab(frame, d[2], 90, function() Panel.SetPane(d[1]) end, nil, d[3])
+    b:SetWidth(math.max(90, math.ceil((b.label:GetStringWidth() or 0) + 16 + 5 + 22)))
+    b:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", x, -3)
+    x = x + b:GetWidth() + 2
+    frame.paneTabs[d[1]] = b
+  end
+  if ns.PlanPanel then frame.plan = ns.PlanPanel.Build(frame, HEADER) end
 
   -- Collapsed tab: a narrow button on the profession window's edge to bring the panel back.
   tab = W.Button(ProfessionsFrame, "<", 22, function() Panel.SetCollapsed(false) end)
@@ -279,6 +320,11 @@ end
 
 function Panel.Refresh()
   if not frame or not frame:IsShown() then return end
+  if showPane() == "plan" then
+    local ok, err = pcall(ns.PlanPanel.Refresh)
+    if not ok then ns.Diagnostics.Record("plan panel", err) end
+    return
+  end
   local recipeID = state.recipeID
   local now = time()
   if not recipeID then

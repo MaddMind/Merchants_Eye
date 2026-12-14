@@ -7,6 +7,7 @@
 -- Opened by /meye professions and the main window's Professions tab.
 local _, ns = ...
 local W = ns.Widgets
+local On = ns.Modules.On("professions")
 local PW = {}
 ns.ProfessionsWindow = PW
 
@@ -35,6 +36,7 @@ local function sameMarket(_, c)
 end
 
 local function myProf(prof) return ns.Skills.Get(ns.db.profs, me(), prof) end
+PW.Mine = myProf
 
 -- The pricing and learning context for the profession views.
 local function context(prof)
@@ -70,6 +72,8 @@ local function context(prof)
     end,
   }
 end
+
+PW.Context = context
 
 -- Map pins: the same opt-in pin as the Vendor Flips tab; nothing points the way unless clicked.
 local function canPin() return ns.FlipsWindow and ns.FlipsWindow.CanPin and ns.FlipsWindow.CanPin() end
@@ -264,6 +268,7 @@ local function drawDetail()
   for _, r in ipairs(d.rows) do r:Hide() end
   d.add:SetShown(row ~= nil and #(row and row.recipe.reagents or {}) > 0)
   d.pin:Hide()
+  PW.DrawCraft()
   frame.prof.overview:SetShown(row == nil)
   if not row then
     d.icon:SetTexture(nil); d.name:SetText(""); d.colours:SetText(""); d.status:SetText("")
@@ -361,7 +366,7 @@ local function drawProfession()
 
   p.mode:SetText(planning and "Recipe list" or "Skill-up plan")
   p.list:SetShown(not planning); p.detailBox:SetShown(not planning); p.search:SetShown(not planning); p.plan:SetShown(planning)
-  if planning then return ns.PlanView.Draw(page, frame.ctx, mine) end
+  if planning then PW.DrawCraft(); return ns.PlanView.Draw(page, frame.ctx, mine) end
 
   local rows = ns.ProfessionView.Rows(recipes, frame.ctx)
   local have = {} -- one count per material for this redraw
@@ -416,6 +421,11 @@ local function buildProfession(parent)
 
   p.mode = W.Button(p, "Skill-up plan", 100, function() PW.Plan(not planning) end)
   p.mode:SetPoint("RIGHT", p.search, "LEFT", -10, 0)
+  -- while the game's profession window is open out of sight: bring it back
+  p.reveal = W.Button(p, "Show game window", 120, function() ns.Craft.Reveal(); PW.DrawCraft() end)
+  p.reveal:SetPoint("RIGHT", p.mode, "LEFT", -8, 0)
+  W.Tip(p.reveal, "Show game window", "The game's profession window is open behind Eye, out of sight, so Craft works. This shows it again.")
+  p.reveal:Hide()
   p.sub:SetPoint("RIGHT", p.mode, "LEFT", -10, 0)
   p.plan = ns.PlanView.Build(p, 40, DETAIL_W, function() PW.Refresh() end)
   p.plan:Hide()
@@ -438,10 +448,30 @@ local function buildProfession(parent)
   d.add:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 10, 10)
   d.pin = W.Button(db, "Map pin", 80, function(self) pin(self.place, self.place and self.place.name) end)
   d.pin:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", -10, 10)
-  p.overview = W.Overview(db, 12, 2, 5)
-  d.status = W.Text(db, "GameFontHighlightSmall"); d.status:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 36)
+  p.overview = W.Overview(db, 40, 2, 5)
+  -- Craft / Craft N (the profession's window open), or Open <profession> (Eye/Professions/Craft.lua)
+  d.craft = ns.Craft.Bar(db, { from = "tab" })
+  d.craft:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  d.status = W.Text(db, "GameFontHighlightSmall"); d.status:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 66)
   d.status:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   return p
+end
+
+-- The craft buttons under the detail: for the picked recipe, or only Open <profession> with none
+-- picked. Hidden for a profession this character doesn't have.
+function PW.DrawCraft()
+  if not frame then return end
+  local d, row = frame.detail, sel
+  local bar = d.craft
+  local hidden = ns.Craft.Concealed()
+  frame.prof.reveal:SetShown(hidden)
+  frame.prof.sub:SetPoint("RIGHT", hidden and frame.prof.reveal or frame.prof.mode, "LEFT", -10, 0)
+  bar:ClearAllPoints()
+  bar:SetPoint("BOTTOMLEFT", frame.prof.detailBox, "BOTTOMLEFT", 10, row and 38 or 10)
+  bar:SetPoint("RIGHT", frame.prof.detailBox, "RIGHT", -10, 0)
+  if page == "overview" or not myProf(page) or (row and row.learn and row.learn.kind == "spec") then bar:Hide(); return end
+  local r = row and row.recipe
+  bar:Set(page, r and r.spellID, r and r.reagents)
 end
 
 -- Puts the picked recipe's materials for one craft on the shopping list.
@@ -513,6 +543,8 @@ local function build()
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
   frame:SetScript("OnShow", function() PW.Refresh() end)
+  -- a profession window opened from here out of sight closes with the tab
+  frame:SetScript("OnHide", function() ns.Craft.LeftTab() end)
 end
 
 local function footer()
@@ -531,6 +563,13 @@ function PW.Show()
 end
 function PW.Hide() if frame then frame:Hide() end end
 function PW.IsShown() return frame ~= nil and frame:IsShown() end
+function PW._detail() return frame and frame.detail end
+function PW._prof() return frame and frame.prof end
+function PW.IsVisible() return frame ~= nil and frame:IsVisible() end
 function PW.Toggle() if PW.IsShown() then PW.Hide() else PW.Show() end end
+
+-- The craft buttons follow the game's profession window and your bags.
+local function craftChanged() if PW.IsVisible() and page ~= "overview" then pcall(PW.DrawCraft) end end
+for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED" }) do On(e, craftChanged) end
 
 return PW
