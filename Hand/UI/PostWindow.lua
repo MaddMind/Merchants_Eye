@@ -316,7 +316,7 @@ local function build(parent)
   if f.totals.SetWordWrap then f.totals:SetWordWrap(true) end
   local tipHit = CreateFrame("Frame", nil, top)
   tipHit:SetPoint("TOPLEFT", f.totals, "TOPLEFT", 0, 2); tipHit:SetPoint("BOTTOMRIGHT", f.totals, "BOTTOMRIGHT", 0, -2)
-  CW.Tip(tipHit, "Your place in line", "The cheapest listing sells first. At the same price the newest one does, so a new post at the lowest price goes to the front; only cheaper stock is ahead of it. Others at your price are competition: anyone posting after you at it sells first. Players report this for stackable goods; Merchant's Eye assumes gear works the same.")
+  CW.Tip(tipHit, "Your place in line", "The cheapest listing sells first. At the same price the newest one does, so a new post at the lowest price goes to the front; only cheaper stock is ahead of it. Others at your price are competition: anyone posting after you at it sells first. Players report this for stackable goods, and a new gear post at the lowest price has been seen at the top of the list too. Gear buyers can still pick any listing (/meye tieorder shows the order your auction house lists gear in).")
   f.post = button(top, "Post", 126, function() Win.Post() end)
   f.post:SetHeight(30); f.post:SetPoint("BOTTOMRIGHT", -10, 10)
 

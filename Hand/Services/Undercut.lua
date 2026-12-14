@@ -41,6 +41,30 @@ function U.Newer(same, atPost)
   return math.max(0, same - atPost)
 end
 
+-- In what order the auction house lists gear auctions at the same price, from one item search in
+-- the server's order: list = { {auctionID, unit} }. Auction IDs rise as auctions are posted, so
+-- falling IDs within a price mean newest first. Returns { newest, oldest, mixed } counts of the
+-- price groups with two or more auctions (all 0 when none are tied).
+function U.TieOrder(list)
+  local out, groups, order = { newest = 0, oldest = 0, mixed = 0 }, {}, {}
+  for _, l in ipairs(list or {}) do
+    if l.unit and l.auctionID then
+      if not groups[l.unit] then groups[l.unit] = {}; order[#order + 1] = l.unit end
+      local g = groups[l.unit]; g[#g + 1] = l.auctionID
+    end
+  end
+  for _, p in ipairs(order) do
+    local g = groups[p]
+    if #g > 1 then
+      local up, down = 0, 0
+      for i = 2, #g do if g[i] > g[i - 1] then up = up + 1 elseif g[i] < g[i - 1] then down = down + 1 end end
+      local k = (down > 0 and up == 0) and "newest" or (up > 0 and down == 0) and "oldest" or "mixed"
+      out[k] = out[k] + 1
+    end
+  end
+  return out
+end
+
 -- "40 under you" / "40+ under you" (partial = the auction house sent only part of the list).
 function U.BelowText(b)
   if not b or b.units == 0 then return nil end

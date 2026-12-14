@@ -276,6 +276,11 @@ eq(U.Newer(9, 6), 3, "three posted after yours at your price"); eq(U.Newer(4, 6)
 eq(U.Newer(9, nil), nil, "newer unknown without the count at posting")
 eq(U.DaysText({ units = 0, newer = 4, perDay = 2, days = 2 }), "~2 days at 2.0/day", "newer ones count toward what sells first")
 eq(U.DaysText({ units = 0, newer = 0 }), nil, "nothing ahead: no text")
+local to = U.TieOrder({ { auctionID = 9, unit = 100 }, { auctionID = 7, unit = 100 }, { auctionID = 3, unit = 100 },
+  { auctionID = 4, unit = 120 }, { auctionID = 8, unit = 120 }, { auctionID = 5, unit = 130 },
+  { auctionID = 6, unit = 140 }, { auctionID = 2, unit = 140 }, { auctionID = 10, unit = 140 } })
+eq(to.newest, 1, "tie order: falling IDs at a price = newest first"); eq(to.oldest, 1, "tie order: rising = oldest first")
+eq(to.mixed, 1, "tie order: both = mixed"); eq(U.TieOrder(nil).newest, 0, "tie order: nothing seen")
 eq(U.Below(nil, 100), nil, "not checked"); eq(U.Below({}, nil), nil, "bid only")
 eq(U.Below({ { price = 50 } }, 100).units, 1, "quantity defaults to one")
 eq(U.BelowText(bl), "8 under you", "below text"); eq(U.BelowText({ units = 8, partial = true }), "8+ under you", "partial list")

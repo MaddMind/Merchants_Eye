@@ -420,7 +420,7 @@ local function build(parent)
     { "Buyout", "The whole auction at your price, before the AH cut." },
     { "Lowest other", "The cheapest one someone else lists, at the last check." },
     { "Under your price", "How many others list for less than you: they sell first." },
-    { "At your price", "Others listing at exactly your price. At the same price the newest listing sells first, so \"newer\" ones (posted after yours) sell before it; older ones wait behind it. Newer is at least this many, counted from what was listed when Merchant's Hand posted yours. Players report this order for stackable goods; Merchant's Eye assumes gear works the same." },
+    { "At your price", "Others listing at exactly your price. At the same price the newest listing sells first, so \"newer\" ones (posted after yours) sell before it; older ones wait behind it. Newer is at least this many, counted from what was listed when Merchant's Hand posted yours. Players report this order for stackable goods, and gear has been seen listed newest first too (/meye tieorder shows what your auction house does)." },
     { "Sells through in", "How long the market takes to buy what sells before yours (the cheaper ones and any newer at your price), at its usual pace. An estimate." },
     { "Time left", "Until the auction ends and comes back in the mail (its deposit is lost then)." },
   }

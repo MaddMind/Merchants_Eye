@@ -137,6 +137,8 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     local qty = arg and tonumber(arg:match("%s[xX]?(%d+)%s*$")) or 1
     if arg and not id then ns.Print("item not found: shift-click it in, or use its item ID")
     else for _, l in ipairs(ns.Deposit.Report(id, qty)) do ns.Print(l) end end
+  elseif msg == "tieorder" or msg == "ties" then
+    ns.Print(ns.Browse and ns.Browse.TieReport and ns.Browse.TieReport() or "Merchant's Hand is off")
   elseif msg == "open" or msg == "window" or msg == "show" then
     ns.MainWindow.Toggle()
   elseif msg == "list" or msg == "shopping" then
@@ -232,6 +234,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye deposits [item] [qty]  |  /meye pace on|off  |  /meye disenchant auto|always  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye deposits [item] [qty]  |  /meye tieorder  |  /meye pace on|off  |  /meye disenchant auto|always  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end
