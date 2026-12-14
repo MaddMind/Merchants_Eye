@@ -16,8 +16,10 @@ function Poster.Busy() return Poster.pending ~= nil end
 -- out in one place for the Sell tab, posting and cancelling: see Core/Deposit.lua.
 function Poster.Deposit(row, duration, qty) return (ns.Deposit.Quote(row, duration, qty)) end
 
--- Deposits paid for what Hand posted, so cancelling one can say what deposit it loses:
--- ns.hand.deposits["itemID:unitPrice"] = { each = deposit per unit, duration, at }.
+-- Deposits paid for what Hand posted, so cancelling one can say what deposit it loses, and how
+-- many units other sellers listed at that price when it went up (so My Auctions can tell the ones
+-- posted after it, which sell first: Undercut.Newer):
+-- ns.hand.deposits["itemID:unitPrice"] = { each = deposit per unit, duration, at, others }.
 local KEEP = 2 * 86400 -- the longest an auction lasts (24h) plus a day
 local function deposits()
   if type(ns.hand) ~= "table" then return nil end
@@ -27,10 +29,10 @@ end
 
 function Poster.Remember(p)
   local db = deposits()
-  if not (db and p and p.deposit and p.qty and p.qty > 0) then return end
+  if not (db and p and (p.deposit or p.others) and p.qty and p.qty > 0) then return end
   local now = time and time() or 0
   for k, v in pairs(db) do if (v.at or 0) < now - KEEP then db[k] = nil end end
-  db[p.id .. ":" .. p.unitPrice] = { each = p.deposit / p.qty, duration = p.duration, at = now }
+  db[p.id .. ":" .. p.unitPrice] = { each = p.deposit and p.deposit / p.qty, duration = p.duration, at = now, others = p.others }
 end
 
 function Poster.Remembered(id, unitPrice)
@@ -46,7 +48,7 @@ function Poster.RememberedFor(id)
   local best
   local prefix = id .. ":"
   for k, v in pairs(db) do
-    if k:sub(1, #prefix) == prefix and (not best or (v.at or 0) > (best.at or 0)) then best = v end
+    if k:sub(1, #prefix) == prefix and v.each and (not best or (v.at or 0) > (best.at or 0)) then best = v end
   end
   return best
 end
@@ -83,8 +85,9 @@ local function waitForAnswer(p)
   end)
 end
 
--- row: a Bags row. Returns true, or false and why.
-function Poster.Post(row, qty, unitPrice, duration)
+-- row: a Bags row; others: other sellers' units listed at unitPrice right now (Pricing.Queue's
+-- same), or nil when not known. Returns true, or false and why.
+function Poster.Post(row, qty, unitPrice, duration, others)
   local AH = C_AuctionHouse
   if not ns.Search.IsOpen() then return false, "Open the auction house first" end
   if Poster.pending then return false, "Wait for the last post to go through" end
@@ -102,7 +105,7 @@ function Poster.Post(row, qty, unitPrice, duration)
   local deposit = Poster.Deposit(row, duration, qty)
   if deposit and GetMoney and deposit > GetMoney() then return false, "Not enough gold for the deposit" end
   local p = { id = row.id, qty = qty, unitPrice = unitPrice, duration = duration, loc = loc, deposit = deposit, item = row.item,
-    row = row, name = row.name, moneyBefore = GetMoney and GetMoney() or nil }
+    row = row, name = row.name, moneyBefore = GetMoney and GetMoney() or nil, others = others }
   Poster.pending = p
   if row.item then
     AH.PostItem(loc, duration, qty, nil, unitPrice) -- buyout only, no bid

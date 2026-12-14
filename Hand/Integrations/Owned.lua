@@ -30,8 +30,10 @@ function Owned.Lowest(row)
 end
 
 -- What other sellers list under a row's price, from its latest price check (the live search, so
--- fresher than a full scan): { units, cost, cheapest, partial, perDay, days }, or nil when not
--- checked. days = units / sales a day, when Eye knows the sales pace.
+-- fresher than a full scan): { units, cost, cheapest, same, newer, partial, perDay, days }, or nil
+-- when not checked. same: others at your price; newer: how many of those were posted after yours
+-- (they sell first: Undercut.Newer), when Hand posted it. days = (units + newer) / sales a day,
+-- when Eye knows the sales pace.
 function Owned.Below(row)
   if not row or row.sold or not row.unit then return nil end
   local list, partial = {}, nil
@@ -50,9 +52,12 @@ function Owned.Below(row)
   local b = ns.Undercut.Below(list, row.unit)
   if b then
     b.partial = partial
-    -- Against the day's sales (Eye): how long the cheaper stock takes to sell through.
+    if partial then b.same = nil end -- the list may go on: the count at your price is not known
+    local posted = ns.Poster and ns.Poster.Remembered and ns.Poster.Remembered(row.id, row.unit)
+    b.newer = ns.Undercut.Newer(b.same, posted and posted.others)
+    -- Against the day's sales (Eye): how long what sells before yours takes to sell through.
     local perDay = ns.Eye and ns.Eye.SoldPerDay and ns.Eye.SoldPerDay(row.id)
-    if perDay and perDay > 0 then b.perDay, b.days = perDay, b.units / perDay end
+    if perDay and perDay > 0 then b.perDay, b.days = perDay, (b.units + (b.newer or 0)) / perDay end
   end
   return b
 end

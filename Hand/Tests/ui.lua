@@ -422,7 +422,7 @@ for _, r in ipairs(arows) do
   if r.commodity and r.status and r.status.state == "undercut" then
     ns.AuctionsPanel.Select(r)
     local vals = _G.MerchantsHandAuctions.detail.values
-    local under, days = vals[5]:GetText(), vals[6]:GetText()
+    local under, days = vals[5]:GetText(), vals[7]:GetText() -- 6: at your price
     if not (under and under:find("12", 1, true)) then problems[#problems + 1] = "under your price: " .. tostring(under) end
     if days ~= "under a day at 13/day" then problems[#problems + 1] = "sells through in: " .. tostring(days) end
     check("auctions-undercut-stock", main)
