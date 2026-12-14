@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: the shopping list (and the main window) stayed above every other window. All windows
+  now share one layer: the one you last opened, clicked or moved is on top, and clicking another
+  brings that one up. Only questions waiting for an answer sit above.
 - Fixed: two open windows (the crafting window and Hand's auction window, for one) could draw
   through each other, their lists and buttons mixed together. Every Eye and Hand window is now
   made the same one way: the one you open or click comes fully on top.

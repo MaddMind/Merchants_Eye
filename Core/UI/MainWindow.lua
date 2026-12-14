@@ -64,7 +64,7 @@ end
 local function build()
   if host then return end
   -- (the tabs above the window stay on screen too: clampInsets)
-  host = W.Window("MerchantsEyeMain", { width = WIDTH, height = HEIGHT, strata = "DIALOG", point = false,
+  host = W.Window("MerchantsEyeMain", { width = WIDTH, height = HEIGHT, point = false,
     clampInsets = { 0, 0, 26, 0 }, onDragStop = function() savePoint() end })
   -- The header: our market-street banner across the top, the emblem in a soft glow, the title,
   -- and the market this character trades in (realm and faction).
@@ -110,7 +110,7 @@ local function embed(f)
   if f.close then f.close:Hide() end
   if f.title then f.title:SetText("") end
   f:SetMovable(false)
-  f:SetScript("OnDragStart", function() host:StartMoving() end)
+  f:SetScript("OnDragStart", function() W.Raise(host); host:StartMoving() end)
   f:SetScript("OnDragStop", function() host:StopMovingOrSizing(); savePoint() end)
   if UISpecialFrames then
     for i = #UISpecialFrames, 1, -1 do if UISpecialFrames[i] == f:GetName() then table.remove(UISpecialFrames, i) end end
@@ -209,13 +209,10 @@ function MW.ListAlone()
   local ok, err = pcall(original.shopping, ns.ListWindow)
   if not ok then ns.Diagnostics.Record("window", err) end
   f = _G.MerchantsEyeList
-  -- Both windows sit in the DIALOG strata, and the main window's tabs nest their boxes several
-  -- frames deep, so their frame levels climb past a list window of its own: lift the list well
-  -- above the whole main window, so none of a tab's boxes draws over it.
-  if f and f.SetFrameLevel then
-    local base = host and host.GetFrameLevel and host:GetFrameLevel() or 1
-    f:SetFrameLevel(math.min(base + 100, 9000))
-  end
+  -- On its own it is a window like any other (W.Window): it comes up as it opens, and after that
+  -- whichever window you click or move is on top. Never lift its level by hand: it then stayed
+  -- above every other window.
+  if f then W.Raise(f) end
   return f
 end
 function MW.ListIsAlone()

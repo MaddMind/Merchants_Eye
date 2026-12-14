@@ -795,14 +795,11 @@ screen("list-at-ah", "MerchantsEyeList", function()
     IsThrottledMessageSystemReady = function() return true end, GetNumCommoditySearchResults = function() return 0 end,
     HasFullCommoditySearchResults = function() return true end, GetQuoteDurationRemaining = function() return 0 end }
   M.FireEvent("AUCTION_HOUSE_SHOW")
-  -- On its own, the list sits above every box of the main window's tabs (the Professions tab's
-  -- plan nests its boxes deepest), so none of them draws over it.
-  local deepest = 0
-  local function walk(f) deepest = math.max(deepest, f:GetFrameLevel() or 0); for _, c in ipairs(f._children or {}) do if c.GetFrameLevel then walk(c) end end end
-  if _G.MerchantsEyeMain then walk(_G.MerchantsEyeMain) end
-  local lw = _G.MerchantsEyeList
-  if lw.MerchantsEyeEmbedded or (lw:GetFrameLevel() or 0) <= deepest then
-    problems[#problems + 1] = { screen = "list-at-ah", msg = "the list on its own is not above the main window: " .. tostring(lw:GetFrameLevel()) .. " vs " .. deepest }
+  -- On its own, the list is a window like the others: it came up as it opened (raised above the
+  -- main window, boxes and all), and no level lifted by hand keeps it above every other window.
+  local lw, mw = _G.MerchantsEyeList, _G.MerchantsEyeMain
+  if lw.MerchantsEyeEmbedded or not (lw._raisedAt and (not mw._raisedAt or lw._raisedAt > mw._raisedAt)) then
+    problems[#problems + 1] = { screen = "list-at-ah", msg = "the list on its own did not come up above the main window" }
   end
 end)
 -- Where the list and Hand meet: buying from the list (its popup, before and after the price
@@ -1118,7 +1115,10 @@ do
     local n = c.GetName and c:GetName()
     if n and (n:find("^MerchantsEye") or n:find("^MerchantsHand")) and c._kind == "Frame" and c.SetBackdrop and not docked[n] then
       if not c.eyeWindow then problems[#problems + 1] = { screen = "stacking", msg = n .. " is not made with W.Window" }
-      elseif not c:IsToplevel() then problems[#problems + 1] = { screen = "stacking", msg = n .. " is not toplevel" } end
+      elseif not c:IsToplevel() then problems[#problems + 1] = { screen = "stacking", msg = n .. " is not toplevel" }
+      elseif c:GetFrameStrata() ~= ns.Widgets.WINDOW_STRATA and c:GetFrameStrata() ~= ns.Widgets.DIALOG_STRATA then
+        problems[#problems + 1] = { screen = "stacking", msg = n .. " sits on its own layer: " .. c:GetFrameStrata() }
+      end
     end
   end
   -- the one opened last is on top: Hand's window over the crafting window, then back
@@ -1129,6 +1129,34 @@ do
       problems[#problems + 1] = { screen = "stacking", msg = "the window opened last was not raised above the other" }
     end
     hand:Hide(); craft:Hide()
+  end
+  -- every window shares one layer (only questions sit above), so none keeps itself on top
+  for _, n in ipairs({ "MerchantsEyeMain", "MerchantsEyeList", "MerchantsEyeCrafting", "MerchantsHandFrame", "MerchantsEyeLedger" }) do
+    local w = _G[n]
+    if w and w:GetFrameStrata() ~= ns.Widgets.WINDOW_STRATA then
+      problems[#problems + 1] = { screen = "stacking", msg = n .. " is on layer " .. w:GetFrameStrata() .. ", not the windows' layer" }
+    end
+  end
+  -- a window comes up when opened, clicked or dragged, never by refreshing itself: the shopping
+  -- list on its own and inside the main window (its Shopping tab)
+  local list = _G.MerchantsEyeList
+  if list and craft then
+    for _, inMain in ipairs({ false, true }) do
+      list:Hide(); craft:Hide(); MW.Hide()
+      if inMain then MW.Open("shopping") else ns.ListWindow.OpenAlone() end
+      local win = list:GetParent() == UIParent and list or _G.MerchantsEyeMain
+      local where = inMain and " (in the main window)" or ""
+      if inMain ~= (win == _G.MerchantsEyeMain) then problems[#problems + 1] = { screen = "stacking", msg = "shopping list not where expected" .. where } end
+      craft:Show()
+      local before = win._raisedAt
+      ns.ListWindow.Refresh(); M.Settle()
+      if win._raisedAt ~= before then problems[#problems + 1] = { screen = "stacking", msg = "the shopping list raised itself on a refresh" .. where } end
+      list:GetScript("OnDragStart")(list); list:GetScript("OnDragStop")(list)
+      if not (win._raisedAt and craft._raisedAt and win._raisedAt > craft._raisedAt) then
+        problems[#problems + 1] = { screen = "stacking", msg = "dragging the shopping list did not bring it on top" .. where }
+      end
+    end
+    list:Hide(); craft:Hide(); MW.Hide()
   end
 end
 
