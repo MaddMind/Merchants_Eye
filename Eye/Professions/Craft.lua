@@ -110,10 +110,31 @@ function Craft.ShouldHide(p)
   return p ~= nil and now() - p.at < 10 and settings().hideGameWindow ~= false
     and p.from == "tab" and ns.ProfessionsWindow ~= nil and ns.ProfessionsWindow.IsVisible()
 end
--- Eye as the crafting window (Settings > Skill-up planner, off until chosen): a profession
+-- Eye as the crafting window (asked once, the first time a profession window opens; Settings >
+-- Skill-up planner > Crafting window changes it): a profession
 -- opened any way (spellbook, action bar) opens Eye's Professions page for it, with the game's
 -- window open behind it, out of sight. "Show game window" on the page brings it back.
-function Craft.Replaces() return settings().replaceWindow == true and ns.ProfessionsWindow ~= nil end
+function Craft.Replaces() return settings().craftWindow == "eye" and ns.ProfessionsWindow ~= nil end
+
+-- The one-time question, as the auction house scans one asks (ns.Choice).
+Craft.ASK = "Merchant's Eye can be your crafting window: opening a profession shows its page in Eye,"
+  .. " with the skill-up plan and Craft buttons, while the game's window stays open out of sight."
+  .. "\n\nOr keep the game's window, with Eye's panel beside it."
+local dialog
+function Craft.Ask()
+  dialog = dialog or ns.Choice.New("MerchantsEyeCraftChoice", { title = "Crafting window", text = Craft.ASK, height = 206,
+    a = { "eye", "Use Merchant's Eye" }, b = { "game", "Keep the game's window" }, onPick = function(k) Craft.Choose(k) end })
+  dialog.Show()
+end
+function Craft.Asking() return dialog ~= nil and dialog.IsShown() end
+-- The answer: kept in settings; "eye" switches the open window over at once.
+function Craft.Choose(k)
+  settings().craftWindow = k == "eye" and "eye" or "game"
+  if dialog then dialog.Hide() end
+  ns.Print(k == "eye" and "professions open in Merchant's Eye (Settings to change)."
+    or "professions open in the game's window (Settings to change).")
+  if k == "eye" and Craft.Window() and not combat() then Craft.TakeOver() end
+end
 local function hide()
   wantHidden = true
   apply()
@@ -128,17 +149,22 @@ local function openEye()
   ns.ProfessionsWindow.Page(prof)
   return true
 end
+-- Hides the game's window and shows Eye's page for its profession.
+function Craft.TakeOver()
+  hide()
+  replacing = true
+  if not openEye() and C_Timer then C_Timer.After(0, function() if replacing then openEye() end end) end
+end
 local function onShow()
   local p = pending
   pending = nil
   if Craft.ShouldHide(p) then
     hide()
   elseif not p and Craft.Replaces() and not combat() then
-    hide()
-    replacing = true
-    if not openEye() and C_Timer then C_Timer.After(0, function() if replacing then openEye() end end) end
+    Craft.TakeOver()
   else
     Craft.Reveal()
+    if not p and settings().craftWindow == nil and ns.Choice then Craft.Ask() end
   end
 end
 -- Leaving the Professions tab (or closing Eye) closes a hidden profession window.
@@ -281,7 +307,7 @@ On("PLAYER_REGEN_ENABLED", function()
   Craft.Sync()
 end)
 On("TRADE_SKILL_SHOW", function() hookFrame(); onShow() end)
-On("TRADE_SKILL_CLOSE", function() replacing = false; Craft.Reveal() end)
+On("TRADE_SKILL_CLOSE", function() replacing = false; Craft.Reveal(); if dialog then dialog.Hide() end end)
 -- the window can name its profession only once its list arrives
 On("TRADE_SKILL_LIST_UPDATE", function() if replacing then openEye() end end)
 On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hookFrame() end end)

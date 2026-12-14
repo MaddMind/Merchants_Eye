@@ -164,8 +164,10 @@ local function entries()
     "A Skill-up plan tab on the recipe panel: the plan's steps while you craft, with Craft buttons. Off: the panel shows recipe details only")
   check("Open professions from Eye out of sight", PLN, "hideGameWindow",
     "Open <profession> in Eye's Professions tab opens the game's window hidden (crafting needs it open) and closes it when you leave the tab")
-  check("Use Eye as the crafting window", PLN, "replaceWindow",
-    "Opening a profession any way (spellbook, action bar) shows its page in Eye's Professions tab, with the plan and Craft buttons; the game's window stays open behind it, out of sight. \"Show game window\" on the page brings it back, and closing Eye closes it")
+  add({ kind = "cycle", label = "Crafting window", values = { "eye", "game" },
+    text = { eye = "Merchant's Eye", game = "The game's own" },
+    tip = "Merchant's Eye: opening a profession any way (spellbook, action bar) shows its page in Eye's Professions tab, with the plan and Craft buttons; the game's window stays open behind it, out of sight. \"Show game window\" on the page brings it back, and closing Eye closes it",
+    get = function() return PLN().craftWindow or "game" end, set = function(v) PLN().craftWindow = v end })
 
   section("Profit math", "How profit is worked out everywhere: recipes, flips and bag appraisal.")
   cycle("Count sales at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis",

@@ -17,10 +17,12 @@
   stay open for crafting), and leaving the tab closes it. Opening a profession any other way shows
   the window as usual. Settings > Skill-up planner > "Open professions from Eye out of sight" turns
   this off.
-- Eye as the crafting window (Settings > Skill-up planner > "Use Eye as the crafting window", off
-  for now): opening a profession any way (spellbook, action bar) shows its page in Eye's Professions
-  tab instead, with the game's window open behind it out of sight. "Show game window" on the page
-  brings it back; closing Eye closes the profession.
+- Eye as the crafting window: the first time you open a profession, Eye asks once whether it
+  should be your crafting window (like the auction house scan question). If you pick Merchant's
+  Eye, opening a profession any way (spellbook, action bar) shows its page in Eye's Professions tab
+  instead, with the game's window open behind it out of sight. "Show game window" on the page
+  brings it back; closing Eye closes the profession. Settings > Skill-up planner > Crafting window
+  changes the answer.
 - Merchant's Eye now works fully on its own, with no other addon installed:
   - The Professions tab and skill-up planner carry WoW: Forever's recipes and skill colours with
     them (the embedded LibProfessionDB, MIT), so planning no longer needs OneForAll. Learn levels
