@@ -31,7 +31,7 @@ local function dim(s) return "|cff888888" .. s .. "|r" end
 
 local function build()
   frame = W.Window("MerchantsEyeCrafting", { width = CW.WIDTH, height = CW.HEIGHT,
-    point = { "TOPLEFT", UIParent, "TOPLEFT", 40, -110 } })
+    point = { "CENTER", UIParent, "CENTER", -190, 0 } }) -- left of centre (Aj); dragged = remembered
 
   local h = W.Header(frame, HEADER, { titleFont = "GameFontNormalLarge", button = 22,
     onClose = function() frame:Hide() end, onSettings = function() ns.SettingsPanel.Open() end })
