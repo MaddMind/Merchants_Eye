@@ -949,6 +949,9 @@ screen("professions-craft-open", main, function()
   d.craft.secure:GetScript("PreClick")(d.craft.secure) -- the click on Open
   windowOpen = true
   M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if (ProfessionsFrame:GetScale() or 1) ~= 1 then
+    problems[#problems + 1] = { screen = "professions-craft-open", msg = "the hidden game window was shrunk (breaks its layout)" }
+  end
   if not ns.Craft.Concealed() or (ProfessionsFrame:GetAlpha() or 1) > 0 then
     problems[#problems + 1] = { screen = "professions-craft-open", msg = "the profession window opened from the tab is not hidden" }
   end
@@ -1024,6 +1027,11 @@ screen("professions-replace-revealed", "MerchantsEyePanel", function()
   end
   if ns.DetailPanel.Docked() or _G.MerchantsEyePanel:GetParent() ~= ProfessionsFrame then
     problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "recipe panel did not go back beside the game's window" }
+  end
+  -- the game's window comes back exactly as it was: full size, in its place, visible, clickable
+  local p, rel, rp, x, y = ProfessionsFrame:GetPoint(1)
+  if (ProfessionsFrame:GetScale() or 1) ~= 1 or (ProfessionsFrame:GetAlpha() or 1) ~= 1 or x == -5000 or p == nil then
+    problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "the game's window was not put back as it was: " .. tostring(p) .. " " .. tostring(x) .. " scale " .. tostring(ProfessionsFrame:GetScale()) }
   end
 end)
 ns.db.settings.planner.craftWindow = "game"
