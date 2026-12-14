@@ -1090,6 +1090,19 @@ screen("professions-book-key", "MerchantsEyePanel", function()
     problems[#problems + 1] = { screen = "professions-book-key", msg = "switching profession in the game's window jumped to Eye's" }
   end
 end)
+-- K's Professions overview is the game's window without a crafting page: no recipe panel beside it
+-- (not even its folded tab); back on a profession, the panel is back.
+do
+  local page = ProfessionsFrame.CraftingPage
+  local pageShown = false
+  page.IsShown = function() return pageShown end
+  ns.DetailPanel.Place(); M.Settle()
+  if _G.MerchantsEyePanel:IsShown() then problems[#problems + 1] = { screen = "professions-overview", msg = "the recipe panel opened beside the Professions overview (K)" } end
+  pageShown = true
+  ns.DetailPanel.Place(); M.Settle()
+  if not _G.MerchantsEyePanel:IsShown() then problems[#problems + 1] = { screen = "professions-overview", msg = "the recipe panel did not come back with a profession" } end
+  page.IsShown = nil
+end
 ns.db.settings.planner.craftWindow = "game"
 windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide()
 -- The recipe panel's Skill-up plan tab beside the game's window (opened the usual way: shown).
