@@ -39,11 +39,13 @@ end
 -- when the price may not hold (Demand.Caution, as flips and Hand's posting halve theirs); and a
 -- share of posts expire and lose their deposit (Deposit, the vendor-price rule).
 -- ctx adds: quote(itemID) -> market quote, demand(itemID, sale) -> Demand assessment,
---   deposit(itemID, qty) -> copper one post takes (all optional).
+--   deposit(itemID, qty) -> copper one post takes, sellPrice(itemID) -> what a vendor pays (all optional).
 -- Returns nil (no item or no price), else { value (after the cut), each (after deposit risk),
---   units (crafts the market takes in Planner.ABSORB_DAYS; nil when the pace is unknown),
+--   units (crafts the market takes in Planner.ABSORB_DAYS at your share of its pace; nil when the
+--   pace is unknown), vendor (what a vendor pays for one craft's output),
 --   perDay, caution }.
 PV.UNSOLD, PV.UNSOLD_CAUTION = 0.25, 0.5 -- share of posts expected to come back unsold
+PV.SHARE = 0.5 -- the share of an item's daily sales your crafts can count on
 function PV.Resale(r, ctx)
   if not (r.itemID and ctx.prices and ctx.prices.sale) then return nil end
   local q = ctx.quote and ctx.quote(r.itemID) or nil
@@ -56,10 +58,14 @@ function PV.Resale(r, ctx)
   local _, value = ns.Profit.Cut(gross, ctx.feeBps or 0)
   local pace = ctx.prices.pace and ctx.prices.pace(r.itemID) or nil
   local perDay = pace and pace.perDay or nil
-  local out = { value = value, each = value, perDay = perDay }
+  local vend = ctx.sellPrice and ctx.sellPrice(r.itemID) or nil
+  local out = { value = value, each = value, perDay = perDay, vendor = (vend or 0) * count }
   if not (perDay and perDay > 0) then return out end
   local caution = ctx.demand and ns.Demand.Caution(ctx.demand(r.itemID, unit)) or false
-  local daily = caution and ns.Demand.HalfDay(perDay) or math.max(1, math.floor(perDay))
+  -- Your share of the day's sales (PV.SHARE): other sellers' stock sells into the same buyers, and
+  -- a pile of yours pushes the price down. Half that again when the price may not hold.
+  local share = perDay * PV.SHARE
+  local daily = caution and ns.Demand.HalfDay(share) or math.max(1, math.floor(share))
   local dep = ctx.deposit and ctx.deposit(r.itemID, count) or 0
   out.caution = caution or nil
   out.each = value - math.floor(dep * (caution and PV.UNSOLD_CAUTION or PV.UNSOLD) + 0.5)

@@ -1548,6 +1548,20 @@ do
   eq(pa.steps[1].recipe.spellID, 13, "absorption: the seller first"); eq(pa.steps[1].to, 22, "absorption: until the market's share is used")
   eq(pa.steps[2].recipe.spellID, 11, "absorption: then the cheaper one"); eq(pa.steps[1].credited, 2, "absorption: crafts credited")
   units[13] = 100
+  -- 80 robes of an item the market takes 18 of: never counted as 80 sales, on any objective
+  units[12] = 6
+  local flood = PL.Plan({ O, G }, 20, 25, o("net", { resale = function(r) return { each = oval[r.spellID], units = units[r.spellID], vendor = 10 } end }))
+  local gSold, gVal = 0, 0
+  for _, st in ipairs(flood.steps) do if st.recipe.spellID == 12 then gSold = gSold + st.sold end end
+  eq(gSold <= 6, true, "most profit: no more AH sales of an item than the market takes: " .. gSold)
+  eq(flood.value <= 6 * 200 + 100 * 50, true, "most profit: AH sales value capped")
+  eq(flood.vendorValue, flood.over * 10, "most profit: the rest at vendor price")
+  local floodCost = PL.Plan({ O, G }, 20, 25, o("cost"))
+  eq(floodCost.sold <= 100, true, "lowest cost: the sell figure is capped too")
+  local gOnly = PL.Plan({ G }, 20, 25, o("net", { resale = function(r) return { each = oval[r.spellID], units = units[r.spellID], vendor = 10 } end }))
+  eq(gOnly.sold, 6, "one recipe: 6 sold"); eq(gOnly.over, gOnly.crafts - 6, "and the rest past the market")
+  eq(gOnly.value, 6 * 200, "only the sold ones at the AH price")
+  units[12] = 100
   local noPace = PL.Plan({ O, P }, 20, 25, o("balanced", { resale = function(r) return { each = oval[r.spellID] } end }))
   eq(noPace.steps[1].recipe.spellID, 11, "absorption: an unknown pace counts no sales")
   local pf = PL.Plan({ O, G, P }, 20, 25, o("fast"))
@@ -1580,10 +1594,13 @@ do
     quote = function() return { minBuyout = 1000, median = 900 } end, deposit = function() return 40 end }
   local rs = ns.ProfessionView.Resale({ itemID = 5, count = 1 }, rctx)
   eq(rs.value, 855, "resale: the lower of lowest and median, less the cut"); eq(rs.each, 845, "resale: a quarter of posts lose the deposit")
-  eq(rs.units, 4 * PL.ABSORB_DAYS, "resale: a few days of sales")
+  eq(rs.units, 2 * PL.ABSORB_DAYS, "resale: a few days of your share (half) of the sales")
+  eq(rs.vendor, 0, "resale: no vendor price known")
+  rctx.sellPrice = function() return 30 end
+  eq(ns.ProfessionView.Resale({ itemID = 5, count = 2 }, rctx).vendor, 60, "resale: what a vendor pays for the craft's output")
   rctx.demand = function() return { level = "under", support = { above = 0, looks = 5 } } end
   local rc = ns.ProfessionView.Resale({ itemID = 5, count = 2 }, rctx)
-  eq(rc.caution, true, "resale: price may not hold"); eq(rc.units, math.floor(2 * PL.ABSORB_DAYS / 2), "resale: half a day's sales, in crafts of two")
+  eq(rc.caution, true, "resale: price may not hold"); eq(rc.units, math.floor(1 * PL.ABSORB_DAYS / 2), "resale: half your share, in crafts of two")
   rctx.prices.pace = function() return nil end
   eq(ns.ProfessionView.Resale({ itemID = 5 }, rctx).units, nil, "resale: unknown pace, no units")
   local mats = PL.Materials(plan, function(id) return id == 1 and 5 or 0 end)
