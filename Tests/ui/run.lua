@@ -728,7 +728,14 @@ C_Map = {
     [1446] = { name = "Tanaris", mapType = 3, parentMapID = 1414 } })[id] end,
   GetPlayerMapPosition = function() return { GetXY = function() return 0.42, 0.65 end } end,
   SetUserWaypoint = function(p) pins[#pins + 1] = p end,
+  -- map spots as world yards: Eastern Kingdoms maps (Elwynn, Plaguelands) on continent 0, Tanaris on 1
+  GetWorldPosFromMapPos = function(map, v)
+    local base = ({ [1429] = { 0, 0 }, [1423] = { 0, 30000 }, [1446] = { 1, 0 } })[map]
+    if not base then return nil end
+    return base[1], { GetXY = function() return base[2] + v.x * 3500, v.y * 2300 end }
+  end,
 }
+CreateVector2D = CreateVector2D or function(x, y) return { x = x, y = y } end
 UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { uiMapID = map, x = x, y = y } end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) pins.tracked = v end }
 screen("flips", main, function()
@@ -736,6 +743,21 @@ screen("flips", main, function()
   MW.Open("flips")
   local rows = ns.FlipsWindow.Refresh() or {}
   if #rows ~= 4 then problems[#problems + 1] = { screen = "flips", msg = "this zone should list 4 flips, got " .. #rows } end
+end)
+-- Near me: flips within 500 yards, with each one's distance (the column sorts by it)
+screen("flips-near", main, function()
+  ns.FlipsWindow.ShowGroup("near")
+  local rows = ns.FlipsWindow.Refresh() or {}
+  local far = 0
+  for _, r in ipairs(rows) do if not (r.yards and r.yards <= 500) then far = far + 1 end end
+  if #rows == 0 or far > 0 then problems[#problems + 1] = { screen = "flips-near", msg = "near me should list only flips within 500 yd: " .. #rows .. " rows, " .. far .. " farther" } end
+  local t = ns.FlipsWindow.DistanceText(rows[1] or {})
+  if not t:find("yd", 1, true) then problems[#problems + 1] = { screen = "flips-near", msg = "no distance in yards: " .. t } end
+end)
+screen("flips-near-picked", main, function()
+  local rows = ns.FlipsWindow.Refresh() or {}
+  ns.FlipsWindow.Select(rows[1])
+  ns.FlipsWindow.ShowGroup("here")
 end)
 screen("flips-picked", main, function()
   local rows = ns.FlipsWindow.Refresh() or {}

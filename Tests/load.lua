@@ -1194,7 +1194,7 @@ do
   check(fdbRow and fdbRow.fdb and fdbRow.id == 5000 and fdbRow.vendor == 18 and fdbRow.x == 0.415,
     "ForeverDB's merchant in this zone, priced from what you recorded elsewhere")
   ns.FlipsWindow.Select(fdbRow)
-  check(fw.detail.warn.text:find("From ForeverDB (not visited)", 1, true) and fw.detail.sum.rows[7].value.text:find("not visited", 1, true),
+  check(fw.detail.warn.text:find("From ForeverDB (not visited)", 1, true) and fw.detail.sum.rows[9].value.text:find("not visited", 1, true),
     "detail marks it as from ForeverDB, not visited: " .. tostring(fw.detail.warn.text))
   check(fw.sub.text:find("and from ForeverDB", 1, true), "footer names ForeverDB: " .. tostring(fw.sub.text))
   ns.MainWindow.Hide(); SlashCmdList.MERCHANTSEYE("flips")
