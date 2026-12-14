@@ -721,20 +721,67 @@ end
 -- Makes a game window invisible and click-through while it stays open (closing it would end what
 -- it is for: the auction house session, the profession window crafts need). Returns what to put
 -- back with W.Reveal; nil when there is no frame. Used by Hand (auction house) and Eye (crafting).
-function W.Conceal(f)
+-- opts.away (the profession window): instead of shrinking it, it keeps its size and is moved off
+-- the screen. Shrinking it to almost nothing breaks the game's own layout (the profession window
+-- came back with no reagents and no Create buttons), so a window with a live layout goes away.
+local away = {} -- frame -> keep, while moved off the screen
+local function call(f, m, ...) if f[m] then return pcall(f[m], f, ...) end end
+local function points(f)
+  local out = {}
+  for i = 1, (f.GetNumPoints and f:GetNumPoints() or 0) do out[i] = { f:GetPoint(i) } end
+  return out
+end
+local function sendAway(f)
+  call(f, "SetClampedToScreen", false)
+  call(f, "ClearAllPoints")
+  call(f, "SetPoint", "TOPRIGHT", UIParent, "TOPLEFT", -5000, 0)
+end
+-- A protected frame can't be moved in combat: there it only turns invisible and click-through.
+local function movable(f)
+  return not (InCombatLockdown and InCombatLockdown() and f.IsProtected and f:IsProtected())
+end
+function W.Conceal(f, opts)
   if not f then return nil end
   local keep = { scale = f:GetScale() or 1, alpha = f:GetAlpha() or 1 }
-  f:SetScale(0.001)
+  if opts and opts.away and movable(f) then
+    keep.away, keep.points = true, points(f)
+    keep.clamped = f.IsClampedToScreen and f:IsClampedToScreen() or false
+    sendAway(f)
+    away[f] = keep
+  else
+    f:SetScale(0.001)
+  end
   f:SetAlpha(0)
   if f.EnableMouse then f:EnableMouse(false) end
   return keep
 end
 function W.Reveal(f, keep)
   if not (f and keep) then return false end
-  f:SetScale(keep.scale)
+  if keep.away then
+    away[f] = nil
+    call(f, "ClearAllPoints")
+    for _, pt in ipairs(keep.points or {}) do call(f, "SetPoint", unpack(pt)) end
+    call(f, "SetClampedToScreen", keep.clamped)
+  else
+    f:SetScale(keep.scale)
+  end
   f:SetAlpha(keep.alpha)
   if f.EnableMouse then f:EnableMouse(true) end
   return true
+end
+-- The game places its windows again now and then (another window opens): a window that is away
+-- takes the new place as the one to come back to, and goes away again.
+if hooksecurefunc and type(UpdateUIPanelPositions) == "function" then
+  hooksecurefunc("UpdateUIPanelPositions", function()
+    for f, keep in pairs(away) do
+      local now = points(f)
+      local first = now[1]
+      if first and not (first[2] == UIParent and first[4] == -5000) and movable(f) then
+        keep.points = now
+        sendAway(f)
+      end
+    end
+  end)
 end
 
 function W.Money(c) return ns.Currency.Coins(c, { compact = 100 }) end

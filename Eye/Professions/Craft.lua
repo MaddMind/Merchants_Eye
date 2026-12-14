@@ -102,7 +102,7 @@ function Craft.Moved()
   if P and P.Place then pcall(P.Place); pcall(P.Refresh) end
 end
 local function apply()
-  if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame); Craft.Moved() end
+  if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame, { away = true }); Craft.Moved() end
 end
 -- Shows the game's window again (it stays open). "Show game window" on the Professions page.
 function Craft.Reveal()

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: "Game window" / "Show game window" brought the game's profession window back broken
+  (no reagents, no Create buttons, cut short). While Eye's crafting window is up, the game's window
+  is now kept at its real size off the screen instead of shrunk, so its own layout stays intact and
+  it comes back exactly where and as it was.
 - Crafting window, closer to the game's: the list shows only the recipes you know (All and
   Skill-up), with "Show unlearned" on All to add the rest for planning. The right side opens on the
   recipe itself as the game shows it: what it makes, its description, tools and cooldown, and every
