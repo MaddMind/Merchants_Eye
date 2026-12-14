@@ -15,7 +15,13 @@ Stub.__index = function(o, k)
 end
 function Stub.SetScript(o, name, fn) local sc = rawget(o, "scripts") or {}; rawset(o, "scripts", sc); sc[name] = fn; if name == "OnEvent" then handler = fn end end
 function Stub.CreateFontString() return newObject("FontString") end
-function Stub.CreateTexture() return newObject("Texture") end
+-- Animation groups (LibDBIcon's fade): every method does nothing; CreateAnimation gives another.
+local AnimMT = {}
+local function anim() return setmetatable({}, AnimMT) end
+AnimMT.__index = function(_, k) if k == "CreateAnimation" then return anim end return function() end end
+function Stub.CreateAnimationGroup() return anim() end
+function Stub.CreateTexture(o) local t = newObject("Texture"); rawset(t, "parent", o); return t end
+function Stub.GetParent(o) return rawget(o, "parent") end
 function Stub.SetText(o, t) o.text = t end
 function Stub.GetText(o) return o.text end
 function Stub.Show(o) o.shown = true end
@@ -44,7 +50,7 @@ function GetMoney() return 1000000 end
 local timers = {}
 C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 local function runTimers() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
-UIParent = newObject("UIParent"); UISpecialFrames = {}; GameTooltip = newObject("GameTooltip")
+UIParent = newObject("UIParent"); UISpecialFrames = {}; GameTooltip = newObject("GameTooltip"); Minimap = newObject("Minimap")
 AuctionHouseFrame = newObject("AuctionHouseFrame")
 C_AddOns = { GetAddOnMetadata = function() return "test" end }
 local chat = {}
@@ -152,12 +158,41 @@ fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 local s, res = ns.PostWindow.SuggestFor(rows[1])
 check(res.ownQty == 3 and res.ownLowest == 52, "own auctions kept apart")
 check(res.tiers[1].unitPrice == 50 and res.tiers[1].quantity == 4, "cheapest other seller first")
-check(s.price == 49 and s.basis == "undercut", "1c under the lowest other seller: " .. tostring(s.price))
+check(s.price == 50 and s.basis == "match", "matches the lowest other seller: " .. tostring(s.price))
 check(s.qty == 3, "a day's sales (6) minus the 3 listed: " .. tostring(s.qty))
 check(s.floor == 42, "floor from your 40c cost after the 5% cut: " .. tostring(s.floor))
-check(f.price.text == "49c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
+-- A sword you craft (never bought), materials 20s at today's prices, vendor pays 5s: the floor is
+-- the lowest price that returns 20s after the 5% cut (21s 05c: 2105 - 105 cut = 2000), not the
+-- vendor's 5s 27c; "cost plus margin" (20%) prices it to return 24s (25s 26c).
+do
+  EyeFeed.GetCraftCost = function(id) if id == 1200 then return 2000 end end
+  local c, how = ns.Eye.Cost(1200, "Sword")
+  check(c == 2000 and how == "materials", "crafted item: cost from its materials: " .. tostring(c) .. " " .. tostring(how))
+  check(ns.Eye.Cost(2589) == 40, "an item you bought keeps what you paid")
+  ns.hand.settings.post.itemModes[1200] = "margin"
+  local m = ns.PostWindow.SuggestFor(rows[2])
+  check(m and m.floor == 2105 and m.price == 2526 and m.basis == "margin", "crafted: floor 21s 05c, margin price 25s 26c: "
+    .. tostring(m and m.floor) .. " " .. tostring(m and m.price))
+  ns.hand.settings.post.craftFloor = "vendor"
+  check(ns.Eye.Cost(1200) == nil, "setting: crafted items floored at the vendor price")
+  check(ns.Pricing.Floor((ns.Eye.Cost(1200)), 500, 500) == 527, "vendor floor: 5s 27c returns more than the vendor's 5s")
+  check(ns.Eye.Cost(2589) == 40, "the setting leaves what you paid alone")
+  ns.hand.settings.post.craftFloor = "materials"
+  ns.hand.settings.post.itemModes[1200] = nil
+  EyeFeed.GetCraftCost = nil
+end
+check(f.price.text == "50c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
 check(f.post.enabled, "post enabled")
-check(f.sum[4].text ~= "" and f.totals.text:find("comes back if it sells", 1, true), "deposit line, and when it comes back or is lost: " .. f.totals.text)
+check(f.sum[4].text ~= "" and f.totals.text:find("None cheaper. 4 others at your price", 1, true), "the 4 at your price are competition, not ahead: " .. f.totals.text)
+do -- the duration hint only shows when it likely changes the outcome
+  local was = ns.hand.settings.post.duration
+  ns.hand.settings.post.duration = 1
+  ns.PostWindow.UpdateTotals()
+  check(f.totals.text:find("8h suits it", 1, true), "2h too short for 3 at 6/day: says 8h suits it: " .. f.totals.text)
+  ns.hand.settings.post.duration = was
+  ns.PostWindow.UpdateTotals()
+  check(f.totals.text:find("others at your price", 1, true), "back at 8h: no hint")
+end
 
 -- Pricing modes from the dropdown, remembered per item
 ns.PostWindow.SetMode("match")
@@ -447,7 +482,13 @@ ns.Search.Forget(2589)
 ns.SearchPanel.Select(ns.Browse.rows[1])
 check(sp.detail.cost.text == "Loading listings...", "waits for the listings: " .. sp.detail.cost.text)
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-check(sp.detail.cost.text:find("^Cost"), "and redraws when they come in: " .. sp.detail.cost.text)
+check(sp.detail.cost.text:find("^Cheapest first"), "and redraws when they come in: " .. sp.detail.cost.text)
+check(sp.detail.sum.rows[3].label.text == "You pay" and sp.detail.sum.rows[3].value.text ~= "", "the money lines lead with You pay")
+check(sp.detail.ladder[1]:IsShown() and sp.detail.ladder[1].upTo ~= nil, "the listing ladder is filled")
+-- clicking a ladder row buys everything down to it
+local deep = sp.detail.ladder[2]
+deep.scripts.OnClick(deep)
+check(sp.qty.text == tostring(deep.upTo), "a ladder row sets how many to buy: " .. tostring(sp.qty.text))
 sp.qty.text = "6"
 local w = ns.SearchPanel.Estimate()
 check(w and w.total == 4 * 50 + 2 * 55, "walks the listings for 6: " .. tostring(w and w.total))
@@ -515,6 +556,18 @@ check(AuctionHouseFrame.alpha == 1, "not hidden while auxForever is loaded")
 fire("AUCTION_HOUSE_CLOSED")
 aux_frame = nil
 check(ns.Search.Queue({ 2589 }) == 0, "no searches while closed")
+-- One queue for the shopping list and Hand: an item both ask for is searched once
+fire("AUCTION_HOUSE_SHOW")
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589) -- whatever was waiting
+local before = #sent
+check(ns.Search.Queue({ 2589, 4306 }) == 2, "Hand queues two")
+check(ns.LiveAH.Check({ { id = 2589, qty = 5 }, { id = 4306, qty = 2 } }) == 0, "the list's check adds nothing already queued")
+check(#sent == before + 1 and sent[#sent] == 2589, "one search at a time")
+fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+check(ns.Search.results[2589] and ns.LiveAH.results[2589] and ns.LiveAH.results[2589].need == 5, "one answer feeds both")
+check(#sent == before + 2 and sent[#sent] == 4306, "then the next")
+fire("AUCTION_HOUSE_CLOSED")
+ns.LiveAH.ClearWants()
 
 
 -- My Auctions: 3 Linen at 52c each (others sell at 50c), a Sword at 1000 (others at 900), one sold
@@ -581,6 +634,23 @@ check(ns.AuctionsPanel.Rows()[1].unit == 52 and ap.heads.each.text.text:find("^E
 ns.AuctionsPanel.SortBy("each")
 check(ns.AuctionsPanel.Rows()[1].unit == 1000, "click again for highest first")
 ns.AuctionsPanel.SortBy("status")
+-- At your price: others listing at 52c now (6), against 2 when Hand posted yours: 4 newer sell first
+do
+  local saved = results[2589]
+  results[2589] = { { unitPrice = 52, quantity = 9, numOwnerItems = 3 } }
+  ns.Search.Queue({ 2589 }, true); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  ns.Poster.Remember({ id = 2589, unitPrice = 52, qty = 3, others = 2 })
+  ns.Owned.Restatus()
+  local r = byID[501]
+  check(r.status.state == "tied" and r.below.units == 0 and r.below.same == 6 and r.below.newer == 4,
+    "6 at your price, 4 posted after yours: " .. tostring(r.below.same) .. " " .. tostring(r.below.newer))
+  check(ns.AuctionsPanel.SameText(r):find("4+ newer", 1, true), "At your price line: " .. ns.AuctionsPanel.SameText(r))
+  check(ns.AuctionsPanel.StatusText(r):find("Tied: 4 newer sell first", 1, true), "tied status says newer ones sell first")
+  check(ns.Poster.RememberedFor(2589) == nil or ns.Poster.RememberedFor(2589).each, "a record without a deposit is not used as one")
+  results[2589] = saved
+  ns.Search.Queue({ 2589 }, true); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  ns.Owned.Restatus()
+end
 -- Repost threshold: undercuts smaller than it are shown but not counted
 ns.hand.settings.watch.minPct = 5
 ns.Owned.Restatus()
@@ -593,6 +663,16 @@ check(byID[501].status.state == "slight" and byID[502].status.state == "slight",
 ns.hand.settings.watch.minBy = 0
 ns.Owned.Restatus()
 check(byID[501].status.state == "undercut", "threshold off: back to undercut")
+-- Undercut under your floor (what you paid, else the vendor price): a repost can't beat them
+byID[501].floor = 51
+ns.Owned.Restatus()
+check(byID[501].status.state == "floor" and #ns.Owned.Undercut() == 1, "under your floor: shown, but not offered to cancel")
+check(ns.AuctionsPanel.StatusText(byID[501]):find("floor", 1, true), "says under your floor")
+check(ns.AuctionsPanel.LoseText(byID[501]):find("would not beat them", 1, true), "cancelling says a repost would not beat them")
+check(ns.Reposts.PriceFor(byID[501], 50) == 51, "a repost is never priced under your floor")
+byID[501].floor = false
+ns.Owned.Restatus()
+check(byID[501].status.state == "undercut", "no floor: back to undercut")
 -- Right-click an auction: Search & Buy looks up the other sellers
 local rb
 for _, b in ipairs(ap.rows) do if b.row and b.row.auctionID == 502 then rb = b end end
@@ -636,7 +716,7 @@ check(#ns.Owned.Undercut() == 0 and ap.cancelAll.text == "Cancel next undercut",
 check(not ns.AuctionsPanel.CancelNext(false), "nothing left to cancel")
 fire("AUCTION_CANCELED", 501)
 local rp = ns.Reposts.Get(2589)
-check(rp and rp.qty == 3 and rp.unit == 49, "queued to repost 3 at 1 under the lowest: " .. tostring(rp and rp.unit))
+check(rp and rp.qty == 3 and rp.unit == 50, "queued to repost 3 at the lowest (match by default): " .. tostring(rp and rp.unit))
 ns.hand.settings.watch.repost = "match"
 check(ns.Reposts.PriceFor({ unit = 52 }, 50) == 50 and ns.Reposts.PriceFor({ unit = 52 }, false) == 52, "match setting, and own price when nobody else sells it")
 ns.hand.settings.watch.repost = "undercut"
@@ -692,8 +772,9 @@ local db = ns.hand.settings
 for label in pairs(byLabel) do check(not label:find("Auction house cut", 1, true), "no AH cut row on Hand's page: " .. label) end
 check(db.post.cutBps ~= nil, "the old saved AH cut value is kept")
 local mode = byLabel["Price new items by"]
+check(db.post.mode == "undercut", "pricing set earlier in this test: " .. tostring(db.post.mode))
 mode.button.scripts.OnClick(mode.button)
-check(db.post.mode == "match" and mode.button.text == "Match the lowest", "pricing cycles: " .. tostring(db.post.mode))
+check(db.post.mode == "market" and mode.button.text == "Market price", "pricing cycles: " .. tostring(db.post.mode))
 local uc = byLabel["Undercut by"]
 uc.edit:SetText("2s"); uc.commit(uc.edit)
 check(db.post.undercut == 200, "undercut set from money text")
@@ -710,7 +791,7 @@ check(db.watch.onOpen == false, "watch switched off")
 db.window = { point = "CENTER", x = 5 }
 byLabel["Window position"].button.scripts.OnClick(byLabel["Window position"].button)
 check(db.window.point == nil, "position reset")
-check(ns.Window.Frame().settings and ns.Window.Frame().settings.text == "Settings", "Settings button on the window")
+check(ns.Window.Frame().settings and ns.Window.Frame().settings.scripts.OnClick ~= nil, "Settings button on the window")
 
 -- Real tabs: the shown panel's tab is selected, the others not
 ns.Window.Show("post")
@@ -841,12 +922,13 @@ do
   pf.listings[1].scripts.OnClick(pf.listings[1])
   check(pf.price.text == "50c", "clicking a listing uses its price: " .. pf.price.text)
   pf.durations[1].scripts.OnClick(pf.durations[1])
-  check(ns.hand.settings.post.duration == 1 and pf.durations[1].text:find("55ff55", 1, true), "duration picked and lit green")
+  check(ns.hand.settings.post.duration == 1 and pf.durations[1].lit.shown, "duration picked and lit")
   check(not pf.durations[2].text:find("|c", 1, true), "the other durations stay plain")
   check(pf.sum[3].text ~= "" and pf.sum[4].text ~= "", "you get and deposit shown")
   pf.modes[2].scripts.OnClick(pf.modes[2])
-  check(ns.hand.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
-  check(pf.modes[2].text:find("55ff55", 1, true) and not pf.modes[1].text:find("55ff55", 1, true), "the picked pricing is lit green")
+  check(ns.hand.settings.post.itemModes[2589] == "undercut", "pricing picked from the buttons")
+  check(pf.modes[2].lit.shown and not pf.modes[1].lit.shown, "the picked pricing is lit")
+  pf.modes[1].scripts.OnClick(pf.modes[1])
   ns.hand.settings.post.duration = 3
   fire("AUCTION_HOUSE_CLOSED")
 end
@@ -891,6 +973,25 @@ do
   check(pw.list[3].row and pw.list[3].row.id == 2589, "click to show them")
   ns.PostWindow.SetHidden(2589, false); ns.PostWindow.ShowHidden(false)
   check(pw.list[1].row and pw.list[1].row.id == 2589, "unhidden: back in the list")
+  -- Sort titles: Kind groups (the default); the others list everything flat in that order
+  local function ids()
+    local out = {}
+    for _, b in ipairs(pw.list) do if b.shown and b.row then out[#out + 1] = b.row.id end end
+    return table.concat(out, ",")
+  end
+  check(ns.hand.settings.post.bagSort == "kind" and pw.bagHeads.kind.arrow.shown, "kind is the default, its title marked")
+  pw.bagHeads.name.scripts.OnClick(pw.bagHeads.name)
+  check(ns.hand.settings.post.bagSort == "name" and not pw.list[1].head.shown, "name: one flat list, no headings")
+  local byName = ids()
+  pw.bagHeads.name.scripts.OnClick(pw.bagHeads.name)
+  check(ns.hand.settings.post.bagDesc and ids() ~= byName, "same title again reverses: " .. ids())
+  pw.bagHeads.count.scripts.OnClick(pw.bagHeads.count)
+  local first, second = pw.list[1].row, pw.list[2].row
+  check(first and second and first.count >= second.count, "count: most first")
+  pw.bagHeads.value.scripts.OnClick(pw.bagHeads.value)
+  check(ns.hand.settings.post.bagSort == "value" and pw.list[1].price.text ~= "" and pw.bagHeads.value.arrow.shown, "value: the column shows the stack's worth, arrow on its title")
+  pw.bagHeads.kind.scripts.OnClick(pw.bagHeads.kind)
+  check(ns.hand.settings.post.bagSort == "kind", "back to kind")
 end
 
 -- A price addon's full scan (ReplicateItems) shows in Hand's title bar until the game says it's done
@@ -909,11 +1010,31 @@ do
   now = now + 4
   ns.Window.DrawScan()
   check(replicated == 1 and mf.scan.text:find("Scanning the auction house... 4s", 1, true), "scan shown with its time: " .. tostring(mf.scan.text))
+  -- the server is busy with the scan and drops another addon's search: not a refusal
+  fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+  ns.Window.DrawScan()
+  check(not mf.scan.text:find("refused", 1, true) and mf.scan.text:find("Scanning", 1, true), "a dropped search during a scan is not called a refusal: " .. tostring(mf.scan.text))
   fire("REPLICATE_ITEM_LIST_UPDATE")
-  check(mf.scan.text == "", "and cleared when it finishes")
+  check(mf.scan.text:find("reading the prices", 1, true), "the list arrived: Eye reads it: " .. tostring(mf.scan.text))
+  fire("REPLICATE_ITEM_LIST_UPDATE") -- more item data loading: still the same scan
+  check(ns.Scan.Running() == nil and ns.Scan.Reading(), "later updates do not restart it")
+  ns.Scan.Read("new")
+  check(mf.scan.text == "" or mf.scan.text:find("Last scan", 1, true), "and cleared once read: " .. tostring(mf.scan.text))
+  -- the old list came back unchanged: the server refused it after all
+  C_AuctionHouse.ReplicateItems()
+  fire("REPLICATE_ITEM_LIST_UPDATE")
+  ns.Scan.Read("same")
+  check(mf.scan.text:find("refused", 1, true), "an unchanged list is a refusal: " .. tostring(mf.scan.text))
+  now = now + ns.Scan.REFUSED_SHOWN + 1
   C_AuctionHouse.ReplicateItems()
   now = now + ns.Scan.LIMIT + 1
-  check(ns.Scan.Running() == nil, "a scan that never finishes is forgotten")
+  check(ns.Scan.Running() == nil and not ns.Scan.Refused(), "a scan that never arrives is forgotten")
+  -- one that never arrives after the server dropped a request was refused
+  C_AuctionHouse.ReplicateItems()
+  fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+  now = now + ns.Scan.LIMIT + 1
+  check(ns.Scan.Running() == nil and ns.Scan.Refused(), "a dropped scan that never arrives is called refused")
+  now = now + ns.Scan.REFUSED_SHOWN + 1
   -- asked for within 15 minutes of the last scan: the server will refuse it, and Hand says so
   local savedScan = ns.db.scan
   ns.db.scan = { at = time() - 240, rows = 1, items = {} }
@@ -924,7 +1045,7 @@ do
   check(ns.Scan.Running() == nil and mf.scan.text:find("refused", 1, true), "a refused scan stops showing as running: " .. tostring(mf.scan.text))
   now = now + ns.Scan.REFUSED_SHOWN + 1
   ns.Window.DrawScan()
-  check(mf.scan.text == "", "and the refusal clears after a while")
+  check(not mf.scan.text:find("refused", 1, true) and mf.scan.text:find("Last scan", 1, true), "and the refusal clears after a while, back to the last scan's age: " .. tostring(mf.scan.text))
   ns.db.scan = savedScan
   hooksecurefunc = nil
 end
@@ -979,6 +1100,83 @@ do
   AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo = oldNum, oldInfo
   C_Item.GetCurrentItemLevel = oldLvl
   fire("AUCTION_HOUSE_CLOSED")
+end
+
+-- Several copies of the same gear: one Post per copy (the game posts one item auction per click),
+-- each press posts the next copy at the same price, with a "Post 2 of 3" count, and the batch
+-- stops at the end, on a failed post, and for one click when someone lists it cheaper meanwhile
+do
+  local AH = C_AuctionHouse
+  local oldSlots = C_Container.GetContainerNumSlots
+  C_Container.GetContainerNumSlots = function(b) return (b == 0 and 3) or (b == 1 and 3) or 0 end
+  for s = 1, 3 do bag["1:" .. s] = { itemID = 1200, stackCount = 1 } end
+  local itemPosts = {}
+  local oldKey, oldPost = AH.GetItemKeyFromItem, AH.PostItem
+  AH.GetItemKeyFromItem = function(loc) local i = bag[loc.bag .. ":" .. loc.slot]; return { itemID = i.itemID, itemLevel = 30 } end
+  AH.PostItem = function(loc, d, q, bid, buyout) itemPosts[#itemPosts + 1] = { loc = loc, q = q, buyout = buyout } end
+  local oldNum, oldInfo = AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo
+  local gear = { { auctionID = 301, quantity = 1, buyoutAmount = 1500 } }
+  AH.GetNumItemSearchResults = function() return #gear end
+  AH.GetItemSearchResultInfo = function(_, i) return gear[i] end
+  local oldUC = ns.hand.settings.post.undercut
+  ns.hand.settings.post.undercut = 1
+  ns.hand.settings.post.itemModes[1200] = "undercut"
+  fire("AUCTION_HOUSE_SHOW")
+  ns.Window.Show("post")
+  local pw = _G.MerchantsHandPost
+  local first
+  for _, r in ipairs(ns.PostWindow.Refresh()) do if r.item and not first then first = r end end
+  ns.PostWindow.Select(first)
+  fire("ITEM_SEARCH_RESULTS_UPDATED", first.key)
+  check(pw.price.text == "14s 99c" and pw.post.text == "Post 1 of 3", "three swords: the button counts them: " .. pw.post.text)
+  -- you pick your own price; the batch keeps it for every copy
+  pw.price:SetText("16s"); ns.PostWindow.UpdateTotals()
+  local function postOne(leaveBags)
+    local was = ns.PostWindow.Selected()
+    ns.PostWindow.Post()
+    if leaveBags then bag[was.bag .. ":" .. was.slot] = nil end
+    fire("AUCTION_HOUSE_AUCTION_CREATED", 9)
+    return was
+  end
+  local p1 = postOne(false) -- the bag update comes after the auction is up
+  local s2 = ns.PostWindow.Selected()
+  check(#itemPosts == 1 and itemPosts[1].buyout == 1600 and itemPosts[1].q == 1, "first copy posted at your price")
+  check(s2 and s2.uid ~= p1.uid and s2.id == 1200, "the next copy is picked")
+  check(pw.price.text == ns.Currency.Format(1600) and pw.post.text == "Post 2 of 3", "same price, button says 2 of 3: " .. pw.price.text .. " / " .. pw.post.text)
+  check(ns.PostWindow.Status():find("Posted 1 of 3", 1, true), "status counts: " .. ns.PostWindow.Status())
+  bag[p1.bag .. ":" .. p1.slot] = nil
+  fire("BAG_UPDATE_DELAYED")
+  check(ns.PostWindow.Selected().uid == s2.uid and pw.post.text == "Post 2 of 3", "the bag update keeps the next copy picked")
+  -- someone lists one cheaper before the second: the price updates and one click only says you saw it
+  gear = { { auctionID = 303, quantity = 1, buyoutAmount = 1400 }, { auctionID = 301, quantity = 1, buyoutAmount = 1500 } }
+  fire("ITEM_SEARCH_RESULTS_UPDATED", s2.key)
+  check(pw.price.text == "13s 99c" and pw.post.text:find("New price", 1, true), "undercut mid-batch: new price shown: " .. pw.price.text .. " / " .. pw.post.text)
+  local okP, whyP = ns.PostWindow.Post()
+  check(not okP and whyP == "paused" and #itemPosts == 1 and pw.post.text == "Post 2 of 3", "that click posts nothing: " .. pw.post.text)
+  postOne(true)
+  check(#itemPosts == 2 and itemPosts[2].buyout == 1399, "second copy at the new price")
+  check(pw.price.text == "13s 99c" and pw.post.text == "Post 3 of 3", "third keeps it: " .. pw.post.text)
+  postOne(true)
+  check(#itemPosts == 3 and not ns.PostWindow.Selected() and not ns.PostWindow.Batch(), "all posted: the batch ends")
+  check(ns.PostWindow.Status():find("Posted all 3", 1, true), "says so: " .. ns.PostWindow.Status())
+  -- a post the auction house never answers stops the batch
+  for s = 1, 2 do bag["1:" .. s] = { itemID = 1200, stackCount = 1 } end
+  fire("BAG_UPDATE_DELAYED")
+  for _, r in ipairs(ns.PostWindow.Refresh()) do if r.item then ns.PostWindow.Select(r); break end end
+  fire("ITEM_SEARCH_RESULTS_UPDATED", ns.PostWindow.Selected().key)
+  postOne(true)
+  check(ns.PostWindow.Batch() and pw.post.text == "Post 2 of 2", "a new batch of two: " .. pw.post.text)
+  ns.PostWindow.Post()
+  runTimers()
+  check(not ns.PostWindow.Batch() and ns.PostWindow.Status():find("stopped after 1 of 2", 1, true), "no answer stops it: " .. ns.PostWindow.Status())
+  for k in pairs(bag) do if k:match("^1:") then bag[k] = nil end end
+  ns.hand.settings.post.undercut = oldUC
+  ns.hand.settings.post.itemModes[1200] = nil
+  AH.GetItemKeyFromItem, AH.PostItem = oldKey, oldPost
+  AH.GetNumItemSearchResults, AH.GetItemSearchResultInfo = oldNum, oldInfo
+  C_Container.GetContainerNumSlots = oldSlots
+  fire("AUCTION_HOUSE_CLOSED")
+  fire("BAG_UPDATE_DELAYED")
 end
 
 -- Low price guard: a price far under market (a typo) asks first; the next click posts
@@ -1042,16 +1240,15 @@ do
   EyeFeed.GetQuote = oldQ
 end
 
--- A button label too wide for its button drops to the small font
+-- A button label too wide for its button is cut to the button instead of spilling over
 do
   local b = ns.HandWidgets.Button(UIParent, "Go", 100, function() end)
-  local fs = { w = 0, GetStringWidth = function(self) return self.w end, SetWidth = function() end }
+  local fs = { w = 0, GetStringWidth = function(self) return self.w end, SetWidth = function(self, w) self.width = w end }
   b.GetFontString = function() return fs end
-  b.SetNormalFontObject = function(self, font) self.font = font end
   fs.w = 140; b:SetText("Cancel to repost next (2)")
-  check(b.smallFont and b.font == "GameFontNormalSmall", "long label: small font")
+  check(b.cut and fs.width == 92, "long label: cut to the button")
   fs.w = 40; b:SetText("Go")
-  check(not b.smallFont and b.font == "GameFontNormal", "short label: normal font again")
+  check(not b.cut and fs.width == 92, "short label: not cut")
 end
 
 -- A random-suffix result's tooltip: the auction's own link when known, else the item-key

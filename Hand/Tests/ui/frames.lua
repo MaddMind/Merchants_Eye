@@ -160,6 +160,12 @@ function Obj:CreateFontString(name, layer, template)
   fs.font, fs.layer, fs.justifyH, fs.wrap = template or "GameFontHighlightSmall", layer, "CENTER", true
   return fs
 end
+-- Animation groups (LibDBIcon's fade): every method does nothing; CreateAnimation gives another.
+local AnimMT = {}
+local function anim() return setmetatable({}, AnimMT) end
+AnimMT.__index = function(_, k) if k == "CreateAnimation" then return anim end return function() end end
+function Obj:CreateAnimationGroup() return anim() end
+
 function Obj:CreateTexture(name, layer)
   local t = new("Texture", self, name)
   t.layer = layer

@@ -15,19 +15,26 @@ local function db()
 end
 local function now() return time and time() or 0 end
 
--- "undercut" (1 under the lowest other seller, by your undercut amount) or "match".
+-- "match" (the lowest other seller's price: at the same price the newest sells first, so that is
+-- enough) or "undercut" (1 under it, by your undercut amount).
 function Reposts.Mode()
   local w = ns.hand and ns.hand.settings.watch
-  return (w and w.repost == "match") and "match" or "undercut"
+  return (w and w.repost == "undercut") and "undercut" or "match"
 end
 
 -- The price to repost at, from the lowest other seller (nil when not checked, false when nobody
 -- else sells it: then your own price stands).
+-- Never under the row's floor (row.floor, Pricing.Floor, when known): that is the Sell tab's floor too.
 function Reposts.PriceFor(row, lowest)
   if not lowest then return row.unit end
-  if Reposts.Mode() == "match" then return lowest end
-  local by = ns.hand and ns.hand.settings.post.undercut or 1
-  return math.max(1, lowest - by)
+  local p
+  if Reposts.Mode() == "match" then p = lowest
+  else
+    local by = ns.hand and ns.hand.settings.post.undercut or 1
+    p = math.max(1, lowest - by)
+  end
+  if row.floor and p < row.floor then p = row.floor end
+  return p
 end
 
 function Reposts.Add(id, qty, unit, name)

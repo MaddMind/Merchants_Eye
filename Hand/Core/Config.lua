@@ -8,7 +8,7 @@ Config.SCHEMA = 1
 
 Config.DEFAULTS = {
   post = {
-    mode = "undercut",     -- undercut, match, market, pct (of market), margin (over your cost)
+    mode = "match",        -- match, undercut, market, pct (of market), margin (over your cost). Match: at the same price the newest sells first
     itemModes = {},        -- [itemID] = mode last picked for that item
     undercut = 1,          -- copper under the lowest other seller
     pct = 100,             -- percent of market for "pct"
@@ -20,10 +20,13 @@ Config.DEFAULTS = {
     hidden = {},           -- [itemID] = true: left out of the Sell tab
     guardPct = 50,         -- ask before posting under this percent of market (0 = never ask)
     guardFloor = true,     -- ask before posting under your floor
+    craftFloor = "materials", -- an item you craft (never bought): floor at its materials' AH cost, or "vendor" price only
+    bagSort = "kind",      -- the Sell tab's bag list: kind (grouped), name, count, each (price each) or value (the stack after the cut)
+    bagDesc = false,       -- that sort reversed
   },
   window = {},             -- saved position, when the player has moved it
   watch = { onOpen = true, quiet = false, -- check your auctions when the AH opens; quiet = only say when undercut
-    repost = "undercut",                   -- repost cancelled ones 1 under the lowest ("undercut") or at it ("match")
+    repost = "match",                      -- repost cancelled ones at the lowest ("match": the newest sells first) or 1 under it ("undercut")
     minBy = 0, minPct = 0 },               -- repost threshold: smaller undercuts aren't worth a cancel
   hideGameAH = true,       -- hide the game's auction house window while Hand is open (not with auxForever)
 }

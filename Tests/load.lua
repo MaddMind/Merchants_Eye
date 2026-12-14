@@ -27,7 +27,13 @@ end
 function Stub.RegisterEvent(o, e) registered[e] = true end
 function Stub.SetScript(o, name, fn) local sc = rawget(o, "scripts") or {}; rawset(o, "scripts", sc); sc[name] = fn; if name == "OnEvent" then events.handler = fn end end
 function Stub.CreateFontString(o) local fs = newObject("FontString"); return fs end
-function Stub.CreateTexture(o) return newObject("Texture") end
+-- Animation groups (LibDBIcon's fade): every method does nothing; CreateAnimation gives another.
+local AnimMT = {}
+local function anim() return setmetatable({}, AnimMT) end
+AnimMT.__index = function(_, k) if k == "CreateAnimation" then return anim end return function() end end
+function Stub.CreateAnimationGroup() return anim() end
+function Stub.CreateTexture(o) local t = newObject("Texture"); rawset(t, "parent", o); return t end
+function Stub.GetParent(o) return rawget(o, "parent") end
 function Stub.SetText(o, t) o.text = t end
 function Stub.GetText(o) return o.text end
 function Stub.SetWidth(o, w) o.w = w end
@@ -134,7 +140,7 @@ box.callbacks.init(nil, hdr, rows[2].node)
 local ok = true
 local function check(cond, msg) if not cond then ok = false; print("FAIL " .. msg) end end
 
--- Without TradeSkillMaster, Eye stands in for TSM's price call so OneForAll gets Eye's scan prices.
+-- Without TradeSkillMaster, Eye stands in for TSM's price call so addons that ask TSM (OneForAll, say) get Eye's scan prices.
 check(ns.TSMStandIn.IsActive(), "TSM stand-in installed at login without TSM")
 do
   local saved = ns.db.scan
@@ -183,16 +189,19 @@ check(#ns.Diagnostics.Errors() == 0, "no errors after slash commands: " .. tostr
 form:Init({ recipeID = 77 })
 local panel = _G.MerchantsEyePanel
 check(panel ~= nil and panel.shown, "panel built and shown")
-check(panel.title.text == "Item5000", "panel title is the crafted item: " .. tostring(panel.title.text))
+check(tostring(panel.title.text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == "Item5000", "panel title is the crafted item: " .. tostring(panel.title.text))
 ns.DetailPanel.SetCrafts(5)
 -- recipe needs 2 x item 2589 per craft, 3 owned: need 10, buy 7 at 1s each
 -- Money is coin-coloured on screen; the checks read it as plain text.
 local function plain(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 check(ns.DetailPanel._rows().fee and tostring(ns.DetailPanel._rows().fee.label.text):find("^AH cut"), "recipe panel says AH cut, as everywhere else: " .. tostring(ns.DetailPanel._rows().fee and ns.DetailPanel._rows().fee.label.text))
 local prow = ns.DetailPanel._rows()
+check(not prow.buyInstead.shown and prow.profit.shown, "recipe panel opens on how the profit adds up")
+ns.DetailPanel.SetView("making")
 check(prow.buyInstead.shown and plain(prow.buyInstead.value.text) == "25s 00c (crafting saves 15s 00c)", "craft or buy row: " .. tostring(prow.buyInstead.value.text))
 check(prow.skill.shown and prow.skill.value.text == "Skill-up likely (yellow)", "skill-up row: " .. tostring(prow.skill.value.text))
 check(prow.canMake.shown and prow.canMake.value.text == "1", "can craft now from 3 owned: " .. tostring(prow.canMake.value.text))
+ns.DetailPanel.SetView("profit")
 check(#ns.Diagnostics.Errors() == 0, "no errors after panel refresh: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.DetailPanel.AddToList()
 local groups = ns.Lists.Groups(ns.db.lists, "Shopping")
@@ -201,7 +210,7 @@ check(#groups == 1 and groups[1].recipeID == 77 and groups[1].crafts == 5, "add 
 panel.buttons.view.scripts.OnClick()
 local lw = _G.MerchantsEyeList
 check(lw ~= nil and lw.shown, "View list opens the list window")
-check(lw.sub.text == "1 recipe, 1 materials to buy", "list window summary: " .. tostring(lw.sub.text))
+check(lw.sub.text == "1 recipe, 1 material to buy", "list window summary: " .. tostring(lw.sub.text))
 check(plain(lw.total.value.text) == "7s 00c", "estimated total 7 x 1s: " .. tostring(lw.total.value.text))
 check(lw.buyAll.enabled == false, "buying off while the AH is closed")
 -- 10 crafts need 20, own 3, buy 17
@@ -552,12 +561,33 @@ ns.db.settings.vendor.minProfit = 100
 BuyMerchantItem(1, 3)
 local e1 = ns.db.ledger.entries[#ns.db.ledger.entries]
 check(#bought == 1 and e1 and e1.kind == "buy" and e1.id == 5000 and e1.qty == 3 and e1.total == 60, "vendor purchase recorded")
+-- Goods sold in stacks (200 arrows for 10c): the ledger counts the stack's price, not 200 x the
+-- rounded-up 1c each (which recorded 2s for 10c of arrows)
+do
+  local n0, oldNum, oldInfo = #ns.db.ledger.entries, GetMerchantNumItems, GetMerchantItemInfo
+  mprices[3] = { 2512, 10 }
+  GetMerchantNumItems = function() return 3 end
+  GetMerchantItemInfo = function(i) return "x", nil, mprices[i][2], i == 3 and 200 or 1, -1, true, true, false end
+  fire("MERCHANT_UPDATE")
+  BuyMerchantItem(3)
+  local a = ns.db.ledger.entries[#ns.db.ledger.entries]
+  check(a.id == 2512 and a.qty == 200 and a.total == 10, "a stack of 200 for 10c is recorded as 10c: " .. tostring(a.total))
+  BuyMerchantItem(3, 400)
+  check(ns.db.ledger.entries[#ns.db.ledger.entries].total == 20, "two stacks: 20c")
+  check(ns.Vendor.Price(2512) == 1, "the unit price shown stays rounded up to whole copper")
+  for i = #ns.db.ledger.entries, n0 + 1, -1 do table.remove(ns.db.ledger.entries, i) end
+  for i = #bought, 2, -1 do bought[i] = nil end
+  mprices[3], GetMerchantNumItems, GetMerchantItemInfo = nil, oldNum, oldInfo
+  ns.db.vendor[2512] = nil
+  fire("MERCHANT_UPDATE")
+end
 MerchantFrame.shown = true
 C_Item.GetItemInfo = function(id) if id == 2589 then return "Item2589", nil, nil, nil, nil, nil, nil, 20, nil, nil, 5 end end
 bagInfo["0:1"] = { itemID = 2589, stackCount = 4 }
 C_Container.UseContainerItem(0, 1)
 local e2 = ns.db.ledger.entries[#ns.db.ledger.entries]
 check(e2.kind == "sell" and e2.src == "vendor" and e2.total == 20 and e2.qty == 4, "vendor sale recorded")
+bagInfo["0:1"] = nil -- sold: the merchant took it
 -- Items with a sell price that merchants refuse (Core/Unsellable.lua): known ones count as worth
 -- nothing to a vendor; a refusal takes back the sale just recorded and flags the item.
 do
@@ -565,11 +595,11 @@ do
   C_Item.GetItemInfo = function(id)
     if id == 5530 then return "Blinding Powder", nil, 1, 1, 1, "", "", 20, "", 0, 125 end
     if id == 4444 then return "Odd Dust", nil, 1, 1, 1, "", "", 20, "", 0, 50 end
+    if id == 4445 then return "Plain Dust", nil, 1, 1, 1, "", "", 20, "", 0, 40 end
     return oldInfo(id)
   end
   local U = ns.Unsellable
   check(U.SellPrice(5530) == 0 and U.SellPrice(4444) == 50 and U.SellPrice(1) == nil, "a known unsellable item is worth nothing to a vendor")
-  check(ns.VersionRecorder.VendorPrice(5530) == 0, "scans see no vendor price for it")
   local before = #ns.db.ledger.entries
   bagInfo["0:2"] = { itemID = 5530, stackCount = 3 }
   C_Container.UseContainerItem(0, 2)
@@ -579,7 +609,7 @@ do
   check(#ns.db.ledger.entries == before + 1, "a sale is recorded before the merchant answers")
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
   check(#ns.db.ledger.entries == before and U.Is(4444) and U.Why(4444) == "auto", "a refusal takes the sale back and flags the item")
-  check(ns.VersionRecorder.VendorPrice(4444) == 0 and U.SellPrice(4444) == 0, "a flagged item has no vendor price")
+  check(U.SellPrice(4444) == 0, "a flagged item has no vendor price")
   SlashCmdList.MERCHANTSEYE("nosell 4444")
   check(not U.Is(4444) and U.SellPrice(4444) == 50, "/meye nosell clears a flag")
   SlashCmdList.MERCHANTSEYE("nosell item:5530")
@@ -596,6 +626,19 @@ do
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
   check(not U.Is(4444), "a late refusal flags nothing")
   GetTime = oldTime
+  -- a bagful sold at once (a junk seller): the refusal can't be pinned on one, so none is flagged
+  bagInfo["0:4"] = { itemID = 4445, stackCount = 1 }
+  C_Container.UseContainerItem(0, 3); C_Container.UseContainerItem(0, 4)
+  fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  check(not U.Is(4444) and not U.Is(4445), "several items offered: nothing flagged")
+  local function sales(id) local n = 0; for _, e in ipairs(ns.db.ledger.entries) do if e.id == id and e.kind == "sell" then n = n + 1 end end; return n end
+  local s44, s45 = sales(4444), sales(4445)
+  C_Container.UseContainerItem(0, 3); C_Container.UseContainerItem(0, 4)
+  bagInfo["0:4"] = nil -- that one sold; the refused one is still in its slot
+  fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
+  check(U.Is(4444) and not U.Is(4445), "the one left in the bags is the refused one")
+  check(sales(4444) == s44 and sales(4445) == s45 + 1, "its sale is taken back, not the one sold after it")
+  U.Set(4444, false)
   MerchantFrame.shown = false
   C_Container.UseContainerItem(0, 3)
   fire("UI_ERROR_MESSAGE", 1, "The merchant doesn't want that item.")
@@ -613,7 +656,7 @@ check(vtext:find("Vendor sells for=20c", 1, true) and vtext:find("You bought=3 a
 -- other costs: Repair All (not from the guild bank), postage, flights
 fire("MERCHANT_SHOW")
 RepairAllItems(); RepairAllItems(true)
-TakeTaxiNode(2); SendMail("Bob", "hi", "")
+TakeTaxiNode(2); SendMail("Nobody", "hi", ""); fire("MAIL_FAILED"); SendMail("Bob", "hi", ""); fire("MAIL_SEND_SUCCESS")
 local ex = ns.Ledger.Expenses(ns.db.ledger)
 check(ex.repair == 512 and ex.flight == 150 and ex.postage == 30 and ex.total == 692, "repairs, flights and postage recorded: " .. ex.total)
 fire("MERCHANT_CLOSED")
@@ -674,9 +717,56 @@ check(rep.drawn >= 1 and not lw.report.chart.wait:IsShown(), "chart draws once t
 ns.LedgerReport.SetChart("gold"); ns.LedgerWindow.Refresh(); ns.LedgerReport.SetChart("profit")
 check(#ns.Diagnostics.Errors() == 0, "gold chart draws: " .. tostring(ns.Diagnostics.Errors()[1]))
 table.remove(ns.db.ledger.entries, 1)
+-- Today is charted by the hour: the trades made today are drawn, not "pick 7 days"
 ns.LedgerWindow.SetPeriod("1"); ns.LedgerWindow.SetView("chart")
-check((lw.report.chart.wait:GetText() or ""):find("Pick 7 days", 1, true), "Today has no chart")
+rep = ns.LedgerWindow.Refresh()
+check(rep.hours and #rep.hours >= 1 and rep.drawn >= 1 and not lw.report.chart.wait:IsShown()
+  and not (lw.report.chart.wait:GetText() or ""):find("Pick 7 days", 1, true), "Today's chart by the hour: " .. tostring(rep.drawn))
+check((lw.report.chartTitle:GetText() or "") == "Profit by hour", "Today's chart title: " .. tostring(lw.report.chartTitle:GetText()))
+ns.LedgerReport.SetChart("gold"); ns.LedgerWindow.Refresh(); ns.LedgerReport.SetChart("profit")
+check(#ns.Diagnostics.Errors() == 0, "Today's gold chart draws: " .. tostring(ns.Diagnostics.Errors()[1]))
 ns.LedgerWindow.SetPeriod("7")
+-- Export CSV: the period's rows in a copy window, text selected
+do
+  local text, n = ns.LedgerWindow.Export()
+  local cw = _G.MerchantsEyeCopy
+  check(n >= 1 and text:find(ns.Ledger.CSV_HEADER, 1, true) == 1 and cw and cw:IsShown(), "export: CSV in the copy window: " .. tostring(n))
+  check(cw.edit:GetText() == text, "export: the box holds the CSV")
+  cw:Hide()
+end
+-- This character / All characters: new trades carry the character; the toggle narrows every tab
+do
+  local realWho = ns.Faction.Who
+  local me, alt = "Madd Hellequin-PvP", "Bow Zangas-PvP"
+  ns.Faction.Who = function() return me end
+  local L = ns.db.ledger
+  local x = ns.LedgerRecorder.Posted(30)
+  check(x and x.who == me, "new expenses are tagged with the character: " .. tostring(x and x.who))
+  local now = time()
+  local mine = ns.Ledger.Add(L, { t = now - 60, kind = "sell", src = "vendor", id = 5000, name = "Item5000", qty = 1, total = 25, who = me })
+  local theirs = ns.Ledger.Add(L, { t = now - 50, kind = "sell", src = "vendor", id = 5000, name = "Item5000", qty = 1, total = 25, who = alt })
+  local allRep = (function() ns.LedgerWindow.SetScope("all"); ns.LedgerWindow.SetView("summary"); return ns.LedgerWindow.Refresh() end)()
+  ns.LedgerWindow.SetScope("char")
+  local rep = ns.LedgerWindow.Refresh()
+  check(lw.scopes.char.selected and not lw.scopes.all.selected, "This character is picked")
+  check(rep.totals.sales == 1 and allRep.totals.sales >= 3, "This character: only its sales: " .. rep.totals.sales .. " of " .. allRep.totals.sales)
+  local sub = lw.sub:GetText() or ""
+  check(sub:find("Madd Hellequin's trades only", 1, true) and sub:find("aren't tied to a character", 1, true), "says whose trades and why older ones are missing: " .. sub)
+  ns.LedgerWindow.SetView("history")
+  check(ns.LedgerWindow.Refresh() == 1, "history: one trade on this character")
+  local text, n = ns.LedgerWindow.Export()
+  check(n == 2 and text:find(",Madd Hellequin%-PvP\n") and not text:find("Bow Zangas", 1, true), "export: this character's rows, with the character: " .. n)
+  check((_G.MerchantsEyeCopy.note:GetText() or ""):find("Madd Hellequin only", 1, true), "export says whose: " .. tostring(_G.MerchantsEyeCopy.note:GetText()))
+  _G.MerchantsEyeCopy:Hide()
+  ns.LedgerWindow.SetView("chart"); ns.LedgerReport.SetChart("gold"); ns.LedgerWindow.Refresh(); ns.LedgerReport.SetChart("profit")
+  check((lw.report.chartTitle:GetText() or ""):find("Madd Hellequin)", 1, true), "gold chart is this character's: " .. tostring(lw.report.chartTitle:GetText()))
+  ns.LedgerWindow.SetScope("all"); ns.LedgerWindow.SetView("summary")
+  check(ns.db.settings.ledger.scope == "all" and lw.scopes.all.selected, "back to All characters")
+  for i = #L.entries, 1, -1 do if L.entries[i] == mine or L.entries[i] == theirs then table.remove(L.entries, i) end end
+  for i = #L.expenses, 1, -1 do if L.expenses[i] == x then table.remove(L.expenses, i) end end
+  ns.Faction.Who = realWho
+  check(#ns.Diagnostics.Errors() == 0, "character toggle: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
 -- clicking a Summary row opens the item on By item
 ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh()
 ns.LedgerWindow.ShowItem(lw.report.items.rowsData[1])
@@ -732,7 +822,7 @@ check(#apf.list.rowsData == #ap.groups.vendor and apf.shows.byKey.vendor.selecte
 ns.AppraisalWindow.ShowGroup("all"); ns.AppraisalWindow.SetFilter("item5000")
 check(#apf.list.rowsData == 1 and apf.list.rowsData[1].item.id == 5000, "bags: search by name")
 ns.AppraisalWindow.Select(apf.list.rowsData[1])
-check(apf.detail.values[1]:GetText() == "2" and apf.detail.group:GetText():find("Sell on AH", 1, true), "bags: detail box shows the picked item")
+check(apf.detail.sum.rows[1].value:GetText() == "2" and apf.detail.group:GetText():find("Sell on AH", 1, true), "bags: detail box shows the picked item")
 ns.AppraisalWindow.SetFilter("")
 -- Public API for Merchant's Hand
 local api = _G.MerchantsEyeAPI
@@ -753,6 +843,24 @@ end
 check(api.GetSalePrice(5000) == 500 and api.GetSoldPerDay(5000) == 5 and api.GetAuctionCutBps() == 500, "API sale price, pace, cut")
 check(api.GetCostBasis(5000, "Item5000") == 20, "API cost basis from the ledger: " .. tostring(api.GetCostBasis(5000, "Item5000")))
 check(api.GetQuote("x") == nil and api.GetTrades(424242) == nil, "API bad input is nil")
+-- What you own and what one sells back for, for Hand's Search & Buy heading and money lines
+do
+  local o = api.GetOwned(2589)
+  check(o and o.bags == 3 and o.bank == 0 and o.total >= 3 and o.alts == o.total - 3, "API owned: bags, bank, alts: " .. tostring(o and o.total))
+  local b = api.GetSellBack(5000)
+  check(b and b.resale and b.sale and b.resale < b.sale, "API sell back: after the cut is under the sale: " .. tostring(b and b.resale))
+  check(api.GetOwned("x") == nil and api.GetSellBack("x") == nil, "API owned/sell back bad input is nil")
+end
+-- Craft cost for Hand's floor: item 5000's recipe takes 2 x item 2589, which the AH lists at 1s
+-- and a merchant always sells for 99c, so 2 x 99c = 1s 98c; no recipe, no cost
+do
+  local saved = ns.db.crafts[5000]
+  ns.db.crafts[5000] = 77
+  ns.Market.Invalidate()
+  check(api.GetCraftCost(5000) == 198, "API craft cost: 2 x 99c: " .. tostring(api.GetCraftCost(5000)))
+  check(api.GetCraftCost(424242) == nil, "API craft cost: no recipe known")
+  ns.db.crafts[5000] = saved
+end
 check(type(api.GetShoppingList()) == "table", "API shopping list")
 -- Main window: tabs embed each window; the list also opens alone beside the AH
 local MWn = ns.MainWindow
@@ -769,6 +877,16 @@ local lwf = _G.MerchantsEyeList
 check(lwf.MerchantsEyeEmbedded and lwf.shown and ns.ListWindow.IsShown(), "shopping tab embeds the list")
 MWn.Hide()
 check(not main.shown and not lwf.shown, "closing the main window hides its tab")
+-- Opening with no tab asked for: the Ledger comes first, and an empty shopping list (a blank
+-- page) is skipped even when it was the last tab used.
+local realHas = ns.ListWindow.HasItems
+ns.ListWindow.HasItems = function() return false end
+check(MWn.DefaultTab() == "ledger", "an empty list's tab is not opened by default: " .. tostring(MWn.DefaultTab()))
+ns.ListWindow.HasItems = realHas
+check(MWn.DefaultTab() == "shopping", "a list with items reopens on its tab")
+MWn.Open("restock"); MWn.Hide()
+check(MWn.DefaultTab() == "restock", "otherwise the last tab used")
+ns.db.settings.appearance.mainTab = "shopping"
 ns.DetailPanel.AddToList()
 fire("AUCTION_HOUSE_SHOW")
 check(lwf.shown and not lwf.MerchantsEyeEmbedded and not main.shown and MWn.ListIsAlone(), "list opens as its own window with the AH")
@@ -778,7 +896,16 @@ MWn.Open("shopping")
 check(lwf.MerchantsEyeEmbedded and not MWn.ListIsAlone(), "the shopping tab pulls the list back in")
 fire("AUCTION_HOUSE_CLOSED")
 MWn.Hide()
-check(_G.MerchantsEyeMinimapButton ~= nil, "minimap button made")
+check(_G.LibDBIcon10_MerchantsEye ~= nil, "minimap button made")
+-- The old minimap settings move into LibDBIcon's: off stays off, the angle becomes its position.
+local look = ns.db.settings.appearance
+look.minimapIcon, look.minimap, look.minimapAngle = nil, false, -90
+check(not MWn.MinimapShown() and look.minimapIcon.hide and look.minimapIcon.minimapPos == 270
+  and look.minimap == nil and look.minimapAngle == nil, "old minimap settings migrate")
+MWn.SetMinimapShown(true)
+check(MWn.MinimapShown() and look.minimapIcon.hide == nil, "minimap button turned back on")
+look.minimapIcon, look.minimapAngle = nil, 200
+check(MWn.MinimapShown() and look.minimapIcon.minimapPos == 200, "a shown button keeps its place")
 check(#ns.Diagnostics.Errors() == 0, "no errors in the main window: " .. tostring(ns.Diagnostics.Errors()[1]))
 -- Crate fills to the shopping list from the Bags tab
 bagInfo["0:1"] = { itemID = 7777, stackCount = 2 }
@@ -806,6 +933,30 @@ check(me and ns.db.holdings[me] and ns.db.holdings[me].bags[2589] == 4, "bags re
 ns.Holdings.Set(ns.db.holdings, "Alt-Elsewhere", "bank", { [2589] = 6 }, 1)
 MWn.Open("inventory")
 local inv = ns.InventoryWindow.Refresh()
+do -- "Can make" counts materials per the setting: bags, bank, or with alts on this market
+  local Cr = ns.Crafting
+  local oldKey = ns.Faction.CurrentKey
+  ns.Faction.CurrentKey = function() return "Test/Alliance" end
+  ns.Holdings.Set(ns.db.holdings, "Makealt-Test", "bags", { [2589] = 7 }, time(), "Test/Alliance")
+  ns.Holdings.Set(ns.db.holdings, "Makealt-Test", "bank", { [2589] = 2 }, time(), "Test/Alliance")
+  ns.Holdings.Set(ns.db.holdings, "Faraway-Test", "bags", { [2589] = 50 }, time(), "Other/Horde")
+  local reag = { { id = 2589, qty = 2 } }
+  check(Cr.CanMakeNow(reag, "bags") == 1, "bags only: 3 cloth make 1")
+  check(Cr.Have(2589, "alts") == 12 and Cr.CanMakeNow(reag, "alts") == 6, "with alts on this market: 12 cloth make 6: " .. Cr.Have(2589, "alts"))
+  ns.db.settings.profit.canMakeFrom = "bags"
+  check(Cr.CanMakeNow(reag) == 1, "the setting picks bags only")
+  ns.db.settings.profit.canMakeFrom = "alts"
+  ns.Faction.CurrentKey = function() return nil end
+  check(Cr.Have(2589, "alts") == 3, "market unknown: alts not counted")
+  ns.Faction.CurrentKey = oldKey
+  ns.Holdings.Forget(ns.db.holdings, "Makealt-Test"); ns.Holdings.Forget(ns.db.holdings, "Faraway-Test")
+end
+do -- "Last sold": days, "today", "never"; idle stock (30 days or more) dimmed
+  local T, D = ns.InventoryWindow.LastSoldText, 86400
+  check(T(nil, D):find("never", 1, true) and T(nil, D):find("|cff777777", 1, true), "never sold: dimmed")
+  check(T(D, D + 60) == "today" and T(D, 4 * D) == "3d", "recent sales: " .. T(D, 4 * D))
+  check(T(D, 40 * D) == "|cff777777" .. "39d|r", "idle stock dimmed: " .. T(D, 40 * D))
+end
 local cloth
 for _, it in ipairs(inv or {}) do if it.id == 2589 then cloth = it end end
 check(_G.MerchantsEyeInventory and _G.MerchantsEyeInventory.MerchantsEyeEmbedded and cloth and cloth.total >= 10 and cloth.bank == 6,
@@ -872,6 +1023,14 @@ do
   end
   fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589, itemSuffix = -19 })
   check(ns.Versions.Get(ns.db.versions, 2589, -19).p == 4200, "item search: lowest of others' listings")
+  -- three identical auctions grouped at 40s each: buyoutAmount is the price of one, never / 3
+  local L2 = "|cff1eff00|Hitem:2589::::::-20:777:15:::::|h[Item2589 of the Bear]|h|r"
+  AH.GetNumItemSearchResults = function() return 1 end
+  AH.GetItemSearchResultInfo = function() return { buyoutAmount = 4000, quantity = 3, itemLink = L2 } end
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589, itemSuffix = -20 })
+  check(ns.Versions.Get(ns.db.versions, 2589, -20).p == 4000, "item search: grouped auctions priced each, not split: "
+    .. tostring(ns.Versions.Get(ns.db.versions, 2589, -20).p))
+  ns.db.versions[2589]["-20"] = nil
   AH.GetNumReplicateItems = function() return 3 end
   AH.GetReplicateItemInfo = function(i)
     local own = i == 1 and UnitName("player") or "Someone"
@@ -915,27 +1074,6 @@ do
     check(#c == 1 and VR.CheapAverage(c) == 50, "a big cheaper stack covers it alone")
     local few = {}; VR.AddCheap(few, 80, 2); VR.AddCheap(few, 120, 1)
     check(VR.CheapAverage(few) == 94, "fewer than ten listed: their average")
-    -- listings a vendor pays more for (Hand's Below Vendor tab)
-    local u = {}
-    VR.AddUnder(u, 7, 20, 1900, 100)  -- 20 for 19s, vendor 1s each: under
-    VR.AddUnder(u, 7, 5, 500, 100)    -- exactly the vendor price: no profit, left out
-    VR.AddUnder(u, 7, 1, 60, 100)
-    VR.AddUnder(u, 8, 1, 50, 0)       -- a vendor pays nothing
-    check(u[7] and u[7][1] == 21 and u[7][2] == 1960 and u[7][3] == 100 and u[8] == nil, "under-vendor listings summed")
-    local oldGet = C_Item.GetItemInfo
-    C_Item.GetItemInfo = function(id) if id == 7 then return "Seven", nil, 1, 1, 1, "", "", 20, "", 0, 100 end end
-    check(VR.VendorPrice(7) == 100 and VR.VendorPrice(8) == nil, "vendor price, nil while not loaded")
-    C_Item.GetItemInfo = oldGet
-    local keep = ns.db.scan
-    u[5530] = { 10, 500, 125 } -- Blinding Powder: vendors refuse it (Core/Unsellable.lua)
-    ns.db.scan = { at = 77, items = { [7] = { 40, 60 } }, under = u }
-    local bv = MerchantsEyeAPI.GetBelowVendor()
-    local it = bv and bv.items[1]
-    check(bv and bv.at == 77 and #bv.items == 1 and it.id == 7 and it.units == 21 and it.cost == 1960 and it.vendor == 100
-      and it.lowest == 60 and it.listed == 40, "API gives the scan's under-vendor listings")
-    it.units = 0
-    check(ns.db.scan.under[7][1] == 21, "API returns a copy")
-    ns.db.scan = keep
   end
   fire("AUCTION_HOUSE_CLOSED")
   C_Timer.After = oldAfter
@@ -1027,10 +1165,10 @@ do
   local before = mapCalls
   fire("ZONE_CHANGED_NEW_AREA")
   check(mapCalls > before, "a new zone redraws the tab")
-  -- ForeverDB not installed: a one-line hint, nothing loaded.
+  -- ForeverDB not installed: nothing loaded, and no other addon named.
   local fw = _G.MerchantsEyeFlips
-  check(ns.ForeverMerchants.Status() == "missing" and fw.sub.text:find("Installing ForeverDB adds merchants you haven't visited", 1, true),
-    "ForeverDB missing: the tab says what installing it adds: " .. tostring(fw.sub.text))
+  check(ns.ForeverMerchants.Status() == "missing" and not fw.sub.text:find("ForeverDB", 1, true),
+    "ForeverDB missing: the tab does not name it: " .. tostring(fw.sub.text))
   ns.MainWindow.Hide()
   -- ForeverDB.net's Companion (same folder name) shares no vendor lists: says so, never loads anything.
   ForeverDB_Companion = { version = "0.81.1" }
@@ -1066,7 +1204,7 @@ do
   check(fdbRow and fdbRow.fdb and fdbRow.id == 5000 and fdbRow.vendor == 18 and fdbRow.x == 0.415,
     "ForeverDB's merchant in this zone, priced from what you recorded elsewhere")
   ns.FlipsWindow.Select(fdbRow)
-  check(fw.detail.warn.text:find("From ForeverDB (not visited)", 1, true) and fw.detail.values[7].text:find("not visited", 1, true),
+  check(fw.detail.warn.text:find("From ForeverDB (not visited)", 1, true) and fw.detail.sum.rows[9].value.text:find("not visited", 1, true),
     "detail marks it as from ForeverDB, not visited: " .. tostring(fw.detail.warn.text))
   check(fw.sub.text:find("and from ForeverDB", 1, true), "footer names ForeverDB: " .. tostring(fw.sub.text))
   ns.MainWindow.Hide(); SlashCmdList.MERCHANTSEYE("flips")
@@ -1132,6 +1270,8 @@ do
   SlashCmdList.MERCHANTSEYE("professions")
   check(ns.MainWindow.Active() == "professions", "/meye professions opens the Professions tab")
   ns.ProfessionsWindow.Page("Alchemy")
+  check(#(ns.ProfessionsWindow.Refresh() or {}) == 2, "a profession page opens on All")
+  ns.ProfessionsWindow.Group("skillup")
   local rows = ns.ProfessionsWindow.Refresh()
   check(rows and #rows == 1, "Alchemy's skill-up recipes: the known yellow one, by the game's colour: " .. tostring(rows and #rows))
   ns.ProfessionsWindow.Select(rows[1]); ns.ProfessionsWindow.AddToList()
@@ -1170,6 +1310,40 @@ do
   check(type(MerchantsEyeAPI.GetOwnAuctions(2589)) ~= "string", "own auctions answer without error")
   ns.db.watchlist[2589] = nil
   check(#ns.Diagnostics.Errors() == 0, "no errors after demand: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
+-- Watchlist price alerts: off until ticked; then one chat line when a scan finds it well under usual
+do
+  local WR, id, t = ns.WatchRecorder, 2589, time()
+  ns.db.watchlist[id] = true
+  ns.db.watchHist[id] = { { t - 4 * 86400, 10, 1000 }, { t - 3 * 86400, 10, 1000 }, { t - 2 * 86400, 10, 1000 }, { t - 86400, 10, 1000 } }
+  local function said() for _, m in ipairs(chat) do if m:find("watchlist alert", 1, true) then return true end end end
+  local n0 = #chat
+  WR.FromScan({ [id] = { 10, 500 } }, t)
+  check(not said(), "alerts are off until ticked")
+  ns.db.watchAlerts[id] = true
+  WR.FromScan({ [id] = { 10, 500 } }, t + 600)
+  check(said(), "ticked: a scan far under the usual says so in chat")
+  local n1 = #chat
+  WR.FromScan({ [id] = { 10, 500 } }, t + 1200)
+  check(#chat == n1, "not said again minutes later")
+  ns.db.watchAlerts[id], ns.db.watchAlerted[id], ns.db.watchlist[id], ns.db.watchHist[id] = nil, nil, nil, nil
+  check(#ns.Diagnostics.Errors() == 0, "no errors after alerts: " .. tostring(ns.Diagnostics.Errors()[1]) .. " " .. n0)
+end
+-- Disenchanting is left out when your characters here are known and none has Enchanting
+do
+  local was, m = ns.db.profs, ns.Faction.CurrentKey()
+  ns.db.profs = {}
+  check(ns.Disenchant.Able(), "no characters recorded: disenchanting stays")
+  ns.db.profs = { ["Me-X"] = { market = m, list = { Alchemy = { skill = 10 } } } }
+  check(not ns.Disenchant.Able(), "nobody here enchants: disenchanting left out")
+  ns.db.profs["Alt-X"] = { market = m, list = { Enchanting = { skill = 10 } } }
+  check(ns.Disenchant.Able(), "an enchanter on this market: disenchanting shown")
+  ns.db.profs["Alt-X"] = nil
+  SlashCmdList.MERCHANTSEYE("disenchant always")
+  check(ns.db.settings.disenchant.who == "always" and ns.Disenchant.Able(), "/meye disenchant always: shown without an enchanter")
+  SlashCmdList.MERCHANTSEYE("disenchant auto")
+  check(ns.db.settings.disenchant.who == "auto" and not ns.Disenchant.Able(), "/meye disenchant auto: hidden again")
+  ns.db.profs = was
 end
 -- Markets: a Horde login (or another realm) gets its own ledger; this one's comes back after
 do

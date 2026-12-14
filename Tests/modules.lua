@@ -44,8 +44,8 @@ local function run(off, before)
   local targets = hookTargets()
   local before = {}
   for k, get in pairs(targets) do before[k] = get() end
-  -- Full AH scans: the core version recorder always hooks ReplicateItems; Hand's scan banner
-  -- ("hand") adds a second hook only while one of Hand's parts runs.
+  -- Full AH scans: the core version recorder and Eye's own-scan timer always hook ReplicateItems; Hand's scan banner
+  -- ("hand") adds a third hook only while one of Hand's parts runs.
   C_AuctionHouse = { ReplicateItems = function() end }
   local replicateHooks, hook = 0, hooksecurefunc
   hooksecurefunc = function(t, name, ...)
@@ -59,6 +59,7 @@ local function run(off, before)
   for _, id in ipairs(off) do modules[id] = false end
   MerchantsEyeDB = { settings = { modules = modules } }
   MerchantsEyeAPI = nil
+  LibStub = nil -- each run is a fresh game session: the embedded libraries load again
   local ns, ran = {}, {}
   for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
     if not line:match("^##") and line:match("%.lua$") then
@@ -78,7 +79,7 @@ local function run(off, before)
   local hooked = {}
   for k, get in pairs(targets) do hooked[k] = get() ~= before[k] end
   hooked.tooltip = tipHooks > 0
-  hooked.hand = replicateHooks > 1
+  hooked.hand = replicateHooks > 2 -- Eye's scan reader and its own-scan timer always hook it
   hooksecurefunc = hook
   return ns, ran, hooked, M
 end
@@ -754,7 +755,7 @@ do
   check(ns.LedgerWindow.Refresh() == 1, "ledger: a search finds a trade older than the newest 500")
   local function totalSpent()
     local fr = _G.MerchantsEyeLedger
-    for _, row in ipairs(fr and fr.totals or {}) do if row.label._text == "Total spent" then return row.value._text end end
+    for _, row in ipairs(fr and fr.totals or {}) do if row.label._text == "Spent buying" then return row.value._text end end
   end
   local searched = totalSpent()
   ns.LedgerWindow.SetFilter("")
@@ -945,12 +946,22 @@ do
   ns.SettingsPanel.Open(); ns.SettingsPanel.Update()
   local reload, ledger
   for _, r in ipairs(ns.SettingsPanel._rows()) do
-    if r.item.state then reload = r end
+    if r.item.state and not reload then reload = r end -- the modules' one comes first
     if r.item.kind == "check" and r.item.label == "Ledger" then ledger = r end
   end
   check(reload and reload.label._text:find("No module changes", 1, true) and not reload.button:IsEnabled(), "settings: nothing waiting, Reload greyed")
   ledger.check:SetChecked(false); ledger.check._scripts.OnClick(ledger.check)
   check(reload.label._text:find("Reload to apply", 1, true) and reload.button:IsEnabled(), "settings: a module switched, Reload lit: " .. reload.label._text)
+  -- the theme: picking Night Slate lights its own Reload row; the windows keep the old one till then
+  local themeRow, themeReload
+  for _, r in ipairs(ns.SettingsPanel._rows()) do
+    if r.item.label == "Theme" then themeRow = r end
+    if r.item.label == "Theme changes apply after a reload" then themeReload = r end
+  end
+  check(themeRow and themeReload and not themeReload.button:IsEnabled(), "settings: theme row, nothing waiting")
+  themeRow.button._scripts.OnClick(themeRow.button, "LeftButton")
+  check(ns.db.settings.appearance.theme == "slate" and themeReload.button:IsEnabled()
+    and themeReload.label._text:find("new theme", 1, true) and ns.Widgets.theme == "lantern", "settings: Night Slate picked, Reload lit")
   ledger.check:SetChecked(true); ledger.check._scripts.OnClick(ledger.check)
   check(not reload.button:IsEnabled(), "settings: switched back, nothing waiting")
 end
@@ -962,7 +973,12 @@ do
   ns.Watch.Record(ns.db.watchHist, 14047, time() - 3600, 40, 3900)
   ns.MainWindow.Open("watch")
   for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
-  local btn = _G.MerchantsEyeWatch.detail.remove
+  local det = _G.MerchantsEyeWatch.detail
+  check(det.days == 0 and det.chart.wait:IsShown(), "watchlist chart: one day seen, it waits")
+  table.insert(ns.db.watchHist[14047], 1, { time() - 3 * 86400, 60, 4100 }) -- a look three days ago
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+  check(det.days >= 3 and not det.chart.wait:IsShown(), "watchlist chart: days drawn: " .. tostring(det.days))
+  local btn = det.remove
   btn:Click()
   check(ns.Watch.Has(ns.db.watchlist, 14047) and ns.db.watchHist[14047] ~= nil, "watchlist: one click does not delete")
   check(btn:GetText():find("Sure?", 1, true), "watchlist: the button asks Sure?: " .. tostring(btn:GetText()))

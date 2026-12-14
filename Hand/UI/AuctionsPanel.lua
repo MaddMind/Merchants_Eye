@@ -6,6 +6,7 @@ local P = {}
 ns.AuctionsPanel = P
 
 local W, C = ns.HandWidgets, ns.Currency
+local CW = ns.Widgets -- Eye\'s widgets and theme colours
 local box = W.Box
 local PAD, ROW_H, ROWS = 12, 20, 19
 local LIST_W, BOX_H = 572, 420             -- the auctions list box; the detail box sits to its right
@@ -14,18 +15,22 @@ local f, sel, offset, status = nil, nil, 0, ""
 local filter, show = "", "all"              -- name search; which auctions: all, undercut, lowest, sold
 local sortCol, sortDesc = "status", false
 
-local QUALITY_COLOR = ns.Widgets.QUALITY
-local function coloured(name, q) return "|cff" .. (QUALITY_COLOR[q or 1] or "ffffff") .. name .. "|r" end
+local coloured = ns.Widgets.Quality -- item name in its quality colour
 
 -- The status column for a row.
 function P.StatusText(r)
   if r.sold then return "|cff888888Sold|r" end
   local s = r.status or { state = "unknown" }
   if s.state == "undercut" then return "|cffff5555Undercut by " .. C.Short(s.by) .. "|r" end
+  if s.state == "floor" then return "|cffff9955Under your floor|r" end
   if s.state == "slight" then return "|cffffcc66Under by " .. C.Short(s.by) .. "|r |cff888888(small)|r" end
   if s.state == "lowest" then return "|cff55ff55Lowest|r" end
   if s.state == "alone" then return "|cff55ff55Only seller|r" end
-  if s.state == "tied" then return "|cffffd100Tied for lowest|r" end
+  if s.state == "tied" then
+    local newer = r.below and r.below.newer
+    if newer and newer > 0 then return "|cffffcc66Tied: " .. newer .. " newer sell first|r" end
+    return "|cffffd100Tied for lowest|r"
+  end
   return ns.Owned.Checking() and "|cff888888checking...|r" or "|cff888888--|r"
 end
 
@@ -36,6 +41,16 @@ function P.BelowText(r)
   if not b then return "|cff888888--|r" end
   if b.units == 0 then return "|cff55ff55none|r" end
   return "|cffff5555" .. b.units .. (b.partial and "+" or "") .. "|r for " .. C.Short(b.cost)
+end
+
+-- Others at your price: "6", "6, 2+ newer" (2+ posted after yours, so they sell first), "none"
+-- or "--" (not checked, or the list was cut short).
+function P.SameText(r)
+  if not r or r.sold then return "" end
+  local b = r.below
+  if not (b and b.same) then return "|cff888888--|r" end
+  if b.same == 0 then return "|cff55ff55none|r" end
+  return tostring(b.same) .. ((b.newer and b.newer > 0) and (", |cffffcc66" .. b.newer .. "+ newer|r") or "")
 end
 
 -- The list's Under column: units other sellers list under your price ("" for none or unchecked).
@@ -59,7 +74,7 @@ end
 local SHOWS = { { "all", "All" }, { "undercut", "Undercut" }, { "lowest", "Lowest" }, { "sold", "Sold" } }
 
 -- Status: undercut first, then tied, unchecked, lowest; sold ones last.
-local RANK = { undercut = 0, slight = 1, tied = 1, unknown = 2, lowest = 3, alone = 3 }
+local RANK = { undercut = 0, floor = 1, slight = 1, tied = 1, unknown = 2, lowest = 3, alone = 3 }
 local function rank(r) return r.sold and 9 or RANK[(r.status or {}).state or "unknown"] or 2 end
 local KEYS = {
   name = function(r) return (r.name or ""):lower() end,
@@ -100,15 +115,20 @@ function P.LoseText(r)
   local dep, exact = ns.Owned.DepositFor(r)
   local armed = ns.Owned.Armed()
   local fee = armed and armed.auctionID == r.auctionID and armed.cost or 0
-  local undercut = r.status and r.status.state == "undercut"
+  local newer = r.status and r.status.state == "tied" and r.below and r.below.newer
+  local undercut = r.status and r.status.state == "undercut" or (newer and newer > 0)
   local lead = undercut and "|cffff7755Cancel to repost loses|r " or "Cancelling loses "
   if not dep then return lead .. "its deposit |cff888888(amount not known)|r" end
+  local floor = r.status and r.status.state == "floor" and r.status.floor
   return lead .. (exact and "" or "about ") .. C.Coins(dep) .. " deposit" .. (fee > 0 and (" + " .. C.Coins(fee) .. " fee") or "")
     .. (undercut and " |cff888888(the new post puts down its own deposit, back if it sells)|r" or "")
+    .. (floor and (" |cff888888(they sell under your floor of " .. C.Coins(floor) .. ": a repost would not beat them)|r") or "")
 end
 
 local function drawDetail()
   local d = f.detail
+  for i, a in ipairs(d.labels) do a:SetShown(sel ~= nil); d.hits[i]:SetShown(sel ~= nil) end
+  d.hint:SetShown(sel == nil)
   if not sel then
     d.icon:SetTexture(nil); W.FitText(d.name, "|cff888888Pick an auction|r", 848 - DX - 62)
     for _, v in ipairs(d.values) do v:SetText("") end
@@ -124,6 +144,7 @@ local function drawDetail()
     sel.buyout and C.Coins(sel.buyout) or "",
     low and C.Coins(low) or (low == false and "|cff888888nobody else|r" or "|cff888888--|r"),
     P.BelowText(sel),
+    P.SameText(sel),
     sel.sold and "" or (ns.Undercut.DaysText(sel.below) or ""),
     sel.sold and "" or ns.Undercut.TimeText(sel.timeLeftSeconds, sel.timeLeft),
   }
@@ -182,7 +203,7 @@ function P.Draw()
       sum.sold > 0 and (", " .. sum.sold .. " sold") or "", sum.undercut > 0 and "|cffff5555" or "|cff55ff55",
       sum.undercut, ns.Owned.Checking() and "  |cff888888(checking prices...)|r" or ""))
   end
-  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value, { compact = 100 })) or ""
+  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value, { compact = 100 }) .. " at buyout, before the AH cut") or ""
   if sum.undercut > 0 then
     local dep, known = ns.Owned.UndercutDeposits()
     worth = worth .. "\nReposting the undercut ones loses " .. (known and "" or "at least ") .. C.Coins(dep, { compact = 1 }) .. " in deposits"
@@ -219,7 +240,6 @@ function P.SetFilter(text)
   filter = text or ""
   offset = 0
   if f and f.search and f.search:GetText() ~= filter then f.search:SetText(filter) end
-  if f and f.hint then f.hint:SetShown(filter == "") end
   P.Draw()
 end
 
@@ -328,11 +348,8 @@ local function build(parent)
     f.shows[t[1]] = b
     tx = tx + 98
   end
-  f.search = W.Edit(f, 150)
+  f.search = CW.Search(f, 150, "Search your auctions", function(t) P.SetFilter(t) end) -- Eye's search box
   f.search:SetPoint("BOTTOMRIGHT", lb, "TOPRIGHT", -4, 4)
-  f.search:SetScript("OnTextChanged", function(self) P.SetFilter(self:GetText()) end)
-  f.search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  f.hint = W.Text(f.search, "GameFontDisableSmall"); f.hint:SetPoint("LEFT", 2, 0); f.hint:SetText("Search your auctions")
 
   f.heads = {}
   for _, c in ipairs(COLS) do
@@ -352,9 +369,9 @@ local function build(parent)
   for i = 1, ROWS do
     local b = CreateFrame("Button", nil, f.list)
     b:SetSize(LIST_W - 10, ROW_H); b:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(1, 1, 1, 0.03)
-    b.hl = b:CreateTexture(nil, "BORDER"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 0.82, 0, 0.18); b.hl:Hide()
-    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 1, 1, 0.08)
+    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(CW.C("stripe"))
+    b.hl = b:CreateTexture(nil, "BORDER"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("pick")); b.hl:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(CW.C("rowHover"))
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 2, 0)
     local function cell(c, template)
       local t = W.Text(b, template, c[5]); t:SetPoint("LEFT", c[3] - 5, 0); t:SetWidth(c[4]); return t
@@ -374,9 +391,13 @@ local function build(parent)
         if under and GameTooltip.AddLine then
           GameTooltip:AddLine((self.row.below.units == 1 and "1 is" or (under:match("^%S+") .. " are"))
             .. " listed under your price (" .. C.Short(self.row.below.cost) .. " to buy them all)", 1, 0.45, 0.45)
-          local days = ns.Undercut.DaysText(self.row.below)
-          if days and days ~= "--" then GameTooltip:AddLine("They sell through in " .. days, 0.8, 0.8, 0.8) end
         end
+        local newer = self.row.below and self.row.below.newer
+        if newer and newer > 0 and GameTooltip.AddLine then
+          GameTooltip:AddLine(newer .. "+ at your price were posted after yours: newest sells first", 1, 0.8, 0.4)
+        end
+        local days = ns.Undercut.DaysText(self.row.below)
+        if days and days ~= "--" and GameTooltip.AddLine then GameTooltip:AddLine("What sells before yours goes in " .. days, 0.8, 0.8, 0.8) end
         if GameTooltip.AddLine and ns.Modules.IsOn("buy") then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
       end
@@ -392,11 +413,29 @@ local function build(parent)
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetWidth(848 - DX - 62)
   d.state = W.Text(db); d.state:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -4)
-  for i, l in ipairs({ "Quantity", "Price each", "Buyout", "Lowest other", "Under your price", "Sells through in", "Time left" }) do
-    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -58 - (i - 1) * 18); a:SetText(l)
-    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -58 - (i - 1) * 18); v:SetWidth(140)
-    d.values[i] = v
+  d.labels, d.hits = {}, {}
+  local LINES = {
+    { "Quantity", "How many are in this auction." },
+    { "Price each", "Your buyout for one, before the AH cut." },
+    { "Buyout", "The whole auction at your price, before the AH cut." },
+    { "Lowest other", "The cheapest one someone else lists, at the last check." },
+    { "Under your price", "How many others list for less than you: they sell first." },
+    { "At your price", "Others listing at exactly your price. At the same price the newest listing sells first, so \"newer\" ones (posted after yours) sell before it; older ones wait behind it. Newer is at least this many, counted from what was listed when Merchant's Hand posted yours. This holds for stackable goods and, as seen in play, for gear too (/meye tieorder shows what your auction house does)." },
+    { "Sells through in", "How long the market takes to buy what sells before yours (the cheaper ones and any newer at your price), at its usual pace. An estimate." },
+    { "Time left", "Until the auction ends and comes back in the mail (its deposit is lost then)." },
+  }
+  for i, l in ipairs(LINES) do
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -58 - (i - 1) * 16); a:SetText(l[1])
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -58 - (i - 1) * 16); v:SetWidth(140)
+    local hit = CreateFrame("Frame", nil, db)
+    hit:SetPoint("TOPLEFT", a, "TOPLEFT", 0, 2); hit:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, -2)
+    CW.Tip(hit, l[1], l[2])
+    d.values[i], d.labels[i], d.hits[i] = v, a, hit
   end
+  -- With nothing picked: a short line on what picking one shows, in place of empty labels.
+  d.hint = W.Text(db, "GameFontDisableSmall"); d.hint:SetPoint("TOPLEFT", 12, -58); d.hint:SetWidth(848 - DX - 24)
+  if d.hint.SetWordWrap then d.hint:SetWordWrap(true) end
+  d.hint:SetText("Pick an auction for its price, the cheapest other seller, how fast the cheaper ones sell, and what cancelling it loses.")
   d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -190); d.lose:SetWidth(848 - DX - 24)
   if d.lose.SetWordWrap then d.lose:SetWordWrap(true) end
   local half = math.floor((848 - DX - 28) / 2)
@@ -407,7 +446,7 @@ local function build(parent)
   d.sell = W.Button(db, "Sell more", 848 - DX - 24, function() P.SellMore() end)
   d.sell:SetPoint("TOPLEFT", f.cancel, "BOTTOMLEFT", 0, -4)
   -- Every undercut auction: one click each (the game allows one cancel per click)
-  local div0 = db:CreateTexture(nil, "ARTWORK"); div0:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  local div0 = db:CreateTexture(nil, "ARTWORK"); div0:SetColorTexture(CW.C("divider"))
   div0:SetPoint("TOPLEFT", 10, -276); div0:SetPoint("TOPRIGHT", -10, -276); div0:SetHeight(1)
   f.nextUC = W.Text(db); f.nextUC:SetPoint("TOPLEFT", 12, -283); f.nextUC:SetWidth(848 - DX - 24)
   f.cancelAll = W.Button(db, "Cancel next undercut", half, function() P.CancelNext(false) end)
@@ -416,7 +455,7 @@ local function build(parent)
   f.repostAll:SetPoint("LEFT", f.cancelAll, "RIGHT", 4, 0)
   -- Reposting waits in the Sell tab: without it, only plain cancels.
   if not ns.Modules.IsOn("sell") then f.repost:Hide(); f.repostAll:Hide() end
-  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(0.45, 0.45, 0.5, 0.6)
+  local div = db:CreateTexture(nil, "ARTWORK"); div:SetColorTexture(CW.C("divider"))
   div:SetPoint("BOTTOMLEFT", 10, 92); div:SetPoint("BOTTOMRIGHT", -10, 92); div:SetHeight(1)
   f.summary = W.Text(db); f.summary:SetPoint("BOTTOMLEFT", 12, 76); f.summary:SetWidth(848 - DX - 24)
   f.worth = W.Text(db); f.worth:SetPoint("TOPLEFT", f.summary, "BOTTOMLEFT", 0, -4); f.worth:SetWidth(848 - DX - 24)

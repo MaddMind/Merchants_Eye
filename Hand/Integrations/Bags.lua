@@ -4,8 +4,6 @@ local _, ns = ...
 local Bags = {}
 ns.Bags = Bags
 
-Bags.LAST_BAG = 5 -- backpack 0, bags 1-4, reagent bag 5 where the client has one
-
 local function itemInfo(id)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return nil end
@@ -40,41 +38,37 @@ end
 function Bags.Postable(withItems)
   local by, out = {}, {}
   if not (C_Container and ItemLocation) then return out end
-  for bag = 0, Bags.LAST_BAG do
-    for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.itemID and not info.isBound then
-        local id = info.itemID
-        local row = by[id]
-        if row and not row.items then
-          row.count = row.count + (info.stackCount or 1)
+  ns.Items.EachSlot(function(bag, slot, info)
+    if info.isBound then return end
+    local id = info.itemID
+    local row = by[id]
+    if row and not row.items then
+      row.count = row.count + (info.stackCount or 1)
+    else
+      local name, link, stack, icon, sell = itemInfo(id)
+      local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+      if not row and isCommodity(loc, stack) then
+        if sellable(loc) then
+          row = { uid = id, id = id, name = name or info.itemName or ("item " .. id), link = link or info.hyperlink,
+            icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
+          by[id] = row; out[#out + 1] = row
         else
-          local name, link, stack, icon, sell = itemInfo(id)
-          local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
-          if not row and isCommodity(loc, stack) then
-            if sellable(loc) then
-              row = { uid = id, id = id, name = name or info.itemName or ("item " .. id), link = link or info.hyperlink,
-                icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
-              by[id] = row; out[#out + 1] = row
-            else
-              by[id] = { count = 0 } -- not postable; remember so later stacks are skipped
-            end
-          else
-            by[id] = by[id] or { items = true }
-            if withItems and sellable(loc) then
-              local AH = C_AuctionHouse
-              local okKey, key = pcall(function() return AH.GetItemKeyFromItem and AH.GetItemKeyFromItem(loc) end)
-              local okLvl, ilvl = pcall(function() return C_Item and C_Item.GetCurrentItemLevel and C_Item.GetCurrentItemLevel(loc) end)
-              out[#out + 1] = { uid = "i:" .. bag .. ":" .. slot, id = id, item = true,
-                key = (okKey and key) or { itemID = id }, ilvl = okLvl and ilvl or nil,
-                name = name or info.itemName or ("item " .. id), link = info.hyperlink or link,
-                icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
-            end
-          end
+          by[id] = { count = 0 } -- not postable; remember so later stacks are skipped
+        end
+      else
+        by[id] = by[id] or { items = true }
+        if withItems and sellable(loc) then
+          local AH = C_AuctionHouse
+          local okKey, key = pcall(function() return AH.GetItemKeyFromItem and AH.GetItemKeyFromItem(loc) end)
+          local okLvl, ilvl = pcall(function() return C_Item and C_Item.GetCurrentItemLevel and C_Item.GetCurrentItemLevel(loc) end)
+          out[#out + 1] = { uid = "i:" .. bag .. ":" .. slot, id = id, item = true,
+            key = (okKey and key) or { itemID = id }, ilvl = okLvl and ilvl or nil,
+            name = name or info.itemName or ("item " .. id), link = info.hyperlink or link,
+            icon = icon or info.iconFileID, count = info.stackCount or 1, vendorSell = sell, bag = bag, slot = slot }
         end
       end
     end
-  end
+  end)
   table.sort(out, function(a, b)
     if a.name ~= b.name then return a.name < b.name end
     return (a.ilvl or 0) > (b.ilvl or 0)

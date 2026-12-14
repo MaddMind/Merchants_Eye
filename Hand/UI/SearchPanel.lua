@@ -8,9 +8,11 @@ local P = {}
 ns.SearchPanel = P
 
 local W, C, Q = ns.HandWidgets, ns.Currency, ns.Query
+local CW = ns.Widgets -- Eye\'s widgets and theme colours
 local PAD, ROW_H, ROWS, TREE_W, TREE_ROWS, RIGHT_X = 12, 18, 13, 170, 20, 196
 local LIST_W = 640
-local LISTINGS = 4
+local DETAIL_H, PICKED_ROWS = 236, 7 -- the picked item's part under the list, and the list rows left above it
+local COL_A, LADDER_W, LADDER_ROWS = 206, 222, 11
 local f, offset, sel, status = nil, 0, nil, ""
 local sortCol, sortDesc = "price", false
 local picked -- the auction a single item buy goes to (always the cheapest listed)
@@ -33,11 +35,7 @@ local function store()
   return s
 end
 
-local QUALITY_COLOR = ns.Widgets.QUALITY
-local function coloured(name, q)
-  local c = QUALITY_COLOR[q or 1] or "ffffff"
-  return "|cff" .. c .. name .. "|r"
-end
+local coloured = ns.Widgets.Quality -- item name in its quality colour
 
 local function pctText(p)
   if not p then return "|cff888888--|r" end
@@ -190,6 +188,15 @@ end
 
 function P.Select(row)
   sel, picked, batch = row, nil, nil
+  -- what the shopping list still needs of it (a list search says so; else ask the list once here)
+  row.listNeed = needs[row.id]
+  if not row.listNeed and ns.Eye.Available() then
+    for _, it in ipairs(ns.Eye.ShoppingNeeds()) do if it.id == row.id and (it.qty or 0) > 0 then row.listNeed = it.qty end end
+  end
+  -- keep the picked row in view above the detail
+  for i, r in ipairs(sorted()) do
+    if r == row and (i <= offset or i > offset + PICKED_ROWS) then offset = math.max(0, i - PICKED_ROWS) end
+  end
   ns.Buy.Cancel("search")
   local max = P.MaxFor(row.id)
   f.maxEach:SetText(max and C.Format(max) or "")
@@ -372,65 +379,124 @@ end
 
 -- What Buy says while the shopping list has a purchase open (one purchase at a time).
 local LIST_BUSY = "The shopping list is buying: confirm or cancel it there first"
-local VENDOR_BUSY = "The Below Vendor tab is buying: confirm or cancel it there first"
-local function busyText() return ns.Buy.Owner() == "vendor" and VENDOR_BUSY or LIST_BUSY end
+
+-- The picked item's listings as ladder tiers, cheapest first ({ unitPrice, quantity }), or nil and
+-- what to say while there are none yet.
+local function tiersOf(row)
+  if row.commodity then
+    local res = ns.Search.results[row.id]
+    if not res then return nil, "Loading listings..." end
+    return res.tiers or {}
+  end
+  local list = listingsFor(row)
+  if not list then return nil, "Loading auctions..." end
+  if #list == 0 then return {}, "No auctions with a buyout" end
+  return itemTiers(list)
+end
+
+-- "You have 5  ·  list needs 2" and the hover's breakdown (bags, bank, alts on this market).
+local function ownedText(row)
+  local o = ns.Eye.Owned(row.id)
+  local bits, tip = {}, nil
+  if o then
+    bits[#bits + 1] = "You have " .. o.total
+    tip = "In your bags " .. o.bags .. "|nIn your bank " .. o.bank .. "|nOn your other characters " .. o.alts
+      .. " (bags, bank and mail, this auction house's side)"
+  end
+  if row.listNeed then bits[#bits + 1] = "list needs " .. row.listNeed end
+  if row.mine then bits[#bits + 1] = "some listed by you" end
+  return table.concat(bits, "  |cff9d9d9d·|r  "), tip
+end
+
+-- The ladder: each price, % of market, and what buying down to it costs. The rows Buy would take
+-- (cheapest first, up to qty, none over max) are lit; a row over your max shows its price in red.
+local function drawLadder(tiers, qty, max, market)
+  local got, run = 0, 0
+  for i, b in ipairs(f.detail.ladder) do
+    local t = tiers and tiers[i]
+    b.upTo = nil
+    if t then
+      local before = got
+      got, run = got + t.quantity, run + t.unitPrice * t.quantity
+      b.upTo = got
+      local over = max and t.unitPrice > max
+      local pct = ns.Results.Pct(t.unitPrice, market)
+      b.cells[1]:SetText(t.quantity)
+      b.cells[2]:SetText(over and ("|cffff5555" .. C.Short(t.unitPrice) .. "|r") or C.Coins(t.unitPrice))
+      b.cells[3]:SetText(pct and (((pct <= 100) and "|cff55ff55" or "|cffff7755") .. pct .. "%|r") or "|cff888888--|r")
+      b.cells[4]:SetText(C.Short(run))
+      b.hl:SetShown(qty ~= nil and before < qty and not over)
+      b:Show()
+    else b:Hide() end
+  end
+end
+
+-- The money lines: what one costs on average, how many, You pay (the total); then, quietly and not
+-- part of the sum, the market price, what one sells back for after the AH cut, what a merchant
+-- pays, and what you paid before.
+local function drawSum(w, qty, market)
+  local d = f.detail
+  local rows = {}
+  if w and w.got > 0 then
+    local avg = math.floor(w.total / w.got + 0.5)
+    rows[#rows + 1] = { "Average each", C.Coins(avg) .. "  " .. pctText(ns.Results.Pct(avg, market)),
+      "What each one costs on average, buying the cheapest first, and that against the market's usual price." }
+    rows[#rows + 1] = { "How many", w.got .. ((w.got < (qty or 0)) and ("|cffff5555 of " .. qty .. "|r") or ""),
+      "How many Buy would get" .. (w.capped and ", at or under your max each." or ".") }
+    rows[#rows + 1] = { "You pay", C.Coins(w.total), "The whole purchase: what leaves your bags.", sum = true }
+  end
+  if market then rows[#rows + 1] = { "Market price", C.Coins(market), "The market's usual price for one (the median).", quiet = true } end
+  local back = ns.Eye.SellBack(sel.id)
+  if back and back.resale then
+    rows[#rows + 1] = { "Sells for", C.Coins(back.resale), "What one fetches on the auction house after the AH cut, at its usual price (a spike is not counted).", quiet = true }
+  end
+  if back and back.vendor and back.vendor > 0 then
+    rows[#rows + 1] = { "Vendor pays", C.Coins(back.vendor), "What a merchant pays for one.", quiet = true }
+  end
+  local cost = ns.Eye.CostBasis(sel.id, sel.name)
+  if cost then rows[#rows + 1] = { "You paid", C.Coins(cost), "What you paid for one on average before (your ledger).", quiet = true } end
+  d.sum:Set(rows, d.sumX, -10, 6)
+end
 
 local function drawDetail()
   local d = f.detail
-  for _, l in ipairs(d.listings) do l:Hide() end
   -- SetShown, not Hide then Show: this runs on every key typed in these boxes, and hiding a
   -- box takes the keyboard focus away from it (the next key would go nowhere).
-  local on = sel ~= nil
-  d.qty:SetShown(on); d.qtyLabel:SetShown(on); f.maxEach:SetShown(on); d.maxLabel:SetShown(on)
+  d.frame:SetShown(sel ~= nil)
   if not sel then
-    d.name:SetText("Pick a result to buy it")
-    d.info:SetText(""); d.cost:SetText(""); d.history:SetText(""); f.buy:Disable(); f.buy:SetText("Buy")
+    d.cost:SetText(""); d.history:SetText(""); d.pace:SetText(""); f.buy:Disable(); f.buy:SetText("Buy")
     return
   end
+  local q = ns.Eye.Quote(sel.id)
+  local market = sel.market or (q and (q.median or q.minBuyout))
+  local owned, ownedTip = ownedText(sel)
+  d.head:Set(sel.icon, coloured(sel.name, sel.quality), owned, ownedTip and "What you own" or nil, ownedTip)
   d.history:SetText(P.HistoryText(sel.id))
-  d.name:SetText(coloured(sel.name, sel.quality) .. (sel.mine and "  |cffaaaaaa(you have some listed)|r" or ""))
-  local cost = ns.Eye.CostBasis(sel.id, sel.name)
-  d.info:SetText("Lowest " .. C.Coins(sel.price) .. "   market " .. C.Coins(sel.market) .. "   " .. pctText(sel.pct)
-    .. (cost and ("   you paid " .. C.Coins(cost)) or ""))
+  local pace = W.PaceText(ns.Eye.SoldPerDay(sel.id))
+  local fresh = W.FreshText(q)
+  d.pace:SetText((pace or "") .. ((pace and fresh) and "  " or "") .. (fresh or ""))
   local phase = ns.Buy.Phase()
-  if sel.commodity then
-    local w, qty = P.Estimate()
-    if not ns.Search.results[sel.id] then d.cost:SetText("Loading listings...")
-    elseif w then
-      d.cost:SetText("Cost " .. C.Coins(w.total) .. (w.enough and "" or ("  " .. shortText(w, "listed")))
-        .. (w.top and ("  up to " .. C.Coins(w.top) .. " each") or ""))
-    else d.cost:SetText("Type how many") end
-  else
-    local list = listingsFor(sel)
-    if not list then d.cost:SetText("Loading auctions...")
-    elseif #list == 0 then d.cost:SetText("No auctions with a buyout")
-    else
-      picked = list[1] -- always the cheapest
-      local w = P.Estimate()
-      if batch and batch.id == sel.id then
-        d.cost:SetText("Bought " .. (batch.want - batch.left) .. " of " .. batch.want .. ", " .. batch.left .. " to go"
-          .. (w and ("  about " .. C.Coins(w.total) .. " more") or ""))
-      elseif w then
-        d.cost:SetText("Cost " .. C.Coins(w.total) .. (w.enough and "" or ("  " .. shortText(w, "up")))
-          .. (w.top and ("  up to " .. C.Coins(w.top) .. " each") or "") .. "  |cffaaaaaacheapest first|r")
-      else d.cost:SetText("Type how many") end
-      for i = 1, LISTINGS do
-        local a, b = list[i], d.listings[i]
-        if a then
-          b.auction = a
-          b.text:SetText(((picked == a) and "|cff55ff55> |r" or "  ") .. C.Coins(a.buyout) .. " each"
-            .. "  |cffaaaaaa" .. a.quantity .. " up|r")
-          b:Show()
-        end
-      end
-    end
-  end
+  local tiers, note = tiersOf(sel)
+  local w, qty = P.Estimate()
+  if not sel.commodity and tiers and #tiers > 0 then picked = listingsFor(sel)[1] end -- always the cheapest
+  if not tiers then d.cost:SetText(note)
+  elseif #tiers == 0 then d.cost:SetText(note or "Nobody is selling it")
+  elseif batch and batch.id == sel.id then
+    d.cost:SetText("Bought " .. (batch.want - batch.left) .. " of " .. batch.want .. ", " .. batch.left .. " to go"
+      .. (w and ("  about " .. C.Coins(w.total) .. " more") or ""))
+  elseif w then
+    -- You pay is on the right; this says how it is bought, and when there aren't enough.
+    d.cost:SetText((w.enough and "" or (shortText(w, sel.commodity and "listed" or "up") .. "|n"))
+      .. "Cheapest first" .. (w.top and (", up to " .. C.Coins(w.top) .. " each") or ""))
+  else d.cost:SetText("Type how many") end
+  drawLadder(tiers, qty, P.MaxFor(sel.id), market)
+  drawSum(w, qty, market)
   local o = ns.Buy.order
   local ours = ns.Buy.Owner() == "search"
   if o and not ours then
     -- the shopping list's purchase: not this tab's to confirm
     f.buy:SetText("Buy"); f.buy:Disable()
-    setStatus(busyText())
+    setStatus(LIST_BUSY)
   elseif phase == "quoted" and o and o.id == sel.id then
     f.buy:SetText("Confirm"); f.buy:Enable()
     if batch and batch.id == sel.id and batch.left == batch.want then
@@ -457,12 +523,15 @@ function P.Draw()
     if Q.UseGameCategories(_G.AuctionCategories) then open, treeOffset, choice.node = {}, 0, nil end
   end
   local rows = sorted()
-  offset = math.max(0, math.min(offset, math.max(0, #rows - ROWS)))
+  local shown = sel and PICKED_ROWS or ROWS -- a picked item's detail takes the lower part
+  offset = math.max(0, math.min(offset, math.max(0, #rows - shown)))
   local i, n, done = ns.Browse.Status()
   if ns.Browse.running and i then f.count:SetText("Searching " .. i .. " of " .. n .. "...  " .. #rows .. " found")
-  elseif i then f.count:SetText(#rows .. " found") else f.count:SetText("") end
+  elseif i then f.count:SetText(#rows .. " found" .. ((not sel and #rows > 0) and "  |cff9d9d9d·  pick one to see its listings and what buying it costs|r" or ""))
+  else f.count:SetText("") end
+  f.count:ClearAllPoints(); f.count:SetPoint("TOPLEFT", 0, -20 - shown * ROW_H)
   for r = 1, ROWS do
-    local b, row = f.rows[r], rows[r + offset]
+    local b, row = f.rows[r], r <= shown and rows[r + offset] or nil
     b.row = row
     if row then
       b.icon:SetTexture(row.icon)
@@ -475,6 +544,7 @@ function P.Draw()
       b:Show()
     else b:Hide() end
   end
+  for col, h in pairs(f.heads) do h:SetActive(col == sortCol, sortDesc) end
   for name, frame in pairs(f.views) do frame:SetShown(name == view) end
   for name, b in pairs(f.viewTabs) do b:SetSelected(name == view) end
   drawTree()
@@ -491,15 +561,11 @@ function P.Draw()
   for _, t in ipairs(f.toggles) do t:Refresh() end
 end
 
-local function header(parent, label, col, w, x, justify)
-  local b = CreateFrame("Button", nil, parent)
-  b:SetSize(w, 16); b:SetPoint("TOPLEFT", x, 0)
-  b.text = W.Text(b, "GameFontNormalSmall", justify); b.text:SetAllPoints(); b.text:SetText(label)
-  b:SetScript("OnClick", function()
+local function header(parent, label, col, w, x, justify, tip)
+  return W.SortHeader(parent, label, w, x, 0, justify, tip, function()
     if sortCol == col then sortDesc = not sortDesc else sortCol, sortDesc = col, col == "qty" end
     P.Draw()
   end)
-  return b
 end
 
 local function label(parent, text, x, y, template)
@@ -527,13 +593,13 @@ local function build(parent)
   f.treeBox:SetPoint("TOPLEFT", PAD, treeTop); f.treeBox:SetSize(TREE_W, TREE_ROWS * 16)
   f.treeBox:EnableMouseWheel(true)
   f.treeBox:SetScript("OnMouseWheel", function(_, delta) treeOffset = math.max(0, treeOffset - delta * 3); drawTree() end)
-  local tbg = f.treeBox:CreateTexture(nil, "BACKGROUND"); tbg:SetAllPoints(); tbg:SetColorTexture(1, 1, 1, 0.04)
+  local tbg = f.treeBox:CreateTexture(nil, "BACKGROUND"); tbg:SetAllPoints(); tbg:SetColorTexture(CW.C("stripe"))
   f.tree = {}
   for i = 1, TREE_ROWS do
     local b = CreateFrame("Button", nil, f.treeBox)
     b:SetSize(TREE_W, 16); b:SetPoint("TOPLEFT", 0, -(i - 1) * 16)
-    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
-    b.sel = b:CreateTexture(nil, "BACKGROUND"); b.sel:SetAllPoints(); b.sel:SetColorTexture(1, 0.82, 0, 0.22); b.sel:Hide()
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("rowHover"))
+    b.sel = b:CreateTexture(nil, "BACKGROUND"); b.sel:SetAllPoints(); b.sel:SetColorTexture(CW.C("pick")); b.sel:Hide()
     b.text = W.Text(b); b.text:SetPoint("RIGHT", -2, 0)
     b:SetScript("OnClick", function(self)
       local n = self.node
@@ -546,7 +612,7 @@ local function build(parent)
 
   -- In words: the whole search read back, under the tree so it stays in view.
   local wordsTop = treeTop - TREE_ROWS * 16 - 8
-  local wl = f:CreateTexture(nil, "ARTWORK"); wl:SetColorTexture(0.6, 0.5, 0.3, 0.6)
+  local wl = f:CreateTexture(nil, "ARTWORK"); wl:SetColorTexture(CW.C("divider"))
   wl:SetPoint("TOPLEFT", PAD, wordsTop); wl:SetSize(TREE_W, 1)
   label(f, "In words", PAD, wordsTop - 6)
   f.words = W.Text(f, "GameFontHighlightSmall")
@@ -578,10 +644,12 @@ local function build(parent)
   local rv = f.views.results
   f.head = CreateFrame("Frame", nil, rv)
   f.head:SetPoint("TOPLEFT", 0, 0); f.head:SetSize(LIST_W, 16)
-  header(f.head, "Name", "name", 400, 20, "LEFT")
-  header(f.head, "Qty", "qty", 60, 424, "RIGHT")
-  header(f.head, "Price", "price", 80, 488, "RIGHT")
-  header(f.head, "Mkt", "pct", 60, 572, "RIGHT")
+  f.heads = {
+    name = header(f.head, "Name", "name", 400, 20, "LEFT"),
+    qty = header(f.head, "Qty", "qty", 60, 424, "RIGHT", "How many are for sale."),
+    price = header(f.head, "Price", "price", 80, 488, "RIGHT", "The cheapest one's buyout, what you would pay."),
+    pct = header(f.head, "% of market", "pct", 76, 556, "RIGHT", "The price against the market's usual price (the median): under 100% is cheaper than usual."),
+  }
   f.list = CreateFrame("Frame", nil, rv)
   f.list:SetPoint("TOPLEFT", 0, -18); f.list:SetSize(LIST_W, ROWS * ROW_H)
   f.list:EnableMouseWheel(true)
@@ -590,7 +658,7 @@ local function build(parent)
   for r = 1, ROWS do
     local b = CreateFrame("Button", nil, f.list)
     b:SetSize(LIST_W, ROW_H); b:SetPoint("TOPLEFT", 0, -(r - 1) * ROW_H)
-    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12); b.hl:Hide()
+    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("pick")); b.hl:Hide()
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(16, 16); b.icon:SetPoint("LEFT", 2, 0)
     b.name = W.Text(b); b.name:SetPoint("LEFT", 20, 0); b.name:SetWidth(400)
     b.qty = W.Text(b, nil, "RIGHT"); b.qty:SetPoint("LEFT", 424, 0); b.qty:SetWidth(60)
@@ -606,42 +674,68 @@ local function build(parent)
     f.rows[r] = b
   end
   f.count = W.Text(rv); f.count:SetPoint("TOPLEFT", 0, -20 - ROWS * ROW_H)
-  local dy = -40 - ROWS * ROW_H
+
+  -- The picked item, laid out like the Sell tab with the same parts (Hand/UI/Widgets.lua): its
+  -- heading with what you own; how many and your max; the listing ladder with what buying down to
+  -- each row costs; and the money lines (the key number, You pay, in gold). Under the list.
   local d = {}
   f.detail = d
-  d.name = W.Text(rv, "GameFontNormal"); d.name:SetPoint("TOPLEFT", 0, dy); d.name:SetWidth(LIST_W - 350)
-  d.history = W.Text(rv); d.history:SetPoint("TOPLEFT", LIST_W - 340, dy); d.history:SetWidth(340)
-  if d.history.SetJustifyH then d.history:SetJustifyH("RIGHT") end
-  d.info = W.Text(rv); d.info:SetPoint("TOPLEFT", 0, dy - 18); d.info:SetWidth(LIST_W)
-  d.qtyLabel = W.Text(rv); d.qtyLabel:SetPoint("TOPLEFT", 0, dy - 40); d.qtyLabel:SetText("Buy how many")
-  f.qty = W.Edit(rv, 60, true); f.qty:SetPoint("TOPLEFT", 90, dy - 36)
+  local fr = CreateFrame("Frame", nil, rv)
+  fr:SetPoint("BOTTOMLEFT", rv, "BOTTOMLEFT", 0, 0); fr:SetPoint("BOTTOMRIGHT", rv, "BOTTOMRIGHT", 0, 0)
+  fr:SetHeight(DETAIL_H)
+  d.frame = fr
+  local top = fr:CreateTexture(nil, "ARTWORK"); top:SetColorTexture(CW.C("divider"))
+  top:SetPoint("TOPLEFT", 0, 0); top:SetPoint("TOPRIGHT", 0, 0); top:SetHeight(1)
+  d.head = W.ItemHeader(fr, 0, -10, COL_A - 42)
+  d.name = d.head.name
+  d.qtyLabel = W.Text(fr); d.qtyLabel:SetPoint("TOPLEFT", 0, -62); d.qtyLabel:SetText("Buy how many")
+  f.qty = W.Edit(fr, 60, true); f.qty:SetPoint("TOPLEFT", 98, -58)
   f.qty:SetScript("OnTextChanged", function(_, user) if user then batch = nil end; ns.Buy.Cancel("search"); drawDetail() end)
   f.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   d.qty = f.qty
-  d.maxLabel = W.Text(rv); d.maxLabel:SetPoint("TOPLEFT", 162, dy - 40); d.maxLabel:SetText("Max each")
-  f.maxEach = W.Edit(rv, 80); f.maxEach:SetPoint("TOPLEFT", 222, dy - 36)
+  d.maxLabel = W.Text(fr); d.maxLabel:SetPoint("TOPLEFT", 0, -90); d.maxLabel:SetText("Max each")
+  CW.Tip(d.maxLabel, "Max each", "The most you'll pay for one. Buy skips anything dearer; kept for this item.")
+  f.maxEach = W.Edit(fr, 80); f.maxEach:SetPoint("TOPLEFT", 98, -86)
   f.maxEach:SetScript("OnTextChanged", function(self, user)
     if user and sel then P.SetMax(sel.id, C.Parse(self:GetText())); batch = nil; ns.Buy.Cancel("search"); drawDetail() end
   end)
-  d.cost = W.Text(rv); d.cost:SetPoint("TOPLEFT", 312, dy - 40); d.cost:SetWidth(330)
-  d.listings = {}
-  for i = 1, LISTINGS do -- the cheapest few auctions, for reading (buying always takes the cheapest)
-    local b = CreateFrame("Frame", nil, rv)
-    b:SetSize(360, 16); b:SetPoint("TOPLEFT", 0, dy - 56 - (i - 1) * 16)
-    b.text = W.Text(b); b.text:SetAllPoints()
-    b:Hide()
-    d.listings[i] = b
-  end
+  d.cost = W.Text(fr, "GameFontHighlightSmall"); d.cost:SetPoint("TOPLEFT", 0, -116); d.cost:SetWidth(COL_A)
+  d.cost:SetHeight(30); d.cost:SetJustifyV("TOP")
+  if d.cost.SetWordWrap then d.cost:SetWordWrap(true) end
+  d.pace = W.Text(fr, "GameFontHighlightSmall"); d.pace:SetPoint("TOPLEFT", 0, -152); d.pace:SetWidth(COL_A)
+  d.paceHit = CreateFrame("Frame", nil, fr)
+  d.paceHit:SetPoint("TOPLEFT", d.pace, "TOPLEFT", 0, 2); d.paceHit:SetPoint("BOTTOMRIGHT", d.pace, "BOTTOMRIGHT", 0, -2)
+  d.paceHit.tipAnchor = "ANCHOR_BOTTOM"
+  CW.Tip(d.paceHit, "Sales pace", "Units the market sells a day, estimated from listings that left the auction house between scans: a cancel looks the same as a sale. The age is how old the market price is.")
+  d.history = W.Text(fr, "GameFontHighlightSmall"); d.history:SetPoint("TOPLEFT", 0, -170); d.history:SetWidth(COL_A)
+  d.history:SetHeight(44); d.history:SetJustifyV("TOP")
+  if d.history.SetWordWrap then d.history:SetWordWrap(true) end
+  local div1 = fr:CreateTexture(nil, "ARTWORK"); div1:SetColorTexture(CW.C("divider"))
+  div1:SetPoint("TOPLEFT", COL_A + 8, -10); div1:SetSize(1, DETAIL_H - 20)
+
+  local lx = COL_A + 18
+  local cols = { { "For sale", lx, 40, "RIGHT", "How many are listed at this price." },
+    { "Price each", lx + 44, 74, "RIGHT", "What each one costs. Red: over your max each, so Buy skips it." },
+    { "%", lx + 120, 36, "RIGHT", "This price against the market's usual price (the median): under 100% is cheaper than usual." },
+    { "Up to here", lx + 158, 58, "RIGHT", "What buying every one from the cheapest down to this row costs. The rows Buy would take are lit. Click a row to buy that many." } }
+  d.ladder = W.Ladder(fr, cols, { x = lx - 4, y = -28, headY = -10, w = LADDER_W, rows = LADDER_ROWS, rowH = 17,
+    onClick = function(self)
+      if not (sel and self.upTo) then return end
+      f.qty:SetText(tostring(self.upTo)); batch = nil; ns.Buy.Cancel("search"); drawDetail()
+    end })
+  local sx = lx - 4 + LADDER_W + 10
+  local div2 = fr:CreateTexture(nil, "ARTWORK"); div2:SetColorTexture(CW.C("divider"))
+  div2:SetPoint("TOPLEFT", sx, -10); div2:SetSize(1, DETAIL_H - 20)
+  d.sumX = sx + 10
+  d.sum = CW.SumRows(fr, 7, 0) -- the same "how it adds up" lines as the Sell tab's
 
   -- Filter side panel, opened by Filter > (as the game's own)
-  local fv = CreateFrame("Frame", "MerchantsHandFilters", f, "BackdropTemplate")
+  local fv = CreateFrame("Frame", "MerchantsHandFilters", f)
   f.flyout = fv
   fv:SetSize(250, 404)
   fv:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0) -- beside the window, so the results stay in view
   fv:SetFrameLevel((f:GetFrameLevel() or 1) + 20)
-  fv:SetBackdrop(ns.Widgets.EDGE)
-  fv:SetBackdropColor(0.08, 0.08, 0.1, 1)
-  fv:SetBackdropBorderColor(0.6, 0.5, 0.3, 1)
+  CW.Skin(fv, CW.BOX, CW.FRAME_C)
   fv:EnableMouse(true)
   fv:Hide()
   local x0 = 12
@@ -687,7 +781,7 @@ local function build(parent)
   stat:SetPoint("TOPLEFT", x0, -180)
 
   -- Only show auctions where (all or any of these)
-  local line = fv:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(0.6, 0.5, 0.3, 0.6)
+  local line = fv:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(CW.C("divider"))
   line:SetPoint("TOPLEFT", x0, -212); line:SetSize(226, 1)
   label(fv, "Only show auctions where", x0, -220)
   local match = W.Button(fv, "All", 50, function() choice.any = not choice.any; P.Draw() end)
@@ -738,7 +832,7 @@ local function build(parent)
     local b = CreateFrame("Button", nil, sv)
     b:SetSize(LIST_W, 16); b:SetPoint("TOPLEFT", 0, -20 - (i - 1) * 17)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.12)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("rowHover"))
     b.text = W.Text(b); b.text:SetAllPoints()
     b:SetScript("OnClick", function(self, button)
       if not self.item then return end
@@ -757,7 +851,7 @@ function P.Buy()
   if not sel then return false end
   local o = ns.Buy.order
   if o and ns.Buy.Owner() ~= "search" then
-    local busy = busyText()
+    local busy = LIST_BUSY
     setStatus(busy); P.Draw()
     return false, busy
   end
@@ -904,7 +998,7 @@ end
 ns.Buy.Watch(function(kind, id, info, o)
   if kind == "bought" and o then lowerNeeds(o.id, o.qty or 1) end
   if not (o and o.from) then return end -- this tab's own: onUpdate below
-  if kind ~= "quoting" and kind ~= "quoted" and kind ~= "buying" and (status == LIST_BUSY or status == VENDOR_BUSY) then setStatus("") end
+  if kind ~= "quoting" and kind ~= "quoted" and kind ~= "buying" and status == LIST_BUSY then setStatus("") end
   P.Draw()
 end)
 ns.Buy.onUpdate = function(kind, id, info)

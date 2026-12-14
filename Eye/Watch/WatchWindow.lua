@@ -18,6 +18,34 @@ local function dim(s) return "|cff888888" .. s .. "|r" end
 local function wday(t) return tonumber(date("%w", t)) + 1 end
 local function dayKey(t) return date("%Y-%m-%d", t) end
 local function short(i) return i and ns.Watch.SHORT[i] or dim("--") end
+local function dayStart(t) local d = date("*t", t); return t - ((d.hour or 0) * 3600 + (d.min or 0) * 60 + (d.sec or 0)) end
+local function dayText(t) return date("%b %d", t) end
+
+-- The picked item's price history: listed each day (bars) and the lowest price (line).
+-- Returns the days drawn (for tests).
+-- The picked item's box: the advice first, then the chart or the weekday table (its tabs).
+WW.VIEWS = { { "chart", "Price history" }, { "days", "By weekday" } }
+local view = "chart"
+local function drawChart(on)
+  local d = frame.detail
+  local chart = d.chart
+  d.chartTitle:SetShown(on); chart:SetShown(on); chart.wait:SetShown(false)
+  if on and view ~= "chart" then chart:ShowAxes(false); d.chartTitle:Hide(); chart:Hide(); return 0 end
+  if not on then chart:ShowAxes(false); return 0 end
+  local daily = ns.Watch.Daily(ns.db.watchHist[sel.id], dayStart)
+  local enough = #daily >= 2
+  chart:ShowAxes(enough); chart.wait:SetShown(not enough)
+  chart.wait:SetText("The chart starts once it has been seen on two days.")
+  if not enough then chart:Plot({}, {}, nil, function() return {} end, dayText); return 0 end
+  local listed, price = {}, {}
+  for i, day in ipairs(daily) do listed[i], price[i] = day.listed, day.price end
+  chart.legend:SetText("")
+  chart:Plot(daily, listed, price, function(day)
+    return { dayText(day.start), day.price and ("Lowest: " .. money(day.price)) or "Not seen that day",
+      day.listed and ("Listed: " .. day.listed) or nil }
+  end, dayText, { barFmt = tostring, barColor = W.T.edge })
+  return #daily
+end
 
 -- One row per watched item: { id, name, quality, last = point, days, totals, peaks }.
 function WW.Rows()
@@ -32,18 +60,28 @@ function WW.Rows()
   return out
 end
 
+-- The Alert box: say in chat when a look finds it well under its usual lowest (off until ticked).
+local function alertTip()
+  return "Tick to be told in chat when an AH scan or search finds it " .. math.floor(ns.Watch.ALERT_UNDER * 100 + 0.5)
+    .. "% or more under its usual lowest (the middle of your looks over the last two weeks). Off until you tick it."
+end
 local COLUMNS = {
+  { key = "alert", label = "Alert", width = 34, justify = "CENTER", fit = false,
+    check = { get = function(r) return ns.db.watchAlerts[r.id] end,
+      set = function(r, on) ns.db.watchAlerts[r.id] = on or nil; ns.db.watchAlerted[r.id] = nil; if frame then WW.Refresh() end end,
+      tip = alertTip() },
+    sort = function(r) return ns.db.watchAlerts[r.id] and 0 or 1 end },
   { key = "name", label = "Item", width = 150, text = function(r) return W.Quality(r.name, r.quality) end,
     sort = function(r) return (r.name or ""):lower() end },
-  { key = "lowest", label = "Lowest", width = 70, justify = "RIGHT",
+  { key = "lowest", label = "Lowest", width = 70, justify = "RIGHT", tip = "The lowest buyout at your last look (before any AH cut).",
     text = function(r) return r.last and r.last[3] and money(r.last[3]) or dim("--") end, sort = function(r) return r.last and r.last[3] or 0 end },
-  { key = "listed", label = "Listed", width = 50, justify = "RIGHT",
+  { key = "listed", label = "Listed", width = 50, justify = "RIGHT", tip = "How many were up for sale at your last look.",
     text = function(r) return r.last and r.last[2] or dim("--") end, sort = function(r) return r.last and r.last[2] or -1 end },
-  { key = "busiest", label = "Sells most", width = 64, justify = "CENTER",
-    text = function(r) return r.peaks.enough and short(r.peaks.busiest) or dim("--") end, sort = function(r) return r.peaks.busiest or 9 end },
-  { key = "priciest", label = "Priciest", width = 54, justify = "CENTER",
+  { key = "busiest", label = "Sells most", width = 64, justify = "CENTER", tip = "The weekday most of them disappear from the AH (sold or cancelled). Shown once one day clearly stands out.",
+    text = function(r) return r.peaks.clear and short(r.peaks.busiest) or dim("--") end, sort = function(r) return r.peaks.busiest or 9 end },
+  { key = "priciest", label = "Priciest", width = 54, justify = "CENTER", tip = "The weekday the lowest price is usually highest.",
     text = function(r) return r.peaks.enough and short(r.peaks.priciest) or dim("--") end, sort = function(r) return r.peaks.priciest or 9 end },
-  { key = "points", label = "Seen", width = 40, justify = "RIGHT", text = function(r) return r.totals.points end,
+  { key = "points", label = "Seen", width = 40, justify = "RIGHT", tip = "How many looks are recorded: each AH scan and each search of the item adds one.", text = function(r) return r.totals.points end,
     sort = function(r) return r.totals.points end },
 }
 
@@ -53,13 +91,17 @@ local function drawDetail()
   d.remove:SetText(sel and removeArmed == sel.id and "Sure? Its recorded prices go too" or "Stop watching")
   for _, row in ipairs(d.rows) do for _, c in ipairs(row) do c:SetText("") end end
   frame.overview:SetShown(sel == nil)
-  for _, h in ipairs(d.heads) do h:SetShown(sel ~= nil) end
+  for _, h in ipairs(d.heads) do h:SetShown(sel ~= nil and view == "days") end
+  d.inner:SetShown(sel ~= nil)
+  d.help:SetShown(sel ~= nil and view == "days")
+  d.tabs:Select(view)
+  d.days = drawChart(sel ~= nil)
   if not sel then
     d.icon:SetTexture(nil); d.name:SetText(""); d.state:SetText(""); d.advice:SetText("")
     local rows, looks, votes, top = frame.rows or {}, 0, {}, {}
     for _, r in ipairs(rows) do
       looks = looks + (r.totals.points or 0)
-      if r.peaks.enough and r.peaks.busiest then
+      if r.peaks.clear and r.peaks.busiest then
         votes[r.peaks.busiest] = (votes[r.peaks.busiest] or 0) + 1
         if #top < 5 then top[#top + 1] = { icon(r.id), W.Quality(r.name, r.quality), "sells most " .. short(r.peaks.busiest) } end
       end
@@ -76,17 +118,22 @@ local function drawDetail()
   end
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
   local t = sel.totals
-  d.state:SetText(t.points == 0 and dim("Not seen on the AH yet") or (t.points .. " looks on " .. t.dates .. " days"))
+  local alert = ""
+  if ns.db.watchAlerts[sel.id] then
+    local under = ns.Watch.AlertPrice(ns.db.watchHist[sel.id], time())
+    alert = under and ("  |cffffd100Alert under " .. money(under) .. "|r") or dim("  Alert on: needs a few more looks")
+  end
+  d.state:SetText((t.points == 0 and dim("Not seen on the AH yet") or (t.points .. (t.points == 1 and " look on " or " looks on ") .. t.dates .. (t.dates == 1 and " day" or " days"))) .. alert)
   local p = sel.peaks
-  for i, day in ipairs(sel.days) do
+  for i, day in ipairs(view == "days" and sel.days or {}) do
     local row = d.rows[i]
-    local hot = p.enough and i == p.busiest
+    local hot = p.clear and i == p.busiest
     row[1]:SetText(hot and ("|cffffd100" .. ns.Watch.SHORT[i] .. "|r") or ns.Watch.SHORT[i])
     row[2]:SetText(day.price and money(day.price) or dim("--"))
     row[3]:SetText(day.listed and tostring(day.listed) or dim("--"))
     row[4]:SetText(day.sold and tostring(day.sold) or dim("--"))
   end
-  d.advice:SetText(ns.Watch.Advice(p) or dim("Needs looks on at least 4 different days to show a pattern. Each AH scan and each search of the item adds one."))
+  d.advice:SetText(ns.Watch.Advice(p) or dim(ns.Watch.NoAdvice(p)))
 end
 
 -- Redraws; returns the rows shown (for tests).
@@ -106,13 +153,7 @@ function WW.Refresh()
 end
 
 -- The item ID in a link, a number or a name seen before, or nil.
-function WW.ParseItem(text)
-  text = (text or ""):match("^%s*(.-)%s*$")
-  if text == "" then return nil end
-  local id = tonumber(text:match("item:(%d+)") or text:match("^(%d+)$"))
-  if id then return id end
-  return ns.Items.IdByName(text:gsub("^%[", ""):gsub("%]$", ""))
-end
+function WW.ParseItem(text) return ns.Items.Parse(text) end
 
 -- Adds (or with remove, drops) an item; returns the item ID or nil and a reason.
 function WW.Add(text)
@@ -126,6 +167,7 @@ function WW.Add(text)
 end
 function WW.Remove(id)
   ns.Watch.Remove(ns.db.watchlist, ns.db.watchHist, id)
+  ns.db.watchAlerts[id], ns.db.watchAlerted[id] = nil, nil
   if sel and sel.id == id then sel = nil end
   if frame then WW.Refresh() end
 end
@@ -149,19 +191,13 @@ function WW.AskRemove()
 end
 
 function WW.Select(r) sel = r; if frame then frame.list:Draw(); drawDetail() end end
+-- The picked item's tab: "chart" (price history) or "days" (by weekday).
+function WW.SetView(k) view = k == "days" and "days" or "chart"; if frame then drawDetail() end end
 function WW.SetFilter(t) filter = t or ""; if frame then frame.list.offset = 0; WW.Refresh() end end
 
 local LIST_W = 520
 local function build()
-  frame = W.Panel("MerchantsEyeWatch", UIParent)
-  frame:SetSize(WIDTH, HEIGHT)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  frame:SetFrameStrata("HIGH")
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetClampedToScreen(true)
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeWatch") end
+  frame = W.Window("MerchantsEyeWatch", { width = WIDTH, height = HEIGHT })
   frame.close = W.CloseButton(frame)
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
@@ -178,10 +214,10 @@ local function build()
   frame.list:SetWidth(LIST_W)
 
   -- Add box: shift-click an item into it, or type a name you have seen.
-  frame.add = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+  frame.add = W.Edit(frame)
   frame.add:SetSize(300, 20); frame.add:SetAutoFocus(false)
   frame.add:SetPoint("TOPLEFT", frame.list, "BOTTOMLEFT", 6, -8)
-  frame.add.hint = W.Text(frame.add, "GameFontDisableSmall"); frame.add.hint:SetPoint("LEFT", 2, 0)
+  frame.add.hint = W.Text(frame.add, "GameFontDisableSmall"); frame.add.hint:SetPoint("LEFT", 6, 0)
   frame.add.hint:SetText("Shift-click an item or type its name")
   local function doAdd()
     local id, why = WW.Add(frame.add:GetText())
@@ -204,27 +240,41 @@ local function build()
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
+  -- The advice first, in plain words; then a box with the chart and the weekday table as tabs.
+  d.advice = W.Text(db, "GameFontHighlight"); d.advice:SetPoint("TOPLEFT", 12, -58); d.advice:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  if d.advice.SetWordWrap then d.advice:SetWordWrap(true) end
+  if d.advice.SetMaxLines then d.advice:SetMaxLines(3) end
+  local inner = W.Box(db)
+  inner:SetPoint("TOPLEFT", db, "TOPLEFT", 8, -128); inner:SetPoint("BOTTOMRIGHT", db, "BOTTOMRIGHT", -8, 70)
+  d.inner = inner
+  d.tabs = W.BoxTabs(inner, WW.VIEWS, 60, function(k) WW.SetView(k) end)
   -- Weekday table: Day | Lowest | Listed | Gone a day (drops in stock, not proven sales)
-  local X = { { 12, "LEFT", 36 }, { 52, "RIGHT", 96 }, { 154, "RIGHT", 50 }, { 210, "RIGHT", 60 } }
+  local X = { { 8, "LEFT", 36 }, { 46, "RIGHT", 92 }, { 144, "RIGHT", 46 }, { 196, "RIGHT", 56 } }
   local heads = { "Day", "Lowest", "Listed", "Gone/day" }
   for c, x in ipairs(X) do
-    local h = W.Text(db, "GameFontNormalSmall", x[2]); h:SetPoint("TOPLEFT", x[1], -60); h:SetWidth(x[3]); h:SetText(heads[c])
+    local h = W.Text(inner, "GameFontNormalSmall", x[2]); h:SetPoint("TOPLEFT", x[1], -10); h:SetWidth(x[3]); h:SetText(heads[c])
     d.heads[c] = h
   end
   for i = 1, 7 do
     local row = {}
     for c, x in ipairs(X) do
-      local fs = W.Text(db, nil, x[2]); fs:SetPoint("TOPLEFT", x[1], -60 - i * 18); fs:SetWidth(x[3])
+      local fs = W.Text(inner, nil, x[2]); fs:SetPoint("TOPLEFT", x[1], -10 - i * 18); fs:SetWidth(x[3])
       row[c] = fs
     end
     d.rows[i] = row
   end
-  d.advice = W.Text(db); d.advice:SetPoint("TOPLEFT", 12, -60 - 8 * 18 - 8); d.advice:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-  if d.advice.SetWordWrap then d.advice:SetWordWrap(true) end
+  -- Price history, for the eight weeks kept: listed each day (bars, left scale) and the lowest
+  -- price (gold line, right scale).
+  d.chartTitle = W.Text(inner, "GameFontNormalSmall"); d.chartTitle:SetPoint("TOPLEFT", 8, -10)
+  d.chartTitle:SetText("Each day: listed (bars) and " .. W.Hex("gold") .. "lowest price|r")
+  d.chart = W.Chart(inner)
+  d.chart:SetPoint("TOPLEFT", d.chartTitle, "BOTTOMLEFT", 30, -18)
+  d.chart:SetPoint("BOTTOMRIGHT", inner, "BOTTOMRIGHT", -10, 22)
+  d.chart.wait:SetWidth(220)
   d.remove = W.Button(db, "Stop watching", 150, function() WW.AskRemove() end)
   d.remove:SetPoint("BOTTOMLEFT", 12, 34); d.remove:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-  d.help = W.Text(db, "GameFontDisableSmall"); d.help:SetPoint("BOTTOMLEFT", 12, 10); d.help:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-  d.help:SetText("Gone/day: stock drops (sales or cancels).")
+  d.help = W.Text(d.inner, "GameFontDisableSmall"); d.help:SetPoint("BOTTOMLEFT", 8, 8); d.help:SetPoint("RIGHT", d.inner, "RIGHT", -8, 0)
+  d.help:SetText("Gone/day: stock drops (sold or cancelled).")
 
   frame.status = W.Text(frame, "GameFontDisableSmall")
   frame.status:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)

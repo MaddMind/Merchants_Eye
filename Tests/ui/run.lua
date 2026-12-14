@@ -9,7 +9,9 @@
 local M = dofile("Tests/ui/wow.lua")
 local D = dofile("Tests/ui/data.lua")
 local strict = arg and arg[1] == "--strict"
-local OUT = "Tests/ui/out/"
+-- EYE_THEME=slate draws every screen in that theme, into Tests/ui/out/slate/.
+local THEME = os.getenv("EYE_THEME")
+local OUT = "Tests/ui/out/" .. (THEME and THEME ~= "" and THEME ~= "lantern" and (THEME .. "/") or "")
 os.execute("mkdir -p " .. OUT)
 
 -- Globals the addon reads --------------------------------------------------------------------
@@ -119,7 +121,9 @@ local ns = {}
 for line in io.open("MerchantsEye.toc"):read("*a"):gmatch("[^\r\n]+") do
   if not line:match("^##") and line:match("%.lua$") then assert(loadfile((line:gsub("\\", "/"))))("MerchantsEye", ns) end
 end
+if THEME and THEME ~= "" then MerchantsEyeDB = { settings = { appearance = { theme = THEME } } } end
 M.FireEvent("ADDON_LOADED", "MerchantsEye")
+assert(not THEME or THEME == "" or ns.Widgets.theme == THEME, "unknown theme " .. tostring(THEME))
 M.FireEvent("PLAYER_LOGIN")
 M.Settle()
 
@@ -141,6 +145,24 @@ ns.Lists.Add(ns.db.lists, nil, { { id = 13461, buy = 20 } }, 1)
 -- Checks ---------------------------------------------------------------------------------------
 local LAYERS = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4 }
 local problems, warnings, screens = {}, {}, {}
+
+-- Minimap button: LibDBIcon puts it just outside the minimap's real edge (half its width plus
+-- 5), and again when a minimap addon resizes the map and asks it to (SetButtonRadius), as
+-- OpenMap does. The old hand-made button sat 80 px out whatever the size, so inside a big map.
+do
+  local DBIcon = LibStub("LibDBIcon-1.0")
+  local function out()
+    local b = _G.LibDBIcon10_MerchantsEye
+    local bx, by = b:GetCenter(); local mx, my = Minimap:GetCenter()
+    if not bx then return -1 end
+    return math.sqrt((bx - mx) ^ 2 + (by - my) ^ 2)
+  end
+  local function want(d, msg) if math.abs(out() - d) > 0.5 then problems[#problems + 1] = { screen = "minimap", msg = msg .. ": " .. out() } end end
+  want(75, "button not on a 140 px minimap's edge")
+  Minimap:SetSize(260, 260); DBIcon:SetButtonRadius(DBIcon.radius); M.Settle()
+  want(135, "button not on a 260 px minimap's edge")
+  Minimap:SetSize(140, 140); DBIcon:SetButtonRadius(DBIcon.radius); M.Settle()
+end
 local function rect(o) local l, r, b, t = M.Rect(o); return l and { l = l, r = r, b = b, t = t } end
 local function plain(t) return (M.Plain(t):gsub("|T[^|]*|t", "##"):gsub("|A[^|]*|a", "##")) end
 local function label(fs) local t = plain(fs._text or ""); return #t > 40 and (t:sub(1, 37) .. "...") or t end
@@ -265,15 +287,23 @@ local function checkScreen(name, root)
     local p = a; while p do if p == b then return true end; p = p._parent end
     p = b; while p do if p == a then return true end; p = p._parent end
   end
+  -- a control inside a scroll frame only shows within it: only that part can overlap
+  local function shown(c)
+    local r, cl = rect(c), clipOf(c)
+    if r and cl then
+      r = { l = math.max(r.l, cl.l), r = math.min(r.r, cl.r), t = math.min(r.t, cl.t), b = math.max(r.b, cl.b) }
+      if r.r <= r.l or r.t <= r.b then return nil end
+    end
+    return r
+  end
   for i = 1, #controls do
-    local a = rect(controls[i])
+    local a = shown(controls[i])
     for j = i + 1, #controls do
-      local b = a and rect(controls[j])
+      local b = a and shown(controls[j])
       if b and not related(controls[i], controls[j]) then
         local ox = math.min(a.r, b.r) - math.max(a.l, b.l)
         local oy = math.min(a.t, b.t) - math.max(a.b, b.b)
-        local ca = clipOf(controls[i])
-        if ox > 1 and oy > 1 and not (ca and (a.t < ca.b or a.b > ca.t)) then
+        if ox > 1 and oy > 1 then
           local function what(c) return c._kind == "EditBox" and "search/edit box" or (c._fontString and ("\"" .. plain(c._fontString._text) .. "\"") or c._kind) end
           found[#found + 1] = report(name, "error", controls[i]._fontString or controls[i],
             string.format("controls overlap by %.0f x %.0f px: %s / %s", ox, oy, what(controls[i]), what(controls[j])))
@@ -375,6 +405,11 @@ end
 local function svg(name, root, found)
   local rl, rr, rb, rt = M.Rect(root)
   if not rl then return end
+  -- a frame docked beside the window (root._svgWith) is drawn in the same picture
+  for _, f in ipairs(root._svgWith or {}) do
+    local l, r, b, t = M.Rect(f)
+    if l and f:IsVisible() then rl, rr, rb, rt = math.min(rl, l), math.max(rr, r), math.min(rb, b), math.max(rt, t + 30) end
+  end
   local x0, y0, W0, H0 = rl - 60, rt + 50, (rr - rl) + 120, (rt - rb) + 100
   local function X(x) return x - x0 end
   local function Y(y) return y0 - y end
@@ -543,7 +578,7 @@ local function typeCheck(name, root)
   local boxes = {}
   local function walk(o)
     if not o._shown then return end
-    if o._kind == "EditBox" and o._enabled ~= false then boxes[#boxes + 1] = o end
+    if o._kind == "EditBox" and o._enabled ~= false and not o.eyeReadOnly then boxes[#boxes + 1] = o end
     for _, c in ipairs(o._children) do walk(c) end
   end
   walk(root)
@@ -602,13 +637,50 @@ screen("ledger-items-crafted", main, function()
     problems[#problems + 1] = { screen = "ledger-items-crafted", msg = "crafted item's cost not explained: " .. note }
   end
 end)
+for _, k in ipairs({ "kinds", "activity" }) do
+  screen("ledger-summary-" .. k, main, function() ns.LedgerReport.SetSide(k); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh() end)
+end
+screen("ledger-summary-net", main, function() ns.LedgerReport.SetSide("net"); ns.LedgerWindow.Refresh() end)
 screen("ledger-today", main, function() ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.SetPeriod("1") end)
+screen("ledger-today-chart", main, function() ns.LedgerWindow.SetView("chart"); ns.LedgerWindow.SetPeriod("1") end)
+screen("ledger-export", "MerchantsEyeCopy", function() ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.Export() end)
+screen("ledger-after-export", main, function() _G.MerchantsEyeCopy:Hide(); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh() end)
 screen("ledger-all", main, function() ns.LedgerWindow.SetPeriod("all") end)
+-- This character: half the sample trades belong to the logged-in character, the rest are older
+-- trades not tied to one (the line under the list says so)
+do
+  local realWho, me = ns.Faction.Who, "Madd Hellequin-PvP"
+  for _, v in ipairs({ "summary", "chart", "items", "history" }) do
+    screen("ledger-char-" .. v, main, function()
+      ns.Faction.Who = function() return me end
+      for i, e in ipairs(ns.db.ledger.entries) do if i % 2 == 0 then e.who = me end end
+      ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.SetView(v); ns.LedgerWindow.SetScope("char")
+    end)
+  end
+  screen("ledger-char-back", main, function()
+    ns.LedgerWindow.SetScope("all"); ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh()
+    for _, e in ipairs(ns.db.ledger.entries) do e.who = nil end
+    ns.Faction.Who = realWho
+  end)
+end
 -- Restock: merchants with long names must stay inside the "Bought from" column (cut with "...").
 screen("restock", main, function()
   ns.db.vendor[12958] = { p = 25000, t = D.NOW - 3600, who = "Kuna Thunderhorn the Wanderer" }
   ns.db.vendor[16252] = { p = 30000, t = D.NOW - 3600, who = "Jyn Stonehoof", limited = true }
   MW.Open("restock")
+end)
+-- The overview's expected flip profit is per item bought (a row's profit is all its sales together).
+do
+  local want = 0
+  for _, d in ipairs(ns.RestockWindow.Refresh() or {}) do
+    if d.due and (d.sold or 0) > 0 then want = want + math.floor(math.max(0, (d.target or 0) - (d.have or 0)) * math.max(0, d.profit / d.sold) + 0.5) end
+  end
+  local got = _G.MerchantsEyeRestock and _G.MerchantsEyeRestock.overview and _G.MerchantsEyeRestock.overview.cards[2].value:GetText()
+  if got ~= "+" .. ns.Widgets.Money(want) then problems[#problems + 1] = { screen = "restock", msg = "expected flip profit should be per item: " .. tostring(got) } end
+end
+screen("restock-picked", main, function()
+  local all = ns.RestockWindow.Refresh() or {}
+  if all[1] then ns.RestockWindow.Select(all[1]) end
 end)
 for _, g in ipairs({ "all", "disenchant" }) do
   screen("bags-" .. g, main, function() MW.Open("bags"); ns.AppraisalWindow.ShowGroup(g) end)
@@ -633,8 +705,10 @@ end)
 screen("watchlist-picked", main, function()
   for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
 end)
+screen("watchlist-picked-days", main, function() ns.WatchWindow.SetView("days") end)
 screen("watchlist-few", main, function()
   for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 13463 then ns.WatchWindow.Select(r) end end
+  ns.WatchWindow.SetView("chart")
 end)
 -- Stop watching asks first: its recorded prices go too.
 screen("watchlist-stop-sure", main, function()
@@ -654,7 +728,14 @@ C_Map = {
     [1446] = { name = "Tanaris", mapType = 3, parentMapID = 1414 } })[id] end,
   GetPlayerMapPosition = function() return { GetXY = function() return 0.42, 0.65 end } end,
   SetUserWaypoint = function(p) pins[#pins + 1] = p end,
+  -- map spots as world yards: Eastern Kingdoms maps (Elwynn, Plaguelands) on continent 0, Tanaris on 1
+  GetWorldPosFromMapPos = function(map, v)
+    local base = ({ [1429] = { 0, 0 }, [1423] = { 0, 30000 }, [1446] = { 1, 0 } })[map]
+    if not base then return nil end
+    return base[1], { GetXY = function() return base[2] + v.x * 3500, v.y * 2300 end }
+  end,
 }
+CreateVector2D = CreateVector2D or function(x, y) return { x = x, y = y } end
 UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { uiMapID = map, x = x, y = y } end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) pins.tracked = v end }
 screen("flips", main, function()
@@ -662,6 +743,21 @@ screen("flips", main, function()
   MW.Open("flips")
   local rows = ns.FlipsWindow.Refresh() or {}
   if #rows ~= 4 then problems[#problems + 1] = { screen = "flips", msg = "this zone should list 4 flips, got " .. #rows } end
+end)
+-- Near me: flips within 500 yards, with each one's distance (the column sorts by it)
+screen("flips-near", main, function()
+  ns.FlipsWindow.ShowGroup("near")
+  local rows = ns.FlipsWindow.Refresh() or {}
+  local far = 0
+  for _, r in ipairs(rows) do if not (r.yards and r.yards <= 500) then far = far + 1 end end
+  if #rows == 0 or far > 0 then problems[#problems + 1] = { screen = "flips-near", msg = "near me should list only flips within 500 yd: " .. #rows .. " rows, " .. far .. " farther" } end
+  local t = ns.FlipsWindow.DistanceText(rows[1] or {})
+  if not t:find("yd", 1, true) then problems[#problems + 1] = { screen = "flips-near", msg = "no distance in yards: " .. t } end
+end)
+screen("flips-near-picked", main, function()
+  local rows = ns.FlipsWindow.Refresh() or {}
+  ns.FlipsWindow.Select(rows[1])
+  ns.FlipsWindow.ShowGroup("here")
 end)
 screen("flips-picked", main, function()
   local rows = ns.FlipsWindow.Refresh() or {}
@@ -712,21 +808,20 @@ screen("settings", "MerchantsEyeSettings", function()
   p:SetBackdrop({}); p:SetBackdropColor(0.08, 0.08, 0.1, 1); p:SetBackdropBorderColor(0.4, 0.4, 0.45, 1)
 end)
 -- the whole settings page at once (in game it scrolls), so every row is checked
-screen("settings-full", "MerchantsEyeSettings", function() _G.MerchantsEyeSettings:SetSize(560, 2400) end)
+screen("settings-full", "MerchantsEyeSettings", function() _G.MerchantsEyeSettings:SetSize(560, 2900) end)
+-- Asked once on the first auction house visit: who runs the full scans.
+screen("scan-choice", "MerchantsEyeScanChoice", function() _G.MerchantsEyeSettings:Hide(); ns.ScanChoice.Show() end)
 screen("list-at-ah", "MerchantsEyeList", function()
   _G.MerchantsEyeSettings:Hide()
   C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end, SendSearchQuery = function() end,
     IsThrottledMessageSystemReady = function() return true end, GetNumCommoditySearchResults = function() return 0 end,
     HasFullCommoditySearchResults = function() return true end, GetQuoteDurationRemaining = function() return 0 end }
   M.FireEvent("AUCTION_HOUSE_SHOW")
-  -- On its own, the list sits above every box of the main window's tabs (the Professions tab's
-  -- plan nests its boxes deepest), so none of them draws over it.
-  local deepest = 0
-  local function walk(f) deepest = math.max(deepest, f:GetFrameLevel() or 0); for _, c in ipairs(f._children or {}) do if c.GetFrameLevel then walk(c) end end end
-  if _G.MerchantsEyeMain then walk(_G.MerchantsEyeMain) end
-  local lw = _G.MerchantsEyeList
-  if lw.MerchantsEyeEmbedded or (lw:GetFrameLevel() or 0) <= deepest then
-    problems[#problems + 1] = { screen = "list-at-ah", msg = "the list on its own is not above the main window: " .. tostring(lw:GetFrameLevel()) .. " vs " .. deepest }
+  -- On its own, the list is a window like the others: it came up as it opened (raised above the
+  -- main window, boxes and all), and no level lifted by hand keeps it above every other window.
+  local lw, mw = _G.MerchantsEyeList, _G.MerchantsEyeMain
+  if lw.MerchantsEyeEmbedded or not (lw._raisedAt and (not mw._raisedAt or lw._raisedAt > mw._raisedAt)) then
+    problems[#problems + 1] = { screen = "list-at-ah", msg = "the list on its own did not come up above the main window" }
   end
 end)
 -- Where the list and Hand meet: buying from the list (its popup, before and after the price
@@ -813,6 +908,10 @@ screen("professions-plan", main, function()
   if not (plan and #plan.steps > 0) then problems[#problems + 1] = { screen = "professions-plan", msg = "no plan for Tailoring 268 to 300" } end
   if ns.PlanView.AddAll() ~= #plan.steps then problems[#problems + 1] = { screen = "professions-plan", msg = "Add all to list did not add every step" } end
 end)
+for _, k in ipairs({ "mats", "learn" }) do
+  screen("professions-plan-" .. k, main, function() ns.PlanView.SetSide(k); ns.ProfessionsWindow.Refresh() end)
+end
+screen("professions-plan-cost", main, function() ns.PlanView.SetSide("cost"); ns.ProfessionsWindow.Refresh() end)
 screen("professions-plan-net", main, function() ns.PlanView.SetNet(true); ns.PlanView.SetTarget(280); ns.ProfessionsWindow.Refresh() end)
 screen("professions-plan-full-resale", main, function()
   ns.db.settings.planner.overtime = 3
@@ -827,8 +926,304 @@ end)
 screen("professions-plan-fast", main, function()
   ns.PlanView.SetLimit(nil); ns.db.settings.planner.overtime = 0; ns.PlanView.SetObjective("fast"); ns.ProfessionsWindow.Refresh()
 end)
+-- The player's own plan: Swap tab with no step, a picked step's other recipes, a swap, leave out, reset.
+screen("professions-plan-swap-empty", main, function() ns.PlanView.SetObjective("cost"); ns.PlanView.SetSide("swap"); ns.ProfessionsWindow.Refresh() end)
+screen("professions-plan-swap", main, function()
+  local plan = ns.PlanView.Current()
+  local pick
+  for _, st in ipairs(plan.steps) do
+    if not pick and #ns.Planner.Options(plan.recipes, st.from, st.to, plan.opts) >= 2 then pick = st end
+  end
+  if not pick then problems[#problems + 1] = { screen = "professions-plan-swap", msg = "no step with two recipes to swap between" } end
+  ns.PlanView.Pick(pick); ns.ProfessionsWindow.Refresh()
+end)
+screen("professions-plan-swapped", main, function()
+  local plan = ns.PlanView.Current()
+  local st = ns.PlanView.Picked()
+  local other
+  for _, o in ipairs(ns.Planner.Options(plan.recipes, st.from, st.to, plan.opts)) do if o.recipe ~= st.recipe then other = o; break end end
+  ns.PlanView.Choose(other); ns.ProfessionsWindow.Refresh()
+  local now = ns.PlanView.Current()
+  local got = ns.PlanView.Picked()
+  if not (got and got.recipe == other.recipe and got.pinned and now.swaps == 1) then
+    problems[#problems + 1] = { screen = "professions-plan-swapped", msg = "the swap was not used for the step" } end
+  local saved = ns.ProfessionsWindow.Mine("Tailoring").custom
+  if not (saved and saved.pins[1] and saved.pins[1].spell == other.recipe.spellID) then
+    problems[#problems + 1] = { screen = "professions-plan-swapped", msg = "the swap is not saved on the character's profession" } end
+end)
+screen("professions-plan-left-out", main, function()
+  local st = ns.PlanView.Picked()
+  local spell = st.recipe.spellID
+  ns.PlanView.LeaveOut("Tailoring", spell); ns.ProfessionsWindow.Refresh()
+  for _, s2 in ipairs(ns.PlanView.Current().steps) do
+    if s2.recipe.spellID == spell then problems[#problems + 1] = { screen = "professions-plan-left-out", msg = "a left-out recipe is still planned" } end
+  end
+end)
+screen("professions-plan-reset", main, function()
+  ns.PlanView.Reset("Tailoring"); ns.ProfessionsWindow.Refresh()
+  local plan = ns.PlanView.Current()
+  if plan.swaps + plan.left ~= 0 or ns.ProfessionsWindow.Mine("Tailoring").custom then
+    problems[#problems + 1] = { screen = "professions-plan-reset", msg = "reset kept changes" } end
+  ns.PlanView.Pick(nil); ns.PlanView.SetSide("cost")
+end)
 screen("professions-plan-not-learned", main, function() ns.ProfessionsWindow.Page("Alchemy") end)
 screen("professions-not-learned", main, function() ns.ProfessionsWindow.Plan(false) end)
+
+-- Crafting from Eye (Eye/Professions/Craft.lua): Open <profession> while its window is closed,
+-- Craft / Craft N once it is open, and the window opened from the tab kept out of sight.
+ns.db.settings.planner.craftWindow = "game" -- the one-time question is its own screen below
+local crafted, closedSkill = {}, 0
+local windowOpen = false
+local baseInfo = C_TradeSkillUI.GetRecipeInfo
+C_TradeSkillUI.GetRecipeInfo = function(rid)
+  if rid == 9001 or rid == 9004 or rid == 9002 then return { recipeID = rid, learned = rid ~= 9002, numAvailable = rid == 9001 and 7 or 0, name = "x",
+    categoryID = rid == 9004 and 22 or 21 } end
+  return baseInfo(rid)
+end
+local baseSchematic = C_TradeSkillUI.GetRecipeSchematic
+C_TradeSkillUI.GetRecipeSchematic = function(rid)
+  if rid == 9002 then return { outputItemID = 5000, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagentType = 1, quantityRequired = 5, reagents = { { itemID = 14047 } } }, { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 4338 } } } } } end
+  if rid == 9001 then return { outputItemID = 14048, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagentType = 1, quantityRequired = 4, reagents = { { itemID = 14047 } } } } } end
+  return baseSchematic(rid)
+end
+C_TradeSkillUI.GetBaseProfessionInfo = function() if windowOpen then return { professionName = "Tailoring", skillLevel = 268, maxSkillLevel = 300 } end end
+C_TradeSkillUI.CraftRecipe = function(rid, n) crafted[#crafted + 1] = rid .. "x" .. n end
+C_TradeSkillUI.CloseTradeSkill = function() closedSkill = closedSkill + 1; windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide() end
+C_TradeSkillUI.OpenRecipe = function() end
+C_TradeSkillUI.GetCategoryInfo = function(id) return ({ [21] = { categoryID = 21, name = "Cloth", uiOrder = 1 }, [22] = { categoryID = 22, name = "Reagents", uiOrder = 2 } })[id] end
+local tracked = {}
+C_TradeSkillUI.IsRecipeTracked = function(rid) return tracked[rid] == true end
+C_TradeSkillUI.SetRecipeTracked = function(rid, on) tracked[rid] = on and true or nil end
+C_TradeSkillUI.GetRecipeDescription = function(rid) if rid == 9001 then return "Weave runecloth into a bolt: the cloth that high-level tailoring patterns are made of." end end
+C_TradeSkillUI.GetRecipeCooldown = function(rid) if rid == 9003 then return 5400 end; return 0 end
+local function pickRecipe(spell)
+  ns.ProfessionsWindow.Group("all")
+  for _, r in ipairs(ns.ProfessionsWindow.Refresh() or {}) do if r.recipe.spellID == spell then ns.ProfessionsWindow.Select(r) end end
+end
+screen("professions-craft-closed", main, function()
+  ProfessionsFrame:Hide()
+  ns.ProfessionsWindow.Page("Tailoring"); pickRecipe(9001)
+  local d = ns.ProfessionsWindow._detail and ns.ProfessionsWindow._detail()
+  if not (d and d.craft.open:IsShown() and (d.craft.open:GetText() or ""):find("Open Tailoring", 1, true)) then
+    problems[#problems + 1] = { screen = "professions-craft-closed", msg = "no Open Tailoring button" }
+  end
+end)
+screen("professions-craft-open", main, function()
+  local d = ns.ProfessionsWindow._detail()
+  d.craft.secure:GetScript("PreClick")(d.craft.secure) -- the click on Open
+  windowOpen = true
+  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if (ProfessionsFrame:GetScale() or 1) ~= 1 then
+    problems[#problems + 1] = { screen = "professions-craft-open", msg = "the hidden game window was shrunk (breaks its layout)" }
+  end
+  if not ns.Craft.Concealed() or (ProfessionsFrame:GetAlpha() or 1) > 0 then
+    problems[#problems + 1] = { screen = "professions-craft-open", msg = "the profession window opened from the tab is not hidden" }
+  end
+  if not ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-craft-open", msg = "Eye's crafting window did not open" } end
+  pickRecipe(9001)
+  if not (d.craft.one:IsShown() and d.craft.all:GetText() == "Craft 7") then
+    problems[#problems + 1] = { screen = "professions-craft-open", msg = "craft buttons: " .. tostring(d.craft.all:GetText()) }
+  end
+  d.craft.all:Click()
+  if crafted[1] ~= "9001x7" then problems[#problems + 1] = { screen = "professions-craft-open", msg = "Craft 7 crafted " .. tostring(crafted[1]) } end
+end)
+-- Eye's crafting window: the game's layout in Eye's look, the recipe panel inside it.
+screen("crafting-window", "MerchantsEyeCrafting", function()
+  MW.Hide()
+  for _, r in ipairs(ns.CraftWindow.Refresh() or {}) do if r.recipe.spellID == 9001 then ns.CraftWindow.Pick(r) end end
+  if not (ns.DetailPanel.Inside() and _G.MerchantsEyePanel:GetParent() == ns.CraftWindow.Slot()) then
+    problems[#problems + 1] = { screen = "crafting-window", msg = "recipe panel not inside the crafting window" }
+  end
+  if MW.Active and _G.MerchantsEyeMain:IsShown() then problems[#problems + 1] = { screen = "crafting-window", msg = "the main window opened too" } end
+  -- Track recipe, as the game's window has it: the game's own tracking
+  local track = _G.MerchantsEyePanel.craft and _G.MerchantsEyePanel.craft.track
+  if not (track and track:IsShown()) then
+    problems[#problems + 1] = { screen = "crafting-window", msg = "no Track recipe check on the recipe" }
+  else
+    track:SetChecked(true); track:GetScript("OnClick")(track)
+    if not C_TradeSkillUI.IsRecipeTracked(9001) then problems[#problems + 1] = { screen = "crafting-window", msg = "Track did not track the recipe in the game" } end
+    track:SetChecked(false); track:GetScript("OnClick")(track)
+  end
+end)
+screen("crafting-window-list", "MerchantsEyeCrafting", function()
+  -- like the game's window: only what you know, unlearned ones behind "Show unlearned" on All
+  local function has(id) for _, r in ipairs(ns.CraftWindow.Refresh() or {}) do if r.recipe.spellID == id then return true end end end
+  if has(9002) then problems[#problems + 1] = { screen = "crafting-window-list", msg = "an unlearned recipe is listed by default" } end
+  if ns.DetailPanel.Pane() ~= "craft" then problems[#problems + 1] = { screen = "crafting-window-list", msg = "the recipe pane is not first: " .. tostring(ns.DetailPanel.Pane()) } end
+  ns.db.settings.planner.showUnlearned = true
+  if not has(9002) then problems[#problems + 1] = { screen = "crafting-window-list", msg = "Show unlearned did not add the unlearned recipe" } end
+  -- the game's categories as headings, in the game's order, unlearned ones last
+  local heads = {}
+  for _, r in ipairs(_G.MerchantsEyeCrafting.list:Draw()) do if r._group ~= nil then heads[#heads + 1] = ns.CraftWindow.CategoryName(r._group) end end
+  if table.concat(heads, ",") ~= "Cloth,Reagents,Not learned" then
+    problems[#problems + 1] = { screen = "crafting-window-list", msg = "category headings: " .. table.concat(heads, ",") }
+  end
+end)
+-- Craft / Craft N sit in the recipe panel by the recipe (Recipe and Profit tabs), not under the list
+local function craftRow(where, want)
+  local bar = _G.MerchantsEyePanel.craftBar
+  local shown = bar and bar:IsShown() and bar.one:IsShown()
+  if (shown and true or false) ~= want then
+    problems[#problems + 1] = { screen = where, msg = want and "no Craft buttons on this tab" or "Craft buttons shown on this tab" }
+  end
+end
+screen("crafting-window-profit", "MerchantsEyeCrafting", function()
+  ns.db.settings.planner.showUnlearned = nil; ns.CraftWindow.Refresh()
+  ns.DetailPanel.SetPane("craft"); craftRow("crafting-window-profit", true)
+  ns.DetailPanel.SetPane("recipe"); craftRow("crafting-window-profit", true)
+end)
+screen("crafting-window-plan", "MerchantsEyeCrafting", function() ns.DetailPanel.SetPane("plan"); craftRow("crafting-window-plan", false) end)
+screen("crafting-window-closed", main, function()
+  ns.DetailPanel.SetPane("craft")
+  _G.MerchantsEyeCrafting:Hide() -- closing it closes the profession
+  if closedSkill ~= 1 or ns.Craft.Concealed() or (ProfessionsFrame:GetAlpha() or 0) < 1 then
+    problems[#problems + 1] = { screen = "crafting-window-closed", msg = "closing the crafting window did not close and restore the profession" }
+  end
+  ProfessionsFrame:Hide()
+  MW.Open("professions")
+end)
+-- Opening a profession yourself: the game sends its cast just before the window.
+C_Spell = C_Spell or {}
+local spellNames = { [3908] = "Tailoring", [2259] = "Alchemy" }
+C_Spell.GetSpellName = function(id) return spellNames[id] end
+local function castTailoring() M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 3908) end
+-- Eye as the crafting window: asked once at the first profession window; "Use Merchant's Eye"
+-- hides the game's window and shows Eye's crafting window.
+screen("craft-choice", "MerchantsEyeCraftChoice", function()
+  MW.Hide(); ns.db.settings.planner.craftWindow = nil
+  windowOpen = true
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if ns.Craft.Concealed() then problems[#problems + 1] = { screen = "craft-choice", msg = "window hidden before the answer" } end
+end)
+screen("professions-replace", "MerchantsEyeCrafting", function()
+  _G.MerchantsEyeCraftChoice.a:Click()
+  if ns.db.settings.planner.craftWindow ~= "eye" or ns.Craft.Asking() then problems[#problems + 1] = { screen = "professions-replace", msg = "answer not kept" } end
+  if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown() and ns.CraftWindow.Current() == "Tailoring") then
+    problems[#problems + 1] = { screen = "professions-replace", msg = "choosing Eye did not show Eye's crafting window with the game window hidden" }
+  end
+  if _G.MerchantsEyeMain:IsShown() then problems[#problems + 1] = { screen = "professions-replace", msg = "the main window opened too" } end
+  if not ns.DetailPanel.Inside() then problems[#problems + 1] = { screen = "professions-replace", msg = "recipe panel not inside the crafting window" } end
+end)
+screen("professions-replace-again", "MerchantsEyeCrafting", function()
+  -- closed and opened again from the spellbook: Eye's window, no question
+  _G.MerchantsEyeCrafting:Hide(); windowOpen = true
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if ns.Craft.Asking() or not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) then
+    problems[#problems + 1] = { screen = "professions-replace-again", msg = "second open did not go straight to Eye" }
+  end
+end)
+screen("professions-replace-revealed", "MerchantsEyePanel", function()
+  local before = closedSkill
+  _G.MerchantsEyeCrafting.reveal:Click()
+  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() or closedSkill ~= before then
+    problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "Game window did not show the game's window (still open)" }
+  end
+  if ns.DetailPanel.Docked() or _G.MerchantsEyePanel:GetParent() ~= ProfessionsFrame then
+    problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "recipe panel did not go back beside the game's window" }
+  end
+  -- the game's window comes back exactly as it was: full size, in its place, visible, clickable
+  local p, rel, rp, x, y = ProfessionsFrame:GetPoint(1)
+  if (ProfessionsFrame:GetScale() or 1) ~= 1 or (ProfessionsFrame:GetAlpha() or 1) ~= 1 or x == -5000 or p == nil then
+    problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "the game's window was not put back as it was: " .. tostring(p) .. " " .. tostring(x) .. " scale " .. tostring(ProfessionsFrame:GetScale()) }
+  end
+end)
+-- The game's own Professions window (K) shows its overview without a cast: it stays the game's,
+-- even with Eye as the crafting window, and Eye's window gives way if it was up.
+screen("professions-book-key", "MerchantsEyePanel", function()
+  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
+  -- K: the game's window on its overview (no trade skill opens): nothing of Eye's
+  ProfessionsFrame:Show(); M.Settle()
+  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() or ns.Craft.Asking() then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "K (the overview) opened Eye's crafting window" }
+  end
+  ProfessionsFrame:Hide(); M.Settle()
+  -- a profession opened with its cast arriving only after the window: still Eye's (Aj saw the
+  -- game's window now and then)
+  windowOpen = true
+  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); castTailoring(); M.Settle()
+  if not ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-book-key", msg = "a profession whose cast came after the window opened the game's" } end
+  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
+  if ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-book-key", msg = "closing the profession left Eye's window up" } end
+  windowOpen = true
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if not ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-book-key", msg = "casting the profession did not open Eye's window" } end
+  -- a profession picked inside the game's window (its overview or side tabs: a cast) opens Eye's
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
+  if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "picking a profession in the game's window did not open Eye's" }
+  end
+  -- after "Game window", switching profession stays in the game's window until it closes
+  _G.MerchantsEyeCrafting.reveal:Click()
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
+  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "after Game window, switching profession jumped back to Eye's" }
+  end
+  -- "Eye window" on the game's window goes back to Eye's
+  local back = ns.Craft._back
+  if not (back and back:IsShown()) then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "no Eye window button on the game's window after Game window" }
+  else
+    back:Click(); M.Settle()
+    if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) or back:IsShown() then
+      problems[#problems + 1] = { screen = "professions-book-key", msg = "Eye window did not switch back to Eye's window" }
+    end
+    _G.MerchantsEyeCrafting.reveal:Click(); M.Settle()
+  end
+  -- closing the game's window forgets its last profession tab, so K opens the overview next
+  ProfessionsFrame.selectedSkillLine = 171
+  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
+  if ProfessionsFrame.selectedSkillLine ~= nil then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "closing the game's window kept its last profession (K would reopen it)" }
+  end
+  windowOpen = true
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if not ns.CraftWindow.IsShown() then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "Game window choice outlived the game's window" }
+  end
+  _G.MerchantsEyeCrafting.reveal:Click(); M.Settle() -- back to the game's window for the next check
+end)
+-- K's Professions overview is the game's window without a crafting page: no recipe panel beside it
+-- (not even its folded tab); back on a profession, the panel is back.
+do
+  local page = ProfessionsFrame.CraftingPage
+  local pageShown = false
+  page.IsShown = function() return pageShown end
+  ns.DetailPanel.Place(); M.Settle()
+  if _G.MerchantsEyePanel:IsShown() then problems[#problems + 1] = { screen = "professions-overview", msg = "the recipe panel opened beside the Professions overview (K)" } end
+  pageShown = true
+  ns.DetailPanel.Place(); M.Settle()
+  if not _G.MerchantsEyePanel:IsShown() then problems[#problems + 1] = { screen = "professions-overview", msg = "the recipe panel did not come back with a profession" } end
+  page.IsShown = nil
+end
+ns.db.settings.planner.craftWindow = "game"
+windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide()
+-- The recipe panel's Skill-up plan tab beside the game's window (opened the usual way: shown).
+screen("panel-plan", "MerchantsEyePanel", function()
+  windowOpen = true
+  MW.Hide()
+  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if ns.Craft.Concealed() then problems[#problems + 1] = { screen = "panel-plan", msg = "a window opened the usual way was hidden" } end
+  ns.DetailPanel.SetPane("plan")
+  local plan = ns.PlanPanel.Refresh()
+  if not (plan and #plan.steps > 0) then problems[#problems + 1] = { screen = "panel-plan", msg = "no plan beside the profession window" } end
+end)
+screen("panel-plan-step", "MerchantsEyePanel", function()
+  local plan = ns.PlanPanel.Refresh()
+  ns.PlanPanel.Pick(plan.steps[#plan.steps])
+  -- Mooncloth Robe needs Bolt of Runecloth, which this Tailor crafts: "Make N" on its row
+  local made = false
+  ns.db.crafts[14048] = 9001
+  ns.PlanPanel.Refresh()
+  local sb = ns.PlanPanel._step and ns.PlanPanel._step()
+  for _, r in ipairs(sb and sb.rows or {}) do if r.make and r.make:IsShown() and r.make.rid == 9001 then made = true end end
+  if not made then problems[#problems + 1] = { screen = "panel-plan-step", msg = "no Make button for Bolt of Runecloth" } end
+end)
+screen("panel-recipe-again", "MerchantsEyePanel", function() ns.DetailPanel.SetPane("recipe") end)
+screen("panel-plan-off", "MerchantsEyePanel", function()
+  ns.DetailPanel.SetPane("plan"); ns.db.settings.planner.panel = false; ns.DetailPanel.Refresh()
+  if ns.DetailPanel.Pane() ~= "recipe" then problems[#problems + 1] = { screen = "panel-plan-off", msg = "plan tab shown with the setting off" } end
+end)
+ns.db.settings.planner.panel = true; windowOpen = false; ProfessionsFrame:Hide(); MW.Open("professions")
 
 -- Empty states: a fresh character with nothing recorded.
 screen("empty-ledger", main, function()
@@ -845,6 +1240,117 @@ screen("empty-professions", main, function()
   MW.Open("professions"); ns.ProfessionsWindow.Page("overview")
 end)
 screen("empty-professions-page", main, function() ns.ProfessionsWindow.Page("Tailoring") end)
+
+-- Merchant's Hand's AH window in this theme (its panels with data are in Hand/Tests/ui.lua; here
+-- the window's chrome, boxes, buttons and text boxes are drawn and checked like Eye's).
+for _, tab in ipairs({ "search", "post", "auctions" }) do
+  screen("hand-" .. tab, "MerchantsHandFrame", function()
+    if _G.MerchantsEyeMain then _G.MerchantsEyeMain:Hide() end
+    for _, n in ipairs({ "MerchantsEyeList", "MerchantsEyeBuyPopup", "MerchantsEyeSettings" }) do if _G[n] then _G[n]:Hide() end end
+    M.FireEvent("AUCTION_HOUSE_SHOW")
+    ns.Window.Show(tab)
+    if tab == "search" then -- a few results, so the list's rows are drawn in this theme too
+      local rows = {}
+      for i, it in ipairs({ { 14047, "Runecloth", 1, 840, 1300 }, { 12359, "Thorium Bar", 1, 76, 2400 },
+          { 13926, "Golden Pearl", 2, 12, 98000 }, { 1200, "Blade of the Wandering Ancient Monkey King", 4, 1, 1543210 } }) do
+        rows[i] = { key = { itemID = it[1] }, id = it[1], name = it[2], quality = it[3], icon = 134400,
+          commodity = it[3] < 4, qty = it[4], price = it[5], market = it[5] * 1.1, pct = 91 }
+      end
+      ns.Browse.rows = rows
+      ns.SearchPanel.Draw()
+    end
+  end)
+end
+-- Search & Buy with a result picked: its heading, the listing ladder with what buying down to each
+-- row costs (the rows Buy would take lit), and the money lines, as the Sell tab has them.
+screen("hand-search-picked", "MerchantsHandFrame", function()
+  ns.Window.Show("search")
+  local tiers = {}
+  for i, t in ipairs({ { 4, 1150 }, { 44, 1200 }, { 44, 1240 }, { 89, 1250 }, { 51, 1260 }, { 20, 1270 }, { 80, 1280 },
+      { 548, 1300 }, { 190, 1310 }, { 94, 1330 }, { 212, 1350 }, { 300, 1430 } }) do
+    tiers[i] = { quantity = t[1], unitPrice = t[2] }
+  end
+  ns.Search.results[14047] = { tiers = tiers, ownQty = 0 }
+  ns.SearchPanel.Select(ns.Browse.rows[1])
+  local f = _G.MerchantsHandSearch
+  f.qty:SetText("60"); ns.SearchPanel.Draw()
+  local lit = 0
+  for _, b in ipairs(f.detail.ladder) do if b:IsShown() and b.hl:IsShown() then lit = lit + 1 end end
+  if lit ~= 3 then problems[#problems + 1] = { screen = "hand-search-picked", msg = "60 bought cheapest first should light 3 ladder rows, lit " .. lit } end
+  local pay = f.detail.sum.rows[3]
+  if not (pay:IsShown() and pay.label:GetText() == "You pay" and (pay.value:GetText() or ""):find("s", 1, true)) then
+    problems[#problems + 1] = { screen = "hand-search-picked", msg = "no You pay line" }
+  end
+end)
+
+-- Stacking: every Eye and Hand window is made by W.Window (one strata per kind, toplevel, raised
+-- when it opens), so two open windows never draw through each other. Not windows of their own: the
+-- recipe panel (docks into other windows) and the settings pages (they live in the game's Settings).
+do
+  local docked = { MerchantsEyePanel = true, MerchantsEyeSettings = true, MerchantsHandSettings = true }
+  for _, c in ipairs(UIParent._children or {}) do
+    local n = c.GetName and c:GetName()
+    if n and (n:find("^MerchantsEye") or n:find("^MerchantsHand")) and c._kind == "Frame" and c.SetBackdrop and not docked[n] then
+      if not c.eyeWindow then problems[#problems + 1] = { screen = "stacking", msg = n .. " is not made with W.Window" }
+      elseif not c:IsToplevel() then problems[#problems + 1] = { screen = "stacking", msg = n .. " is not toplevel" }
+      elseif c:GetFrameStrata() ~= ns.Widgets.WINDOW_STRATA and c:GetFrameStrata() ~= ns.Widgets.DIALOG_STRATA then
+        problems[#problems + 1] = { screen = "stacking", msg = n .. " sits on its own layer: " .. c:GetFrameStrata() }
+      end
+    end
+  end
+  -- the one opened last is on top: Hand's window over the crafting window, then back
+  local hand, craft = _G.MerchantsHandFrame, _G.MerchantsEyeCrafting
+  if hand and craft then
+    craft:Hide(); hand:Hide(); craft:Show(); hand:Show()
+    if not (hand._raisedAt and craft._raisedAt and hand._raisedAt > craft._raisedAt) then
+      problems[#problems + 1] = { screen = "stacking", msg = "the window opened last was not raised above the other" }
+    end
+    hand:Hide(); craft:Hide()
+  end
+  -- every window shares one layer (only questions sit above), so none keeps itself on top
+  for _, n in ipairs({ "MerchantsEyeMain", "MerchantsEyeList", "MerchantsEyeCrafting", "MerchantsHandFrame", "MerchantsEyeLedger" }) do
+    local w = _G[n]
+    if w and w:GetFrameStrata() ~= ns.Widgets.WINDOW_STRATA then
+      problems[#problems + 1] = { screen = "stacking", msg = n .. " is on layer " .. w:GetFrameStrata() .. ", not the windows' layer" }
+    end
+  end
+  -- a window comes up when opened, clicked or dragged, never by refreshing itself: the shopping
+  -- list on its own and inside the main window (its Shopping tab)
+  local list = _G.MerchantsEyeList
+  if list and craft then
+    for _, inMain in ipairs({ false, true }) do
+      list:Hide(); craft:Hide(); MW.Hide()
+      if inMain then MW.Open("shopping") else ns.ListWindow.OpenAlone() end
+      local win = list:GetParent() == UIParent and list or _G.MerchantsEyeMain
+      local where = inMain and " (in the main window)" or ""
+      if inMain ~= (win == _G.MerchantsEyeMain) then problems[#problems + 1] = { screen = "stacking", msg = "shopping list not where expected" .. where } end
+      craft:Show()
+      local before = win._raisedAt
+      ns.ListWindow.Refresh(); M.Settle()
+      if win._raisedAt ~= before then problems[#problems + 1] = { screen = "stacking", msg = "the shopping list raised itself on a refresh" .. where } end
+      list:GetScript("OnDragStart")(list); list:GetScript("OnDragStop")(list)
+      if not (win._raisedAt and craft._raisedAt and win._raisedAt > craft._raisedAt) then
+        problems[#problems + 1] = { screen = "stacking", msg = "dragging the shopping list did not bring it on top" .. where }
+      end
+    end
+    list:Hide(); craft:Hide(); MW.Hide()
+  end
+end
+
+-- Windows remember where you drag them, across reloads (Aj: the crafting window reset each time).
+do
+  local W = ns.Widgets
+  local f = W.Window("MerchantsEyeTestPlace", { width = 200, height = 100 })
+  f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", -300, 40)
+  f:GetScript("OnDragStart")(f); f:GetScript("OnDragStop")(f)
+  ns.db.settings.appearance.windows.MerchantsEyeTestPlace2 = ns.db.settings.appearance.windows.MerchantsEyeTestPlace
+  local again = W.Window("MerchantsEyeTestPlace2", { width = 200, height = 100 })
+  local p, _, rp, x, y = again:GetPoint(1)
+  if not (p == "CENTER" and x == -300 and y == 40) then
+    problems[#problems + 1] = { screen = "stacking", msg = "a dragged window's place is not remembered: " .. tostring(p) .. " " .. tostring(x) .. "," .. tostring(y) }
+  end
+  ns.db.settings.appearance.windows.MerchantsEyeTestPlace, ns.db.settings.appearance.windows.MerchantsEyeTestPlace2 = nil, nil
+end
 
 -- Report ---------------------------------------------------------------------------------------
 local errs = ns.Diagnostics.Errors()

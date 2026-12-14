@@ -1,4 +1,4 @@
--- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Vendor Flips, Bags, Inventory, Watchlist and Professions. Each tab is the
+-- One Merchant's Eye window with tabs: Ledger, Shopping, Restock, Vendor Flips, Bags, Inventory, Watchlist and Professions. Each tab is the
 -- existing window's frame, embedded in the host's body (its own border, title, close button and
 -- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
 -- every button, slash command and auto-open keeps working and lands on the right tab.
@@ -13,8 +13,8 @@ local HEADER = 58 -- the banner with the emblem, title and market (the tabs sit 
 local TOP = HEADER + 8 -- where a tab's frame starts (its own title row, hidden, keeps room for a search box)
 local host, active
 local tabs = {
-  { key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Note_01", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
   { key = "ledger", label = "Ledger", icon = "Interface\\Icons\\INV_Misc_Book_09", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger", module = "ledger" },
+  { key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Note_01", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
   { key = "restock", label = "Restock", icon = "Interface\\Icons\\INV_Crate_03", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock", module = "vendor" },
   { key = "flips", label = "Vendor Flips", icon = "Interface\\Icons\\INV_Misc_Coin_02", mod = "FlipsWindow", show = "Show", frame = "MerchantsEyeFlips", module = "vendor" },
   { key = "bags", label = "Bags", icon = "Interface\\Icons\\INV_Misc_Bag_08", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
@@ -32,7 +32,7 @@ local function A() return ns.db.settings.appearance end
 local function usable(key) local t = key and byKey[key]; return t ~= nil and ns.Modules.IsOn(t.module) end
 local function firstUsable() for _, t in ipairs(tabs) do if usable(t.key) then return t.key end end end
 MW.ICON = "Interface\\AddOns\\MerchantsEye\\Media\\Icon"
-MW.ICON_ROUND = "Interface\\AddOns\\MerchantsEye\\Media\\IconRound"
+MW.ICON_ROUND = W.ICON_ROUND
 
 local function savePoint()
   local point, _, relPoint, x, y = host:GetPoint(1)
@@ -63,43 +63,16 @@ end
 
 local function build()
   if host then return end
-  host = W.Panel("MerchantsEyeMain", UIParent)
-  host:SetSize(WIDTH, HEIGHT)
-  host:SetFrameStrata("DIALOG")
-  host:SetClampedToScreen(true)
-  host:SetMovable(true); host:EnableMouse(true); host:RegisterForDrag("LeftButton")
-  host:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  host:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
-  host:Hide()
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeMain") end
-
-  host:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
+  -- (the tabs above the window stay on screen too: clampInsets)
+  host = W.Window("MerchantsEyeMain", { width = WIDTH, height = HEIGHT, point = false,
+    clampInsets = { 0, 0, 26, 0 }, onDragStop = function() savePoint() end })
   -- The header: our market-street banner across the top, the emblem in a soft glow, the title,
   -- and the market this character trades in (realm and faction).
-  host.banner = host:CreateTexture(nil, "BACKGROUND", nil, 2)
-  host.banner:SetTexture(W.MEDIA .. "banner")
-  host.banner:SetPoint("TOPLEFT", host, "TOPLEFT", 2, -2); host.banner:SetPoint("TOPRIGHT", host, "TOPRIGHT", -2, -2)
-  host.banner:SetHeight(HEADER)
-  host.bannerLine = W.Divider(host)
-  host.bannerLine:SetPoint("TOPLEFT", host, "TOPLEFT", 10, -HEADER - 1); host.bannerLine:SetPoint("TOPRIGHT", host, "TOPRIGHT", -10, -HEADER - 1)
-  host.iconGlow = host:CreateTexture(nil, "BORDER")
-  host.iconGlow:SetTexture(W.MEDIA .. "glow"); host.iconGlow:SetVertexColor(1, 0.7, 0.3, 0.55)
-  host.iconGlow:SetSize(64, 64); host.iconGlow:SetPoint("CENTER", host, "TOPLEFT", 34, -HEADER / 2)
-  host.icon = host:CreateTexture(nil, "ARTWORK")
-  host.icon:SetTexture(MW.ICON_ROUND)
-  host.icon:SetSize(40, 40)
-  host.icon:SetPoint("CENTER", host, "TOPLEFT", 34, -HEADER / 2)
-  host.title = W.Text(host, "GameFontNormalHuge")
-  host.title:SetPoint("TOPLEFT", host, "TOPLEFT", 62, -12)
-  host.title:SetText("Merchant's Eye")
-  host.title:SetTextColor(1, 0.84, 0.45)
-  host.market = W.Text(host, "GameFontNormalSmall")
-  host.market:SetPoint("TOPLEFT", host.title, "BOTTOMLEFT", 1, -3)
-  host.market:SetTextColor(0.85, 0.72, 0.5)
-  host.close = W.IconButton(host, W.MEDIA .. "close", CLOSE or "Close", function() MW.Hide() end)
-  host.close:SetPoint("TOPRIGHT", host, "TOPRIGHT", -12, -(HEADER - 24) / 2)
-  host.settings = W.IconButton(host, W.MEDIA .. "gear", "Settings", function() ns.SettingsPanel.Open() end)
-  host.settings:SetPoint("RIGHT", host.close, "LEFT", -6, 0)
+  local h = W.Header(host, HEADER, { title = "Merchant's Eye", emblem = 40, emblemX = 34, glow = true,
+    textX = 62, textY = 12, edge = 12, onClose = function() MW.Hide() end,
+    onSettings = function() ns.SettingsPanel.Open() end })
+  host.banner, host.icon, host.title, host.market = h.banner, h.emblem, h.title, h.subtitle
+  host.close, host.settings = h.close, h.settings
 
   -- Tabs along the top edge of the window, as the game's own windows (and Merchant's Hand) have.
   host.tabs = {}
@@ -137,7 +110,7 @@ local function embed(f)
   if f.close then f.close:Hide() end
   if f.title then f.title:SetText("") end
   f:SetMovable(false)
-  f:SetScript("OnDragStart", function() host:StartMoving() end)
+  f:SetScript("OnDragStart", function() W.Raise(host); host:StartMoving() end)
   f:SetScript("OnDragStop", function() host:StopMovingOrSizing(); savePoint() end)
   if UISpecialFrames then
     for i = #UISpecialFrames, 1, -1 do if UISpecialFrames[i] == f:GetName() then table.remove(UISpecialFrames, i) end end
@@ -172,10 +145,21 @@ local function fit(f)
   if f.SetFrameLevel and host.GetFrameLevel then f:SetFrameLevel((host:GetFrameLevel() or 1) + 2) end
 end
 
--- Shows the window on a tab (default: the last one used).
+-- The tab the window opens on when none is asked for: the last one used, except an empty
+-- shopping list (a blank page), and otherwise the first tab (the Ledger).
+function MW.DefaultTab()
+  local last = A().mainTab
+  if last == "shopping" and ns.ListWindow and ns.ListWindow.HasItems then
+    local ok, has = pcall(ns.ListWindow.HasItems)
+    if ok and not has then last = nil end
+  end
+  return usable(last) and last or firstUsable()
+end
+
+-- Shows the window on a tab (default: MW.DefaultTab).
 function MW.Open(key)
   if byKey[key] and not usable(key) then ns.Print(ns.Modules.OffMessage(byKey[key].module)); return nil end
-  key = usable(key) and key or (usable(A().mainTab) and A().mainTab) or firstUsable()
+  key = usable(key) and key or MW.DefaultTab()
   if not key then ns.Print("Every tab's module is switched off: /meye modules"); return nil end
   build()
   local wasShown = host:IsShown()
@@ -236,13 +220,10 @@ function MW.ListAlone()
   local ok, err = pcall(original.shopping, ns.ListWindow)
   if not ok then ns.Diagnostics.Record("window", err) end
   f = _G.MerchantsEyeList
-  -- Both windows sit in the DIALOG strata, and the main window's tabs nest their boxes several
-  -- frames deep, so their frame levels climb past a list window of its own: lift the list well
-  -- above the whole main window, so none of a tab's boxes draws over it.
-  if f and f.SetFrameLevel then
-    local base = host and host.GetFrameLevel and host:GetFrameLevel() or 1
-    f:SetFrameLevel(math.min(base + 100, 9000))
-  end
+  -- On its own it is a window like any other (W.Window): it comes up as it opens, and after that
+  -- whichever window you click or move is on top. Never lift its level by hand: it then stayed
+  -- above every other window.
+  if f then W.Raise(f) end
   return f
 end
 function MW.ListIsAlone()
@@ -288,61 +269,53 @@ for _, t in ipairs(tabs) do
 end
 
 -- Minimap button: left-click opens or closes the window, right-click opens settings; drag it
--- around the minimap.
-local mini
-function MW.MinimapButton()
-  if mini or not Minimap then return mini end
+-- around the minimap. Made by LibDBIcon-1.0 (Libs), the library most addons use, so it follows the
+-- minimap's real size and shape (GetMinimapShape) and minimap addons can place or collect it.
+-- Its saved state is appearance.minimapIcon { hide, minimapPos }; the older minimap /
+-- minimapAngle settings move into it once.
+local ICON_NAME = "MerchantsEye"
+local function iconDB()
   local s = A()
-  if s.minimap == false then return nil end
-  mini = CreateFrame("Button", "MerchantsEyeMinimapButton", Minimap)
-  mini:SetSize(31, 31)
-  mini:SetFrameStrata("MEDIUM")
-  mini:SetFrameLevel(8)
-  mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  mini:RegisterForDrag("LeftButton")
-  -- The emblem already cut to a circle in the file (no mask), and named .icon, so minimap button
-  -- collectors (EllesmereUI's flyout and the like) find it and can resize or re-crop it safely.
-  local icon = mini:CreateTexture(nil, "BACKGROUND")
-  icon:SetTexture(MW.ICON_ROUND)
-  icon:SetSize(21, 21); icon:SetPoint("TOPLEFT", mini, "TOPLEFT", 6, -5)
-  mini.icon = icon
-  local border = mini:CreateTexture(nil, "OVERLAY")
-  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-  border:SetSize(53, 53); border:SetPoint("TOPLEFT", mini, "TOPLEFT", 0, 0)
-  local function placeMini()
-    local a = math.rad(s.minimapAngle or 200)
-    mini:ClearAllPoints()
-    mini:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+  if type(s.minimapIcon) ~= "table" then
+    s.minimapIcon = { hide = s.minimap == false or nil, minimapPos = (s.minimapAngle or 200) % 360 }
   end
-  placeMini()
-  mini:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then ns.SettingsPanel.Open() else MW.Toggle() end
-  end)
-  mini:SetScript("OnDragStart", function(self)
-    self:SetScript("OnUpdate", function()
-      local mx, my = Minimap:GetCenter()
-      local cx, cy = GetCursorPosition()
-      local scale = Minimap:GetEffectiveScale()
-      s.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
-      placeMini()
-    end)
-  end)
-  mini:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-  mini:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Merchant's Eye", 1, 0.6, 0.1)
-    GameTooltip:AddLine("Click: open or close", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
-    GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
-    GameTooltip:Show()
-  end)
-  mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  return mini
+  s.minimap, s.minimapAngle = nil, nil
+  return s.minimapIcon
 end
 
+local broker
+function MW.MinimapButton()
+  local DBIcon = LibStub and LibStub("LibDBIcon-1.0", true)
+  if not DBIcon or not Minimap then return nil end
+  local db = iconDB()
+  if not DBIcon:IsRegistered(ICON_NAME) then
+    local LDB = LibStub("LibDataBroker-1.1")
+    broker = broker or LDB:GetDataObjectByName(ICON_NAME) or LDB:NewDataObject(ICON_NAME, {
+      type = "launcher",
+      label = "Merchant's Eye",
+      icon = MW.ICON_ROUND,
+      OnClick = function(_, button)
+        if button == "RightButton" then ns.SettingsPanel.Open() else MW.Toggle() end
+      end,
+      OnTooltipShow = function(tip)
+        tip:SetText("Merchant's Eye", 1, 0.6, 0.1)
+        tip:AddLine("Click: open or close", 1, 1, 1)
+        tip:AddLine("Right-click: settings", 1, 1, 1)
+        tip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
+      end,
+    })
+    DBIcon:Register(ICON_NAME, broker, db)
+  end
+  return DBIcon:GetMinimapButton(ICON_NAME)
+end
+
+function MW.MinimapShown() return not iconDB().hide end
+
 function MW.SetMinimapShown(v)
-  A().minimap = v and true or false
-  if v then MW.MinimapButton(); if mini then mini:Show() end elseif mini then mini:Hide() end
+  local db = iconDB()
+  db.hide = (not v) or nil
+  local DBIcon = MW.MinimapButton() and LibStub("LibDBIcon-1.0")
+  if DBIcon then if v then DBIcon:Show(ICON_NAME) else DBIcon:Hide(ICON_NAME) end end
 end
 
 -- The game's addon menu (the compartment by the minimap), when the client has one.

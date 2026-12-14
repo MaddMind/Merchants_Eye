@@ -11,12 +11,92 @@ W.GAP = 4       -- gap between columns
 -- Merchant's Eye's own look (art in Media/UI, painted by Tools/art/make_art.py): warm dark
 -- panels with thin rounded gold-brown edges, gold headings and soft fades. ------------------------
 W.MEDIA = "Interface\\AddOns\\MerchantsEye\\Media\\UI\\"
-W.BG = { 0.067, 0.059, 0.051 }      -- window background
-W.BOX = { 0.098, 0.087, 0.075 }     -- a box inside a window
-W.EDGE_C = { 0.36, 0.29, 0.19 }     -- a box's edge
-W.FRAME_C = { 0.62, 0.48, 0.26 }    -- a window's edge
-W.GOLD = { 1, 0.82, 0.38 }          -- headings, the picked tab
-W.TAN = { 0.74, 0.67, 0.55 }        -- quiet labels
+W.ICON_ROUND = "Interface\\AddOns\\MerchantsEye\\Media\\IconRound" -- the round emblem (header, minimap)
+
+-- Themes (Settings > Appearance > Theme, after /reload): every colour Eye's and Hand's windows
+-- draw with comes from the active one, W.T, so a window never picks its own. Each entry is
+-- { r, g, b [, a] }. "lantern" (Lantern Market, the default) is the warm dark look with gold
+-- edges and the painted banner; "slate" (Night Slate, the dark mode) is flat charcoal with thin
+-- grey edges and one amber accent.
+local function hex(h, a)
+  return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255, a }
+end
+W.THEMES = {
+  lantern = {
+    label = "Lantern Market", banner = true,
+    bg = { 0.067, 0.059, 0.051 },        -- window background
+    box = { 0.098, 0.087, 0.075 },       -- a box inside a window
+    edge = { 0.36, 0.29, 0.19 },         -- a box's edge
+    frame = { 0.62, 0.48, 0.26 },        -- a window's edge
+    gold = { 1, 0.82, 0.38 },            -- headings, column titles, the picked tab's text
+    tan = { 0.74, 0.67, 0.55 },          -- quiet labels
+    shine = { 1, 0.78, 0.4, 0.05 },      -- the soft light along a window's top
+    tabOff = { 0.085, 0.077, 0.066 }, tabOffEdge = { 0.36, 0.28, 0.16 },
+    tabOn = { 0.21, 0.15, 0.08 }, tabOnEdge = { 0.95, 0.76, 0.38 }, tabOnText = { 1, 0.86, 0.45 },
+    tabShine = { 1, 0.78, 0.35, 0.22 }, tabGlow = { 1, 0.8, 0.4, 0.9 }, tabHover = { 1, 0.85, 0.5, 0.07 },
+    button = { 0.16, 0.115, 0.065 }, buttonEdge = { 0.7, 0.54, 0.28 }, buttonEdgeOff = { 0.35, 0.3, 0.24 },
+    buttonShine = { 1, 0.82, 0.45, 0.14 }, hover = { 1, 0.85, 0.5, 0.12 },
+    iconButton = { 0.13, 0.1, 0.065, 0.92 }, iconEdge = { 0.75, 0.58, 0.3 }, glyph = { 1, 0.82, 0.42 },
+    rule = { 0.85, 0.62, 0.25, 0.7 }, divider = { 0.8, 0.6, 0.3, 0.55 },
+    card = { 0.12, 0.105, 0.088 }, cardEdge = { 0.42, 0.33, 0.2 }, cardShine = { 1, 0.8, 0.45, 0.06 },
+    ring = { 0.8, 0.62, 0.3 }, cardHover = { 1, 0.85, 0.5, 0.05 },
+    input = { 0.04, 0.035, 0.03 }, inputEdge = { 0.42, 0.33, 0.2 }, inputFocus = { 0.9, 0.72, 0.38 },
+    glass = { 0.85, 0.7, 0.45 },
+    arrow = { 1, 0.82, 0.4 }, headHover = { 1, 0.85, 0.5, 0.06 },
+    track = { 1, 0.9, 0.7, 0.06 }, thumb = { 0.85, 0.66, 0.32, 0.75 }, thumbHover = { 1, 0.9, 0.6, 0.3 },
+    stripe = { 1, 0.9, 0.75, 0.035 }, pick = { 1, 0.75, 0.3, 0.3 }, pickBar = { 1, 0.8, 0.35 },
+    rowHover = { 1, 0.88, 0.6, 0.07 },
+    title = { 1, 0.84, 0.45 }, titleFont = "GameFontNormalHuge", subtitle = { 0.85, 0.72, 0.5 },
+    emblemGlow = { 1, 0.7, 0.3, 0.55 }, band = { 1, 0.82, 0, 0.07 }, chartGrid = { 1, 1, 1, 0.12 },
+  },
+  slate = {
+    label = "Night Slate (dark mode)", banner = false,
+    bg = hex("14171c"), box = hex("191d23"), edge = hex("2a3039"), frame = hex("343b46"),
+    gold = hex("e8a33d"), tan = hex("8a93a1"),
+    shine = { 1, 1, 1, 0 },
+    tabOff = hex("14171c"), tabOffEdge = hex("2a3039"),
+    tabOn = hex("191d23"), tabOnEdge = hex("343b46"), tabOnText = hex("f1f3f6"),
+    tabShine = { 1, 1, 1, 0 }, tabGlow = hex("e8a33d", 1), tabHover = { 1, 1, 1, 0.05 },
+    button = hex("222831"), buttonEdge = hex("343b46"), buttonEdgeOff = hex("2a3039"),
+    buttonShine = { 1, 1, 1, 0 }, hover = { 1, 1, 1, 0.07 },
+    iconButton = hex("222831"), iconEdge = hex("343b46"), glyph = hex("dfe3ea"),
+    rule = hex("2a3039", 1), divider = hex("343b46", 1),
+    card = hex("1d2229"), cardEdge = hex("2a3039"), cardShine = { 1, 1, 1, 0 },
+    ring = hex("343b46"), cardHover = { 1, 1, 1, 0.04 },
+    input = hex("101318"), inputEdge = hex("343b46"), inputFocus = hex("e8a33d"),
+    glass = hex("8a93a1"),
+    arrow = hex("e8a33d"), headHover = { 1, 1, 1, 0.05 },
+    track = { 1, 1, 1, 0.05 }, thumb = hex("4a525e", 0.9), thumbHover = { 1, 1, 1, 0.2 },
+    stripe = { 1, 1, 1, 0.025 }, pick = hex("e8a33d", 0.2), pickBar = hex("e8a33d"),
+    rowHover = { 1, 1, 1, 0.05 },
+    title = hex("f1f3f6"), titleFont = "GameFontHighlightLarge", subtitle = hex("8a93a1"),
+    emblemGlow = { 1, 1, 1, 0 }, band = hex("e8a33d", 0.07), chartGrid = { 1, 1, 1, 0.08 },
+  },
+}
+W.THEME_ORDER = { "lantern", "slate" }
+
+-- r, g, b, a of the active theme's colour `role` (a overrides its alpha when given).
+function W.C(role, a)
+  local c = W.T[role]
+  return c[1], c[2], c[3], a or c[4] or 1
+end
+
+-- The colour code ("|cffRRGGBB") of the active theme's colour `role`, for coloured text.
+function W.Hex(role)
+  local c = W.T[role]
+  local function byte(v) return math.floor(v * 255 + 0.5) end
+  return string.format("|cff%02x%02x%02x", byte(c[1]), byte(c[2]), byte(c[3]))
+end
+
+-- Makes `name` the active theme (unknown names fall back to the default). Windows are built
+-- with it, so a change shows after /reload. W.BG, W.BOX, W.EDGE_C, W.FRAME_C, W.GOLD and W.TAN
+-- name its main colours for the windows that tint their own pieces.
+function W.UseTheme(name)
+  W.theme = W.THEMES[name] and name or "lantern"
+  W.T = W.THEMES[W.theme]
+  W.BG, W.BOX, W.EDGE_C, W.FRAME_C, W.GOLD, W.TAN = W.T.bg, W.T.box, W.T.edge, W.T.frame, W.T.gold, W.T.tan
+end
+W.UseTheme("lantern")
 
 -- Nine textures that draw `file` (a square with `corner`-pixel corners in a `size`-pixel file)
 -- around `owner`'s edges at any size. openBottom leaves the bottom row out (a tab's plate).
@@ -95,13 +175,79 @@ function W.Panel(name, parent)
   W.Skin(f, { c[1], c[2], c[3], ns.db.settings.appearance.opacity or 1 }, W.FRAME_C)
   f.shine = W.FadeTex(f, "BACKGROUND", "fade", "down")
   f.shine:SetPoint("TOPLEFT", 3, -3); f.shine:SetPoint("TOPRIGHT", -3, -3); f.shine:SetHeight(60)
-  f.shine:SetVertexColor(1, 0.78, 0.4, 0.05)
+  f.shine:SetVertexColor(W.C("shine"))
   return f
 end
+
+-- Every Eye and Hand window is made here, so they all stack the same way: one layer for all of
+-- them, toplevel (a click or a drag brings the whole window, lists and all, above the others),
+-- raised when it opens and at no other time (never on a refresh), movable by dragging, kept on
+-- screen, closed by Escape. The window you last opened, clicked or moved is on top; no window
+-- keeps itself above the others. Two open windows never draw through each other. Only a question
+-- that waits for an answer (opts.dialog: the one-time choices, the buy confirmation, the copy box)
+-- sits on the layer above. Never make a window with W.Panel on UIParent or set its strata
+-- yourself: the UI test fails on it.
+-- opts = { width, height, dialog, point = { ... } (default the screen's centre), onDragStop = fn(f),
+--   escape = false (Escape leaves it open), clampInsets = { l, r, t, b } }
+-- Where you drag a window is remembered across reloads (settings.appearance.windows[name]); a
+-- window that places itself (point = false) keeps its own place instead.
+W.WINDOW_STRATA, W.DIALOG_STRATA = "HIGH", "DIALOG"
+function W.Window(name, opts)
+  opts = opts or {}
+  local f = W.Panel(name, UIParent)
+  f.eyeWindow = true
+  if opts.width then f:SetSize(opts.width, opts.height) end
+  local remember = opts.point ~= false and not opts.dialog and name ~= nil
+  if opts.point ~= false then
+    local saved = remember and W.SavedPoint(name)
+    if saved then f:SetPoint(saved[1], UIParent, saved[2], saved[3], saved[4])
+    else f:SetPoint(unpack(opts.point or { "CENTER", UIParent, "CENTER", 0, 0 })) end
+  end
+  f:SetFrameStrata(opts.dialog and W.DIALOG_STRATA or W.WINDOW_STRATA)
+  if f.SetToplevel then f:SetToplevel(true) end
+  f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+  f:SetClampedToScreen(true)
+  if opts.clampInsets then f:SetClampRectInsets(unpack(opts.clampInsets)) end
+  f:SetScript("OnDragStart", function(self) W.Raise(self); self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    if remember then W.SavePoint(name, self) end
+    if opts.onDragStop then opts.onDragStop(self) end
+  end)
+  -- raised whenever it opens: a child's OnShow runs then, and the window's own scripts stay free
+  f.raiser = CreateFrame("Frame", nil, f)
+  f.raiser:SetScript("OnShow", function() W.Raise(f) end)
+  f:Hide()
+  if opts.escape ~= false and name and UISpecialFrames then table.insert(UISpecialFrames, name) end
+  return f
+end
+-- A window's remembered place: { point, relPoint, x, y } on UIParent, or nil.
+local function placeStore()
+  local st = ns.db and ns.db.settings
+  local a = st and st.appearance
+  if type(a) ~= "table" then return nil end
+  a.windows = type(a.windows) == "table" and a.windows or {}
+  return a.windows
+end
+function W.SavedPoint(name)
+  local store = placeStore()
+  local p = store and store[name]
+  if type(p) == "table" and type(p[1]) == "string" and type(p[3]) == "number" and type(p[4]) == "number" then return p end
+  return nil
+end
+function W.SavePoint(name, f)
+  local store = placeStore()
+  local point, _, relPoint, x, y = f:GetPoint(1)
+  if store and point then store[name] = { point, relPoint or point, x or 0, y or 0 } end
+end
+-- Brings a window above the other windows of its strata, with everything in it.
+function W.Raise(f) if f and f.Raise then pcall(f.Raise, f) end end
 
 function W.Text(parent, template, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", template or "GameFontHighlightSmall")
   fs:SetJustifyH(justify or "LEFT")
+  -- the game's gold label fonts take the theme's accent (Night Slate's amber) outside the default
+  if W.theme ~= "lantern" and template and template:find("^GameFontNormal") then fs:SetTextColor(W.C("gold")) end
   if fs.SetWordWrap then fs:SetWordWrap(false) end
   return fs
 end
@@ -128,14 +274,15 @@ end
 
 -- Lays out children top to bottom inside parent at full width; hidden children take no space.
 -- items: array of frames, each with a height (or .stackHeight). Returns the total height.
-function W.Stack(parent, items, top, spacing)
+-- inset: room left on both sides (inside a box).
+function W.Stack(parent, items, top, spacing, inset)
   local y = top or 0
-  spacing = spacing or 0
+  spacing, inset = spacing or 0, inset or 0
   for _, item in ipairs(items) do
     if item:IsShown() then
       item:ClearAllPoints()
-      item:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
-      item:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -y)
+      item:SetPoint("TOPLEFT", parent, "TOPLEFT", inset, -y)
+      item:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -inset, -y)
       y = y + (item.stackHeight or item:GetHeight()) + spacing
     end
   end
@@ -147,10 +294,10 @@ end
 function W.Button(parent, text, width, onClick)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(width, 22)
-  W.Skin(b, { 0.16, 0.115, 0.065, 1 }, { 0.7, 0.54, 0.28 })
+  W.Skin(b, W.T.button, W.T.buttonEdge)
   b.shine = W.FadeTex(b, "BACKGROUND", "fade", "down")
   b.shine:SetPoint("TOPLEFT", 2, -2); b.shine:SetPoint("TOPRIGHT", -2, -2); b.shine:SetHeight(11)
-  b.shine:SetVertexColor(1, 0.82, 0.45, 0.14)
+  b.shine:SetVertexColor(W.C("buttonShine"))
   local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   fs:SetPoint("CENTER", 0, 0)
   if b.SetFontString then b:SetFontString(fs) end
@@ -159,10 +306,10 @@ function W.Button(parent, text, width, onClick)
     b:SetDisabledFontObject("GameFontDisableSmall")
   end
   b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 2, -2); b.hl:SetPoint("BOTTOMRIGHT", -2, 2)
-  b.hl:SetColorTexture(1, 0.85, 0.5, 0.12)
+  b.hl:SetColorTexture(W.C("hover"))
   b.eyeButton = true
   local function look(on)
-    b:SetBackdropBorderColor(on and 0.7 or 0.35, on and 0.54 or 0.3, on and 0.28 or 0.24, 1)
+    b:SetBackdropBorderColor(W.C(on and "buttonEdge" or "buttonEdgeOff"))
     b.shine:SetShown(on)
   end
   b:SetScript("OnEnable", function() look(true) end)
@@ -216,13 +363,13 @@ function W.Tab(parent, label, w, onClick, bg, icon)
   bg = bg or W.BG
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(w, 26)
-  W.Skin(b, { 0.085, 0.077, 0.066 }, { 0.36, 0.28, 0.16 }, true)
+  W.Skin(b, W.T.tabOff, W.T.tabOffEdge, true)
   b.shine = W.FadeTex(b, "BACKGROUND", "fade", "down")
   b.shine:SetPoint("TOPLEFT", 2, -2); b.shine:SetPoint("TOPRIGHT", -2, -2); b.shine:SetHeight(18)
-  b.shine:SetVertexColor(1, 0.78, 0.35, 0.22)
+  b.shine:SetVertexColor(W.C("tabShine"))
   b.glow = W.FadeTex(b, "ARTWORK", "line")
   b.glow:SetPoint("BOTTOMLEFT", 8, 3); b.glow:SetPoint("BOTTOMRIGHT", -8, 3); b.glow:SetHeight(2)
-  b.glow:SetVertexColor(1, 0.8, 0.4, 0.9)
+  b.glow:SetVertexColor(W.C("tabGlow"))
   b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   if b.SetFontString then b:SetFontString(b.label) end
   if icon then
@@ -243,7 +390,7 @@ function W.Tab(parent, label, w, onClick, bg, icon)
   function b:SetText(t) if setText then setText(self, t) else self.label:SetText(t) end; self:Place() end
   b:SetText(label)
   b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 3, -3); b.hl:SetPoint("BOTTOMRIGHT", -3, 0)
-  b.hl:SetColorTexture(1, 0.85, 0.5, 0.07)
+  b.hl:SetColorTexture(W.C("tabHover"))
   b.join = b:CreateTexture(nil, "OVERLAY")
   b.join:SetPoint("BOTTOMLEFT", 1, -4); b.join:SetPoint("BOTTOMRIGHT", -1, -4); b.join:SetHeight(5)
   b.join:SetColorTexture(bg[1], bg[2], bg[3], 1)
@@ -251,10 +398,10 @@ function W.Tab(parent, label, w, onClick, bg, icon)
   function b:SetSelected(on)
     self.selected = on and true or false
     if on then
-      self:SetBackdropColor(0.21, 0.15, 0.08, 1); self:SetBackdropBorderColor(0.95, 0.76, 0.38, 1)
-      self.label:SetTextColor(1, 0.86, 0.45)
+      self:SetBackdropColor(W.C("tabOn")); self:SetBackdropBorderColor(W.C("tabOnEdge"))
+      self.label:SetTextColor(W.C("tabOnText"))
     else
-      self:SetBackdropColor(0.085, 0.077, 0.066, 1); self:SetBackdropBorderColor(0.36, 0.28, 0.16, 1)
+      self:SetBackdropColor(W.C("tabOff")); self:SetBackdropBorderColor(W.C("tabOffEdge"))
       self.label:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
     end
     if self.icon then
@@ -274,6 +421,48 @@ function W.CloseButton(parent, onClick)
   return W.IconButton(parent, W.MEDIA .. "close", CLOSE or "Close", onClick or function() parent:Hide() end, 22)
 end
 
+-- A window's title bar, height px tall: the market-street banner (Lantern Market only) with a
+-- divider under it, the round emblem (in a soft glow when o.glow), a title and a small subtitle,
+-- and icon buttons on the right: close (o.onClose) and Settings (o.onSettings, optional).
+-- o = { title, titleFont, emblem (size), emblemX, glow, textX, textY, button (size), edge }.
+-- Returns { banner, line, glow, emblem, title, subtitle, close, settings }.
+function W.Header(f, height, o)
+  o = o or {}
+  local h, bs = {}, o.button or 24
+  h.banner = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+  h.banner:SetTexture(W.MEDIA .. "banner")
+  h.banner:SetPoint("TOPLEFT", f, "TOPLEFT", 2, -2); h.banner:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+  h.banner:SetHeight(height)
+  h.banner:SetShown(W.T.banner) -- Night Slate: a plain title bar
+  h.line = W.Divider(f)
+  h.line:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -height - 1); h.line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -height - 1)
+  local ex, es = o.emblemX or 24, o.emblem or 28
+  if o.glow then
+    h.glow = f:CreateTexture(nil, "BORDER")
+    h.glow:SetTexture(W.MEDIA .. "glow"); h.glow:SetVertexColor(W.C("emblemGlow"))
+    h.glow:SetSize(es * 1.6, es * 1.6); h.glow:SetPoint("CENTER", f, "TOPLEFT", ex, -height / 2)
+  end
+  h.emblem = f:CreateTexture(nil, "ARTWORK")
+  h.emblem:SetTexture(W.ICON_ROUND)
+  h.emblem:SetSize(es, es); h.emblem:SetPoint("CENTER", f, "TOPLEFT", ex, -height / 2)
+  h.close = W.IconButton(f, W.MEDIA .. "close", CLOSE or "Close", o.onClose or function() f:Hide() end, bs)
+  h.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -(o.edge or 10), -(height - bs) / 2)
+  local right = h.close
+  if o.onSettings then
+    h.settings = W.IconButton(f, W.MEDIA .. "gear", "Settings", o.onSettings, bs)
+    h.settings:SetPoint("RIGHT", h.close, "LEFT", -6, 0)
+    right = h.settings
+  end
+  h.title = W.Text(f, o.titleFont or W.T.titleFont)
+  h.title:SetPoint("TOPLEFT", f, "TOPLEFT", o.textX or 44, -(o.textY or 9))
+  h.title:SetText(o.title or ns.title); h.title:SetTextColor(W.C("title"))
+  h.right = right
+  h.subtitle = W.Text(f, "GameFontNormalSmall")
+  h.subtitle:SetPoint("TOPLEFT", h.title, "BOTTOMLEFT", 1, -3)
+  h.subtitle:SetTextColor(W.C("subtitle"))
+  return h
+end
+
 -- Headings, intros, cards and icon buttons -------------------------------------------------
 
 -- A gold section heading with a thin line fading out to its right. Place it with anchors; its
@@ -285,7 +474,7 @@ function W.Heading(parent, text)
   h.text:SetPoint("TOPLEFT", 0, -3); h.text:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   h.line = W.FadeTex(h, "ARTWORK", "fade")
   h.line:SetPoint("TOPLEFT", h.text, "TOPRIGHT", 8, -7); h.line:SetPoint("TOPRIGHT", h, "TOPRIGHT", 0, -10); h.line:SetHeight(1)
-  h.line:SetVertexColor(0.85, 0.62, 0.25, 0.7)
+  h.line:SetVertexColor(W.C("rule"))
   function h:SetText(t) self.text:SetText(t) end
   h:SetText(text or "")
   return h
@@ -297,7 +486,7 @@ end
 function W.Rule(p, fs, y, inset)
   local t = W.FadeTex(p, "ARTWORK", "fade")
   t:SetPoint("TOPLEFT", fs, "TOPRIGHT", 8, -7); t:SetPoint("TOPRIGHT", p, "TOPRIGHT", -(inset or 10), (y or 0) - 7); t:SetHeight(1)
-  t:SetVertexColor(0.85, 0.62, 0.25, 0.7)
+  t:SetVertexColor(W.C("rule"))
   fs:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   return t
 end
@@ -305,7 +494,7 @@ end
 -- A thin divider line that is brightest in the middle.
 function W.Divider(parent)
   local t = W.FadeTex(parent, "ARTWORK", "line")
-  t:SetHeight(1); t:SetVertexColor(0.8, 0.6, 0.3, 0.55)
+  t:SetHeight(1); t:SetVertexColor(W.C("divider"))
   return t
 end
 
@@ -319,28 +508,108 @@ function W.Intro(parent)
   return fs
 end
 
+-- A hover tip on any frame: a gold title and one wrapped line. W.Tip(f, title, text) sets them;
+-- W.Tip(f) only wires the hover, reading f.tipTitle / f.tip when shown (so a redraw can change
+-- them). No tip text, no tooltip. Every figure Eye shows should carry one (what it counts,
+-- before or after the AH cut, estimate or actual).
+function W.Tip(f, title, text)
+  if title ~= nil or text ~= nil then f.tipTitle, f.tip = title, text end
+  if f.eyeTipped then return f end
+  f.eyeTipped = true
+  f:EnableMouse(true)
+  local enter, leave = f:GetScript("OnEnter"), f:GetScript("OnLeave")
+  f:SetScript("OnEnter", function(self, ...)
+    if enter then enter(self, ...) end
+    if not self.tip or not GameTooltip then return end
+    GameTooltip:SetOwner(self, self.tipAnchor or "ANCHOR_LEFT"); GameTooltip:SetText(self.tipTitle or "", W.GOLD[1], W.GOLD[2], W.GOLD[3])
+    GameTooltip:AddLine(self.tip, 1, 1, 1, true); GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function(self, ...)
+    if leave then leave(self, ...) end
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  return f
+end
+
+-- A column of label/value lines that reads as a sum: the parts, then a total with a line above
+-- it, then (optionally) a quiet section of figures that are NOT part of the total. Each line has
+-- a hover tip. Used wherever a figure is built from others (the ledger's net profit, a recipe's
+-- profit, a flip's profit, a skill-up plan's cost), so every "how it adds up" looks the same.
+-- sr = W.SumRows(parent, nRows, nHeads); height = sr:Set(rows, x, y[, rightInset]) lays them out
+-- from parent's TOPLEFT (x, y) and returns the height used. A row: { label, value, tip,
+-- color = {r,g,b} (the value's), sum = true (a total), quiet = true (muted, not counted) }, or
+-- { head = "Heading" } to start a section.
+function W.SumRows(parent, nRows, nHeads)
+  local sr = { rows = {}, heads = {} }
+  for i = 1, nRows or 12 do
+    local l = W.Tip(W.ValueRow(parent))
+    l.rule = W.Divider(parent)
+    l.rule:SetPoint("BOTTOMLEFT", l, "TOPLEFT", 0, 1); l.rule:SetPoint("BOTTOMRIGHT", l, "TOPRIGHT", 0, 1)
+    l:Hide(); l.rule:Hide()
+    sr.rows[i] = l
+  end
+  for i = 1, nHeads or 2 do sr.heads[i] = W.Heading(parent); sr.heads[i]:Hide() end
+  function sr:Set(rows, x, y, right)
+    x, y, right = x or 10, y or -10, right or 10
+    local top, ri, hi = y, 0, 0
+    for _, r in ipairs(rows) do
+      if r.head then
+        hi = hi + 1
+        local h = self.heads[hi]
+        if h then
+          h:ClearAllPoints(); h:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 6); h:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -right, y - 6)
+          h:SetText(r.head); h:Show()
+          y = y - 28
+        end
+      elseif ri < #self.rows then
+        ri = ri + 1
+        local l = self.rows[ri]
+        if r.sum then y = y - 5 end
+        l:ClearAllPoints(); l:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y); l:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -right, y)
+        local c = r.color or (r.quiet and W.TAN)
+        l:Set(r[1], r[2], c and c[1], c and c[2], c and c[3])
+        if r.quiet then l.label:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
+        elseif r.sum then l.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
+        else l.label:SetTextColor(1, 1, 1) end
+        l.rule:SetShown(r.sum == true)
+        l.tipTitle, l.tip = r[1], r[3]
+        l:Show()
+        y = y - (r.sum and 22 or 18)
+      end
+    end
+    for i = ri + 1, #self.rows do self.rows[i]:Hide(); self.rows[i].rule:Hide() end
+    for i = hi + 1, #self.heads do self.heads[i]:Hide() end
+    return top - y
+  end
+  function sr:Hide() for _, l in ipairs(self.rows) do l:Hide(); l.rule:Hide() end; for _, h in ipairs(self.heads) do h:Hide() end end
+  return sr
+end
+
 -- A card: a framed icon, a big value and a caption under it, in a small rounded box.
 -- card:Set(icon, value, caption, r, g, b) (colour for the value, default white).
 function W.Card(parent, w, h)
   local c = CreateFrame("Button", nil, parent)
   c:SetSize(w or 180, h or 46)
-  W.Skin(c, { 0.12, 0.105, 0.088 }, { 0.42, 0.33, 0.2 })
+  W.Skin(c, W.T.card, W.T.cardEdge)
   c.shine = W.FadeTex(c, "BACKGROUND", "fade", "down")
   c.shine:SetPoint("TOPLEFT", 2, -2); c.shine:SetPoint("TOPRIGHT", -2, -2); c.shine:SetHeight(20)
-  c.shine:SetVertexColor(1, 0.8, 0.45, 0.06)
+  c.shine:SetVertexColor(W.C("cardShine"))
   c.icon = c:CreateTexture(nil, "ARTWORK")
   c.icon:SetSize(30, 30); c.icon:SetPoint("LEFT", 8, 0); c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   c.ring = c:CreateTexture(nil, "OVERLAY")
   c.ring:SetTexture(W.MEDIA .. "edge"); c.ring:SetPoint("TOPLEFT", c.icon, -2, 2); c.ring:SetPoint("BOTTOMRIGHT", c.icon, 2, -2)
-  c.ring:SetVertexColor(0.8, 0.62, 0.3, 1)
+  c.ring:SetVertexColor(W.C("ring"))
   c.value = W.Text(c, "GameFontHighlightLarge")
   c.value:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 8, 1); c.value:SetPoint("RIGHT", c, "RIGHT", -8, 0)
   c.caption = W.Text(c, "GameFontDisableSmall")
   c.caption:SetPoint("BOTTOMLEFT", c.icon, "BOTTOMRIGHT", 8, 1); c.caption:SetPoint("RIGHT", c, "RIGHT", -8, 0)
   c.caption:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
   c.hl = c:CreateTexture(nil, "HIGHLIGHT"); c.hl:SetPoint("TOPLEFT", 2, -2); c.hl:SetPoint("BOTTOMRIGHT", -2, 2)
-  c.hl:SetColorTexture(1, 0.85, 0.5, 0.05)
-  function c:Set(icon, value, caption, r, g, b)
+  c.hl:SetColorTexture(W.C("cardHover"))
+  W.Tip(c)
+  -- tip: what the figure counts (hover); nil leaves the card without a tooltip.
+  function c:Set(icon, value, caption, r, g, b, tip)
+    self.tipTitle, self.tip = caption, tip
     self.icon:SetTexture(icon)
     self.value:SetText(value or ""); self.value:SetTextColor(r or 1, g or 1, b or 1)
     W.Fit(self.value)
@@ -352,7 +621,8 @@ end
 -- What a detail box shows while no row is picked: a heading, a stack of cards, and a short list
 -- of top rows (icon, name, value), with a quiet hint at the bottom. Fills `box` above `bottom`
 -- px from its bottom. ov:Set{ title, cards = { {icon, value, caption, r, g, b}, ... },
--- topTitle, top = { {icon, name, value}, ... }, hint } ; ov:Hide() / ov:Show().
+-- topTitle, top = { {icon, name, value}, ... }, hint } ; ov:Hide() / ov:Show(). A card's
+-- tip = "..." (a named field) is shown on hover: say what the figure counts.
 function W.Overview(box, bottom, nCards, nTop)
   local ov = CreateFrame("Frame", nil, box)
   ov:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -10); ov:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -10, bottom or 10)
@@ -386,7 +656,7 @@ function W.Overview(box, bottom, nCards, nTop)
     self.head:SetText(o.title or "")
     for i, c in ipairs(self.cards) do
       local d = o.cards and o.cards[i]
-      if d then c:Set(d[1], d[2], d[3], d[4], d[5], d[6]); c:Show() else c:Hide() end
+      if d then c:Set(d[1], d[2], d[3], d[4], d[5], d[6], d.tip); c:Show() else c:Hide() end
     end
     local top = o.top or {}
     self.topHead:SetText(#top > 0 and (o.topTitle or "") or "")
@@ -407,12 +677,12 @@ function W.IconButton(parent, glyph, tip, onClick, size)
   size = size or 24
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(size, size)
-  W.Skin(b, { 0.13, 0.1, 0.065, 0.92 }, { 0.75, 0.58, 0.3 })
+  W.Skin(b, W.T.iconButton, W.T.iconEdge)
   b.glyph = b:CreateTexture(nil, "ARTWORK")
   b.glyph:SetTexture(glyph); b.glyph:SetSize(size - 10, size - 10); b.glyph:SetPoint("CENTER")
-  b.glyph:SetVertexColor(1, 0.82, 0.42)
+  b.glyph:SetVertexColor(W.C("glyph"))
   b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetPoint("TOPLEFT", 2, -2); b.hl:SetPoint("BOTTOMRIGHT", -2, 2)
-  b.hl:SetColorTexture(1, 0.85, 0.5, 0.12)
+  b.hl:SetColorTexture(W.C("hover"))
   b.eyeButton = true
   b:SetScript("OnClick", onClick)
   b:SetScript("OnEnter", function(self)
@@ -422,19 +692,80 @@ function W.IconButton(parent, glyph, tip, onClick, size)
   return b
 end
 
+-- A text box in the theme's style (in place of the game's InputBoxTemplate): a dark inset with
+-- the box edge, lit while typing. Escape and Enter leave it. numeric = digits only.
+function W.Edit(parent, w, numeric)
+  local e = CreateFrame("EditBox", nil, parent)
+  e:SetSize(w or 60, 20); e:SetAutoFocus(false)
+  W.Skin(e, W.T.input, W.T.inputEdge)
+  e:SetFontObject("GameFontHighlight")
+  if e.SetTextInsets then e:SetTextInsets(6, 6, 0, 0) end
+  if numeric then e:SetNumeric(true) end
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  if e.HookScript then
+    e:HookScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(W.C("inputFocus")) end)
+    e:HookScript("OnEditFocusLost", function(self) self:SetBackdropBorderColor(W.C("inputEdge")) end)
+  end
+  return e
+end
+
+-- A window with text to copy out of the game (addons can't write files): the text is selected
+-- in a read-only box, ready for Ctrl+C. One shared window; W.CopyBox(title, text, note).
+local copyBox
+function W.CopyBox(title, text, note)
+  if not copyBox then
+    local f = W.Window("MerchantsEyeCopy", { width = 560, height = 380, dialog = true })
+    f.title = W.Text(f, "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", W.PAD, -W.PAD)
+    f.title:SetTextColor(W.C("title"))
+    f.close = W.CloseButton(f); f.close:SetPoint("TOPRIGHT", -8, -8)
+    f.note = W.Text(f, "GameFontHighlightSmall"); f.note:SetPoint("TOPLEFT", W.PAD, -38); f.note:SetPoint("RIGHT", f, "RIGHT", -W.PAD, 0)
+    local box = W.Box(f)
+    box:SetPoint("TOPLEFT", W.PAD, -58); box:SetPoint("BOTTOMRIGHT", -W.PAD, 42)
+    local sf, content = W.Scroll(box, 6, 6, 26, 6)
+    local e = CreateFrame("EditBox", nil, content)
+    e:SetMultiLine(true); e:SetAutoFocus(false); e:SetFontObject("GameFontHighlightSmall")
+    e.eyeReadOnly = true -- (the UI harness's typing check leaves it out)
+    e:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0); e:SetPoint("RIGHT", content, "RIGHT", 0, 0); e:SetHeight(200)
+    e:SetScript("OnEscapePressed", function() f:Hide() end)
+    -- read-only: typing puts the text back and selects it again
+    e:SetScript("OnTextChanged", function(self, user)
+      if user and f.text and self:GetText() ~= f.text then self:SetText(f.text); self:HighlightText() end
+    end)
+    e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    sf:SetScript("OnMouseDown", function() e:SetFocus() end)
+    f.edit, f.scroll, f.content = e, sf, content
+    f.hint = W.Text(f, "GameFontDisableSmall"); f.hint:SetPoint("BOTTOMLEFT", W.PAD + 2, 16)
+    f.hint:SetText("Press Ctrl+C to copy, then paste into a spreadsheet or a text file.")
+    f.done = W.Button(f, "Close", 80, function() f:Hide() end); f.done:SetPoint("BOTTOMRIGHT", -W.PAD, 10)
+    copyBox = f
+  end
+  local f = copyBox
+  f.text = text or ""
+  f.title:SetText(title or "")
+  f.note:SetText(note or "")
+  local lines = 1
+  for _ in f.text:gmatch("\n") do lines = lines + 1 end
+  f.edit:SetHeight(math.max(200, lines * 14 + 8)); f.content:SetHeight(math.max(200, lines * 14 + 8))
+  f.edit:SetText(f.text)
+  f:Show()
+  f.edit:SetFocus(); f.edit:HighlightText()
+  return f
+end
+
 -- A search box with a grey hint while empty; onChange(text) on every key.
 function W.Search(parent, w, hint, onChange)
   local e = CreateFrame("EditBox", nil, parent)
   e:SetSize(w, 20); e:SetAutoFocus(false)
-  W.Skin(e, { 0.04, 0.035, 0.03, 1 }, { 0.42, 0.33, 0.2 })
+  W.Skin(e, W.T.input, W.T.inputEdge)
   e:SetFontObject("GameFontHighlightSmall")
   if e.SetTextInsets then e:SetTextInsets(20, 6, 0, 0) end
   e.glass = e:CreateTexture(nil, "ARTWORK")
   e.glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon"); e.glass:SetSize(12, 12); e.glass:SetPoint("LEFT", 5, -1)
-  e.glass:SetVertexColor(0.85, 0.7, 0.45)
+  e.glass:SetVertexColor(W.C("glass"))
   e.hint = W.Text(e, "GameFontDisableSmall"); e.hint:SetPoint("LEFT", 20, 0); e.hint:SetText(hint or "Search")
-  e:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(0.9, 0.72, 0.38, 1) end)
-  e:SetScript("OnEditFocusLost", function(self) self:SetBackdropBorderColor(0.42, 0.33, 0.2, 1) end)
+  e:SetScript("OnEditFocusGained", function(self) self:SetBackdropBorderColor(W.C("inputFocus")) end)
+  e:SetScript("OnEditFocusLost", function(self) self:SetBackdropBorderColor(W.C("inputEdge")) end)
   e:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
   e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   e:SetScript("OnTextChanged", function(self)
@@ -447,6 +778,72 @@ end
 
 -- Money in a list (coin icons, copper left out from 100g) and an item's icon (nil while unknown),
 -- as Eye's windows show them.
+-- Makes a game window invisible and click-through while it stays open (closing it would end what
+-- it is for: the auction house session, the profession window crafts need). Returns what to put
+-- back with W.Reveal; nil when there is no frame. Used by Hand (auction house) and Eye (crafting).
+-- opts.away (the profession window): instead of shrinking it, it keeps its size and is moved off
+-- the screen. Shrinking it to almost nothing breaks the game's own layout (the profession window
+-- came back with no reagents and no Create buttons), so a window with a live layout goes away.
+local away = {} -- frame -> keep, while moved off the screen
+local function call(f, m, ...) if f[m] then return pcall(f[m], f, ...) end end
+local function points(f)
+  local out = {}
+  for i = 1, (f.GetNumPoints and f:GetNumPoints() or 0) do out[i] = { f:GetPoint(i) } end
+  return out
+end
+local function sendAway(f)
+  call(f, "SetClampedToScreen", false)
+  call(f, "ClearAllPoints")
+  call(f, "SetPoint", "TOPRIGHT", UIParent, "TOPLEFT", -5000, 0)
+end
+-- A protected frame can't be moved in combat: there it only turns invisible and click-through.
+local function movable(f)
+  return not (InCombatLockdown and InCombatLockdown() and f.IsProtected and f:IsProtected())
+end
+function W.Conceal(f, opts)
+  if not f then return nil end
+  local keep = { scale = f:GetScale() or 1, alpha = f:GetAlpha() or 1 }
+  if opts and opts.away and movable(f) then
+    keep.away, keep.points = true, points(f)
+    keep.clamped = f.IsClampedToScreen and f:IsClampedToScreen() or false
+    sendAway(f)
+    away[f] = keep
+  else
+    f:SetScale(0.001)
+  end
+  f:SetAlpha(0)
+  if f.EnableMouse then f:EnableMouse(false) end
+  return keep
+end
+function W.Reveal(f, keep)
+  if not (f and keep) then return false end
+  if keep.away then
+    away[f] = nil
+    call(f, "ClearAllPoints")
+    for _, pt in ipairs(keep.points or {}) do call(f, "SetPoint", unpack(pt)) end
+    call(f, "SetClampedToScreen", keep.clamped)
+  else
+    f:SetScale(keep.scale)
+  end
+  f:SetAlpha(keep.alpha)
+  if f.EnableMouse then f:EnableMouse(true) end
+  return true
+end
+-- The game places its windows again now and then (another window opens): a window that is away
+-- takes the new place as the one to come back to, and goes away again.
+if hooksecurefunc and type(UpdateUIPanelPositions) == "function" then
+  hooksecurefunc("UpdateUIPanelPositions", function()
+    for f, keep in pairs(away) do
+      local now = points(f)
+      local first = now[1]
+      if first and not (first[2] == UIParent and first[4] == -5000) and movable(f) then
+        keep.points = now
+        sendAway(f)
+      end
+    end
+  end)
+end
+
 function W.Money(c) return ns.Currency.Coins(c, { compact = 100 }) end
 function W.Icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
 
@@ -506,13 +903,16 @@ function W.Quality(name, q) return "|cff" .. (W.QUALITY[q or 1] or "ffffff") .. 
 -- with an item icon, the picked row lit, mouse-wheel scrolling and the item's tooltip on hover.
 -- opts = { columns = { { key, label, width, justify, text = fn(row), sort = fn(row), fit = cut long text } },
 --   icon = fn(row), item = fn(row) -> itemID, onClick = fn(row), selected = fn(row) -> bool,
---   sort = key, desc = bool, empty = text, rowHeight }
+--   sort = key, desc = bool, empty = text, rowHeight,
+--   group = { key = fn(row) -> group key, label = fn(key) -> text, order = fn(key) -> sortable } }
+-- With opts.group the rows come under a heading per group (the game's recipe categories), sorted
+-- inside each; a click on a heading folds it (t.folded[key]).
 -- Size the returned box with anchors; call :SetRows(rows) then :Draw().
 function W.Table(parent, opts)
   local t = W.Box(parent)
   local RH = opts.rowHeight or 20
   t.rowsData, t.offset, t.sortKey, t.desc = {}, 0, opts.sort, opts.desc and true or false
-  t.heads, t.lines = {}, {}
+  t.heads, t.lines, t.folded = {}, {}, {}
   -- One column (opts.fill, else the "name" column) takes any width the box has to spare, so long
   -- item names are cut only when there really is no room.
   local fill = opts.fill
@@ -555,9 +955,11 @@ function W.Table(parent, opts)
     h.text = W.Text(h, "GameFontNormalSmall", c.justify or "LEFT"); h.text:SetAllPoints()
     h.text:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
     h.arrow = h:CreateTexture(nil, "OVERLAY"); h.arrow:SetTexture(W.MEDIA .. "arrow"); h.arrow:SetSize(10, 10)
-    h.arrow:SetVertexColor(1, 0.82, 0.4); h.arrow:Hide()
-    h.hl = h:CreateTexture(nil, "HIGHLIGHT"); h.hl:SetAllPoints(); h.hl:SetColorTexture(1, 0.85, 0.5, 0.06)
+    h.arrow:SetVertexColor(W.C("arrow")); h.arrow:Hide()
+    h.hl = h:CreateTexture(nil, "HIGHLIGHT"); h.hl:SetAllPoints(); h.hl:SetColorTexture(W.C("headHover"))
     h:SetScript("OnClick", function() t:SortBy(c.key) end)
+    -- c.tip: what the column counts (before/after the AH cut, estimate or actual), on hover.
+    if c.tip then W.Tip(h, c.label, c.tip .. "|n|cff9d9d9dClick to sort.|r"); h.tipAnchor = "ANCHOR_TOP" end
     t.heads[c.key] = h
   end
   t.headLine = W.Divider(t)
@@ -569,12 +971,12 @@ function W.Table(parent, opts)
   t.track = CreateFrame("Button", nil, t)
   t.track.eyeScrollbar = true -- the layout test checks no text runs under it
   t.track:SetPoint("TOPRIGHT", -5, -29); t.track:SetPoint("BOTTOMRIGHT", -5, 24); t.track:SetWidth(5)
-  t.track.bg = t.track:CreateTexture(nil, "BACKGROUND"); t.track.bg:SetAllPoints(); t.track.bg:SetColorTexture(1, 0.9, 0.7, 0.06)
+  t.track.bg = t.track:CreateTexture(nil, "BACKGROUND"); t.track.bg:SetAllPoints(); t.track.bg:SetColorTexture(W.C("track"))
   t.thumb = CreateFrame("Button", nil, t.track)
   t.thumb:SetWidth(5)
-  t.thumb.tex = t.thumb:CreateTexture(nil, "ARTWORK"); t.thumb.tex:SetAllPoints(); t.thumb.tex:SetColorTexture(0.85, 0.66, 0.32, 0.75)
-  t.thumb.hl = t.thumb:CreateTexture(nil, "HIGHLIGHT"); t.thumb.hl:SetAllPoints(); t.thumb.hl:SetColorTexture(1, 0.9, 0.6, 0.3)
-  local function maxOffset() return math.max(0, #(t.rowsData or {}) - t:Visible()) end
+  t.thumb.tex = t.thumb:CreateTexture(nil, "ARTWORK"); t.thumb.tex:SetAllPoints(); t.thumb.tex:SetColorTexture(W.C("thumb"))
+  t.thumb.hl = t.thumb:CreateTexture(nil, "HIGHLIGHT"); t.thumb.hl:SetAllPoints(); t.thumb.hl:SetColorTexture(W.C("thumbHover"))
+  local function maxOffset() return math.max(0, (t.shownCount or #(t.rowsData or {})) - t:Visible()) end
   t.track:SetScript("OnClick", function(self)
     local _, cy = GetCursorPosition(); cy = cy / (self:GetEffectiveScale() or 1)
     local ty = t.thumb:GetTop() or 0
@@ -606,25 +1008,42 @@ function W.Table(parent, opts)
     b = CreateFrame("Button", nil, t.list)
     b:SetHeight(RH)
     b:SetPoint("TOPLEFT", 0, -(i - 1) * RH); b:SetPoint("TOPRIGHT", 0, -(i - 1) * RH)
-    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(1, 0.9, 0.75, 0.035)
+    b.stripe = b:CreateTexture(nil, "BACKGROUND"); b.stripe:SetAllPoints(); b.stripe:SetColorTexture(W.C("stripe"))
     -- The picked row: a warm gold wash fading to the right and a gold bar on its left edge.
-    b.hl = W.FadeTex(b, "BORDER", "fade"); b.hl:SetAllPoints(); b.hl:SetVertexColor(1, 0.75, 0.3, 0.3); b.hl:Hide()
+    b.hl = W.FadeTex(b, "BORDER", "fade"); b.hl:SetAllPoints(); b.hl:SetVertexColor(W.C("pick")); b.hl:Hide()
     b.mark = b:CreateTexture(nil, "OVERLAY"); b.mark:SetPoint("TOPLEFT"); b.mark:SetPoint("BOTTOMLEFT"); b.mark:SetWidth(2)
-    b.mark:SetColorTexture(1, 0.8, 0.35, 1); b.mark:Hide()
-    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(1, 0.88, 0.6, 0.07)
+    b.mark:SetColorTexture(W.C("pickBar")); b.mark:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(W.C("rowHover"))
     b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(RH - 4, RH - 4); b.icon:SetPoint("LEFT", 5, 0)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     -- A thin ring in the item's quality colour around its icon.
     b.ring = b:CreateTexture(nil, "OVERLAY"); b.ring:SetTexture(W.MEDIA .. "edge")
     b.ring:SetPoint("TOPLEFT", b.icon, -1, 1); b.ring:SetPoint("BOTTOMRIGHT", b.icon, 1, -1)
-    b.cells = {}
+    -- a group's heading: its name in gold and a fold sign, over the whole row
+    b.headText = W.Text(b, "GameFontNormal", "LEFT"); b.headText:SetPoint("LEFT", 8, 0); b.headText:SetPoint("RIGHT", -24, 0)
+    b.headText:SetTextColor(W.C("gold")); b.headText:Hide()
+    b.fold = W.Text(b, "GameFontNormal", "RIGHT"); b.fold:SetPoint("RIGHT", -8, 0); b.fold:SetTextColor(W.C("gold")); b.fold:Hide()
+    b.headLine = W.Divider(b); b.headLine:SetPoint("BOTTOMLEFT", 4, 1); b.headLine:SetPoint("BOTTOMRIGHT", -4, 1); b.headLine:Hide()
+    b.cells, b.checks = {}, {}
     for _, c in ipairs(opts.columns) do
       local fs = W.Text(b, nil, c.justify or "LEFT"); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.shown)
       b.cells[c.key] = fs
+      -- c.check = { get(row) -> bool, set(row, on), tip }: a checkbox in the cell instead of text
+      if c.check then
+        local cb = W.Check(b, "", function(self) if b.row then c.check.set(b.row, self:GetChecked() and true or false) end end)
+        cb:SetSize(RH - 2, RH - 2)
+        cb:SetPoint("LEFT", c.x - 5 + math.max(0, math.floor((c.shown - (RH - 2)) / 2)), 0)
+        if c.check.tip then W.Tip(cb, c.label, c.check.tip) end
+        b.checks[c.key] = cb
+      end
     end
-    b:SetScript("OnClick", function(self) if self.row and opts.onClick then opts.onClick(self.row) end end)
+    b:SetScript("OnClick", function(self)
+      local r = self.row
+      if r and r._group ~= nil then t.folded[r._group] = not t.folded[r._group] or nil; t:Draw(); return end
+      if r and opts.onClick then opts.onClick(r) end
+    end)
     b:SetScript("OnEnter", function(self)
-      local id = self.row and opts.item and opts.item(self.row)
+      local id = self.row and self.row._group == nil and opts.item and opts.item(self.row)
       if id and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(id); GameTooltip:Show() end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -657,28 +1076,60 @@ function W.Table(parent, opts)
         return false
       end)
     end
-    return rows
+    if not opts.group then return rows end
+    -- under their group headings, in the groups' order, each group sorted as above
+    local byKey, keys = {}, {}
+    for _, r in ipairs(rows) do
+      local k = opts.group.key(r)
+      if k == nil then k = "" end
+      if not byKey[k] then byKey[k] = {}; keys[#keys + 1] = k end
+      table.insert(byKey[k], r)
+    end
+    local order = opts.group.order or function(k) return k end
+    table.sort(keys, function(a, b)
+      local x, y = order(a), order(b)
+      if type(x) ~= type(y) then x, y = tostring(x), tostring(y) end
+      if x ~= y then return x < y end
+      return tostring(a) < tostring(b)
+    end)
+    local out = {}
+    for _, k in ipairs(keys) do
+      out[#out + 1] = { _group = k, _count = #byKey[k] }
+      if not self.folded[k] then for _, r in ipairs(byKey[k]) do out[#out + 1] = r end end
+    end
+    return out
   end
   function t:Draw()
     local rows = self:Sorted()
+    self.shownCount = #rows
     local n = self:Visible()
     self.offset = math.max(0, math.min(self.offset, math.max(0, #rows - n)))
     for i = 1, n do
       local b, r = line(i), rows[i + self.offset]
       b.row = r
-      if r then
+      local head = r ~= nil and r._group ~= nil
+      b.headText:SetShown(head); b.fold:SetShown(head); b.headLine:SetShown(head)
+      if head then
+        b.icon:SetTexture(nil); b.ring:Hide(); b.hl:Hide(); b.mark:Hide(); b.stripe:Hide()
+        for _, c in ipairs(opts.columns) do b.cells[c.key]:SetText(""); if c.check then b.checks[c.key]:Hide() end end
+        W.Fit(b.headText, (opts.group.label and opts.group.label(r._group) or tostring(r._group)) .. "  |cff888888(" .. r._count .. ")|r")
+        b.fold:SetText(self.folded[r._group] and "+" or "-")
+        b:Show()
+      elseif r then
+        for _, c in ipairs(opts.columns) do if c.check then b.checks[c.key]:Show() end end
         local tex = opts.icon and opts.icon(r) or nil
         b.icon:SetTexture(tex)
         local id = tex and opts.item and opts.item(r)
         local q = id and C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
-        local hex = W.QUALITY[q or 1] or "ffffff"
-        if q == 1 or q == nil then hex = "8a7a62" end -- plain items: a quiet bronze ring
-        b.ring:SetVertexColor(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, 0.9)
+        local qhex = W.QUALITY[q or 1] or "ffffff"
+        if q == 1 or q == nil then qhex = "8a7a62" end -- plain items: a quiet bronze ring
+        b.ring:SetVertexColor(tonumber(qhex:sub(1, 2), 16) / 255, tonumber(qhex:sub(3, 4), 16) / 255, tonumber(qhex:sub(5, 6), 16) / 255, 0.9)
         b.ring:SetShown(tex ~= nil)
         for _, c in ipairs(opts.columns) do
           local fs = b.cells[c.key]
           fs:SetText(c.text and c.text(r) or "")
           if c.fit ~= false then W.Fit(fs) end
+          if c.check then b.checks[c.key]:SetChecked(c.check.get(r) and true or false) end
         end
         local picked = opts.selected and opts.selected(r) and true or false
         b.hl:SetShown(picked); b.mark:SetShown(picked)

@@ -37,6 +37,34 @@ end
 
 local function round(v) return math.floor(v * 10000 + 0.5) / 10000 end
 
+-- A map spot (x, y from 0 to 1) as a place in the world: continent, world x, world y (yards), via
+-- C_Map.GetWorldPosFromMapPos; nil where the game can't say. Merchants don't move, so it is kept.
+local worldCache = {}
+function MR.WorldPos(map, x, y)
+  if not (map and x and y and C_Map and type(C_Map.GetWorldPosFromMapPos) == "function" and type(CreateVector2D) == "function") then return nil end
+  local key = map .. ":" .. x .. ":" .. y
+  local hit = worldCache[key]
+  if hit then return hit[1], hit[2], hit[3] end
+  local ok, cont, pos = pcall(function() return C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y)) end)
+  if not (ok and cont and pos) then return nil end
+  local ok2, wx, wy = pcall(function() if pos.GetXY then return pos:GetXY() end return pos.x, pos.y end)
+  if not (ok2 and type(wx) == "number" and type(wy) == "number") then return nil end
+  worldCache[key] = { cont, wx, wy }
+  return cont, wx, wy
+end
+
+-- How far a merchant (or anything with map, x, y) is from here (MR.Where()), in yards, as the crow
+-- flies. Returns yards, or nil and why: "elsewhere" (another continent) or "unknown" (no place).
+function MR.Yards(here, m)
+  if not (here and m) then return nil, "unknown" end
+  local c1, x1, y1 = MR.WorldPos(here.map, here.x, here.y)
+  local c2, x2, y2 = MR.WorldPos(m.map, m.x, m.y)
+  if not (c1 and c2) then return nil, "unknown" end
+  if c1 ~= c2 then return nil, "elsewhere" end
+  local dx, dy = x1 - x2, y1 - y2
+  return math.sqrt(dx * dx + dy * dy)
+end
+
 -- Where the player stands: { zone, map, x, y } (x and y from 0 to 1), each part only when the game
 -- gives it. A cave, a building or a dungeon floor has a map of its own; the zone it is in is used
 -- instead, as people name the place by that and the zone's map can take a pin.

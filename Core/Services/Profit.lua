@@ -24,6 +24,12 @@ function Profit.Cut(revenue, feeBps)
   return fee, revenue - fee
 end
 
+-- The AH cut setting (basis points, 500 = 5%), from Eye's Profit math settings.
+function Profit.FeeBps()
+  local p = ns.db and ns.db.settings and ns.db.settings.profit
+  return p and tonumber(p.feeBps) or Profit.DEFAULT_FEE_BPS
+end
+
 -- reagents: array of { id, qty, unitCost (copper or nil), vendor (bool) }
 -- returns { cost, auctionCost, vendorCost, missing = {ids}, complete }
 function Profit.MaterialCost(reagents)

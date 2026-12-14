@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Merchant's Eye
-## Notes: Market prices, crafting profit, material shopping and an auction house window (Merchant's Hand) for WoW: Forever. Prices from AHledger (ahledger.com) and other installed sources.
+## Notes: Market prices, crafting profit, material shopping and an auction house window (Merchant's Hand) for WoW: Forever. Works on its own from your auction house scans; reads other price addons if you have them.
 ## Author: MaddMind
 ## X-License: GPL-3.0-only
 ## X-Curse-Project-ID: 1831690
@@ -10,6 +10,12 @@
 ## X-Category: Auction & Economy
 ## IconTexture: Interface\AddOns\MerchantsEye\Media\Icon
 ## AddonCompartmentFunc: MerchantsEye_OnAddonCompartmentClick
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+Libs\LibProfessionDB-1.0\LibProfessionDB-1.0.xml
 
 Core\Currency.lua
 Core\Sources.lua
@@ -59,6 +65,7 @@ Core\Integrations\LiveAH.lua
 Eye\Ledger\LedgerRecorder.lua
 Eye\Bags\HoldingsRecorder.lua
 Core\Integrations\VersionRecorder.lua
+Core\Integrations\AutoScan.lua
 Core\Integrations\DemandRecorder.lua
 Eye\Watch\WatchRecorder.lua
 Eye\Professions\Trainers.lua
@@ -67,6 +74,9 @@ Core\Integrations\PublicAPI.lua
 Core\Integrations\TSMStandIn.lua
 Eye\Crafting\RecipeColumn.lua
 Core\UI\Widgets.lua
+Core\UI\Chart.lua
+Eye\Professions\Craft.lua
+Eye\Professions\PlanPanel.lua
 Eye\Crafting\DetailPanel.lua
 Eye\Shopping\ListWindow.lua
 Eye\Tooltip\Tooltip.lua
@@ -80,6 +90,10 @@ Eye\Bags\InventoryWindow.lua
 Eye\Watch\WatchWindow.lua
 Eye\Professions\PlanView.lua
 Eye\Professions\ProfessionsWindow.lua
+Eye\Professions\RecipeView.lua
+Eye\Professions\CraftWindow.lua
+Core\UI\Choice.lua
+Core\UI\ScanChoice.lua
 Core\UI\Settings.lua
 Core\UI\MainWindow.lua
 Hand\Core\Config.lua
@@ -87,7 +101,6 @@ Hand\Services\Pricing.lua
 Hand\Services\Query.lua
 Hand\Services\Results.lua
 Hand\Services\Undercut.lua
-Hand\Services\BelowVendor.lua
 Hand\Integrations\Eye.lua
 Hand\Integrations\Bags.lua
 Hand\Integrations\Search.lua
@@ -103,7 +116,6 @@ Hand\UI\Window.lua
 Hand\UI\SearchPanel.lua
 Hand\UI\PostWindow.lua
 Hand\UI\AuctionsPanel.lua
-Hand\UI\VendorPanel.lua
 Hand\UI\Settings.lua
 Hand\Core\Init.lua
 Core\Init.lua

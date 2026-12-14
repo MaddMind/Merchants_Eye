@@ -9,7 +9,6 @@ ns.AppraisalWindow = AW
 
 local WIDTH, HEIGHT = 860, 520
 local frame
-local BAGS = { 0, 1, 2, 3, 4, 5 }
 
 local function S() return ns.db.settings.appraisal end
 local money = W.Money
@@ -27,25 +26,19 @@ end
 -- The bags' contents, one entry per item ID.
 function AW.Collect(now)
   local by, out = {}, {}
-  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return out end
   local keep = S().keepListItems and listItems() or {}
-  for _, bag in ipairs(BAGS) do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.itemID then
-        local e = by[info.itemID]
-        if not e then
-          local sell = ns.Unsellable.SellPrice(info.itemID)
-          e = { id = info.itemID, name = ns.Items.Label(info.itemID), count = 0, sell = (not info.hasNoValue) and sell or nil,
-            bound = info.isBound or nil, quality = info.quality, keep = keep[info.itemID] or nil,
-            quote = ns.Market.Quote(info.itemID, now),
-            de = (info.quality or 0) >= 2 and ns.Disenchant and ns.Disenchant.ForItem(info.itemID, now) or nil }
-          by[info.itemID] = e; out[#out + 1] = e
-        end
-        e.count = e.count + (info.stackCount or 1)
-      end
+  ns.Items.EachSlot(function(_, _, info)
+    local e = by[info.itemID]
+    if not e then
+      local sell = ns.Unsellable.SellPrice(info.itemID)
+      e = { id = info.itemID, name = ns.Items.Label(info.itemID), count = 0, sell = (not info.hasNoValue) and sell or nil,
+        bound = info.isBound or nil, quality = info.quality, keep = keep[info.itemID] or nil,
+        quote = ns.Market.Quote(info.itemID, now),
+        de = (info.quality or 0) >= 2 and ns.Disenchant and ns.Disenchant.ForItem(info.itemID, now) or nil }
+      by[info.itemID] = e; out[#out + 1] = e
     end
-  end
+    e.count = e.count + (info.stackCount or 1)
+  end)
   return out
 end
 
@@ -53,17 +46,7 @@ end
 -- array of { id, name, count, option = { qty, name, id, unit, need, buy, cost } }.
 function AW.CrateFills(now)
   local out = {}
-  if not (C_Container and C_Container.GetContainerNumSlots) then return out end
-  local counts, order = {}, {}
-  for _, bag in ipairs(BAGS) do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.itemID then
-        if not counts[info.itemID] then counts[info.itemID] = 0; order[#order + 1] = info.itemID end
-        counts[info.itemID] = counts[info.itemID] + (info.stackCount or 1)
-      end
-    end
-  end
+  local counts, order = ns.Items.Counts()
   for _, id in ipairs(order) do
     local saved = ns.db.crates[id]
     local bundles = saved and saved.bundles
@@ -129,28 +112,34 @@ local COLUMNS = {
   { key = "name", label = "Item", width = 220, text = function(r) return W.Quality(r.item.name, r.item.quality) end,
     sort = function(r) return (r.item.name or ""):lower() end },
   { key = "qty", label = "Qty", width = 36, justify = "RIGHT", text = function(r) return r.item.count end, sort = function(r) return r.item.count end },
-  { key = "each", label = "Each", width = 70, justify = "RIGHT", text = function(r) return r.value > 0 and money(each(r)) or "|cff888888--|r" end, sort = each },
-  { key = "value", label = "Worth", width = 74, justify = "RIGHT", text = function(r) return r.value > 0 and money(r.value) or "|cff888888--|r" end,
+  { key = "each", label = "Each", width = 70, justify = "RIGHT",
+    tip = "What one is worth at its best place: the AH price after the AH cut, what a vendor pays, or disenchanting. An estimate.", text = function(r) return r.value > 0 and money(each(r)) or "|cff888888--|r" end, sort = each },
+  { key = "value", label = "Worth", width = 74, justify = "RIGHT",
+    tip = "Each times how many you carry. AH figures are after the AH cut.", text = function(r) return r.value > 0 and money(r.value) or "|cff888888--|r" end,
     sort = function(r) return r.value or 0 end },
-  { key = "group", label = "Best place", width = 84, text = function(r) return groupText(r.groupKey) end, sort = function(r) return r.groupKey end },
+  { key = "group", label = "Best place", width = 84,
+    tip = "Where it is worth most: the AH, a vendor, disenchanting, or keep (needed for your shopping list). Pick it for why.", text = function(r) return groupText(r.groupKey) end, sort = function(r) return r.groupKey end },
 }
 
 local function drawDetail()
   local d = frame.detail
   frame.overview:SetShown(sel == nil)
-  for _, l in ipairs(d.labels) do l:SetShown(sel ~= nil) end
+  if not sel then d.sum:Hide() end
   if not sel then
     d.icon:SetTexture(nil); d.name:SetText(""); d.group:SetText("")
-    for _, v in ipairs(d.values) do v:SetText("") end
     d.why:SetText("")
     local res, cards = frame.result, {}
+    local t = res and res.totals or { ah = 0, vendor = 0, disenchant = 0 }
+    cards[1] = { "Interface\\Icons\\INV_Misc_Coin_01", money(t.ah + t.vendor + t.disenchant), "best value, all of it", W.GOLD[1], W.GOLD[2], W.GOLD[3],
+      tip = "What everything in your bags brings at its best place, after the AH cut. Items to keep are not counted. How it adds up is at the bottom." }
     for _, k in ipairs({ "ah", "disenchant", "vendor", "keep" }) do
       local rows = res and res.groups[k] or {}
       local worth = 0
       for _, r in ipairs(rows) do worth = worth + (r.value or 0) end
       local c = GROUP_TONE[k]
       cards[#cards + 1] = { GROUP_ICON[k], #rows == 0 and "|cff888888--|r" or money(worth),
-        GROUP_SHORT[k] .. ": " .. #rows .. (#rows == 1 and " item" or " items"), c[1], c[2], c[3] }
+        GROUP_SHORT[k] .. ": " .. #rows .. (#rows == 1 and " item" or " items"), c[1], c[2], c[3],
+        tip = k == "keep" and "Items your shopping list needs, at what they would sell for. Not counted in the best value." or nil }
     end
     frame.overview:Set({ title = "Your bags at a glance", cards = cards,
       hint = "Pick an item to see its prices and why it goes where it does." })
@@ -161,14 +150,16 @@ local function drawDetail()
   d.name:SetText(W.Quality(it.name, it.quality))
   d.group:SetText(groupText(sel.groupKey))
   local sale = q and ns.VendorDeals.SalePrice(q)
-  local vals = {
-    tostring(it.count),
-    sale and money(sale) or "|cff888888no price|r",
-    it.sell and it.sell > 0 and money(it.sell) or "|cff888888won't buy|r",
-    q and q.soldPerDay and (math.floor(q.soldPerDay + 0.5) .. " a day") or "|cff888888unknown|r",
-    sel.value > 0 and money(sel.value) or "|cff888888--|r",
-  }
-  for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
+  d.sum:Set({
+    { "In your bags", tostring(it.count), "How many you carry." },
+    { "AH price each, before cut", sale and money(sale) or "|cff888888no price|r",
+      "Today's lowest AH price (held to the usual price on a spike), before the auction house's cut." },
+    { "Vendor pays each", it.sell and it.sell > 0 and money(it.sell) or "|cff888888won't buy|r", "What a merchant pays for one." },
+    { "Sells on the AH", q and q.soldPerDay and (math.floor(q.soldPerDay + 0.5) .. " a day") or "|cff888888unknown|r",
+      "About how many sell on the AH a day." },
+    { "Worth, at its best place", sel.value > 0 and money(sel.value) or "|cff888888--|r",
+      "All of them at the best place, after the AH cut when that is the AH.", sum = true, color = W.GOLD },
+  }, 12, -60, 12)
   d.why:SetText((sel.why and ("Why: " .. sel.why) or "") .. (sel.deUnit and ("\nDisenchant: " .. money(sel.deUnit) .. " each, expected") or ""))
 end
 
@@ -177,8 +168,8 @@ function AW.Refresh()
   if not frame then return end
   local now = time()
   local result = ns.Appraisal.Appraise(AW.Collect(now), {
-    feeBps = ns.db.settings.profit.feeBps, minGain = S().minGain, allowUnknownPace = S().allowUnknownPace,
-    disenchant = S().disenchant ~= false,
+    feeBps = ns.Profit.FeeBps(), minGain = S().minGain, allowUnknownPace = S().allowUnknownPace or not ns.Sources.HasCap("pace", ns.db.settings.sources),
+    disenchant = S().disenchant ~= false and ns.Disenchant.Able(), -- none here with Enchanting: left out
     demand = function(id, sale) return ns.DemandRecorder.For(id, sale, now) end })
   local rows = AW.Rows(result)
   frame.result = result
@@ -199,9 +190,13 @@ function AW.Refresh()
   frame.list:SetEmpty(total == 0 and "Your bags are empty" or (filter ~= "" and ("Nothing matches \"" .. filter .. "\"") or "None here"))
   frame.list:SetRows(rows)
   local t = result.totals
-  frame.totals[1]:Set("Sell on the AH", money(t.ah), 0.25, 0.85, 0.35)
-  frame.totals[2]:Set("Sell to a vendor", money(t.vendor), 1, 0.82, 0.2)
-  frame.totals[3]:Set("Best value, all of it" .. (t.disenchant > 0 and " (incl. disenchanting)" or ""), money(t.ah + t.vendor + t.disenchant))
+  local sum = {
+    { "Sell on the AH, after cut", money(t.ah), "The items best sold on the AH, at today's price after the AH cut.", color = { 0.25, 0.85, 0.35 } },
+    { "Sell to a vendor", money(t.vendor), "The items a vendor pays more for (or the AH won't take).", color = { 1, 0.82, 0.2 } },
+  }
+  if t.disenchant > 0 then sum[#sum + 1] = { "Disenchant", money(t.disenchant), "Expected value of disenchanting the items where that beats selling." } end
+  sum[#sum + 1] = { "Best value, all of it", money(t.ah + t.vendor + t.disenchant), "The above together. Items to keep are not counted.", sum = true, color = W.GOLD }
+  frame.totals:Set(sum, 12, -(HEIGHT - 44 - 30 - (t.disenchant > 0 and 136 or 118)), 12)
   local fills = AW.CrateFills(now)
   frame.crates:SetText("Crate fills to list" .. (#fills > 0 and (" (" .. #fills .. ")") or ""))
   frame.crates:SetEnabled(#fills > 0 and ns.Modules.IsOn("shopping"))
@@ -215,15 +210,7 @@ function AW.SetFilter(text) filter = text or ""; if frame then frame.list.offset
 
 local LIST_W = 560
 local function build()
-  frame = W.Panel("MerchantsEyeAppraisal", UIParent)
-  frame:SetSize(WIDTH, HEIGHT)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  frame:SetFrameStrata("HIGH")
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetClampedToScreen(true)
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeAppraisal") end
+  frame = W.Window("MerchantsEyeAppraisal", { width = WIDTH, height = HEIGHT })
   frame.close = W.CloseButton(frame)
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")
@@ -247,26 +234,14 @@ local function build()
   db:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 30)
   local d = { values = {}, labels = {} }
   frame.detail = d
-  frame.overview = W.Overview(db, 126, 4, 0)
+  frame.overview = W.Overview(db, 140, 5, 0)
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   d.group = W.Text(db); d.group:SetPoint("TOPLEFT", 52, -32)
-  for i, l in ipairs({ "In your bags", "AH price each", "Vendor pays each", "Sells on the AH", "Worth (best place)" }) do
-    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -60 - (i - 1) * 20); a:SetText(l)
-    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -60 - (i - 1) * 20); v:SetWidth(130)
-    d.values[i] = v; d.labels[i] = a
-  end
-  d.why = W.Text(db, "GameFontDisableSmall"); d.why:SetPoint("TOPLEFT", 12, -166); d.why:SetPoint("RIGHT", db, "RIGHT", -12, 0)
+  d.sum = W.SumRows(db, 5, 0)
+  d.why = W.Text(db, "GameFontDisableSmall"); d.why:SetPoint("TOPLEFT", 12, -170); d.why:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if d.why.SetWordWrap then d.why:SetWordWrap(true) end
-  local div = W.Divider(db)
-  div:SetPoint("BOTTOMLEFT", 10, 118); div:SetPoint("BOTTOMRIGHT", -10, 118)
-  frame.totals = {}
-  for i = 1, 3 do
-    local r = W.ValueRow(db)
-    r:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 96 - (i - 1) * 18)
-    r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
-    frame.totals[i] = r
-  end
+  frame.totals = W.SumRows(db, 4, 0) -- how the best value adds up, always at the bottom
   frame.crates = W.Button(db, "Crate fills to list", 150, function() AW.AddCrateFills() end)
   frame.crates:SetHeight(26)
   frame.crates:SetPoint("BOTTOMLEFT", db, "BOTTOMLEFT", 12, 12); frame.crates:SetPoint("RIGHT", db, "RIGHT", -12, 0)

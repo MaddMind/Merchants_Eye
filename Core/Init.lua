@@ -14,6 +14,8 @@ ns.On("ADDON_LOADED", function(_, loaded)
   if loaded ~= addonName then return end
   MerchantsEyeDB = ns.Config.Load(MerchantsEyeDB)
   ns.db = MerchantsEyeDB
+  -- Every window is built in the saved theme (Core/UI/Widgets.lua), so it is set before any is.
+  ns.Widgets.UseTheme(ns.db.settings.appearance.theme)
   -- This realm and faction's ledger, gold log and version prices (the faction is usually known by now).
   if ns.Faction.Use(ns.db, ns.Faction.CurrentKey()) then ns.Config.Load(ns.db) end
   -- Version prices keep suffix names once, not a full name per entry (older entries are slimmed here).
@@ -124,15 +126,19 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     ns.SettingsPanel.Open()
   elseif msg == "status" then
     ns.Diagnostics.Status()
+  elseif msg == "scan" then
+    local ok, why = ns.AutoScan.Now("command")
+    ns.Print(ok and "scanning the auction house" or ("no scan: " .. why))
   elseif msg:match("^price ") then
-    local id = tonumber(msg:match("item:(%d+)") or msg:match("^price%s+(%d+)"))
-    ns.Diagnostics.Price(id)
+    ns.Diagnostics.Price(ns.Items.Parse(raw:match("^%S+%s+(.+)$")))
   elseif msg == "deposits" or msg == "deposit" or msg:match("^deposits? ") then
     local arg = raw:match("^%S+%s+(.+)$")
-    local id = arg and tonumber(arg:match("item:(%d+)") or arg:match("^(%d+)")) or (arg and ns.Items.IdByName((arg:gsub("%s+[xX]?%d+%s*$", ""))))
+    local id = arg and ns.Items.Parse((arg:gsub("%s+[xX]?%d+%s*$", ""))) -- an item, then an optional count
     local qty = arg and tonumber(arg:match("%s[xX]?(%d+)%s*$")) or 1
     if arg and not id then ns.Print("item not found: shift-click it in, or use its item ID")
     else for _, l in ipairs(ns.Deposit.Report(id, qty)) do ns.Print(l) end end
+  elseif msg == "tieorder" or msg == "ties" then
+    ns.Print(ns.Browse and ns.Browse.TieReport and ns.Browse.TieReport() or "Merchant's Hand is off")
   elseif msg == "open" or msg == "window" or msg == "show" then
     ns.MainWindow.Toggle()
   elseif msg == "list" or msg == "shopping" then
@@ -203,6 +209,12 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     if v == "on" or v == "off" then ns.db.settings.profit.showPace = (v == "on") end
     ns.RecipeColumn.Refresh(true)
     ns.Print("sales pace column: " .. (ns.db.settings.profit.showPace and "on" or "off") .. " (/meye pace on|off)")
+  elseif msg:match("^disenchant") then
+    local v = msg:match("^disenchant%s+(%a+)")
+    if v == "auto" or v == "always" then ns.db.settings.disenchant.who = v end
+    local who = ns.db.settings.disenchant.who
+    ns.Print("disenchanting: " .. (who == "always" and "always shown" or "hidden when none of your characters here has Enchanting")
+      .. " (/meye disenchant auto|always)")
   elseif msg:match("^offset") then
     local px = tonumber(msg:match("^offset%s+(-?%d+)"))
     if px then
@@ -222,6 +234,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye deposits [item] [qty]  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye deposits [item] [qty]  |  /meye tieorder  |  /meye pace on|off  |  /meye disenchant auto|always  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

@@ -39,11 +39,13 @@ end
 -- when the price may not hold (Demand.Caution, as flips and Hand's posting halve theirs); and a
 -- share of posts expire and lose their deposit (Deposit, the vendor-price rule).
 -- ctx adds: quote(itemID) -> market quote, demand(itemID, sale) -> Demand assessment,
---   deposit(itemID, qty) -> copper one post takes (all optional).
+--   deposit(itemID, qty) -> copper one post takes, sellPrice(itemID) -> what a vendor pays (all optional).
 -- Returns nil (no item or no price), else { value (after the cut), each (after deposit risk),
---   units (crafts the market takes in Planner.ABSORB_DAYS; nil when the pace is unknown),
+--   units (crafts the market takes in Planner.ABSORB_DAYS at your share of its pace; nil when the
+--   pace is unknown), vendor (what a vendor pays for one craft's output),
 --   perDay, caution }.
 PV.UNSOLD, PV.UNSOLD_CAUTION = 0.25, 0.5 -- share of posts expected to come back unsold
+PV.SHARE = 0.5 -- the share of an item's daily sales your crafts can count on
 function PV.Resale(r, ctx)
   if not (r.itemID and ctx.prices and ctx.prices.sale) then return nil end
   local q = ctx.quote and ctx.quote(r.itemID) or nil
@@ -56,10 +58,14 @@ function PV.Resale(r, ctx)
   local _, value = ns.Profit.Cut(gross, ctx.feeBps or 0)
   local pace = ctx.prices.pace and ctx.prices.pace(r.itemID) or nil
   local perDay = pace and pace.perDay or nil
-  local out = { value = value, each = value, perDay = perDay }
+  local vend = ctx.sellPrice and ctx.sellPrice(r.itemID) or nil
+  local out = { value = value, each = value, perDay = perDay, vendor = (vend or 0) * count }
   if not (perDay and perDay > 0) then return out end
   local caution = ctx.demand and ns.Demand.Caution(ctx.demand(r.itemID, unit)) or false
-  local daily = caution and ns.Demand.HalfDay(perDay) or math.max(1, math.floor(perDay))
+  -- Your share of the day's sales (PV.SHARE): other sellers' stock sells into the same buyers, and
+  -- a pile of yours pushes the price down. Half that again when the price may not hold.
+  local share = perDay * PV.SHARE
+  local daily = caution and ns.Demand.HalfDay(share) or math.max(1, math.floor(share))
   local dep = ctx.deposit and ctx.deposit(r.itemID, count) or 0
   out.caution = caution or nil
   out.each = value - math.floor(dep * (caution and PV.UNSOLD_CAUTION or PV.UNSOLD) + 0.5)
@@ -67,10 +73,15 @@ function PV.Resale(r, ctx)
   return out
 end
 
--- How a recipe is learned: { kind = "known" | "start" | "trainer" | "pattern", cost (copper, nil
--- when not known), trainer, vendors = { { merchant, price } }, ah (pattern's AH price), text }.
+-- How a recipe is learned: { kind = "known" | "start" | "trainer" | "pattern" | "spec", cost (copper,
+-- nil when not known), trainer, vendors = { { merchant, price } }, ah (pattern's AH price), text }.
+-- "spec": it needs a specialization (r.spec, a spell) the character does not have; never planned on.
+-- ctx.hasSpell(spellID) -> whether the character has that spell (optional).
 function PV.Learn(r, ctx)
   if ctx.known and ctx.known[r.spellID] then return { kind = "known", text = "Known" } end
+  if r.spec and not (ctx.hasSpell and ctx.hasSpell(r.spec)) then
+    return { kind = "spec", text = "Specialization" }
+  end
   if r.knownFromStart then return { kind = "start", cost = 0, text = "Starts known" } end
   if r.recipeItemID then
     local vendors, best = {}, nil
@@ -98,16 +109,47 @@ function PV.Learn(r, ctx)
   return { kind = "trainer", text = "Trainer" }
 end
 
--- One row per recipe: { recipe, colour, known, cost, value, profit, learn }.
+-- How a craft's profit adds up, from the same prices as PV.Value (the sale held to its usual price
+-- on a spike or a thin market, Market.CraftSale) and PV.Materials:
+-- { sale (gross, all the craft makes), fee (AH cut), value (after the cut), cost (materials),
+--   profit, margin (profit / sale), roi (profit / materials), perDay (the result's sales a day),
+--   held ("spike" | "thin" when the sale was held to its usual price), estimated (a material priced
+--   at its median) }. Fields are nil where a price is missing.
+function PV.Breakdown(r, ctx, cost)
+  local b = {}
+  if cost == nil then cost = PV.Materials(r, ctx) end
+  b.cost = cost
+  if r.itemID and ctx.prices and ctx.prices.sale then
+    local unit = ctx.prices.sale(r.itemID)
+    if unit then
+      b.sale = unit * (r.count or 1)
+      b.fee, b.value = ns.Profit.Cut(b.sale, ctx.feeBps or 0)
+    end
+    local q = ctx.quote and ctx.quote(r.itemID) or nil
+    if q then local _, warn = ns.Market.CraftSale(q, ns.db and ns.db.settings.profit.saleBasis); b.held = warn end
+    local pace = ctx.prices.pace and ctx.prices.pace(r.itemID) or nil
+    b.perDay = pace and pace.perDay or nil
+  end
+  if b.value and cost then
+    b.profit = b.value - cost
+    -- in percent, as Profit.Evaluate gives them (RowFormat.Tone, Currency.Percent)
+    b.margin = b.sale > 0 and b.profit / b.sale * 100 or nil
+    b.roi = cost > 0 and b.profit / cost * 100 or nil
+  end
+  return b
+end
+
+-- One row per recipe: { recipe, colour, known, cost, value, profit, margin, roi, perDay, learn }.
 function PV.Rows(recipes, ctx)
   local out = {}
   for _, r in ipairs(recipes or {}) do
     local cost = PV.Materials(r, ctx)
-    local value = PV.Value(r, ctx)
+    local b = PV.Breakdown(r, ctx, cost)
     local colour = ns.ProfessionInfo.Colour(ctx.skill, r)
     if not colour and ctx.colours and ctx.colours[r.spellID] then colour = ns.ProfessionInfo.RELATIVE[ctx.colours[r.spellID]] end
     out[#out + 1] = { recipe = r, colour = colour, known = ctx.known and ctx.known[r.spellID] or false,
-      cost = cost, value = value, profit = cost and value and (value - cost) or nil, learn = PV.Learn(r, ctx) }
+      cost = cost, value = b.value, profit = b.profit, margin = b.margin, roi = b.roi, perDay = b.perDay, held = b.held,
+      learn = PV.Learn(r, ctx) }
   end
   return out
 end

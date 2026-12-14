@@ -43,7 +43,7 @@ end
 
 -- The auction house cut on a sale, in basis points (500 = 5%).
 function API.GetAuctionCutBps()
-  return db() and db().settings.profit.feeBps or 500
+  return ns.Profit.FeeBps()
 end
 
 -- What the ledger knows about an item (nil while the Ledger module is off) (by ID, or by name for items only seen in sale mail):
@@ -63,6 +63,18 @@ end
 function API.GetCostBasis(itemID, name)
   local t = API.GetTrades(itemID, name)
   return t and t.avgCost or nil
+end
+
+-- What one of an item you craft costs in materials at today's prices, or nil when you know no
+-- recipe for it (or a material has no price). The recipe panel's own figure: each material at the
+-- cheaper of its AH price and a merchant that always stocks it (Market.RecipePrices), split over
+-- the recipe's guaranteed yield (Crafting.UnitCost). Hand floors crafted items with it.
+function API.GetCraftCost(itemID)
+  if not (db() and type(itemID) == "number" and ns.Professions and ns.Professions.RecipeFor) then return nil end
+  local rid = ns.Professions.RecipeFor(itemID)
+  local model = rid and ns.Professions.Model(rid)
+  if not model then return nil end
+  return ns.Crafting.UnitCost(model, ns.Market.RecipePrices(now()))
 end
 
 -- Modules switched on this session: { tooltip = true, ledger = false, ... }.
@@ -108,28 +120,6 @@ function API.GetVersionPrice(link)
   return e.p, e.t
 end
 
--- Listings the last full scan saw priced under what a vendor pays (others' auctions only):
--- { at = scan time, items = { {id, units, cost, vendor, lowest, listed} } } with units and cost
--- the listings under the vendor price, vendor the copper a vendor pays for one, lowest and listed
--- the item's lowest price each and count over all its listings. nil before any scan is read.
--- Items vendors refuse (Core/Unsellable.lua) are left out; flags changes when that list does.
-function API.GetBelowVendor()
-  local s = db() and db().scan
-  if not (s and s.at) then return nil end
-  local U = ns.Unsellable
-  local out = { at = s.at, flags = U and U.Version() or 0, items = {} }
-  for id, u in pairs(s.under or {}) do
-    local it = s.items and s.items[id]
-    -- items vendors refuse drop out at once, without waiting for the next scan
-    if not (U and U.Is(id)) then
-      out.items[#out.items + 1] = { id = id, units = u[1], cost = u[2], vendor = u[3],
-        lowest = it and it[2], listed = it and it[1] }
-    end
-  end
-  table.sort(out.items, function(a, b) return a.id < b.id end)
-  return out
-end
-
 -- Whether the sales pace backs a price (copper each) for an item, from Eye's own scans and the
 -- source's medians (Core/Services/Demand.lua). Inferred, never proof of sales. nil when there is
 -- nothing worth saying, else { level = "held" | "mixed" | "under" | "unsettled" or nil (stock
@@ -155,6 +145,33 @@ function API.GetOwnAuctions(itemID, name)
   if not o then return nil end
   return { sold = o.sold, soldEach = o.soldEach, returned = o.returned, askedEach = o.askedEach, asked = o.asked,
     text = ns.Demand.OwnText(o, function(c) return ns.Currency.Format(c, { compact = 100 }) end) }
+end
+
+-- How many of an item you own: { bags, bank, alts, total }. bags and bank are this character's
+-- (bank as last seen by the game); alts counts your other characters' bags, bank and mailbox on
+-- this auction house's market (Crafting.Have's count, so it matches the recipe panel). nil before login.
+function API.GetOwned(itemID)
+  if not (db() and type(itemID) == "number" and ns.Crafting) then return nil end
+  local count = C_Item and C_Item.GetItemCount or GetItemCount
+  if not count then return nil end
+  local bags = count(itemID, false) or 0
+  local here = count(itemID, true) or bags
+  local all = ns.Crafting.Have(itemID, "alts")
+  local alts = math.max(0, (all or here) - here)
+  return { bags = bags, bank = math.max(0, here - bags), alts = alts, total = here + alts }
+end
+
+-- What one of an item fetches when sold again: { resale (after the AH cut, at the conservative
+-- sale price: VendorDeals.NetSale), sale (before the cut), vendor (what a merchant pays: 0 when
+-- merchants refuse it) }. Fields are nil when unknown; nil when nothing is known.
+function API.GetSellBack(itemID)
+  if not (db() and type(itemID) == "number") then return nil end
+  local q = ns.Market.Quote(itemID, now())
+  local resale, sale
+  if q and ns.VendorDeals then resale, sale = ns.VendorDeals.NetSale(q, ns.Profit.FeeBps()) end
+  local vendor = ns.Unsellable and ns.Unsellable.SellPrice(itemID) or nil
+  if not (resale or vendor) then return nil end
+  return { resale = resale, sale = sale, vendor = vendor }
 end
 
 function API.GetVersion() return ns.version end

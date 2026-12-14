@@ -145,6 +145,9 @@ eq(RF.PaceTier({ perDay = 0 }), "none", "pace none"); eq(RF.PaceTier({ perDay = 
 eq(RF.PaceTier({ perDay = 1, quantity = 100 }), "barely", "pace barely"); eq(RF.PaceTier(nil), nil, "pace unknown")
 eq(RF.PerDay(0.5), "<1/d", "perday small"); eq(RF.PerDay(1234), "1.2k/d", "perday k"); eq(RF.PerDay(19161), "19k/d", "perday big")
 eq(RF.PerDay(0), "0/d", "perday zero"); eq(RF.PerDay(nil), "--", "perday nil"); eq(RF.PaceTone(nil), "missing", "pacetone nil")
+eq(RF.Pace(7129.7), "7,100", "pace: AHledger's 7129.7 a day reads 7,100"); eq(RF.Pace(12.5), "13", "pace: whole from 10"); eq(RF.Pace(2.5), "2.5", "pace: one decimal under 10")
+eq(RF.Pace(3), "3", "pace: no .0"); eq(RF.Pace(0.4), "under 1", "pace: under one"); eq(RF.Pace(0), "0", "pace: none"); eq(RF.Pace(nil), nil, "pace: unknown")
+eq(RF.Pace(456), "460", "pace: 10s from 100"); eq(RF.Pace(1234567), "1,234,600", "pace: thousands separated")
 -- Scale: totals multiply, ratios stay, sell time from pace
 local sc = Cr.Scale(r, 5)
 eq(sc.materialCost, 2385 * 5, "scaled cost"); eq(sc.netProfit, r.netProfit * 5, "scaled profit"); eq(sc.fee, r.fee * 5, "scaled fee")
@@ -212,7 +215,10 @@ eq(basic, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c
 eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 1000, noVendor = true })):find("Vendors won't buy it", 1, true) ~= nil, true,
   "an item vendors refuse says so")
 local detail = texts(TL.Build(tq, { level = "detail", lines = { vendor = false }, now = 1000, owned = 20 }))
-eq(detail, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|30 days: 1s 10c to 2s 05c|Your 20 are worth 26s 00c", "detail tooltip")
+eq(detail, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|7 days: up 1% from 1s 57c|Sells steadily: ~13k a day, clears in about a day|30 days: 1s 10c to 2s 05c|Your 20 are worth 24s 80c after the AH cut", "detail tooltip")
+-- what you own is worth what the Inventory window says: 1s 30c less the 5% cut (6c) = 1s 24c each
+eq(TL.OwnedEach(tq, { feeBps = 500 }), 124, "owned: after the cut, per one")
+eq(TL.OwnedEach({ minBuyout = 5000, median = 5000, quantity = 50, median7d = 1000 }, { feeBps = 0 }), 1000, "owned: a spike is held to the usual price")
 local hist = texts(TL.Build(tq, { level = "history", lines = { pace = false, trend = false }, now = 1000 }))
 eq(hist, "Merchant's Eye \194\183 Normal Alliance (US)=13 min ago|Lowest 1s 30c   median 1s 59c   15901 listed|30 days: 1s 10c to 2s 05c|7-day median 1s 57c   30-day 1s 50c", "history tooltip")
 eq(texts(TL.Build(nil, { level = "basic", lines = {}, now = 0, credit = "C" })), "Merchant's Eye|No market price for this item", "no price, no credit")
@@ -320,9 +326,15 @@ eq(Cfg.Reset(db, "profit"), true, "reset ok"); eq(db.settings.profit.feeBps, 500
 eq(Cfg.Reset(db, "nope"), false, "reset unknown")
 eq(type(Cfg.Load("garbage").settings), "table", "corrupt db replaced")
 local old = Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.92 } } })
-eq(old.settings.appearance.opacity, 1, "old see-through default migrated to solid"); eq(old.schema, 3, "schema bumped")
+eq(old.settings.appearance.opacity, 1, "old see-through default migrated to solid"); eq(old.schema, Cfg.SCHEMA, "schema bumped")
+local sv = Cfg.Load({ schema = 3, scan = { at = 1, items = {}, under = { [7] = { 1, 2, 3 } } },
+  byMarket = { ["PvP/Horde"] = { scan = { at = 2, under = {} } } } })
+eq(sv.scan.under, nil, "old under-vendor listings dropped"); eq(sv.scan.at, 1, "rest of the scan kept")
+eq(sv.byMarket["PvP/Horde"].scan.under, nil, "dropped in other markets too")
 eq(old.settings.tooltip.categories.crate, true, "crates priced by us now")
 eq(Cfg.Load({ schema = 1, settings = { appearance = { opacity = 0.5 } } }).settings.appearance.opacity, 0.5, "chosen opacity kept")
+eq(Cfg.Load({ schema = 4, settings = { appearance = { panelWidth = 300 } } }).settings.appearance.panelWidth, 340, "old recipe panel width widened")
+eq(Cfg.Load({ schema = 4, settings = { appearance = { panelWidth = 360 } } }).settings.appearance.panelWidth, 360, "other panel width kept")
 Cfg.DEFAULTS.profit.feeBps = 500; eq(Cfg.DEFAULTS.sources.order[1], "ahledger", "defaults not mutated")
 
 -- Adapters against stubbed addon APIs
@@ -371,8 +383,11 @@ do
   eq(small.profit, 150 - 7 - 100, "small profit still computed for the tooltip")
   local slow = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000, soldPerDay = 0.2 }, feeBps = 500, minPerDay = 1 })
   eq(slow.deal, nil, "slow seller not marked"); eq(slow.suggest, 1, "slow seller: list one")
-  local unknown = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000 }, feeBps = 500, minPerDay = 1 })
-  eq(unknown.why, "sales pace unknown", "unknown pace not marked by default")
+  local unknown = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000 }, feeBps = 500, minPerDay = 1, paceless = false })
+  eq(unknown.why, "sales pace unknown", "unknown pace not marked when a source gives paces")
+  local alone = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000 }, feeBps = 500, minPerDay = 1, paceless = true })
+  eq(alone.deal, true, "no pace source at all: an unknown pace is not held against a flip")
+  eq(alone.suggest, nil, "no pace source: no quantity suggested")
   local any = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000 }, feeBps = 500, minPerDay = 0 })
   eq(any.deal, true, "minPerDay 0 accepts unknown pace")
   local crowd = VD.Evaluate({ vendor = 10, quote = { minBuyout = 5000, soldPerDay = 2, quantity = 40 }, feeBps = 500 })
@@ -449,6 +464,24 @@ do
   for i = 2, #rows do
     if rows[i - 1].value < rows[i].value then eq(false, true, "flips: sorted by a day's worth") end
   end
+  -- What you already have up comes off the quantity to buy
+  local lrows = VF.List(merchants, { quote = opts.quote, feeBps = 500, minProfit = 100, minPerDay = 1, stack = opts.stack,
+    listed = function(id) return id == 2592 and 12 or id == 4306 and 40 or 0 end })
+  local lw = find(lrows, "Innkeeper Farley", 2592)
+  eq(lw.qty, 18, "flips: a day's sales (30) less the 12 you have up"); eq(lw.mine, 12, "flips: your listed count kept")
+  eq(lw.value, (240 - 12 - 50) * 18, "flips: the day's worth counts only what to buy")
+  local ls = find(lrows, "Innkeeper Farley", 4306)
+  eq(ls.qty, 0, "flips: more than a day's sales up: none to buy")
+  local found = false
+  for _, t in ipairs(VF.Warnings(ls, function(v) return tostring(v) end)) do if t:find("already have 40", 1, true) then found = true end end
+  eq(found, true, "flips: says you already have some up")
+  -- Old prices: a quote whose listings are over a day old is still a flip, but says so
+  local oldQ = { minBuyout = 240, median = 250, soldPerDay = 30, quantity = 100, state = "historical", updated = 1 }
+  local od = ns.VendorDeals.Evaluate({ vendor = 50, quote = oldQ, feeBps = 500 })
+  eq(od.deal, true, "old prices: still a deal"); eq(od.old, true, "old prices: marked")
+  eq(ns.VendorDeals.OldText(od):find("^Prices from") ~= nil, true, "old prices: says how old")
+  eq(ns.VendorDeals.OldText({ old = true }), "Prices are an old snapshot", "old snapshot without a time")
+  eq(ns.VendorDeals.Evaluate({ vendor = 50, quote = quotes[2592], feeBps = 500 }).old, nil, "fresh quote: not marked")
   -- This zone
   local here = VF.List(merchants, { quote = opts.quote, feeBps = 500, minProfit = 100, minPerDay = 1, here = { map = 1429, zone = "Elwynn Forest" } })
   eq(#here, 3, "flips: this zone only (Farley's wool and silk, Danil's wool)")
@@ -558,6 +591,21 @@ do
   local tot = LG.Totals(sum)
   eq(tot.spent, 200, "total spent"); eq(tot.earned, 1882 + 380, "total earned"); eq(tot.profit, 1682 + 380, "total profit")
   eq(#LG.Summary(led, 250), 1, "period filter")
+  -- a period that starts after the buy still charges it: the axes cost 1s each whenever bought
+  do
+    local lp = LG.New({})
+    LG.Add(lp, { t = 100, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
+    LG.Add(lp, { t = 1000, kind = "sell", src = "ah", name = "Weighted Throwing Axe", qty = 2, total = 1980, fee = 98 })
+    local p = LG.Summary(lp, 500)[1]
+    eq(p.bought, 0, "period: nothing bought in it"); eq(p.costKnown, true, "period: cost known from the earlier buy")
+    eq(p.avgCost, 100, "period: average paid, all buys"); eq(p.profit, 1980 - 98 - 200, "period: profit 16s 82c, not the whole 18s 82c sale")
+    eq(LG.Totals(LG.Summary(lp, 500)).profit, ns.Report.Build(lp, { from = 500, to = 2000 }).totals.profit, "period: By item totals agree with the Summary tab")
+    -- bought at two prices: 2 at 1s, then 2 at 2s; one sold in the period costs the 1s 50c average
+    LG.Add(lp, { t = 1100, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 400 })
+    LG.Add(lp, { t = 1200, kind = "sell", src = "ah", name = "Weighted Throwing Axe", qty = 1, total = 990, fee = 49 })
+    local q = LG.Summary(lp, 1150)[1]
+    eq(q.avgCost, 150, "period: average over every buy"); eq(q.profit, 990 - 49 - 150, "period: one sold at the average cost")
+  end
   eq(LG.History(led)[1].name, "Linen Cloth", "history newest first"); eq(#LG.History(led, nil, 2), 2, "history limit")
   -- partly sold: cost of only what was sold
   LG.Add(led, { t = 400, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
@@ -582,6 +630,13 @@ do
   eq(LG.ForItem(led, 7).profit, 1980 - 98 - 200, "item profit is still what the sales made")
   eq(ns.Report.Build(led, { from = 0, to = 600 }).totals.depositsLost, 35, "report: deposits lost")
   eq(ns.Report.Build(led, { from = 0, to = 600 }).totals.deposits, LG.ForItem(led, 7).deposits, "report: deposits paid back with sales kept apart")
+  local wrep = ns.Report.Build(led, { from = 0, to = 600 })
+  local wf = ns.Report.Waterfall(wrep.totals, LG.Expenses(led, 0, 600))
+  eq(wf.gross - wf.cut - wf.costOfSold, wf.trading, "waterfall: gross less cut and cost is the profit on items sold")
+  eq(wf.trading - wf.expenses - wf.depositsLost, wf.net, "waterfall: net is after expenses and lost deposits")
+  eq(wf.expenses, 430, "waterfall: repairs and postage"); eq(wf.depositsLost, 35, "waterfall: deposits lost")
+  eq(wf.gross - wf.costs, wf.net, "waterfall: costs are everything between gross and net")
+  eq(ns.Report.Waterfall(wrep.totals, nil).net, wrep.totals.profit - 35, "waterfall: no expenses")
   led.failed[#led.failed] = nil
   eq(frep.totals.expired, 1, "report counts expired"); eq(frep.totals.cancelled, 1, "report counts cancelled"); eq(frep.totals.ahSales, 2, "report AH sales")
   -- mail invoices are counted once
@@ -662,6 +717,12 @@ do
   eq(AP.Classify({ id = 5, name = "Gem", count = 1, sell = 1, quote = { minBuyout = 9000 } }, o).group, "vendor", "unknown pace not sold by default")
   eq(AP.Classify({ id = 5, name = "Gem", count = 1, sell = 1, quote = { minBuyout = 9000 } }, { allowUnknownPace = true }).group, "ah", "unknown pace allowed")
   eq(AP.Classify({ id = 6, name = "Herb", count = 3, sell = 2, keep = true, quote = { minBuyout = 50 } }, o).group, "keep", "list items kept")
+  local slow = AP.Classify({ id = 7, name = "Bolt", count = 200, sell = 5, quote = { minBuyout = 100, soldPerDay = 4, quantity = 50 } }, o)
+  eq(slow.group, "ah", "slow stack still worth most on the AH"); eq(slow.slowDays, 50, "but takes ~50 days of sales")
+  eq(slow.why:find("about 50 days of sales", 1, true) ~= nil, true, "and says so")
+  eq(AP.Classify({ id = 7, name = "Bolt", count = 20, sell = 5, quote = { minBuyout = 100, soldPerDay = 4, quantity = 50 } }, o).slowDays, nil, "five days of sales is fine")
+  local old = AP.Classify({ id = 1, name = "Ore", count = 20, sell = 5, quote = { minBuyout = 100, median = 120, soldPerDay = 50, state = "historical", updated = 1 } }, o)
+  eq(old.why:find("prices from", 1, true) ~= nil, true, "old prices said in the why")
   local all = AP.Appraise({ { id = 1, name = "Ore", count = 20, sell = 5, quote = { minBuyout = 100, soldPerDay = 50 } },
     { id = 2, name = "Cloth", count = 1, sell = 90, quote = { minBuyout = 100, soldPerDay = 50 } },
     { id = 7, name = "Junk", count = 2, sell = 300 } }, o)
@@ -686,6 +747,10 @@ do
   eq(list[1].target, 1, "default target 1"); eq(list[1].due, false, "not due without a vendor price")
   list = RS.List(led, { have = function() return 0 end, deal = function() return { profit = -5 } end })
   eq(list[1].due, false, "not due when the flip no longer pays")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return { profit = 900, perDay = 0 } end })
+  eq(list[1].due, false, "not due when it no longer sells"); eq(list[1].unsold, true, "marked as not selling")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return { profit = 900 } end })
+  eq(list[1].due, true, "unknown pace still due (the merchant marks say list one and see)")
   local ov = { ["weighted throwing axe"] = { target = 10 } }
   eq(RS.List(led, { overrides = ov, have = function() return 4 end, deal = function() return deal end })[1].need, 6, "own target")
   ov["weighted throwing axe"].off = true
@@ -752,6 +817,61 @@ do
   local g = RP.GoldSeries(log, nil, 0, 2 * D + 10)
   eq(g[1].money, 50000, "end of day 0"); eq(g[2].money, 65000, "day 1 sums characters"); eq(g[3].money, 65000, "carried forward")
   eq(RP.GoldSeries(log, "B", 0, 2 * D)[1].money, nil, "no reading yet")
+  local gh = RP.GoldSeries(log, nil, 0, 3600 + 10, nil, 3600)
+  eq(#gh, 2, "gold by the hour: two hours"); eq(gh[1].money, 50000, "hour 0 ends on the last reading in it")
+  -- a day's report by the hour (Today's chart)
+  local hr = RP.Build(led, { from = 12 * D, to = 12 * D + 2 * 3600 + 5, hours = true })
+  eq(#hr.hours, 3, "three hour buckets"); eq(hr.hours[1].trades, 3, "this morning's trades in the first hour")
+  eq(hr.hours[1].running, hr.hours[1].profit, "running total starts at the first hour's profit")
+  eq(hr.hours[3].running, hr.totals.profit, "running total ends at the day's profit")
+  eq(RP.Build(led, { from = 12 * D, to = 12 * D + 1000 }).hours, nil, "no hours unless asked")
+  local ls = LG.LastSold(led)
+  eq(ls[8], 12 * D + 100, "last sale of Ore"); eq(ls[7], nil, "Axe sold without an id: not keyed"); eq(ls[10], 12 * D + 300, "vendor sale counts")
+  eq(next(LG.LastSold(nil)), nil, "no ledger")
+  -- CSV export: oldest first, quoted names, copper, returned auctions and expenses included
+  local csvLed = LG.New({})
+  LG.Add(csvLed, { t = 200, kind = "sell", src = "ah", id = 8, name = 'Ore, "rich"', qty = 10, total = 800, fee = 40, deposit = 12 })
+  LG.Add(csvLed, { t = 100, kind = "buy", src = "vendor", id = 7, name = "Axe", qty = 4, total = 400 })
+  LG.AddFailed(csvLed, { t = 300, reason = "expired", name = "Axe", id = 7, qty = 1, deposit = 30 })
+  LG.AddExpense(csvLed, { t = 400, kind = "repair", total = 990 })
+  local csv, rows = LG.CSV(csvLed, nil, function(t) return "T" .. t end)
+  local lines = {}
+  for l in csv:gmatch("[^\n]+") do lines[#lines + 1] = l end
+  eq(rows, 4, "four rows"); eq(lines[1], LG.CSV_HEADER, "header first")
+  eq(lines[2], "T100,buy,vendor,Axe,7,4,400,0,0,", "buy row (no character: recorded before trades were tagged)")
+  eq(lines[3], 'T200,sell,auction house,"Ore, ""rich""",8,10,800,40,12,', "quoted name with comma and quotes")
+  eq(lines[4], "T300,expired,auction house,Axe,7,1,0,0,30,", "returned auction")
+  eq(lines[5], "T400,repair,,Repairs,,,990,0,0,", "expense")
+  eq(select(2, LG.CSV(csvLed, 250, function(t) return t end)), 2, "since cuts earlier rows")
+
+  -- One character's view: an alt buys, the main sells; old untagged trades only under all
+  local A, M = "Bow Zangas-PvE", "Madd Mind-PvE"
+  local cl = LG.New({})
+  LG.Add(cl, { t = 10, kind = "buy", src = "vendor", id = 5, name = "Thread", qty = 10, total = 100, who = A })
+  LG.Add(cl, { t = 20, kind = "sell", src = "ah", id = 5, name = "Thread", qty = 10, total = 300, fee = 15, who = M })
+  LG.Add(cl, { t = 30, kind = "sell", src = "vendor", id = 6, name = "Linen", qty = 1, total = 50 }) -- untagged, older data
+  LG.AddFailed(cl, { t = 40, reason = "expired", name = "Thread", id = 5, qty = 1, deposit = 7, who = M })
+  LG.AddExpense(cl, { t = 50, kind = "repair", total = 90, who = A })
+  LG.AddExpense(cl, { t = 60, kind = "postage", total = 30, who = M })
+  eq(LG.View(cl, nil), cl, "no character: the whole ledger")
+  local vm, va = LG.View(cl, M), LG.View(cl, A)
+  eq(#vm.entries, 1, "main: only its sale"); eq(#vm.failed, 1, "main: its returned auction"); eq(#vm.expenses, 1, "main: its postage")
+  eq(#va.entries, 1, "alt: only its buy"); eq(#LG.CostEntries(vm), 3, "cost basis: every character's trades")
+  eq(LG.Untagged(cl), 1, "one trade from before tagging")
+  local sm = LG.Summary(vm)
+  eq(#sm, 1, "main's summary: one item"); eq(sm[1].sold, 10, "main sold 10"); eq(sm[1].bought, 0, "main bought none")
+  eq(sm[1].costKnown, true, "cost known from the alt's buy"); eq(sm[1].profit, 300 - 15 - 100, "profit charges the alt's price")
+  eq(sm[1].failed, 1, "main's returned auction on the item")
+  eq(LG.Summary(va)[1].sold, 0, "alt sold nothing")
+  eq(LG.Expenses(vm).total, 30, "main's expenses"); eq(LG.Expenses(cl).total, 120, "all expenses")
+  local rm = RP.Build(vm, { from = 0, to = 100 })
+  eq(rm.totals.sales, 1, "main's report: one sale"); eq(rm.totals.buys, 0, "no buys on main")
+  eq(rm.totals.profit, 185, "main's report charges the alt's cost"); eq(rm.kinds.flips.sales, 1, "alt's vendor buy makes it a flip")
+  eq(rm.totals.expired, 1, "main's report counts its returned auction")
+  eq(RP.Build(cl, { from = 0, to = 100 }).totals.sales, 2, "all characters: both sales, old one too")
+  local mcsv, mrows = LG.CSV(vm, nil, function(t) return t end)
+  eq(mrows, 3, "main's CSV: sale, returned auction, postage")
+  eq(mcsv:match("\n([^\n]+)"), "20,sell,auction house,Thread,5,10,300,15,0,Madd Mind-PvE", "character column")
 end
 
 
@@ -816,7 +936,8 @@ do
   LG.Add(early, { t = 1, kind = "buy", src = "ah", id = 20, name = "Azure Gloves", qty = 1, total = 4000 })
   LG.Add(early, { t = 9 * D, kind = "sell", src = "ah", name = "Azure Gloves", qty = 1, total = 5000, fee = 250 })
   local ep = LG.Summary(early, 8 * D, { craftCost = CC.Resolver(early, deps) })[1]
-  eq(ep.costFrom, nil, "bought before the period: not from materials"); eq(ep.profit, 4750, "period view unchanged")
+  eq(ep.costFrom, "paid", "bought before the period: its price paid, not materials")
+  eq(ep.profit, 5000 - 250 - 4000, "bought before the period: what you paid is still taken off")
   local all = LG.Summary(led, nil, { craftCost = CC.Resolver(led, deps) })
   for _, s in ipairs(all) do if s.name == "Heavy Leather" then eq(s.costFrom, "paid", "bought item: cost paid"); eq(s.costEach, 320, "paid each") end end
   local tot = LG.Totals(sum)
@@ -829,6 +950,16 @@ do
   eq(r.kinds.farmed.profit, 2850 + 855, "no known cost stays farmed")
   eq(r.totals.profit, 5460 + 4400 + 2850 + 855, "report profit matches the summary")
   eq(r.totals.costOfSold, 4040 + 3200, "materials counted as the cost of what sold")
+  -- profit per day over a 7-day period: 7s over 7 days is 1s a day, though the period touches 8 calendar days
+  do
+    local pd = LG.New({})
+    local now = 20 * D + 3600
+    LG.Add(pd, { t = now - D, kind = "sell", src = "ah", name = "Linen Cloth", qty = 1, total = 700, fee = 0 })
+    local w = RP.Build(pd, { from = now - 7 * D, to = now })
+    eq(#w.days, 8, "a 7-day period spans 8 day rows"); eq(w.totals.avgDaily, 100, "profit a day: 700 / 7 days, not / 8")
+    eq(RP.Build(pd, { from = now - 30 * D, to = now }).totals.avgDaily, 23, "30 days: 700 / 30 = 23")
+    eq(RP.Build(pd, { from = now - 3600, to = now }).totals.avgDaily, 0, "a period under a day counts as one day")
+  end
   eq(r.totals.spent, 3840, "spending is still the leather bought, once")
   -- 12 leather bought; 2 gloves used 12, 4 kits used 10 (5 per craft of 2): nothing left on hand
   eq(r.stock, 0, "used materials are not unsold stock")
@@ -932,6 +1063,15 @@ do
   eq(mp.craft(2), 20, "bolt crafted from cloth: 2 x 10c")
   eq(select(2, CR.ReagentPrice(mp, 2)), "craft", "bolt priced at craft cost")
   eq(mp.craft(4), 50, "a recipe needing its own output stops, priced at the AH")
+  -- the sale price crafting counts on: a spike or a thin market is held to the usual price
+  eq(ns.Market.CraftSale({ minBuyout = 900, median7d = 400 }, "minBuyout"), 400, "craft sale: spike held to the 7-day median")
+  eq(select(2, ns.Market.CraftSale({ minBuyout = 900, median7d = 400 }, "minBuyout")), "spike", "craft sale: says why")
+  eq(ns.Market.CraftSale({ minBuyout = 500, median = 480, quantity = 3 }, "minBuyout"), 500, "craft sale: thin without a usual price keeps your setting")
+  eq(ns.Market.CraftSale({ minBuyout = 500, quantity = 2, median7d = 450 }, "minBuyout"), 450, "craft sale: thin held to the usual price")
+  eq(ns.Market.CraftSale({ minBuyout = 500, median = 520, quantity = 50, median7d = 500 }, "median"), 520, "craft sale: a normal market keeps your setting")
+  ns.Market.Quote = function(id) return ({ [5] = { minBuyout = 5000, median7d = 1000, quantity = 1 } })[id] end
+  local spiked = CR.Evaluate({ outputItemID = 5, outputMin = 1, reagents = {} }, ns.Market.CraftPrices(0, "minBuyout"), { feeBps = 0 })
+  eq(spiked.revenue, 1000, "craft profit counted at the usual price, not one spiked listing"); eq(spiked.saleWarn, "spike", "and marked")
   ns.db.settings.profit.craftIntermediates = false
   eq(ns.Market.CraftPrices(0, "minBuyout").craft, nil, "setting off: no craft pricing")
   ns.Professions, ns.Market.Quote, ns.db = oldProf, oldQuote, nil
@@ -1170,14 +1310,54 @@ do
   eq(days[3].sold, 150, "Tuesday sells 150 a day"); eq(days[2].price, 1850, "Monday average lowest")
   local peaks = WL.Peaks(days, totals)
   eq(peaks.busiest, 3, "busiest Tuesday"); eq(peaks.priciest, 2, "priciest Monday"); eq(peaks.enough, true, "enough days")
-  eq(WL.Advice(peaks), "Sells most on Tuesday: list on Monday evening", "advice")
+  -- Sunday to Wednesday only: Thursday to Saturday unseen, so Tuesday can't be called the busiest
+  eq(peaks.clear, false, "four weekdays seen: no clear busiest day"); eq(WL.Advice(peaks), nil, "no advice yet")
+  eq(WL.NoAdvice(peaks):find("No day stands out", 1, true) ~= nil, true, "says why")
+  -- two full weeks, Tuesday selling 150 and the other days 30: Tuesday stands out
+  local function weeks(n, dropOf)
+    local out, c = {}, 5000
+    for d = 0, n * 7 - 1 do
+      if d > 0 then c = c - dropOf(d % 7) end
+      out[#out + 1] = { d * DAY, c, 1500 }
+    end
+    return out
+  end
+  local two = weeks(2, function(wd) return wd == 2 and 150 or 30 end)
+  local tp = WL.Peaks(WL.Pattern(two, wday, key))
+  eq(tp.clear, true, "two weeks: Tuesday stands out")
+  eq(WL.Advice(tp), "Sells most on Tuesday: list on Monday evening", "advice")
+  eq(WL.NoAdvice(tp), nil, "no excuse when there is advice")
+  eq(WL.Advice(WL.Peaks(WL.Pattern(weeks(1, function(wd) return wd == 2 and 150 or 30 end), wday, key))), nil,
+    "one week: one Tuesday is chance, no advice")
+  eq(WL.Advice(WL.Peaks(WL.Pattern(weeks(2, function(wd) return wd == 2 and 34 or 30 end), wday, key))), nil,
+    "a busiest day only a little above the rest: no advice")
   eq(WL.Advice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))), nil, "too few days: no advice")
+  eq(WL.NoAdvice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))):find("at least 4", 1, true) ~= nil, true, "too few days: says so")
+  -- price alerts: usual = median lowest of the last two weeks (not the last half hour)
+  local now = 20 * DAY
+  local looks = { { now - 5 * DAY, 10, 1000 }, { now - 4 * DAY, 10, 1100 }, { now - 3 * DAY, 10, 900 }, { now - 2 * DAY, 10, 1000 },
+    { now - 30 * DAY, 10, 50 }, { now - 60, 10, 10 } }
+  eq(WL.Usual(looks, now), 1000, "usual lowest: two weeks, last half hour left out")
+  eq(WL.AlertPrice(looks, now), 850, "alert 15% under it")
+  eq(WL.Usual({ { now - DAY, 1, 1000 } }, now), nil, "too few looks: no usual")
+  eq(WL.ShouldAlert(looks, 900, now), nil, "900 isn't far enough under")
+  eq(WL.ShouldAlert(looks, 800, now), 1000, "800 alerts, says the usual")
+  eq(WL.ShouldAlert(looks, 800, now, { t = now - 3600, lo = 800 }), nil, "not again within hours")
+  eq(WL.ShouldAlert(looks, 700, now, { t = now - 3600, lo = 800 }), 1000, "again when it falls well further")
+  eq(WL.ShouldAlert(looks, 800, now, { t = now - 7 * 3600, lo = 800 }), 1000, "again after six hours")
+  eq(WL.ShouldAlert(looks, nil, now), nil, "none listed: no alert")
+  -- day by day (price history chart): a gap day stays empty; lowest price and most listed per day
+  local mid = function(t) return math.floor(t / DAY) * DAY end
+  local daily = WL.Daily({ { DAY + 10, 50, 900 }, { DAY + 500, 60, 800 }, { 3 * DAY + 5, 40, nil } }, mid)
+  eq(#daily, 3, "three calendar days"); eq(daily[1].price, 800, "lowest that day"); eq(daily[1].listed, 60, "most listed that day")
+  eq(daily[2].looks, 0, "a day without looks"); eq(daily[2].price, nil, "no price on it"); eq(daily[3].price, nil, "seen without a price")
+  eq(#WL.Daily(nil, mid), 0, "no history")
   WL.Record(hist, 17029, t0 + 100 * DAY, 10, nil)
   eq(#hist[17029], 1, "old points dropped after eight weeks")
   WL.Remove(list, hist, 17029); eq(hist[17029], nil, "removing forgets its history")
 end
 
--- TSM stand-in for OneForAll: Eye's own scan, by TSM's call shape
+-- TSM stand-in for addons that ask TSM: Eye's own scan, by TSM's call shape
 do
   local T = ns.TSMStandIn
   local scan = { at = 1000, items = { [2589] = { 447, 28 }, [17029] = { 10, nil }, [4306] = { 5, 0 } } }
@@ -1187,6 +1367,8 @@ do
   eq(T.ItemID(2589), 2589, "stand-in: number")
   eq(T.Price("DBMinBuyout", "i:2589", scan, 2000), 28, "stand-in: lowest buyout")
   eq(T.Price("DBMarket", "i:2589", scan, 2000), 28, "stand-in: market falls to the same lowest buyout")
+  eq(T.Price("dbmarket", "i:2589", scan, 2000), 28, "stand-in: source names ignore case, as TSM's do (Syndicator)")
+  eq(T.Price(nil, "i:2589", scan, 2000), nil, "stand-in: no source gives nil")
   eq(T.Price("DBRegionSoldPerDay", "i:2589", scan, 2000), nil, "stand-in: sources Eye cannot answer give nil")
   eq(T.Price("DBMinBuyout", "i:17029", scan, 2000), nil, "stand-in: only own listings seen gives nil")
   eq(T.Price("DBMinBuyout", "i:4306", scan, 2000), nil, "stand-in: zero is not a price")
@@ -1278,6 +1460,28 @@ do
   list2.x = nil; list2["9"] = { name = "T", npc = 9, prof = "Alchemy", teaches = { old = { cost = 1 } } }
   TR.Save(list2, { name = "T", npc = 9, prof = "Alchemy", teaches = { new = { cost = 2 } } })
   eq(list2["9"].teaches.old.cost, 1, "trainer: services hidden by the filter are kept"); eq(list2["9"].teaches.new.cost, 2, "trainer: new ones added")
+  -- Learn levels: a trainer's "Requires Alchemy (110)" wins; a placeholder 1 is guessed from yellow.
+  local tdb = { trainers = { Horde = { r = { prof = "Alchemy", teaches = { ["discolored healing potion"] = { cost = 900, skill = 110 } } } },
+    Alliance = { s = { prof = "Tailoring", teaches = { ["discolored healing potion"] = { skill = 300 } } } } } }
+  eq(TR.Requires(tdb, "Alchemy", "Discolored Healing Potion"), 110, "trainer requires: the listed skill (any case)")
+  eq(TR.Requires(tdb, "Alchemy", "Nope"), nil, "trainer requires: nil when no trainer listed it"); eq(TR.Requires(nil, "Alchemy", "x"), nil, "trainer requires: no db")
+  local lib = { IsBorrowed = function() return false end }
+  local real = RB.FromData("Alchemy", 10, { name = "Real", requiredSkill = 50, difficulty = { 50, 65, 80, 95 } }, lib)
+  local real2 = RB.FromData("Alchemy", 11, { name = "Real2", requiredSkill = 60, difficulty = { 60, 85, 90, 95 } }, lib)
+  local disc = RB.FromData("Alchemy", 1244646, { name = "Discolored Healing Potion", difficulty = { 1, 135, 155, 175 } }, lib)
+  local great = RB.FromData("Alchemy", 1244647, { name = "Greater Discolored Healing Potion", difficulty = { 1, 175, 195, 215 } }, lib)
+  local low = RB.FromData("Alchemy", 1245246, { name = "Starter", difficulty = { 1, 10, 12, 15 } }, lib)
+  eq(RB.TypicalGap({ real, real2, disc }), 15, "learn levels: typical gap below yellow from recipes with a real level")
+  RB.FixLearnLevels("Alchemy", { real, real2, disc, great, low }, tdb)
+  eq(disc.learnedAt, 110, "learn levels: the trainer's requirement replaces the placeholder"); eq(disc.learnedAtEstimated, false, "learn levels: trainer word is not an estimate")
+  eq(great.learnedAt, 160, "learn levels: placeholder 1 guessed as yellow less the gap"); eq(great.learnedAtEstimated, true, "learn levels: the guess is marked ~")
+  eq(low.learnedAt, 1, "learn levels: never below 1"); eq(real.learnedAt, 50, "learn levels: a real level stays")
+  eq(PI.Chance(105, disc), 0, "learn levels: no skill-up chance below the trainer's requirement")
+  local Lw = { spellID = 21, name = "Filler", learnedAt = 90, yellow = 115, green = 125, grey = 135, reagents = { { id = 1, qty = 1 } } }
+  local pd = ns.Planner.Plan({ Lw, disc }, 102, 130, { known = { [21] = true }, cost = function(r) return r.spellID == 21 and 500 or 10 end,
+    learn = function(r) return r.spellID == 21 and { kind = "known" } or { kind = "trainer", cost = 90 } end })
+  eq(pd.steps[1].recipe.spellID, 21, "plan: 102-110 uses a recipe learnable now"); eq(pd.steps[1].to, 110, "plan: until the cheaper one can be learned")
+  eq(pd.steps[2].recipe.spellID, 1244646, "plan: the trainer recipe starts at its requirement"); eq(pd.steps[2].from, 110, "plan: from 110, not 102")
 
   -- A profession's rows: cost, value, profit and how each is learned
   local prices = { buy = function(id) return ({ [765] = 10, [2447] = 20 })[id], "listing" end, vendor = function() return nil end,
@@ -1331,6 +1535,29 @@ do
   eq(noPrice.steps[1].recipe.spellID, 2, "plan: an unpriced recipe is skipped")
   local dropped = PL.Plan({ Cr }, 15, 20, { cost = function() return 1 end, learn = function() return { kind = "pattern" } end })
   eq(#dropped.steps, 0, "plan: a pattern with no price is not planned on")
+  -- The player's own plan: a swap (pin) for some points, a recipe left out, the planner fills the rest.
+  local pinned = PL.Plan({ A, B, Cr }, 1, 25, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.pins = { { spell = 2, from = 1, to = 10 } }; return t end)())
+  eq(pinned.steps[1].recipe.spellID, 2, "custom: the swapped recipe is used for its points"); eq(pinned.steps[1].to, 10, "custom: only for those points")
+  eq(pinned.steps[1].pinned, true, "custom: the step is marked as the player's"); eq(pinned.steps[2].recipe.spellID, 1, "custom: the planner fills the rest")
+  eq(pinned.steps[2].pinned, nil, "custom: a filled step is not marked"); eq(pinned.reached, 25, "custom: still reaches the target")
+  local left = PL.Plan({ A, B, Cr }, 1, 25, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.out = { [1] = true }; return t end)())
+  for _, st in ipairs(left.steps) do if st.recipe.spellID == 1 then eq(true, false, "custom: a left-out recipe is never planned") end end
+  eq(left.steps[1].recipe.spellID, 2, "custom: the next best takes a left-out recipe's points")
+  local greyPin = PL.Plan({ A, B, Cr }, 15, 25, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.pins = { { spell = 1, from = 15, to = 25 } }; return t end)())
+  eq(greyPin.steps[1].to, 20, "custom: a swap stops where its recipe turns grey"); eq(greyPin.reached, 25, "custom: then the planner goes on")
+  local opt = PL.Options({ A, B, Cr }, 1, 10, (function() local t = {}; for k, v in pairs(opts) do t[k] = v end
+    t.out = { [2] = true }; return t end)())
+  eq(#opt, 2, "options: recipes that give a point at the step's start (Later needs 15)")
+  eq(opt[1].recipe.spellID, 1, "options: cheapest a point first"); eq(opt[1].crafts, 9, "options: crafts for the step's points")
+  eq(opt[2].out, true, "options: a left-out recipe is listed, marked"); eq(opt[1].cost, 90, "options: crafts x materials")
+  local opt2 = PL.Options({ A, B, Cr }, 15, 25, opts)
+  local byId = {}
+  for _, o in ipairs(opt2) do byId[o.recipe.spellID] = o end
+  eq(byId[1].to, 20, "options: where a recipe turns grey"); eq(byId[3].cost, byId[3].crafts * 30 + 50, "options: learning counted when not known")
+  eq(PL.Options({ Cr }, 15, 25, opts, { [3] = true })[1].cost, byId[3].crafts * 30, "options: not paid again when an earlier step learns it")
   local unknownFee = PL.Plan({ Cr }, 15, 20, { cost = function() return 1 end, learn = function() return { kind = "trainer" } end })
   eq(unknownFee.steps[1].learn.kind, "trainer", "plan: a trainer recipe with an unknown fee is still planned")
   -- Objectives. At skill 20: O is orange (a point a craft), G is green (1 in 4) and sells for twice
@@ -1369,6 +1596,20 @@ do
   eq(pa.steps[1].recipe.spellID, 13, "absorption: the seller first"); eq(pa.steps[1].to, 22, "absorption: until the market's share is used")
   eq(pa.steps[2].recipe.spellID, 11, "absorption: then the cheaper one"); eq(pa.steps[1].credited, 2, "absorption: crafts credited")
   units[13] = 100
+  -- 80 robes of an item the market takes 18 of: never counted as 80 sales, on any objective
+  units[12] = 6
+  local flood = PL.Plan({ O, G }, 20, 25, o("net", { resale = function(r) return { each = oval[r.spellID], units = units[r.spellID], vendor = 10 } end }))
+  local gSold, gVal = 0, 0
+  for _, st in ipairs(flood.steps) do if st.recipe.spellID == 12 then gSold = gSold + st.sold end end
+  eq(gSold <= 6, true, "most profit: no more AH sales of an item than the market takes: " .. gSold)
+  eq(flood.value <= 6 * 200 + 100 * 50, true, "most profit: AH sales value capped")
+  eq(flood.vendorValue, flood.over * 10, "most profit: the rest at vendor price")
+  local floodCost = PL.Plan({ O, G }, 20, 25, o("cost"))
+  eq(floodCost.sold <= 100, true, "lowest cost: the sell figure is capped too")
+  local gOnly = PL.Plan({ G }, 20, 25, o("net", { resale = function(r) return { each = oval[r.spellID], units = units[r.spellID], vendor = 10 } end }))
+  eq(gOnly.sold, 6, "one recipe: 6 sold"); eq(gOnly.over, gOnly.crafts - 6, "and the rest past the market")
+  eq(gOnly.value, 6 * 200, "only the sold ones at the AH price")
+  units[12] = 100
   local noPace = PL.Plan({ O, P }, 20, 25, o("balanced", { resale = function(r) return { each = oval[r.spellID] } end }))
   eq(noPace.steps[1].recipe.spellID, 11, "absorption: an unknown pace counts no sales")
   local pf = PL.Plan({ O, G, P }, 20, 25, o("fast"))
@@ -1401,10 +1642,13 @@ do
     quote = function() return { minBuyout = 1000, median = 900 } end, deposit = function() return 40 end }
   local rs = ns.ProfessionView.Resale({ itemID = 5, count = 1 }, rctx)
   eq(rs.value, 855, "resale: the lower of lowest and median, less the cut"); eq(rs.each, 845, "resale: a quarter of posts lose the deposit")
-  eq(rs.units, 4 * PL.ABSORB_DAYS, "resale: a few days of sales")
+  eq(rs.units, 2 * PL.ABSORB_DAYS, "resale: a few days of your share (half) of the sales")
+  eq(rs.vendor, 0, "resale: no vendor price known")
+  rctx.sellPrice = function() return 30 end
+  eq(ns.ProfessionView.Resale({ itemID = 5, count = 2 }, rctx).vendor, 60, "resale: what a vendor pays for the craft's output")
   rctx.demand = function() return { level = "under", support = { above = 0, looks = 5 } } end
   local rc = ns.ProfessionView.Resale({ itemID = 5, count = 2 }, rctx)
-  eq(rc.caution, true, "resale: price may not hold"); eq(rc.units, math.floor(2 * PL.ABSORB_DAYS / 2), "resale: half a day's sales, in crafts of two")
+  eq(rc.caution, true, "resale: price may not hold"); eq(rc.units, math.floor(1 * PL.ABSORB_DAYS / 2), "resale: half your share, in crafts of two")
   rctx.prices.pace = function() return nil end
   eq(ns.ProfessionView.Resale({ itemID = 5 }, rctx).units, nil, "resale: unknown pace, no units")
   local mats = PL.Materials(plan, function(id) return id == 1 and 5 or 0 end)
@@ -1578,6 +1822,18 @@ do
   eq(#DP.Report(nil), 6, "report without an item: the last 5 checks under a heading")
   ns.hand = nil
   C_Item = oldInfo
+end
+
+-- Does anyone on this market have a profession? (Bags and the tooltip skip disenchanting when not)
+do
+  local SK = ns.Skills
+  local profs = { ["A-PvP"] = { market = "PvP/Horde", list = { Alchemy = { skill = 100 } } },
+    ["B-PvE"] = { market = "PvE/Alliance", list = { Enchanting = { skill = 50 } } } }
+  eq(SK.Has(profs, "Enchanting", "PvP/Horde"), false, "nobody on PvP Horde enchants")
+  eq(SK.Has(profs, "Enchanting", "PvE/Alliance"), true, "an Alliance enchanter")
+  eq(SK.Has(profs, "Enchanting", nil), true, "any market")
+  eq(SK.Has({}, "Enchanting", "PvP/Horde"), nil, "no characters recorded: can't say")
+  eq(SK.Has(profs, "Enchanting", "PvE/Horde"), nil, "no character on that market: can't say")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

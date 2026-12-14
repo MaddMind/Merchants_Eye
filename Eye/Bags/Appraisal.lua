@@ -22,9 +22,8 @@ function A.Classify(item, opts)
   local ahUnit
   if q and not item.bound then
     -- Same price rule as vendor flips: spikes and thin markets are held to the usual price.
-    local sale, warn = ns.VendorDeals.SalePrice(q)
-    item.warn, item.sale = warn, sale
-    if sale and sale > 0 then ahUnit = sale - math.floor(sale * (opts.feeBps or 0) / 10000) end
+    local net, sale, warn = ns.VendorDeals.NetSale(q, opts.feeBps)
+    item.warn, item.sale, ahUnit = warn, sale, net
   end
   local n = item.count or 1
   local r = { ahUnit = ahUnit, vendorUnit = vendorUnit }
@@ -50,6 +49,15 @@ function A.Classify(item, opts)
       local w = d.level == "under" and "its recent sales were likely cheaper" or "price unsettled this week"
       r.why = r.why and (r.why .. "; " .. w) or w
     end
+    -- A stack the market takes more than a week to buy (VendorDeals.CROWDED_DAYS, as flips call a
+    -- crowded market): its AH value is slow money, and every relist risks a deposit.
+    if q.soldPerDay and q.soldPerDay > 0 and n / q.soldPerDay > ns.VendorDeals.CROWDED_DAYS then
+      r.slowDays = math.floor(n / q.soldPerDay + 0.5)
+      local w = "about " .. r.slowDays .. " days of sales at " .. ns.RowFormat.PerDay(q.soldPerDay)
+      r.why = r.why and (r.why .. "; " .. w) or w
+    end
+    local old = ns.VendorDeals.OldText({ old = q.state == "historical", updated = q.updated })
+    if old then r.why = r.why and (r.why .. "; " .. old:lower()) or old:lower() end
   elseif vendorUnit then
     r.group, r.value = "vendor", vendorUnit * n
   else

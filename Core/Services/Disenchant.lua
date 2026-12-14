@@ -115,6 +115,17 @@ function DE.BestUse(de, ah, vendor)
   return best, de - next, next > 0 and (de - next) < next * 0.10
 end
 
+-- In game: whether disenchanting is open to you: false only when Eye knows your characters on this
+-- market (their professions as last seen) and none of them has Enchanting. Then Bags and the
+-- tooltip leave disenchanting out.
+-- The setting disenchant.who = "always" shows it anyway (for an enchanter alt Eye hasn't seen).
+function DE.Able()
+  local who = ns.db and ns.db.settings and ns.db.settings.disenchant and ns.db.settings.disenchant.who
+  if who == "always" then return true end
+  if not (ns.Skills and ns.db and ns.db.profs) then return true end
+  return ns.Skills.Has(ns.db.profs, "Enchanting", ns.Faction and ns.Faction.CurrentKey and ns.Faction.CurrentKey()) ~= false
+end
+
 -- In game: the item's disenchant yield and value, or nil. Prices are the same AH sale price
 -- vendor flips and bag appraisal use (spikes held to the usual price), less the AH cut.
 function DE.ForItem(itemID, now)
@@ -126,11 +137,8 @@ function DE.ForItem(itemID, now)
   end
   local yield = DE.Yield({ quality = quality, ilvl = ilvl, classID = classID, equipLoc = equipLoc })
   if not yield then return nil end
-  local feeBps = ns.db and ns.db.settings.profit.feeBps or 500
-  local value = DE.Value(yield, function(id)
-    local sale = ns.VendorDeals.SalePrice(ns.Market.Quote(id, now))
-    return sale and (sale - math.floor(sale * feeBps / 10000)) or nil
-  end)
+  local feeBps = ns.Profit.FeeBps()
+  local value = DE.Value(yield, function(id) return (ns.VendorDeals.NetSale(ns.Market.Quote(id, now), feeBps)) end)
   for _, y in ipairs(yield) do y.name = (ns.Items and ns.Items.Name(y.id)) or y.name end
   return value, yield
 end

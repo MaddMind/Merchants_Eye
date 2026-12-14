@@ -1,6 +1,5 @@
--- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell, My Auctions,
--- Below Vendor). Opens beside the
--- auction house, or beside auxForever's window when that is open (aux is never moved or changed).
+-- Merchant's Hand's window: one frame with a tab per panel (Search & Buy, Sell, My Auctions).
+-- Opens beside the auction house, or beside auxForever's window when that is open (aux is never moved or changed).
 -- Drag the title to move it; the position is kept.
 local _, ns = ...
 local On = ns.Modules.On("hand")
@@ -14,7 +13,7 @@ local swapping -- hiding only to show the game's window: panels keep their searc
 local function S() return ns.hand.settings end
 
 -- Each tab is one of Hand's switchable parts; a switched-off part has no tab.
-Window.MODULE = { search = "buy", post = "sell", auctions = "auctions", vendor = "buy" }
+Window.MODULE = { search = "buy", post = "sell", auctions = "auctions" }
 local function usable(name) return Window.panels[name] ~= nil and ns.Modules.IsOn(Window.MODULE[name]) end
 local function firstUsable() for _, n in ipairs(Window.order) do if usable(n) then return n end end end
 
@@ -28,19 +27,14 @@ function Window.AuxLoaded() return type(_G.aux_frame) == "table" end
 function Window.HideGameAH()
   local ah = AuctionHouseFrame
   if hidden or not ah or Window.AuxLoaded() or not S().hideGameAH then return false end
-  hidden = { scale = ah:GetScale() or 1, alpha = ah:GetAlpha() or 1 }
-  ah:SetScale(0.001)
-  ah:SetAlpha(0)
-  if ah.EnableMouse then ah:EnableMouse(false) end
+  hidden = ns.Widgets.Conceal(ah)
   return true
 end
 
 function Window.ShowGameAH()
   local ah = AuctionHouseFrame
   if not (hidden and ah) then return false end
-  ah:SetScale(hidden.scale)
-  ah:SetAlpha(hidden.alpha)
-  if ah.EnableMouse then ah:EnableMouse(true) end
+  ns.Widgets.Reveal(ah, hidden)
   hidden = nil
   return true
 end
@@ -62,24 +56,13 @@ local function position()
 end
 
 local function build()
-  f = CreateFrame("Frame", "MerchantsHandFrame", UIParent, "BackdropTemplate")
-  f:SetSize(Window.WIDTH, Window.HEIGHT)
-  f:SetFrameStrata("HIGH")
-  f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-  f:SetBackdropColor(0.06, 0.06, 0.08, 1)
-  f:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-  f:SetMovable(true); f:EnableMouse(true); f:SetClampedToScreen(true)
-  f:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local point, _, rel, x, y = self:GetPoint()
-    S().window = { point = point, rel = rel, x = x, y = y }
-  end)
-  f:Hide()
-  table.insert(UISpecialFrames, "MerchantsHandFrame")
+  local W = ns.Widgets
+  -- (the tabs above the window stay on screen too: clampInsets)
+  f = W.Window("MerchantsHandFrame", { width = Window.WIDTH, height = Window.HEIGHT, point = false,
+    clampInsets = { 0, 0, 26, 0 }, onDragStop = function(self)
+      local point, _, rel, x, y = self:GetPoint()
+      S().window = { point = point, rel = rel, x = x, y = y }
+    end })
   -- Closing Hand while it hides the game's window closes the auction house, as that window would.
   f:SetScript("OnHide", function()
     ns.HandWidgets.CloseMenu()
@@ -90,16 +73,15 @@ local function build()
       if ns.Search.IsOpen() and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse() end
     end
   end)
-  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  local icon = f:CreateTexture(nil, "ARTWORK")
-  -- Eye's own round emblem (the same file as Eye's header and minimap button): Hand is part of Eye
-  -- now, and Hand's old hand-and-gem art read as an eye with its centre pushed down and right.
-  icon:SetSize(28, 28); icon:SetPoint("TOPLEFT", 7, -5)
-  icon:SetTexture("Interface\\AddOns\\MerchantsEye\\Media\\IconRound")
-  title:SetPoint("TOPLEFT", 40, -12); title:SetText("Merchant's Hand")
-  -- The price sources' credit lines, under the title (AHledger asks for one wherever its prices show).
-  f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  f.credit:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+  -- The title bar, as Eye's windows have it (Core/UI/Widgets.lua W.Header): Eye's round emblem
+  -- (Hand's old hand-and-gem art read as an eye with its centre pushed down and right), the name,
+  -- and under it the price sources' credit lines (AHledger asks for one wherever its prices show).
+  local h = W.Header(f, Window.TOP - 8, { title = "Merchant's Hand", titleFont = "GameFontNormalLarge",
+    emblem = 32, emblemX = 26, glow = true, textX = 50, textY = 10,
+    onSettings = function() ns.HandSettings.Open() end })
+  local title = h.title
+  f.credit = h.subtitle
+  f.settings = h.settings
   -- "Scanning the AH... 12s" while a price addon's full scan runs (see Scan).
   f.scan = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.scan:SetPoint("LEFT", title, "RIGHT", 16, 0)
@@ -108,15 +90,18 @@ local function build()
     f.scanTick = f.scanTick + (elapsed or 0)
     if f.scanTick >= 0.5 then f.scanTick = 0; Window.DrawScan() end
   end)
-  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", -2, -2)
-  f.gameAH = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.gameAH:SetSize(104, 22); f.gameAH:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  f.gameAH:SetScript("OnClick", function() Window.SwitchToGameAH() end)
-  f.settings = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.settings:SetSize(74, 22); f.settings:SetPoint("RIGHT", f.gameAH, "LEFT", -4, 0)
-  f.settings:SetText("Settings")
-  f.settings:SetScript("OnClick", function() ns.HandSettings.Open() end)
+  f.gameAH = W.Button(f, "Blizzard's AH", 104, function() Window.SwitchToGameAH() end)
+  f.gameAH:SetPoint("RIGHT", h.right, "LEFT", -8, 0)
+  -- A full scan by hand (Core/Integrations/AutoScan.lua: the server's 15-minute rule applies).
+  f.scanBtn = W.Button(f, "Scan", 56, function()
+    local ok, why = ns.AutoScan.Now("button")
+    if not ok then ns.HandPrint("No scan: " .. why) end
+    Window.DrawScan()
+  end)
+  f.scanBtn:SetPoint("RIGHT", f.gameAH, "LEFT", -6, 0)
+  ns.Widgets.Tip(f.scanBtn, "Scan the auction house", "Asks the server for every listing, for today's prices. The server allows one full scan every 15 minutes.")
+  f.scan:SetPoint("RIGHT", f.scanBtn, "LEFT", -10, 0)
+  f.scan:SetJustifyH("RIGHT")
   -- Tabs along the top edge of the window, as the game's own windows have.
   f.tabs = {}
   local x = 14
@@ -182,7 +167,7 @@ function Window.SwitchToGameAH()
   ensureBackTab()
   -- a price waiting for Confirm in the Search tab can't be confirmed from the game's window, and
   -- would keep the shopping list's Buy buttons greyed, so it is given up here
-  if ns.Buy then ns.Buy.Cancel("search"); ns.Buy.Cancel("vendor") end
+  if ns.Buy then ns.Buy.Cancel("search") end
   Window.ShowGameAH()
   swapping = true
   if f then f:Hide() end
@@ -204,9 +189,10 @@ function Window.ResetPosition()
   if f then position() end
 end
 
--- The scan line in the title bar.
--- A scan asked for less than 15 minutes after the last one is refused by the server, so it says
--- that and how old the prices are instead of "Scanning".
+-- The scan line in the title bar: scanning while the server works on it, reading once it has
+-- arrived, then the new scan's age. A scan asked for less than 15 minutes after the last one is
+-- refused by the server, so it says that and how old the prices are instead of "Scanning"; any
+-- other scan is called refused only when the server really did (see Hand/Integrations/Scan.lua).
 function Window.DrawScan()
   if not f then return end
   local S = ns.Scan
@@ -218,10 +204,16 @@ function Window.DrawScan()
     text = "|cffff9933Scan asked too soon: the server allows one every 15 min|r  |cff888888prices are from the scan " .. age .. "|r"
   elseif s then
     text = "|cffffd100Scanning the auction house... " .. s .. "s|r  |cff888888searches wait for it|r"
+  elseif S.Reading() then
+    text = "|cffffd100Scan arrived: reading the prices...|r"
   elseif S.Refused() then
     text = "|cffff9933The server refused the scan (one every 15 min)|r" .. (age and ("  |cff888888prices are from the scan " .. age .. "|r") or "")
+  elseif age then
+    text = "|cff888888Last scan " .. age .. "|r"
   end
   f.scan:SetText(text)
+  local wait = ns.AutoScan.Wait(time())
+  f.scanBtn:SetEnabled(not s and wait <= 0 and C_AuctionHouse ~= nil and C_AuctionHouse.ReplicateItems ~= nil)
 end
 ns.Scan.onUpdate = function() Window.DrawScan() end
 

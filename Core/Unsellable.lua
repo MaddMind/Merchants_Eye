@@ -3,12 +3,11 @@
 -- hasNoValue, the tooltip's Sell Price line) knows that the server will refuse the sale: the only
 -- sign is the "The merchant doesn't want that item." error after you try. So:
 --  * KNOWN: items confirmed in game on WoW Forever (add a line here for each one found).
---  * Your own flags (MerchantsEyeDB.unsellable): /meye nosell <item>, the Below Vendor tab's
---    "Vendors won't buy this" button, and automatically when a merchant refuses one of your items.
+--  * Your own flags (MerchantsEyeDB.unsellable): /meye nosell <item>, and automatically when a
+--    merchant refuses one of your items.
 --    false there means you said a KNOWN item does sell after all.
 -- Every vendor price Eye and Hand read goes through U.SellPrice, so flagged items count as worth
--- nothing to a vendor everywhere (Below Vendor, bag appraisal, inventory value, tooltips,
--- posting floors) without another pass over the market.
+-- nothing to a vendor everywhere (bag appraisal, inventory value, tooltips, posting floors) without another pass over the market.
 local _, ns = ...
 local U = {}
 ns.Unsellable = U
@@ -84,13 +83,7 @@ function U.SellPrice(id)
 end
 
 -- An item ID from what was typed: a link, a number or a name seen before.
-function U.Parse(text)
-  if type(text) ~= "string" then return nil end
-  local id = tonumber(text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$"))
-  if id then return id end
-  local name = text:match("%[(.-)%]") or text:match("^%s*(.-)%s*$")
-  return ns.Items and ns.Items.IdByName(name) or nil
-end
+function U.Parse(text) return ns.Items.Parse(text) end
 
 -- /meye nosell [item]: flags or clears an item; with no item, lists the flagged ones.
 function U.Command(arg)
@@ -112,7 +105,7 @@ end
 
 -- Seeing a refusal ----------------------------------------------------------------------------
 
-local pending -- { id, at }: the item last offered to an open merchant
+local offered = {} -- { {id, at} }: items offered to an open merchant in the last few seconds
 
 local function clock() return (GetTime and GetTime()) or (time and time()) or 0 end
 local function merchantOpen() return MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown() end
@@ -121,20 +114,44 @@ local function merchantOpen() return MerchantFrame and MerchantFrame.IsShown and
 function U.Offered(bag, slot)
   if not merchantOpen() then return end
   local info = C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
-  if info and info.itemID then pending = { id = info.itemID, at = clock() } end
+  if not (info and info.itemID) then return end
+  local now = clock()
+  for i = #offered, 1, -1 do if now - offered[i].at > U.REFUSED_WINDOW then table.remove(offered, i) end end
+  offered[#offered + 1] = { id = info.itemID, at = now, bag = bag, slot = slot }
 end
 
 local function refusedText()
   return type(ERR_VENDOR_DOESNT_BUY) == "string" and ERR_VENDOR_DOESNT_BUY or "The merchant doesn't want that item."
 end
 
+local function stillThere(o)
+  local get = C_Container and C_Container.GetContainerItemInfo
+  if not get then return true end
+  local ok, info = pcall(get, o.bag, o.slot)
+  return not ok or (info and info.itemID == o.id) or false
+end
+
 -- UI_ERROR_MESSAGE: a merchant refusing the item just offered flags it.
 function U.Error(_, a, b)
   local msg = type(b) == "string" and b or a
-  if msg ~= refusedText() or not pending then return end
-  local p = pending
-  pending = nil
-  if clock() - p.at > U.REFUSED_WINDOW then return end
+  if msg ~= refusedText() or #offered == 0 then return end
+  local now, p, many = clock(), nil, false
+  for _, o in ipairs(offered) do
+    -- An item already flagged is refused as expected, and one gone from its slot was sold, so
+    -- neither can be the one this is about.
+    if now - o.at <= U.REFUSED_WINDOW and not U.Is(o.id) and stillThere(o) then
+      if p and p.id ~= o.id then many = true end
+      p = o
+    end
+  end
+  offered = {}
+  if not p then return end
+  -- Several items offered at once (a junk seller selling a bagful): the refusal could be any of
+  -- them, so nothing is flagged rather than the wrong one.
+  if many then
+    if ns.Print then ns.Print("a merchant refused one of the items just sold; /meye nosell <item> flags it if you know which") end
+    return
+  end
   if ns.LedgerRecorder and ns.LedgerRecorder.UndoVendorSell then pcall(ns.LedgerRecorder.UndoVendorSell, p.id) end
   if U.Set(p.id, true, "auto") and ns.Print then
     ns.Print(ns.Items.Label(p.id) .. ": the merchant refused it, so it is left out of vendor prices from now on"

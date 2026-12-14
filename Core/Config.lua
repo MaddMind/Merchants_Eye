@@ -4,7 +4,7 @@ local _, ns = ...
 local Config = {}
 ns.Config = Config
 
-Config.SCHEMA = 3
+Config.SCHEMA = 5
 
 -- Account-wide defaults, grouped by settings section so each can be reset on its own (Config.Reset).
 Config.DEFAULTS = {
@@ -24,12 +24,19 @@ Config.DEFAULTS = {
     listMode = "percent",  -- money, percent, margin, both, pace, dot, hidden
     showPace = false,      -- extra sales-pace column beside any mode
     compactList = true,    -- short numbers and narrow columns, so recipe names keep their room
+    canMakeFrom = "alts",  -- "can make" counts materials in: bags, bank (bags + bank), alts (+ other characters)
   },
   -- Skill-up planner (Eye/Professions/Planner.lua): objective "cost" | "fast" | "balanced" | "net",
   -- limit = most gold to spend up front in copper (0 = none), overtime = Working Overtime rank 0-5.
-  planner = { objective = "cost", limit = 0, overtime = 0 },
+  -- panel: a Skill-up plan tab on the recipe panel beside the game's profession window.
+  -- hideGameWindow: a profession opened from Eye's Professions tab keeps the game's window out of
+  -- sight (it stays open, so Craft works).
+  -- craftWindow: "eye" = opening a profession any way shows Eye's Professions page instead of the
+  -- game's window (which stays open, hidden); "game" = the game's own. No default: asked once, the
+  -- first time a profession window opens (Eye/Professions/Craft.lua).
+  planner = { objective = "cost", limit = 0, overtime = 0, panel = true, hideGameWindow = true },
   shopping = { missingOnly = true, excludeVendor = false, includeBank = true, openWithAH = true },
-  appearance = { opacity = 1, panelWidth = 300, panelCollapsed = false, panelOffset = 0 },
+  appearance = { theme = "lantern", opacity = 1, panelWidth = 340, panelCollapsed = false, panelOffset = 0 },
   tooltip = {
     enabled = true,
     detailKey = "shift",   -- shift, alt, ctrl, always or never
@@ -47,11 +54,18 @@ Config.DEFAULTS = {
     minProfit = 100,       -- copper per unit; 1s. Raise it as the small flips get crowded
     minPerDay = 1,         -- sales a day the market must show; 0 also marks unknown pace
   },
+  -- who: "auto" (Bags and tooltips leave disenchanting out when none of your characters on this
+  -- realm and faction has Enchanting) or "always" (shown anyway, e.g. for an enchanter alt Eye
+  -- hasn't seen). /meye disenchant auto|always.
+  disenchant = { who = "auto" },
   appraisal = { minGain = 100, allowUnknownPace = false, keepListItems = true, merchantButton = true, disenchant = true },
   restock = { enabled = true },
-  ledger = { record = true, tooltip = true, period = "7" }, -- period: all, 90, 30, 7, 1 (days)
+  -- Full auction house scans (Core/Integrations/AutoScan.lua). mode: nil until the player is asked
+  -- (first AH visit), "eye" (Eye scans when no other addon has), "others" (another addon scans).
+  scan = { hours = 2 },
+  ledger = { record = true, tooltip = true, period = "7", scope = "all" }, -- period: all, 90, 30, 7, 1 (days); scope: all, char
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30,
-    oneForAllPrices = true, -- stand in for TSM's price API while TSM is off (Core/Integrations/TSMStandIn.lua)
+    oneForAllPrices = true, -- answer TSM price requests while TSM is off (key name kept from 0.4 for saved settings) (Core/Integrations/TSMStandIn.lua)
   },
 }
 
@@ -89,6 +103,20 @@ Config.MIGRATIONS = {
     if type(t) == "table" and type(t.categories) == "table" then t.categories.crate = true end
     return db
   end,
+  -- 4: Hand's Below Vendor tab is gone; full scans no longer keep the listings under vendor price.
+  [3] = function(db)
+    if type(db.scan) == "table" then db.scan.under = nil end
+    for _, set in pairs(type(db.byMarket) == "table" and db.byMarket or {}) do
+      if type(set) == "table" and type(set.scan) == "table" then set.scan.under = nil end
+    end
+    return db
+  end,
+  -- 5: the restyled recipe panel is wider so material names fit beside the count columns.
+  [4] = function(db)
+    local a = type(db.settings) == "table" and db.settings.appearance
+    if type(a) == "table" and a.panelWidth == 300 then a.panelWidth = 340 end
+    return db
+  end,
 }
 
 -- Prepares the SavedVariables table. Returns the db (a new table when db is nil or corrupt).
@@ -122,6 +150,8 @@ function Config.Load(db)
   db.suffixNames = type(db.suffixNames) == "table" and db.suffixNames or {} -- suffix ID -> "of the Eagle" (Versions.lua)
   db.watchlist = type(db.watchlist) == "table" and db.watchlist or {}
   db.watchHist = type(db.watchHist) == "table" and db.watchHist or {}
+  db.watchAlerts = type(db.watchAlerts) == "table" and db.watchAlerts or {}   -- item ID -> true: price alert on (off by default)
+  db.watchAlerted = type(db.watchAlerted) == "table" and db.watchAlerted or {} -- item ID -> { t, lo } of its last alert
   -- Short scan history of the items you care about, and your Hand posts (Core/Services/Demand.lua).
   db.demand = type(db.demand) == "table" and db.demand or {}
   db.demand.pts = type(db.demand.pts) == "table" and db.demand.pts or {}

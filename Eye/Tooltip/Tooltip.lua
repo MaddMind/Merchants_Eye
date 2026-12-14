@@ -351,7 +351,7 @@ local function flipLines(itemID, now)
   local r = ns.VendorMarkers.Flip(itemID, ns.Vendor.Current(itemID), now)
   local money = coins
   local out = {}
-  for _, l in ipairs(ns.VendorDeals.Lines(r, money, ns.db.settings.profit.feeBps / 100)) do
+  for _, l in ipairs(ns.VendorDeals.Lines(r, money, ns.Profit.FeeBps() / 100)) do
     local c = ns.RowFormat.COLORS[l.tone] or ns.RowFormat.COLORS.neutral
     if l.right then
       out[#out + 1] = { left = l.left, right = l.right, r = 1, g = 0.82, b = 0, rr = c[1], rg = c[2], rb = c[3] }
@@ -368,15 +368,16 @@ end
 
 -- Disenchant lines. Plain view: one "Disenchant:" money line when it is the best use (or always,
 -- by setting). Detail view: the expected value and each material with its chance.
-local function deSetting() local t = S(); return t and t.disenchant or "best" end
+local function deSetting()
+  if not ns.Disenchant.Able() then return "off" end -- none of your characters here has Enchanting
+  local t = S(); return t and t.disenchant or "best"
+end
 function Tip.DisenchantInline(itemID, q, now)
   local mode = deSetting()
   if mode == "off" then return nil end
   local de = ns.Disenchant.ForItem(itemID, now)
   if not de then return nil end
-  local feeBps = ns.db.settings.profit.feeBps
-  local sale = q and ns.VendorDeals.SalePrice(q)
-  local ah = sale and (sale - math.floor(sale * feeBps / 10000)) or nil
+  local ah = q and ns.VendorDeals.NetSale(q, ns.Profit.FeeBps()) or nil
   local vendor = ns.Unsellable.SellPrice(itemID)
   local best, gain, close = ns.Disenchant.BestUse(de, ah, vendor)
   if mode == "best" and best ~= "disenchant" then return nil end
@@ -569,7 +570,7 @@ function Tip.Add(tooltip, itemID, data, inlineDone)
   local owned = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(itemID, true) or nil
   local credits = ns.Sources.Credits(ns.db.settings.sources)
   local lines = ns.TooltipLines.Build(q, {
-    level = lvl, lines = s.lines, now = now, owned = owned, vendorSell = sell, noVendor = ns.Unsellable.Is(itemID) or nil, layout = s.layout,
+    level = lvl, lines = s.lines, now = now, owned = owned, feeBps = ns.Profit.FeeBps(), vendorSell = sell, noVendor = ns.Unsellable.Is(itemID) or nil, layout = s.layout,
     vendorBuy = ns.Vendor and ns.Vendor.Price(itemID) or nil,
     trades = ledgerOn() and ns.Ledger.ForItem(ns.db.ledger, itemID, ns.Items and ns.Items.Name(itemID),
       { craftCost = ns.LedgerCraftCost.ForGame(ns.db.ledger, now) }) or nil,

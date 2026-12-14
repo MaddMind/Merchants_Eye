@@ -1,6 +1,6 @@
 -- Runs Merchant's Hand's pure modules outside WoW: lua5.1 Hand/Tests/run.lua  (from the addon root)
 local ns = {}
-for _, f in ipairs({ "Core/Currency.lua", "Hand/Services/Pricing.lua", "Hand/Services/Query.lua", "Hand/Services/Results.lua", "Hand/Services/Undercut.lua", "Hand/Services/BelowVendor.lua" }) do assert(loadfile(f))("MerchantsEye", ns) end
+for _, f in ipairs({ "Core/Currency.lua", "Core/Services/Profit.lua", "Hand/Services/Pricing.lua", "Hand/Services/Query.lua", "Hand/Services/Results.lua", "Hand/Services/Undercut.lua" }) do assert(loadfile(f))("MerchantsEye", ns) end
 
 local passed, failed = 0, 0
 local function eq(a, b, msg)
@@ -25,13 +25,22 @@ eq(P.Floor(950, 2000, 500), 2106, "higher of cost and vendor")
 
 local tiers = { { unitPrice = 500, quantity = 3 }, { unitPrice = 520, quantity = 40 } }
 
--- Undercut by 1c, a day's sales
+-- Match the lowest by default (the newest sells first at the same price), a day's sales
 local s = P.Suggest({ tiers = tiers, have = 20, perDay = 5.4, cutBps = 500 })
-eq(s.price, 499, "undercut lowest by 1c"); eq(s.basis, "undercut", "basis undercut")
+eq(s.price, 500, "matches the lowest by default"); eq(s.basis, "match", "basis match")
 eq(s.qty, 5, "about a day's sales"); eq(s.lowestQty, 3, "lowest quantity"); eq(s.cheaper, 0, "nothing cheaper")
+eq(s.same, 3, "the lowest seller's 3 are at your price, not ahead")
+s = P.Suggest({ tiers = tiers, have = 20, perDay = 5.4, cutBps = 500, mode = "undercut" })
+eq(s.price, 499, "undercut lowest by 1c"); eq(s.basis, "undercut", "basis undercut"); eq(s.same, 0, "nobody at 1c under")
+
+-- Your place in line: only cheaper stock is ahead; at your price is competition; dearer ignored
+local q = P.Queue({ { unitPrice = 90, quantity = 5 }, { price = 95, quantity = 3 }, { unitPrice = 100, quantity = 6 }, { unitPrice = 120, quantity = 9 } }, 100)
+eq(q.cheaper, 8, "queue: only cheaper is ahead"); eq(q.same, 6, "queue: six at your price"); eq(q.cost, 90 * 5 + 95 * 3, "queue: cost of the cheaper")
+eq(q.cheapest, 90, "queue: cheapest"); eq(P.Queue({}, nil), nil, "queue: no price")
+eq(P.Queue({ { unitPrice = 100 } }, 100).same, 1, "queue: quantity defaults to one")
 
 -- Custom undercut
-eq(P.Suggest({ tiers = tiers, have = 1, undercut = 100 }).price, 400, "undercut 1s")
+eq(P.Suggest({ tiers = tiers, have = 1, undercut = 100, mode = "undercut" }).price, 400, "undercut 1s")
 
 -- Already listed a day's worth
 s = P.Suggest({ tiers = tiers, have = 20, perDay = 5, ownQty = 5 })
@@ -66,8 +75,8 @@ eq(with({ mode = "market" }).price, 600, "market")
 eq(with({ mode = "pct", pct = 90 }).price, 540, "90% of market")
 local mg = with({ mode = "margin", margin = 25 }); eq(mg.basis, "margin", "margin basis")
 eq(P.Net(mg.price, 1, 500) >= 500 and P.Net(mg.price - 1, 1, 500) < 500, true, "cost + 25% after the cut: " .. mg.price)
-eq(with({ mode = "margin", cost = false }).basis, "undercut", "no cost: margin falls back to undercut")
-eq(with({ mode = "market", market = false }).price, 499, "no market: falls back to undercut")
+eq(with({ mode = "margin", cost = false }).basis, "match", "no cost: margin falls back to matching the lowest")
+eq(with({ mode = "market", market = false }).price, 500, "no market: falls back to the lowest price")
 eq(with({ mode = "pct", pct = 50 }).basis, "floor", "half of market is under the cost floor")
 eq(with({ mode = "match", tiers = {} }).price, 600, "nobody listing: match falls back to market")
 
@@ -219,6 +228,19 @@ local w = R.Walk({ { unitPrice = 10, quantity = 3 }, { unitPrice = 12, quantity 
 eq(w.total, 54, "walk total"); eq(w.top, 12, "walk top price"); eq(w.enough, true, "enough")
 eq(R.Walk({ { unitPrice = 10, quantity = 3 } }, 5).got, 3, "walk short")
 
+-- Duration hint: only when the chosen duration likely runs out before these sell
+eq(P.DurationHint(24, 0, 5, 8), nil, "sells in 5 h: nothing said for 8h")
+local dh = P.DurationHint(3, 0, 1, 2)
+eq(dh and dh.better, 8, "1 at 3/day takes 8 h: 2h too short, 8h fits")
+eq(dh.text, "Sells in about 8 h at 3.0/day: 2h likely comes back mostly unsold, 8h suits it", "duration hint text")
+eq(P.DurationHint(6, 0, 3, 8), nil, "a day's sales at 8h: most sells in time, nothing said")
+local far = P.DurationHint(1, 10, 2, 24)
+eq(far.better, nil, "nothing fits 12 days"); eq(far.text:find("of cheaper stock ahead", 1, true) ~= nil, true, "cheaper stock ahead first")
+eq(P.DurationHint(2, 1, 3, 24), nil, "two days of stock at 24h: half sells, nothing said")
+local some = P.DurationHint(2, 1, 5, 24)
+eq(some.text:find("most likely back unsold", 1, true) ~= nil, true, "starts selling in time, but most comes back")
+eq(P.DurationHint(nil, 0, 5, 2), nil, "pace unknown: nothing said"); eq(P.DurationHint(0, 0, 5, 2), nil, "no sales: nothing said (the pace line says it)")
+
 -- Undercut
 local U = ns.Undercut
 eq(U.Status(100, 90).state, "undercut", "cheaper other seller"); eq(U.Status(100, 90).by, 10, "by how much")
@@ -228,6 +250,10 @@ eq(U.Status(nil, 90).state, "unknown", "bid only")
 eq(U.Status(100, 98, 5).state, "slight", "under the amount threshold"); eq(U.Status(100, 98, 5).by, 2, "slight by")
 eq(U.Status(100, 95, 5).state, "undercut", "at the amount threshold")
 eq(U.Status(100, 97, 0, 5).state, "slight", "under the percent threshold"); eq(U.Status(100, 95, 0, 5).state, "undercut", "at the percent threshold")
+-- undercut under your floor: a repost can't beat them, so it isn't "undercut" (no cancel to repost)
+eq(U.Status(100, 70, 0, 0, 80).state, "floor", "under your floor"); eq(U.Status(100, 70, 0, 0, 80).floor, 80, "floor kept")
+eq(U.Status(100, 85, 0, 0, 80).state, "undercut", "above your floor: still undercut")
+eq(U.Status(100, 120, 0, 0, 150).state, "lowest", "floor doesn't matter when you are lowest")
 local urows = { { name = "A", buyout = 500, status = { state = "undercut", by = 2 } }, { name = "B", buyout = 300, status = { state = "lowest" } },
   { name = "C", sold = true, buyout = 100 } }
 local sum = U.Summary(urows)
@@ -245,6 +271,16 @@ local bl = U.Below({ { price = 90, quantity = 5 }, { price = 95, quantity = 3 },
 eq(bl.units, 8, "only cheaper than you counts (ties don't)"); eq(bl.cost, 90 * 5 + 95 * 3, "cost to buy them all")
 eq(bl.cheapest, 90, "cheapest under you")
 eq(U.Below({ { price = 110, quantity = 2 } }, 100).units, 0, "nothing under you")
+eq(bl.same, 9, "the nine at your price are counted apart, not under you")
+eq(U.Newer(9, 6), 3, "three posted after yours at your price"); eq(U.Newer(4, 6), 0, "never below none")
+eq(U.Newer(9, nil), nil, "newer unknown without the count at posting")
+eq(U.DaysText({ units = 0, newer = 4, perDay = 2, days = 2 }), "~2 days at 2.0/day", "newer ones count toward what sells first")
+eq(U.DaysText({ units = 0, newer = 0 }), nil, "nothing ahead: no text")
+local to = U.TieOrder({ { auctionID = 9, unit = 100 }, { auctionID = 7, unit = 100 }, { auctionID = 3, unit = 100 },
+  { auctionID = 4, unit = 120 }, { auctionID = 8, unit = 120 }, { auctionID = 5, unit = 130 },
+  { auctionID = 6, unit = 140 }, { auctionID = 2, unit = 140 }, { auctionID = 10, unit = 140 } })
+eq(to.newest, 1, "tie order: falling IDs at a price = newest first"); eq(to.oldest, 1, "tie order: rising = oldest first")
+eq(to.mixed, 1, "tie order: both = mixed"); eq(U.TieOrder(nil).newest, 0, "tie order: nothing seen")
 eq(U.Below(nil, 100), nil, "not checked"); eq(U.Below({}, nil), nil, "bid only")
 eq(U.Below({ { price = 50 } }, 100).units, 1, "quantity defaults to one")
 eq(U.BelowText(bl), "8 under you", "below text"); eq(U.BelowText({ units = 8, partial = true }), "8+ under you", "partial list")
@@ -299,30 +335,6 @@ eq(Q.TREE, Q.STATIC_TREE, "built-in tree restored")
 
 eq(Q.Words({ path = "Weapons > One-Handed > Wands", qualities = {}, stats = { { "damage", "spells" } } }), "Wands, with Spell Damage", "plural category reads plainly")
 eq(Q.Words(Q.Parse("/in weapons")[1]), "Weapons", "top category alone")
--- Below vendor
-do
-  local BV = ns.BelowVendor
-  local rows = BV.Rows({ at = 1, items = {
-    { id = 1, units = 10, cost = 800, vendor = 100, lowest = 70, listed = 30 },
-    { id = 2, units = 1, cost = 5000, vendor = 9000, lowest = 5000, listed = 1 },
-    { id = 3, units = 4, cost = 400, vendor = 100 }, -- nothing to gain
-  } })
-  eq(#rows, 2, "rows with no profit are left out")
-  eq(rows[1].profit, 200, "profit = vendor x units - cost"); eq(rows[1].value, 1000, "what a vendor pays")
-  eq(rows[1].pct, 0.25, "gain per copper spent")
-  BV.Sort(rows, "profit", true)
-  eq(rows[1].id, 2, "most profit first"); BV.Sort(rows, "pct", false); eq(rows[1].id, 1, "least gain first")
-  local sum = BV.Summary(rows)
-  eq(sum.items, 2, "summary items"); eq(sum.units, 11, "summary units"); eq(sum.cost, 5800, "summary cost"); eq(sum.profit, 4200, "summary profit")
-  local live = BV.Live({ { unitPrice = 60, quantity = 3 }, { unitPrice = 99, quantity = 2 }, { unitPrice = 100, quantity = 50 } }, 100)
-  eq(live.units, 5, "live: units under vendor"); eq(live.cost, 378, "live: their cost"); eq(live.profit, 122, "live: profit")
-  eq(live.cheapest, 60, "live: cheapest")
-  live = BV.Live({ { unitPrice = 150, quantity = 3 } }, 100)
-  eq(live.units, 0, "live: none under vendor"); eq(live.profit, 0, "live: no profit"); eq(live.cheapest, 150, "live: cheapest still shown")
-  eq(BV.Live({}, 100).cheapest, nil, "live: nothing listed")
-  eq(BV.Rows(nil)[1], nil, "no scan: no rows")
-end
-
 -- Eye's demand check: a caution halves the day's sales; none changes nothing
 do
   local base = { tiers = { { unitPrice = 500, quantity = 3 } }, have = 20, perDay = 6, cutBps = 500 }
@@ -331,7 +343,7 @@ do
   local asked
   base.demandFor = function(price) asked = price; return { caution = true, level = "unsettled", lines = {} } end
   local cs = P.Suggest(base)
-  eq(asked, 499, "demand: asked about the suggested price"); eq(cs.qty, 3, "demand: half a day's sales")
+  eq(asked, 500, "demand: asked about the suggested price"); eq(cs.qty, 3, "demand: half a day's sales")
   eq(cs.notes[1], "Half a day's sales: the pace may not hold at this price", "demand: says why")
   base.demandFor = function() return { caution = false, level = "held", lines = {} } end
   eq(P.Suggest(base).qty, 6, "demand: held keeps a day's sales")

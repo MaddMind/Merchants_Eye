@@ -71,7 +71,7 @@ step = function()
     message = message or "Nothing left to buy"
   else
     local need = lastNeeds[id]
-    if not ns.LiveAH.Fresh(id, need, FRESH) then ns.LiveAH.Check({ { id = id, qty = need } }) end
+    if not ns.LiveAH.Fresh(id, need, FRESH) then ns.LiveAH.Check({ { id = id, qty = need } }, true) end
   end
   LW.Refresh()
 end
@@ -174,16 +174,9 @@ end
 local popup
 local function buildPopup()
   if popup then return end
-  popup = W.Panel("MerchantsEyeBuyPopup", UIParent)
-  popup:SetSize(380, 212)
-  popup:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
-  popup:SetFrameStrata("FULLSCREEN_DIALOG")
-  popup:SetClampedToScreen(true)
-  popup:SetMovable(true); popup:EnableMouse(true); popup:RegisterForDrag("LeftButton")
-  popup:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  popup:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-  popup:SetBackdropBorderColor(0.83, 0.63, 0.09, 1)
-  popup:Hide()
+  popup = W.Window("MerchantsEyeBuyPopup", { width = 380, height = 212, dialog = true,
+    point = { "CENTER", UIParent, "CENTER", 0, 140 }, escape = false })
+  popup:SetBackdropBorderColor(W.C("frame"))
   popup.title = W.Text(popup, "GameFontNormal", "CENTER")
   popup.title:SetPoint("TOP", popup, "TOP", 0, -W.PAD)
   popup.title:SetText("Merchant's Eye: buy from the auction house")
@@ -316,7 +309,7 @@ local function headRow(i)
   h.buy:SetHeight(20)
   h.buy:SetPoint("RIGHT", h, "RIGHT", -(COLS.x + W.GAP), 0)
   h.buy:SetScript("OnClick", function() LW.BuyItems(h.ids or {}) end)
-  h.crafts = CreateFrame("EditBox", nil, h, "InputBoxTemplate")
+  h.crafts = W.Edit(h)
   h.crafts:SetSize(40, 18); h.crafts:SetAutoFocus(false); h.crafts:SetNumeric(true); h.crafts:SetJustifyH("CENTER")
   h.crafts:SetPoint("RIGHT", h.buy, "LEFT", -8, 0)
   h.crafts:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -339,7 +332,7 @@ local function headRow(i)
   h.label = W.Text(h, "GameFontHighlightSmall", "RIGHT"); h.label:SetText("Crafts")
   h.label:SetPoint("RIGHT", h.crafts, "LEFT", -6, 0)
   -- A recipe is a band across the list, with the item it makes, like Hand's grouped lists.
-  h.band = h:CreateTexture(nil, "BACKGROUND"); h.band:SetAllPoints(); h.band:SetColorTexture(1, 0.82, 0, 0.07)
+  h.band = h:CreateTexture(nil, "BACKGROUND"); h.band:SetAllPoints(); h.band:SetColorTexture(W.C("band"))
   h.icon = h:CreateTexture(nil, "ARTWORK"); h.icon:SetSize(ICON + 2, ICON + 2); h.icon:SetPoint("LEFT", h, "LEFT", 2, 0)
   h.name = W.Text(h, "GameFontNormal", "LEFT")
   h.name:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
@@ -369,7 +362,7 @@ local function matRow(i)
   r.cost:SetPoint("RIGHT", r.buy, "LEFT", -W.GAP, 0)
   r.qtyText = W.Text(r, nil, "RIGHT"); r.qtyText:SetWidth(COLS.qty)
   r.qtyText:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP, 0)
-  r.qty = CreateFrame("EditBox", nil, r, "InputBoxTemplate")
+  r.qty = W.Edit(r)
   r.qty:SetSize(COLS.qty - 6, 16); r.qty:SetAutoFocus(false); r.qty:SetNumeric(true); r.qty:SetJustifyH("RIGHT")
   r.qty:SetPoint("RIGHT", r.cost, "LEFT", -W.GAP - 2, 0)
   r.qty:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -395,8 +388,8 @@ local function matRow(i)
   r.toggle:SetPoint("RIGHT", r.qtyText, "LEFT", -W.GAP - 34, 0)
   r.toggle:SetScript("OnEnter", simpleTip)
   r.toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  r.stripe = r:CreateTexture(nil, "BACKGROUND"); r.stripe:SetAllPoints(); r.stripe:SetColorTexture(1, 1, 1, 0.03)
-  r.hover = r:CreateTexture(nil, "HIGHLIGHT"); r.hover:SetAllPoints(); r.hover:SetColorTexture(1, 1, 1, 0.08)
+  r.stripe = r:CreateTexture(nil, "BACKGROUND"); r.stripe:SetAllPoints(); r.stripe:SetColorTexture(W.C("stripe"))
+  r.hover = r:CreateTexture(nil, "HIGHLIGHT"); r.hover:SetAllPoints(); r.hover:SetColorTexture(W.C("rowHover"))
   r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(ICON, ICON); r.icon:SetPoint("LEFT", r, "LEFT", INDENT, 0)
   r.name = W.Text(r, nil, "LEFT")
   r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
@@ -422,17 +415,8 @@ end
 
 local function build()
   if frame then return end
-  frame = W.Panel("MerchantsEyeList", UIParent)
-  frame:SetSize(WIDTH, HEIGHT)
-  frame:SetFrameStrata("DIALOG")
-  frame:SetClampedToScreen(true)
-  frame:SetMovable(true)
-  frame:EnableMouse(true)
-  frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
-  frame:Hide()
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeList") end -- Esc closes it
+  frame = W.Window("MerchantsEyeList", { width = WIDTH, height = HEIGHT, point = false,
+    onDragStop = function() savePoint() end })
   frame:SetScript("OnHide", function() cancelOurs(); queue, qi = nil, 0; LW.HidePopup() end)
 
   frame.close = W.CloseButton(frame)
@@ -485,7 +469,13 @@ local function build()
   frame.total:SetPoint("TOPLEFT", frame.gold, "BOTTOMLEFT", 0, -1)
   frame.total:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
   frame.left = W.ValueRow(sum)
-  frame.left:SetPoint("TOPLEFT", frame.total, "BOTTOMLEFT", 0, -1)
+  frame.left:SetPoint("TOPLEFT", frame.total, "BOTTOMLEFT", 0, -2)
+  -- reads as a sum: your gold, less the list's cost, leaves this (a line above it, as everywhere)
+  frame.left.rule = W.Divider(sum)
+  frame.left.rule:SetPoint("BOTTOMLEFT", frame.left, "TOPLEFT", 0, 1); frame.left.rule:SetPoint("BOTTOMRIGHT", frame.left, "TOPRIGHT", 0, 1)
+  W.Tip(frame.gold, "Your gold", "What this character carries now.")
+  W.Tip(frame.total, "The list's cost", "What buying everything still missing should cost: the cheapest listings when the AH has been searched (white), else today's prices (an estimate). Vendor goods are not in it: their price shows on their row.")
+  W.Tip(frame.left, "Left after buying", "Your gold less the list's auction house cost (vendor goods not included).")
   frame.left:SetPoint("RIGHT", sum, "RIGHT", -12, 0)
   frame.status = W.Text(sum, "GameFontHighlightSmall")
   if frame.status.SetWordWrap then frame.status:SetWordWrap(true) end
@@ -589,6 +579,8 @@ local function hasItems()
   local groups = plan()
   return #groups > 0
 end
+-- True when something is on the list (the main window skips an empty list's tab on opening).
+function LW.HasItems() return hasItems() end
 
 local function refresh()
   if not frame then return end
@@ -662,7 +654,7 @@ local function refresh()
       end
       local notes = {}
       if row.crafting then
-        r.qtyText:SetText(row.make); r.qtyText:SetTextColor(1, 0.82, 0)
+        r.qtyText:SetText(row.make); r.qtyText:SetTextColor(W.C("gold"))
       end
       if not row.loose then notes[#notes + 1] = "Need " .. row.need .. ", have " .. row.owned .. " counted here" end
       if row.crafting then
@@ -674,7 +666,7 @@ local function refresh()
       end
       if (mailMap[row.id] or 0) > 0 then notes[#notes + 1] = mailMap[row.id] .. " bought and waiting in your mailbox" end
       if row.crafting then
-        r.cost:SetText("craft"); r.cost:SetTextColor(1, 0.82, 0)
+        r.cost:SetText("craft"); r.cost:SetTextColor(W.C("gold"))
       elseif row.vendor and row.buy > 0 then
         -- bought at a vendor: its price is shown, outside the auction house total
         local p = ns.Vendor.Price(row.id)
@@ -732,8 +724,8 @@ local function refresh()
   for _ in pairs(vendorLeft) do vendorGoods = vendorGoods + 1 end
   frame.empty:SetShown(#groups == 0)
   frame.head:SetShown(#groups > 0)
-  frame.sub:SetText(#groups == 0 and "Empty"
-    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. " materials to buy"
+  frame.sub:SetText(#groups == 0 and "" -- the box says how to fill it
+    or (recipes .. (recipes == 1 and " recipe, " or " recipes, ") .. #merged .. (#merged == 1 and " material" or " materials") .. " to buy"
       .. (vendorGoods > 0 and ("; " .. vendorGoods .. (vendorGoods == 1 and " vendor good" or " vendor goods") .. " to buy at a vendor") or "")))
   frame.total:Set(liveRows > 0 and "Total (live prices in white)" or "Estimated total", C.Coins(total) .. (unknown > 0 and " +?" or ""))
   frame.total:SetShown(#merged > 0)
@@ -742,10 +734,12 @@ local function refresh()
   local after = gold - total
   if after >= 0 then
     frame.left:Set("Left after buying", C.Coins(after, { compact = 1 }) .. (unknown > 0 and " or less" or ""), 0.25, 0.85, 0.35)
+    frame.left.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   else
     frame.left:Set("Short by", C.Coins(-after, { compact = 1 }), 1, 0.35, 0.3)
+    frame.left.label:SetTextColor(W.GOLD[1], W.GOLD[2], W.GOLD[3])
   end
-  frame.left:SetShown(#merged > 0)
+  frame.left:SetShown(#merged > 0); frame.left.rule:SetShown(#merged > 0)
 
   -- Buy popup
   local st = buyState()

@@ -5,8 +5,15 @@
 Market intelligence and crafting decision support for WoW: Forever. It shows prices where you
 make decisions: recipe lists, the selected recipe, material shopping, tooltips and your bags.
 
-It does not scan the auction house itself. Prices come from addons you already run, through their
-public APIs, in the order you choose:
+It works on its own: no other addon is needed. Prices come from full auction house scans, which Eye
+reads whichever addon runs them. On your first auction house visit Eye asks who should run them:
+**Merchant's Eye** (it scans when no scan is recent, by default when the last is over 2 hours old,
+waits a few seconds after the auction house opens and steps aside if another addon scans then, and
+keeps to the server's one full scan every 15 minutes) or **another addon** (Eye only reads its
+scans). Settings > Auction house scans changes it; `/meye scan` or the Scan button in Merchant's
+Hand's title bar asks for one by hand.
+
+Price addons you already run can add to that, through their public APIs, in the order you choose:
 
 | Source | API used | What it supplies |
 | --- | --- | --- |
@@ -14,15 +21,21 @@ public APIs, in the order you choose:
 | Auctionator | `Auctionator.API.v1` | last scanned lowest price, days since seen |
 | auxForever | `AuxForeverAPI` v1 | latest market value, usual price, days since seen |
 
-If the first source has no price for an item, the next one is asked. A price always comes whole
+If the first source has no price for an item, the next one is asked. A newer scan of Eye's own still
+wins for what is listed now. Without a source that gives a sales pace, Vendor Flips and Bags still
+list items, marked "Sales pace unknown", rather than hide them. A price always comes whole
 from one source, so its age and market are consistent.
 
-**OneForAll without TSM.** OneForAll reads auction prices only from Auctionator or TSM. While
-TradeSkillMaster is not installed or is switched off, Eye defines a small stand-in `TSM_API` whose
-`GetCustomPriceValue("DBMinBuyout" / "DBMarket", "i:<id>")` returns the lowest buyout per unit from
-the last full auction house scan Eye read for your realm and faction (scans up to 3 days old).
-Set OneForAll's "Auction prices from" to TSM or Auto. Nothing is defined while the real TSM can
-load. Off in Settings > Window and other addons (after /reload).
+**Compatibility: when TradeSkillMaster is off or not installed, Eye answers other addons' TSM price
+requests with its own auction house scan prices.** Some addons read auction prices only from
+TradeSkillMaster. While TradeSkillMaster is not installed or is switched off, Eye defines a small stand-in `TSM_API`
+whose `GetCustomPriceValue("DBMinBuyout" / "DBMarket" / "DBRecent", "i:<id>")` returns what buying a
+few costs each from the last full auction house scan Eye read for your realm and faction (scans up
+to 3 days old). Nothing is defined while the real TSM can load, so it never gets in TSM's way.
+In addons that let you pick a price source, pick TSM. Off in Settings >
+Window and other addons, "Answer TSM price requests with Eye's prices" (after /reload).
+The stand-in is Merchant's Eye's own code, not TradeSkillMaster: it says so in `TSM_API._standIn`,
+and problems with it belong in Eye's issues, not TSM's.
 
 ## Status
 
@@ -55,9 +68,11 @@ In game:
   have visited, nearest first (click one for a map pin). A profession's page lists its recipes in
   your skill colour (Skill-up, Known, Not learned, All), with the materials' cost at today's prices,
   the profit a craft makes, and how it is learned: the trainer fee and trainer, or the vendors that
-  sell the pattern and its AH price. Recipes and their skill thresholds come from OneForAll's public
-  API while OneForAll is on (WoW: Forever's own client data, read live, nothing copied); without it,
-  from the recipes your own profession windows have listed. Skills are read at each login; known
+  sell the pattern and its AH price. Recipes and their skill thresholds come with Eye: the
+  embedded LibProfessionDB-1.0 holds WoW: Forever's recipes from the game client's own data (learn
+  levels it took from the original game are shown with a "~"; recipes that need a specialization
+  you don't have are never planned). What your own profession windows list wins for materials and
+  how many a craft makes. If OneForAll happens to be on, its public API fills anything missing. Skills are read at each login; known
   recipes when a profession window opens; trainer fees when a trainer's window opens.
   **Skill-up plan** (button on a profession's page): from your skill to a target (your cap by
   default), the recipe that costs least per skill point at each step at today's prices: a craft's
@@ -67,13 +82,25 @@ In game:
   nearest place you know to learn each recipe, the gold needed up front, and how many crafts reach
   the target 9 times in 10. Tabs on the list pick the objective: **Lowest cost** (sales never
   counted), **Fastest** (fewest crafts), **Balanced** (counts sales only as far as the market takes
-  them in about 3 days of its pace, halved when the price may not hold, less the AH cut and the
-  deposits unsold posts lose, and covering at most 3/4 of a craft's materials, so a low skill-up
-  chance still costs) and **Full resale** (every craft sold at today's price: a best case). "Spend
+  them in about 3 days of half its pace, halved again when the price may not hold, less the AH cut
+  and the deposits unsold posts lose, and covering at most 3/4 of a craft's materials, so a low
+  skill-up chance still costs) and **Most profit** (the same sales counted in full, no 3/4 cap).
+  On every tab, crafts past what the market takes count only at the vendor price. "Spend
   at most" keeps the gold up front under a limit, leaning towards the cheapest way only as far as
   needed, or says where the money runs out. Settings has the Working Overtime Legacy perk rank (+4%
   skill-up chance a rank on yellow and green recipes). "Add all to list" puts every step on the
   shopping list.
+  The same plan sits beside the game's profession window, as the recipe panel's "Skill-up plan"
+  tab: it follows your skill as you craft, with the steps, each step's materials in your bags, and
+  Craft buttons.
+- Crafting from Eye: "Craft" / "Craft N" on a recipe's details and the plan's steps while that
+  profession's window is open; "Open <profession>" while it is closed (out of combat). Opened from
+  the Professions tab, the game's window stays out of sight until you leave the tab (Settings).
+  The first profession window you open asks once whether Eye should be your crafting window; if so,
+  opening a profession any way shows Eye's own crafting window instead of the game's: the game's
+  layout (skill bar, recipe list, the picked recipe, Craft buttons) in Eye's theme, with profit,
+  margin, materials and the skill-up plan ("Game window" brings the game's back; Settings >
+  Skill-up planner > Crafting window changes it).
 - Watchlist (`/meye watch`, or the Watchlist tab): pick items and Eye records their lowest price and
   how many are listed at every auction house scan and every search of them. For each item it shows
   a weekday table (lowest price, listed, sold a day from drops in stock) and, after looks on at least
@@ -154,9 +181,8 @@ In game:
 - Some items show a vendor price that merchants refuse to pay (Blinding Powder shows 1s 25c). The
   game gives no way to tell these apart, so Eye keeps a short list of known ones, flags an item by
   itself when a merchant refuses it, and lets you flag one with `/meye nosell <item>` (again to
-  undo; `/meye nosell` lists them) or Below Vendor's "Vendors won't buy this" button. Flagged items
-  count as worth nothing to a vendor everywhere: Below Vendor, bag appraisal, inventory value,
-  tooltips and Hand's posting floor.
+  undo; `/meye nosell` lists them). Flagged items count as worth nothing to a vendor everywhere:
+  bag appraisal, inventory value, tooltips and Hand's posting floor.
 - `/meye ledger` opens on a Summary of the period you pick at the top right (Today, 7 days,
   30 days, 90 days or All; it starts on 7 days): one sentence ("In the last 7 days, you made
   +12g 40s from 9 sales. Best item: ..."), profit, sales after the cut and what you spent, the
@@ -169,7 +195,7 @@ In game:
   Profit charges only the average cost of what you sold; "~" marks items you never bought
   (farmed or crafted), where it is just the sales after the cut. Item tooltips show "Vendor sells
   for", and "You bought N at X, sold N at Y" with your profit on them.
-- Merchant's Hand, the auction house window (Search & Buy, Sell, My Auctions, Below Vendor), is part of this
+- Merchant's Hand, the auction house window (Search & Buy, Sell, My Auctions), is part of this
   addon since 0.5: `/mhand` as before; see [Hand/README.md](Hand/README.md). The shopping list's
   Buy buttons use Hand's buying, so they are there while Hand: Search & Buy is switched on.
 - Modules: switch off the parts you don't use under Modules in settings, or with
@@ -262,7 +288,14 @@ Merchant's Eye is free software: you can redistribute it and/or modify it under 
 GNU General Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for the full text.
 
+Recipe data: LibProfessionDB-1.0 by Pimptasty (MIT), embedded unchanged in
+`Libs/LibProfessionDB-1.0` with its license; see [Libs/README.md](Libs/README.md).
+
 Credits: prices from AHledger (ahledger.com) are shown with the credit line its API asks for
 (`AHledgerAPI.CREDIT`); AHledger, Auctionator, auxForever, TradeSkillMaster, OneForAll and
 ForeverDB are separate addons read at runtime through their public APIs, and none of their code is
 included. Data from ForeverDB.net (https://foreverdb.net), when its addon is installed.
+
+The minimap button is made by the standard libraries LibDBIcon-1.0, LibDataBroker-1.1,
+CallbackHandler-1.0 and LibStub, embedded unchanged in `Libs/` under their own licenses (see
+[Libs/README.md](Libs/README.md)).

@@ -251,12 +251,31 @@ function Browse.LoadItem(key)
   return true
 end
 
+-- Which way the server orders gear at the same price (Undercut.TieOrder), added up over the
+-- item searches seen: ns.hand.tieOrder = { newest, oldest, mixed }. /meye tieorder reports it.
+function Browse.TallyTies(list)
+  if type(ns.hand) ~= "table" then return end
+  local t = ns.Undercut.TieOrder(list)
+  local db = ns.hand.tieOrder or { newest = 0, oldest = 0, mixed = 0 }
+  for k, n in pairs(t) do db[k] = (db[k] or 0) + n end
+  ns.hand.tieOrder = db
+end
+
+function Browse.TieReport()
+  local t = type(ns.hand) == "table" and ns.hand.tieOrder
+  local n = t and (t.newest + t.oldest + t.mixed) or 0
+  if n == 0 then return "No gear seen at the same price yet: look up some gear in Merchant's Hand first." end
+  return "Gear at the same price, in the auction house's list (" .. n .. " price groups seen): newest first " .. t.newest
+    .. ", oldest first " .. t.oldest .. ", mixed " .. t.mixed .. "."
+end
+
 local function readItems(key)
   local AH = C_AuctionHouse
   local ks = ns.Results.KeyString(key)
-  local out = {}
+  local out, all = {}, {}
   for i = 1, (AH.GetNumItemSearchResults(key) or 0) do
     local r = AH.GetItemSearchResultInfo(key, i)
+    if r and r.buyoutAmount and r.buyoutAmount > 0 then all[#all + 1] = { auctionID = r.auctionID, unit = r.buyoutAmount } end
     if r and r.buyoutAmount and r.buyoutAmount > 0 and not r.containsOwnerItem then
       -- The auction house groups identical auctions: quantity is how many are up at this price,
       -- and buyoutAmount is the price of one (a buyout buys one of them).
@@ -264,7 +283,10 @@ local function readItems(key)
         unit = r.buyoutAmount, link = r.itemLink, timeLeft = r.timeLeft }
     end
   end
-  table.sort(out, function(a, b) return a.unit < b.unit end)
+  -- Cheapest first, keeping the server's order within a price (buying goes top down, as the game's list).
+  for i, x in ipairs(out) do x.pos = i end
+  table.sort(out, function(a, b) if a.unit ~= b.unit then return a.unit < b.unit end return a.pos < b.pos end)
+  Browse.TallyTies(all)
   Browse.listings[ks] = out
   return ks
 end

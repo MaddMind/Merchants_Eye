@@ -1,7 +1,8 @@
--- A stand-in for TradeSkillMaster's price function, so OneForAll can use Eye's prices without TSM.
+-- A stand-in for TradeSkillMaster's price function, so addons that ask TSM for prices get Eye's
+-- prices while TSM is off.
 --
--- OneForAll reads auction prices only from Auctionator or TSM: it calls
--- TSM_API.GetCustomPriceValue("DBMinBuyout", "i:<id>"), then "DBMarket" (OneForAll SkillUp.lua).
+-- Some addons read auction prices only through TSM_API.GetCustomPriceValue(source, "i:<id>").
+-- OneForAll is one example: it asks "DBMinBuyout", then "DBMarket" (OneForAll SkillUp.lua).
 -- While TradeSkillMaster is not installed or is switched off, Eye defines a small TSM_API that
 -- answers those calls with what buying a few costs each (the cheapest 10 units on average, so a
 -- single cheap unit does not make a skill-up look cheaper than it is) from the last full auction house scan Eye
@@ -9,15 +10,17 @@
 -- own readings of the auction house, never another source's prices, so no provider's terms apply.
 --
 -- Never touches the real TSM: nothing is defined when TradeSkillMaster can load, or when TSM_API
--- already exists. Off with Settings > "Give OneForAll Eye's prices" (takes effect after /reload).
+-- already exists. Off with Settings > "Answer TSM price requests with Eye's prices" (after /reload).
+-- The saved setting keeps its first name, compatibility.oneForAllPrices, so nobody's choice is lost.
 local _, ns = ...
 local T = {}
 ns.TSMStandIn = T
 
-T.MAX_AGE = 3 * 24 * 3600 -- an older scan is not handed out; OneForAll uses its own 3-day limit too
+T.MAX_AGE = 3 * 24 * 3600 -- an older scan is not handed out; OneForAll, for one, uses a 3-day limit too
 -- The TSM price sources answered. Everything else (region sale rates, history) gets nil, as TSM
--- gives for an item it has no data on.
-T.SOURCES = { DBMinBuyout = true, DBMarket = true, DBRecent = true }
+-- gives for an item it has no data on. TSM ignores the case of a source name, and callers rely on
+-- it (Syndicator, behind Baganator's bag search, asks "dbmarket" and "dbrecent"), so keys are lower case.
+T.SOURCES = { dbminbuyout = true, dbmarket = true, dbrecent = true }
 
 -- "i:2589", "i:2589::...", "2589", 2589 or an item link -> 2589
 function T.ItemID(item)
@@ -29,7 +32,7 @@ end
 
 -- Pure: the price for one call, from a scan table { at, items = { [id] = { listed, lowestEach, buyEach } } }.
 function T.Price(source, item, scan, now)
-  if not T.SOURCES[source] then return nil end
+  if type(source) ~= "string" or not T.SOURCES[source:lower()] then return nil end
   local id = T.ItemID(item)
   if not (id and type(scan) == "table" and scan.at and type(scan.items) == "table") then return nil end
   if now and now - scan.at > T.MAX_AGE then return nil end
@@ -73,6 +76,6 @@ function T.Install()
 end
 
 if ns.On then
-  -- At login: saved settings are loaded by then, and OneForAll looks TSM_API up on every call.
+  -- At login: saved settings are loaded by then, and callers such as OneForAll look TSM_API up on every call.
   ns.On("PLAYER_LOGIN", function() T.Install() end)
 end

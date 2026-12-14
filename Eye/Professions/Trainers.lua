@@ -45,6 +45,21 @@ function TR.Fee(trainers, prof, name, where)
   return best
 end
 
+-- The skill a recipe needs before a trainer will teach it, as any trainer you visited (on any
+-- faction) listed it; nil when none did.
+function TR.Requires(db, prof, name)
+  if type(name) ~= "string" or type(db) ~= "table" or type(db.trainers) ~= "table" then return nil end
+  local key, best = name:lower(), nil
+  for _, list in pairs(db.trainers) do
+    for _, t in pairs(type(list) == "table" and list or {}) do
+      local s = type(t) == "table" and t.prof == prof and type(t.teaches) == "table" and t.teaches[key]
+      local need = type(s) == "table" and tonumber(s.skill)
+      if need and need > 0 and (not best or need > best) then best = need end
+    end
+  end
+  return best
+end
+
 -- A profession's trainers (every profession's with prof nil), nearest first: on your map by
 -- distance, then the rest of your zone, then the rest by zone name. where = { zone, map, x, y }.
 -- Each row: { trainer, here (same map or zone), d (map distance when both are known) }.
@@ -121,7 +136,10 @@ function TR.Record()
   db.trainers[f] = type(db.trainers[f]) == "table" and db.trainers[f] or {}
   local t = { name = npcName, npc = MR.NpcID(UnitGUID and call(UnitGUID, "npc")), prof = prof,
     zone = where.zone, map = where.map, x = where.x, y = where.y, t = time(), teaches = teaches }
-  return TR.Save(db.trainers[f], t)
+  local key = TR.Save(db.trainers[f], t)
+  -- What the trainer says a recipe needs corrects the recipe book's learn levels.
+  if ns.RecipeBook and ns.RecipeBook.Invalidate then ns.RecipeBook.Invalidate() end
+  return key
 end
 
 -- Saves a trainer into a faction's list (pure). The trainer window's filter may hide some
