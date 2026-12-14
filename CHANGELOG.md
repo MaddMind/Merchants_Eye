@@ -1,6 +1,6 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.7.2
 
 - Eye's windows remember where you drag them, across reloads (the crafting window, Restock, Vendor
   Flips, Ledger and the rest; the main window, shopping list and Hand already did). The crafting
