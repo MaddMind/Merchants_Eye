@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: with Eye as your crafting window, the K key (the game's Professions window) opened Eye's
+  crafting window for your last profession. Eye now takes over only a profession you open yourself
+  (spellbook, action bar); K and switching professions inside the game's window stay the game's.
 - Vendor Flips: a Distance column shows how far each merchant is from where you stand, in yards as
   the crow flies ("elsewhere" on another continent), updating as you move while the tab is open.
   It sorts like any column. A new "Near me" tab lists only flips within 500 yards, so sorting it by

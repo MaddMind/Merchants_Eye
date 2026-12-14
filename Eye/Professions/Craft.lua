@@ -161,16 +161,41 @@ function Craft.TakeOver()
   replacing = true
   if not openEye() and C_Timer then C_Timer.After(0, function() if replacing then openEye() end end) end
 end
+-- Eye's window takes over only a profession you open yourself, by casting it (spellbook, action
+-- bar, its key): the game then sends the cast just before the window. The game's own Professions
+-- window (K) opens a profession without a cast, and stays the game's: Eye never stands in for it.
+-- A profession switched inside the game's open window stays there too.
+local lastCast -- { at, closed }: the player's last profession cast, and whether no window was up
+local function professionSpell(spellID)
+  local name = spellID and ((C_Spell and C_Spell.GetSpellName and call(C_Spell.GetSpellName, spellID))
+    or (GetSpellInfo and call(GetSpellInfo, spellID)))
+  if not name then return false end
+  for _, p in ipairs(ns.ProfessionInfo.LIST) do if Craft.Spell(p.name) == name then return true end end
+  return false
+end
+function Craft.Cast(unit, spellID)
+  if unit ~= "player" or not professionSpell(spellID) then return end
+  local up = ProfessionsFrame and ProfessionsFrame:IsShown() and not concealed
+  lastCast = { at = now(), closed = not up }
+end
+function Craft.FromCast()
+  local c = lastCast
+  return c ~= nil and now() - c.at < 5 and c.closed
+end
 local function onShow()
   local p = pending
   pending = nil
+  local cast = Craft.FromCast()
+  lastCast = nil
   if Craft.ShouldHide(p) then
     Craft.TakeOver()
-  elseif not p and Craft.Replaces() and not combat() then
+  elseif (not p or p.from ~= "tab") and cast and Craft.Replaces() and not combat() then
     Craft.TakeOver()
   else
+    -- the game's window, as the game opened it (and Eye's own window gives way to it)
     Craft.Reveal()
-    if not p and settings().craftWindow == nil and ns.Choice then Craft.Ask() end
+    if ns.CraftWindow and ns.CraftWindow.IsShown() then ns.CraftWindow.Hide(true) end
+    if not p and cast and settings().craftWindow == nil and ns.Choice then Craft.Ask() end
   end
 end
 -- Closing Eye's crafting window closes the hidden profession window behind it.
@@ -369,6 +394,8 @@ On("PLAYER_REGEN_ENABLED", function()
   for _, bar in ipairs(bars) do if bar.prof and bar:IsShown() then pcall(bar.Set, bar, bar.prof, bar.recipeID, bar.reagents, bar.most) end end
   Craft.Sync()
 end)
+On("UNIT_SPELLCAST_SENT", function(_, unit, _, _, spellID) Craft.Cast(unit, spellID) end)
+On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID) Craft.Cast(unit, spellID) end)
 On("TRADE_SKILL_SHOW", function() hookFrame(); onShow() end)
 On("TRADE_SKILL_CLOSE", function() replacing = false; Craft.Reveal(); if dialog then dialog.Hide() end end)
 -- the window can name its profession only once its list arrives
