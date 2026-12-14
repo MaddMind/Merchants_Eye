@@ -204,6 +204,12 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     if v == "on" or v == "off" then ns.db.settings.profit.showPace = (v == "on") end
     ns.RecipeColumn.Refresh(true)
     ns.Print("sales pace column: " .. (ns.db.settings.profit.showPace and "on" or "off") .. " (/meye pace on|off)")
+  elseif msg:match("^disenchant") then
+    local v = msg:match("^disenchant%s+(%a+)")
+    if v == "auto" or v == "always" then ns.db.settings.disenchant.who = v end
+    local who = ns.db.settings.disenchant.who
+    ns.Print("disenchanting: " .. (who == "always" and "always shown" or "hidden when none of your characters here has Enchanting")
+      .. " (/meye disenchant auto|always)")
   elseif msg:match("^offset") then
     local px = tonumber(msg:match("^offset%s+(-?%d+)"))
     if px then
@@ -223,6 +229,6 @@ SlashCmdList.MERCHANTSEYE = function(msg)
       ns.Print("modes: " .. table.concat(ns.RowFormat.MODES, ", "))
     end
   else
-    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye deposits [item] [qty]  |  /meye pace on|off  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
+    ns.Print("/meye (settings)  |  /meye open  |  /meye list  |  /meye ledger  |  /meye bags  |  /meye inventory  |  /meye restock  |  /meye flips  |  /meye nosell [item]  |  /meye professions  |  /meye watch [item]  |  /meye tooltip  |  /meye modules  |  /mhand (auction house)  |  /meye status  |  /meye price <item id or link>  |  /meye deposits [item] [qty]  |  /meye pace on|off  |  /meye disenchant auto|always  |  /meye offset <px>  |  /meye mode <" .. table.concat(ns.RowFormat.MODES, "|") .. ">")
   end
 end

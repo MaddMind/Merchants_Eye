@@ -118,7 +118,10 @@ end
 -- In game: whether disenchanting is open to you: false only when Eye knows your characters on this
 -- market (their professions as last seen) and none of them has Enchanting. Then Bags and the
 -- tooltip leave disenchanting out.
+-- The setting disenchant.who = "always" shows it anyway (for an enchanter alt Eye hasn't seen).
 function DE.Able()
+  local who = ns.db and ns.db.settings and ns.db.settings.disenchant and ns.db.settings.disenchant.who
+  if who == "always" then return true end
   if not (ns.Skills and ns.db and ns.db.profs) then return true end
   return ns.Skills.Has(ns.db.profs, "Enchanting", ns.Faction and ns.Faction.CurrentKey and ns.Faction.CurrentKey()) ~= false
 end

@@ -67,6 +67,7 @@ local function entries()
   local V = function() return S().vendor end
   local LG = function() return S().ledger end
   local AP = function() return S().appraisal end
+  local DS = function() return S().disenchant end
   local RS = function() return S().restock end
 
   section("Modules", "Switch off the parts you don't use: a switched-off part does nothing at all (no tooltip lines, markers, windows or recording). What they recorded is kept. Switching takes effect after a reload.")
@@ -105,6 +106,8 @@ local function entries()
   check("Stay hidden while AHledger shows its own prices", T, "hideWhenAHledgerTooltip", "So the same prices never show twice")
   cycle("Disenchant value", { "best", "always", "off" }, { best = "Only when it pays most", always = "On all gear",
     off = "Off" }, T, "disenchant")
+  cycle("Disenchanting without an enchanter", { "auto", "always" }, { auto = "Hide it", always = "Show it anyway" }, DS, "who",
+    "Hide it: Bags and tooltips leave disenchanting out when none of your characters on this realm and faction has Enchanting. Show it anyway: for an enchanter alt Eye hasn't seen. Also /meye disenchant auto|always")
   grid("In the details, show", ns.TooltipLines.LINES, LINE_TEXT, TL)
   grid("Price these kinds of items", { "reagent", "equipment", "consumable", "other", "crate" }, CAT_TEXT, TC)
 

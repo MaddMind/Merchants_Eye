@@ -11,7 +11,9 @@
   or search that finds the item 15% or more under its usual lowest (the middle of your looks over
   the last two weeks) says so in chat, at most once every six hours unless it falls further.
 - Disenchanting is left out of Bags and the tooltip when Eye knows your characters on this realm
-  and faction and none of them has Enchanting.
+  and faction and none of them has Enchanting. Settings > Tooltips > "Disenchanting without an
+  enchanter" (or /meye disenchant always) shows it anyway, for an enchanter alt Eye hasn't seen;
+  /meye disenchant auto goes back.
 - Watchlist "Sells most" column and its overview follow the stricter advice rule (a day that clearly
   stands out).
 
