@@ -158,7 +158,7 @@ fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 local s, res = ns.PostWindow.SuggestFor(rows[1])
 check(res.ownQty == 3 and res.ownLowest == 52, "own auctions kept apart")
 check(res.tiers[1].unitPrice == 50 and res.tiers[1].quantity == 4, "cheapest other seller first")
-check(s.price == 49 and s.basis == "undercut", "1c under the lowest other seller: " .. tostring(s.price))
+check(s.price == 50 and s.basis == "match", "matches the lowest other seller: " .. tostring(s.price))
 check(s.qty == 3, "a day's sales (6) minus the 3 listed: " .. tostring(s.qty))
 check(s.floor == 42, "floor from your 40c cost after the 5% cut: " .. tostring(s.floor))
 -- A sword you craft (never bought), materials 20s at today's prices, vendor pays 5s: the floor is
@@ -181,9 +181,9 @@ do
   ns.hand.settings.post.itemModes[1200] = nil
   EyeFeed.GetCraftCost = nil
 end
-check(f.price.text == "49c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
+check(f.price.text == "50c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
 check(f.post.enabled, "post enabled")
-check(f.sum[4].text ~= "" and f.totals.text:find("comes back if it sells", 1, true), "deposit line, and when it comes back or is lost: " .. f.totals.text)
+check(f.sum[4].text ~= "" and f.totals.text:find("None cheaper. 4 others at your price", 1, true), "the 4 at your price are competition, not ahead: " .. f.totals.text)
 do -- the duration hint only shows when it likely changes the outcome
   local was = ns.hand.settings.post.duration
   ns.hand.settings.post.duration = 1
@@ -191,7 +191,7 @@ do -- the duration hint only shows when it likely changes the outcome
   check(f.totals.text:find("8h suits it", 1, true), "2h too short for 3 at 6/day: says 8h suits it: " .. f.totals.text)
   ns.hand.settings.post.duration = was
   ns.PostWindow.UpdateTotals()
-  check(f.totals.text:find("comes back if it sells", 1, true), "back at 8h: no hint")
+  check(f.totals.text:find("others at your price", 1, true), "back at 8h: no hint")
 end
 
 -- Pricing modes from the dropdown, remembered per item
@@ -634,6 +634,23 @@ check(ns.AuctionsPanel.Rows()[1].unit == 52 and ap.heads.each.text.text:find("^E
 ns.AuctionsPanel.SortBy("each")
 check(ns.AuctionsPanel.Rows()[1].unit == 1000, "click again for highest first")
 ns.AuctionsPanel.SortBy("status")
+-- At your price: others listing at 52c now (6), against 2 when Hand posted yours: 4 newer sell first
+do
+  local saved = results[2589]
+  results[2589] = { { unitPrice = 52, quantity = 9, numOwnerItems = 3 } }
+  ns.Search.Queue({ 2589 }, true); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  ns.Poster.Remember({ id = 2589, unitPrice = 52, qty = 3, others = 2 })
+  ns.Owned.Restatus()
+  local r = byID[501]
+  check(r.status.state == "tied" and r.below.units == 0 and r.below.same == 6 and r.below.newer == 4,
+    "6 at your price, 4 posted after yours: " .. tostring(r.below.same) .. " " .. tostring(r.below.newer))
+  check(ns.AuctionsPanel.SameText(r):find("4+ newer", 1, true), "At your price line: " .. ns.AuctionsPanel.SameText(r))
+  check(ns.AuctionsPanel.StatusText(r):find("Tied: 4 newer sell first", 1, true), "tied status says newer ones sell first")
+  check(ns.Poster.RememberedFor(2589) == nil or ns.Poster.RememberedFor(2589).each, "a record without a deposit is not used as one")
+  results[2589] = saved
+  ns.Search.Queue({ 2589 }, true); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+  ns.Owned.Restatus()
+end
 -- Repost threshold: undercuts smaller than it are shown but not counted
 ns.hand.settings.watch.minPct = 5
 ns.Owned.Restatus()
@@ -699,7 +716,7 @@ check(#ns.Owned.Undercut() == 0 and ap.cancelAll.text == "Cancel next undercut",
 check(not ns.AuctionsPanel.CancelNext(false), "nothing left to cancel")
 fire("AUCTION_CANCELED", 501)
 local rp = ns.Reposts.Get(2589)
-check(rp and rp.qty == 3 and rp.unit == 49, "queued to repost 3 at 1 under the lowest: " .. tostring(rp and rp.unit))
+check(rp and rp.qty == 3 and rp.unit == 50, "queued to repost 3 at the lowest (match by default): " .. tostring(rp and rp.unit))
 ns.hand.settings.watch.repost = "match"
 check(ns.Reposts.PriceFor({ unit = 52 }, 50) == 50 and ns.Reposts.PriceFor({ unit = 52 }, false) == 52, "match setting, and own price when nobody else sells it")
 ns.hand.settings.watch.repost = "undercut"
@@ -755,8 +772,9 @@ local db = ns.hand.settings
 for label in pairs(byLabel) do check(not label:find("Auction house cut", 1, true), "no AH cut row on Hand's page: " .. label) end
 check(db.post.cutBps ~= nil, "the old saved AH cut value is kept")
 local mode = byLabel["Price new items by"]
+check(db.post.mode == "undercut", "pricing set earlier in this test: " .. tostring(db.post.mode))
 mode.button.scripts.OnClick(mode.button)
-check(db.post.mode == "match" and mode.button.text == "Match the lowest", "pricing cycles: " .. tostring(db.post.mode))
+check(db.post.mode == "market" and mode.button.text == "Market price", "pricing cycles: " .. tostring(db.post.mode))
 local uc = byLabel["Undercut by"]
 uc.edit:SetText("2s"); uc.commit(uc.edit)
 check(db.post.undercut == 200, "undercut set from money text")
@@ -908,8 +926,9 @@ do
   check(not pf.durations[2].text:find("|c", 1, true), "the other durations stay plain")
   check(pf.sum[3].text ~= "" and pf.sum[4].text ~= "", "you get and deposit shown")
   pf.modes[2].scripts.OnClick(pf.modes[2])
-  check(ns.hand.settings.post.itemModes[2589] == "match", "pricing picked from the buttons")
+  check(ns.hand.settings.post.itemModes[2589] == "undercut", "pricing picked from the buttons")
   check(pf.modes[2].lit.shown and not pf.modes[1].lit.shown, "the picked pricing is lit")
+  pf.modes[1].scripts.OnClick(pf.modes[1])
   ns.hand.settings.post.duration = 3
   fire("AUCTION_HOUSE_CLOSED")
 end

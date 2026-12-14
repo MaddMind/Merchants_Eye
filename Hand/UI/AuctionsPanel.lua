@@ -26,7 +26,11 @@ function P.StatusText(r)
   if s.state == "slight" then return "|cffffcc66Under by " .. C.Short(s.by) .. "|r |cff888888(small)|r" end
   if s.state == "lowest" then return "|cff55ff55Lowest|r" end
   if s.state == "alone" then return "|cff55ff55Only seller|r" end
-  if s.state == "tied" then return "|cffffd100Tied for lowest|r" end
+  if s.state == "tied" then
+    local newer = r.below and r.below.newer
+    if newer and newer > 0 then return "|cffffcc66Tied: " .. newer .. " newer sell first|r" end
+    return "|cffffd100Tied for lowest|r"
+  end
   return ns.Owned.Checking() and "|cff888888checking...|r" or "|cff888888--|r"
 end
 
@@ -37,6 +41,16 @@ function P.BelowText(r)
   if not b then return "|cff888888--|r" end
   if b.units == 0 then return "|cff55ff55none|r" end
   return "|cffff5555" .. b.units .. (b.partial and "+" or "") .. "|r for " .. C.Short(b.cost)
+end
+
+-- Others at your price: "6", "6, 2+ newer" (2+ posted after yours, so they sell first), "none"
+-- or "--" (not checked, or the list was cut short).
+function P.SameText(r)
+  if not r or r.sold then return "" end
+  local b = r.below
+  if not (b and b.same) then return "|cff888888--|r" end
+  if b.same == 0 then return "|cff55ff55none|r" end
+  return tostring(b.same) .. ((b.newer and b.newer > 0) and (", |cffffcc66" .. b.newer .. "+ newer|r") or "")
 end
 
 -- The list's Under column: units other sellers list under your price ("" for none or unchecked).
@@ -101,7 +115,8 @@ function P.LoseText(r)
   local dep, exact = ns.Owned.DepositFor(r)
   local armed = ns.Owned.Armed()
   local fee = armed and armed.auctionID == r.auctionID and armed.cost or 0
-  local undercut = r.status and r.status.state == "undercut"
+  local newer = r.status and r.status.state == "tied" and r.below and r.below.newer
+  local undercut = r.status and r.status.state == "undercut" or (newer and newer > 0)
   local lead = undercut and "|cffff7755Cancel to repost loses|r " or "Cancelling loses "
   if not dep then return lead .. "its deposit |cff888888(amount not known)|r" end
   local floor = r.status and r.status.state == "floor" and r.status.floor
@@ -129,6 +144,7 @@ local function drawDetail()
     sel.buyout and C.Coins(sel.buyout) or "",
     low and C.Coins(low) or (low == false and "|cff888888nobody else|r" or "|cff888888--|r"),
     P.BelowText(sel),
+    P.SameText(sel),
     sel.sold and "" or (ns.Undercut.DaysText(sel.below) or ""),
     sel.sold and "" or ns.Undercut.TimeText(sel.timeLeftSeconds, sel.timeLeft),
   }
@@ -375,9 +391,13 @@ local function build(parent)
         if under and GameTooltip.AddLine then
           GameTooltip:AddLine((self.row.below.units == 1 and "1 is" or (under:match("^%S+") .. " are"))
             .. " listed under your price (" .. C.Short(self.row.below.cost) .. " to buy them all)", 1, 0.45, 0.45)
-          local days = ns.Undercut.DaysText(self.row.below)
-          if days and days ~= "--" then GameTooltip:AddLine("They sell through in " .. days, 0.8, 0.8, 0.8) end
         end
+        local newer = self.row.below and self.row.below.newer
+        if newer and newer > 0 and GameTooltip.AddLine then
+          GameTooltip:AddLine(newer .. "+ at your price were posted after yours: newest sells first", 1, 0.8, 0.4)
+        end
+        local days = ns.Undercut.DaysText(self.row.below)
+        if days and days ~= "--" and GameTooltip.AddLine then GameTooltip:AddLine("What sells before yours goes in " .. days, 0.8, 0.8, 0.8) end
         if GameTooltip.AddLine and ns.Modules.IsOn("buy") then GameTooltip:AddLine("Right-click: see the other sellers", 0.6, 0.6, 0.6) end
         GameTooltip:Show()
       end
@@ -400,12 +420,13 @@ local function build(parent)
     { "Buyout", "The whole auction at your price, before the AH cut." },
     { "Lowest other", "The cheapest one someone else lists, at the last check." },
     { "Under your price", "How many others list for less than you: they sell first." },
-    { "Sells through in", "How long the market takes to buy those cheaper ones, at its usual pace. An estimate." },
+    { "At your price", "Others listing at exactly your price. At the same price the newest listing sells first, so \"newer\" ones (posted after yours) sell before it; older ones wait behind it. Newer is at least this many, counted from what was listed when Merchant's Hand posted yours. Players report this order for stackable goods; Merchant's Eye assumes gear works the same." },
+    { "Sells through in", "How long the market takes to buy what sells before yours (the cheaper ones and any newer at your price), at its usual pace. An estimate." },
     { "Time left", "Until the auction ends and comes back in the mail (its deposit is lost then)." },
   }
   for i, l in ipairs(LINES) do
-    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -58 - (i - 1) * 18); a:SetText(l[1])
-    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -58 - (i - 1) * 18); v:SetWidth(140)
+    local a = W.Text(db); a:SetPoint("TOPLEFT", 12, -58 - (i - 1) * 16); a:SetText(l[1])
+    local v = W.Text(db, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -12, -58 - (i - 1) * 16); v:SetWidth(140)
     local hit = CreateFrame("Frame", nil, db)
     hit:SetPoint("TOPLEFT", a, "TOPLEFT", 0, 2); hit:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, -2)
     CW.Tip(hit, l[1], l[2])

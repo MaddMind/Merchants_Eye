@@ -78,6 +78,18 @@ local function resultsFor(row)
   return { tiers = tiers, ownQty = 0 }
 end
 
+-- Your place in line at a price, from the live listings (Pricing.Queue: only cheaper stock is
+-- ahead of a new post; stock at your price is competition). same is nil when it can't be told:
+-- an incomplete commodity list that is all under your price may go on past what the game sent.
+local function queueFor(row, unit)
+  local res = row and resultsFor(row)
+  local q = res and ns.Pricing.Queue(res.tiers, unit)
+  if not q then return nil end
+  local last = res.tiers[#res.tiers]
+  if res.complete == false and last and last.unitPrice < unit then q.same, q.partial = nil, true end
+  return q, res
+end
+
 -- Two bag rows are the same pick: same item ID for a commodity, same bag slot for gear.
 local function same(a, b) return a and b and (a.uid or a.id) == (b.uid or b.id) end
 
@@ -247,6 +259,10 @@ local function build(parent)
   for _, m in ipairs(ns.Pricing.MODES) do modes[#modes + 1] = { m[1], short[m[1]] or m[2] } end
   f.modes = segmented(top, modes, 68, function(m) Win.SetMode(m) end)
   f.modes[1]:SetPoint("TOPLEFT", mx, -8)
+  for _, b in ipairs(f.modes) do
+    if b.value == "match" then CW.Tip(b, "Match the lowest", "Post at the lowest other seller's price. At the same price the newest listing sells first, so matching puts yours at the front without lowering the price.")
+    elseif b.value == "undercut" then CW.Tip(b, "Undercut the lowest", "Post just under the lowest other seller. Usually not needed: at the same price the newest listing sells first, so matching already puts yours in front.") end
+  end
   if f.modes[4] then f.modes[4]:ClearAllPoints(); f.modes[4]:SetPoint("TOPLEFT", mx, -32) end -- second row
   f.mode = { Refresh = function() f.modes.Refresh(Win.ModeFor(sel and sel.id)) end }
   f.modeName = text(top); f.modeName:SetPoint("TOPLEFT", mx, -60); f.modeName:SetWidth(208)
@@ -298,6 +314,9 @@ local function build(parent)
   f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -92)
   f.totals:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, -92)
   if f.totals.SetWordWrap then f.totals:SetWordWrap(true) end
+  local tipHit = CreateFrame("Frame", nil, top)
+  tipHit:SetPoint("TOPLEFT", f.totals, "TOPLEFT", 0, 2); tipHit:SetPoint("BOTTOMRIGHT", f.totals, "BOTTOMRIGHT", 0, -2)
+  CW.Tip(tipHit, "Your place in line", "The cheapest listing sells first. At the same price the newest one does, so a new post at the lowest price goes to the front; only cheaper stock is ahead of it. Others at your price are competition: anyone posting after you at it sells first. Players report this for stackable goods; Merchant's Eye assumes gear works the same.")
   f.post = button(top, "Post", 126, function() Win.Post() end)
   f.post:SetHeight(30); f.post:SetPoint("BOTTOMRIGHT", -10, 10)
 
@@ -633,12 +652,14 @@ function Win.UpdateTotals()
     Win.SetSum({ C.Coins(unit * qty), "|cffff7755-" .. C.Coins(cut or (unit * qty - net)) .. "|r",
       "|cff55ff55" .. C.Coins(net) .. "|r", dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?" })
     -- Only when the chosen duration likely runs out before these sell (Pricing.DurationHint).
-    local res = resultsFor(sel)
-    local ahead = 0
-    for _, t in ipairs(res and res.tiers or {}) do if t.unitPrice <= unit then ahead = ahead + t.quantity end end
-    local hint = res and ns.Pricing.DurationHint(ns.Eye.SoldPerDay(sel.id), ahead, qty, ns.HandConfig.DURATION_HOURS[d])
+    -- Only cheaper stock is ahead of yours (Pricing.Queue); stock at your price is shown as competition.
+    local q = queueFor(sel, unit)
+    local hint = q and ns.Pricing.DurationHint(ns.Eye.SoldPerDay(sel.id), q.cheaper, qty, ns.HandConfig.DURATION_HOURS[d])
+    local tied = q and q.same and q.same > 0
+      and ("|cffcccccc" .. (q.cheaper == 0 and "None cheaper. " or "") .. q.same .. " others at your price: newest sells first|r")
     local warn = (s and unit < s.floor) and "|cffff5555Below your floor|r"
       or (hint and ("|cffffcc66" .. hint.text .. "|r"))
+      or tied
       or (dep and "|cff888888Deposit comes back if it sells, lost if it expires or you cancel|r" or "")
     f.totals:SetText(warn)
     if Win.Guarded() then f.post:SetText("|cffffcc66Confirm low price|r")
@@ -729,7 +750,10 @@ function Win.Post()
     run.low = lowestOther(resultsFor(sel))
   end
   guarded = nil
-  local ok, why = ns.Poster.Post(sel, qty, unit, S().post.duration)
+  -- Others at this price now, so My Auctions can later tell the ones posted after yours.
+  local q, res = queueFor(sel, unit)
+  local fresh = res and (not res.at or not time or time() - res.at < 300)
+  local ok, why = ns.Poster.Post(sel, qty, unit, S().post.duration, fresh and q and q.same or nil)
   status = ok and "Posting..." or ("|cffff5555" .. why .. "|r")
   Win.UpdateTotals()
   return ok, why

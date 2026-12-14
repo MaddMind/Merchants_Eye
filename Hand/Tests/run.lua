@@ -25,13 +25,22 @@ eq(P.Floor(950, 2000, 500), 2106, "higher of cost and vendor")
 
 local tiers = { { unitPrice = 500, quantity = 3 }, { unitPrice = 520, quantity = 40 } }
 
--- Undercut by 1c, a day's sales
+-- Match the lowest by default (the newest sells first at the same price), a day's sales
 local s = P.Suggest({ tiers = tiers, have = 20, perDay = 5.4, cutBps = 500 })
-eq(s.price, 499, "undercut lowest by 1c"); eq(s.basis, "undercut", "basis undercut")
+eq(s.price, 500, "matches the lowest by default"); eq(s.basis, "match", "basis match")
 eq(s.qty, 5, "about a day's sales"); eq(s.lowestQty, 3, "lowest quantity"); eq(s.cheaper, 0, "nothing cheaper")
+eq(s.same, 3, "the lowest seller's 3 are at your price, not ahead")
+s = P.Suggest({ tiers = tiers, have = 20, perDay = 5.4, cutBps = 500, mode = "undercut" })
+eq(s.price, 499, "undercut lowest by 1c"); eq(s.basis, "undercut", "basis undercut"); eq(s.same, 0, "nobody at 1c under")
+
+-- Your place in line: only cheaper stock is ahead; at your price is competition; dearer ignored
+local q = P.Queue({ { unitPrice = 90, quantity = 5 }, { price = 95, quantity = 3 }, { unitPrice = 100, quantity = 6 }, { unitPrice = 120, quantity = 9 } }, 100)
+eq(q.cheaper, 8, "queue: only cheaper is ahead"); eq(q.same, 6, "queue: six at your price"); eq(q.cost, 90 * 5 + 95 * 3, "queue: cost of the cheaper")
+eq(q.cheapest, 90, "queue: cheapest"); eq(P.Queue({}, nil), nil, "queue: no price")
+eq(P.Queue({ { unitPrice = 100 } }, 100).same, 1, "queue: quantity defaults to one")
 
 -- Custom undercut
-eq(P.Suggest({ tiers = tiers, have = 1, undercut = 100 }).price, 400, "undercut 1s")
+eq(P.Suggest({ tiers = tiers, have = 1, undercut = 100, mode = "undercut" }).price, 400, "undercut 1s")
 
 -- Already listed a day's worth
 s = P.Suggest({ tiers = tiers, have = 20, perDay = 5, ownQty = 5 })
@@ -66,8 +75,8 @@ eq(with({ mode = "market" }).price, 600, "market")
 eq(with({ mode = "pct", pct = 90 }).price, 540, "90% of market")
 local mg = with({ mode = "margin", margin = 25 }); eq(mg.basis, "margin", "margin basis")
 eq(P.Net(mg.price, 1, 500) >= 500 and P.Net(mg.price - 1, 1, 500) < 500, true, "cost + 25% after the cut: " .. mg.price)
-eq(with({ mode = "margin", cost = false }).basis, "undercut", "no cost: margin falls back to undercut")
-eq(with({ mode = "market", market = false }).price, 499, "no market: falls back to undercut")
+eq(with({ mode = "margin", cost = false }).basis, "match", "no cost: margin falls back to matching the lowest")
+eq(with({ mode = "market", market = false }).price, 500, "no market: falls back to the lowest price")
 eq(with({ mode = "pct", pct = 50 }).basis, "floor", "half of market is under the cost floor")
 eq(with({ mode = "match", tiers = {} }).price, 600, "nobody listing: match falls back to market")
 
@@ -262,6 +271,11 @@ local bl = U.Below({ { price = 90, quantity = 5 }, { price = 95, quantity = 3 },
 eq(bl.units, 8, "only cheaper than you counts (ties don't)"); eq(bl.cost, 90 * 5 + 95 * 3, "cost to buy them all")
 eq(bl.cheapest, 90, "cheapest under you")
 eq(U.Below({ { price = 110, quantity = 2 } }, 100).units, 0, "nothing under you")
+eq(bl.same, 9, "the nine at your price are counted apart, not under you")
+eq(U.Newer(9, 6), 3, "three posted after yours at your price"); eq(U.Newer(4, 6), 0, "never below none")
+eq(U.Newer(9, nil), nil, "newer unknown without the count at posting")
+eq(U.DaysText({ units = 0, newer = 4, perDay = 2, days = 2 }), "~2 days at 2.0/day", "newer ones count toward what sells first")
+eq(U.DaysText({ units = 0, newer = 0 }), nil, "nothing ahead: no text")
 eq(U.Below(nil, 100), nil, "not checked"); eq(U.Below({}, nil), nil, "bid only")
 eq(U.Below({ { price = 50 } }, 100).units, 1, "quantity defaults to one")
 eq(U.BelowText(bl), "8 under you", "below text"); eq(U.BelowText({ units = 8, partial = true }), "8+ under you", "partial list")
@@ -324,7 +338,7 @@ do
   local asked
   base.demandFor = function(price) asked = price; return { caution = true, level = "unsettled", lines = {} } end
   local cs = P.Suggest(base)
-  eq(asked, 499, "demand: asked about the suggested price"); eq(cs.qty, 3, "demand: half a day's sales")
+  eq(asked, 500, "demand: asked about the suggested price"); eq(cs.qty, 3, "demand: half a day's sales")
   eq(cs.notes[1], "Half a day's sales: the pace may not hold at this price", "demand: says why")
   base.demandFor = function() return { caution = false, level = "held", lines = {} } end
   eq(P.Suggest(base).qty, 6, "demand: held keeps a day's sales")
