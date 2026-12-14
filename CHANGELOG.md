@@ -1,5 +1,12 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Hand's Sell tab: the "Your bags" list can be sorted. Click Kind (grouped, as before), Name, Qty,
+  Each (the price Hand would post at) or Value (what the whole stack brings after the AH cut); click
+  again to reverse. With Value on, the right column shows each stack's worth. The choice is
+  remembered. Search & Buy's column titles now show the same sort arrow.
+
 ## 0.7.0
 
 ### Works on its own

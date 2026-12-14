@@ -954,6 +954,25 @@ do
   check(pw.list[3].row and pw.list[3].row.id == 2589, "click to show them")
   ns.PostWindow.SetHidden(2589, false); ns.PostWindow.ShowHidden(false)
   check(pw.list[1].row and pw.list[1].row.id == 2589, "unhidden: back in the list")
+  -- Sort titles: Kind groups (the default); the others list everything flat in that order
+  local function ids()
+    local out = {}
+    for _, b in ipairs(pw.list) do if b.shown and b.row then out[#out + 1] = b.row.id end end
+    return table.concat(out, ",")
+  end
+  check(ns.hand.settings.post.bagSort == "kind" and pw.bagHeads.kind.arrow.shown, "kind is the default, its title marked")
+  pw.bagHeads.name.scripts.OnClick(pw.bagHeads.name)
+  check(ns.hand.settings.post.bagSort == "name" and not pw.list[1].head.shown, "name: one flat list, no headings")
+  local byName = ids()
+  pw.bagHeads.name.scripts.OnClick(pw.bagHeads.name)
+  check(ns.hand.settings.post.bagDesc and ids() ~= byName, "same title again reverses: " .. ids())
+  pw.bagHeads.count.scripts.OnClick(pw.bagHeads.count)
+  local first, second = pw.list[1].row, pw.list[2].row
+  check(first and second and first.count >= second.count, "count: most first")
+  pw.bagHeads.value.scripts.OnClick(pw.bagHeads.value)
+  check(ns.hand.settings.post.bagSort == "value" and pw.list[1].price.text ~= "" and pw.bagHeads.value.arrow.shown, "value: the column shows the stack's worth, arrow on its title")
+  pw.bagHeads.kind.scripts.OnClick(pw.bagHeads.kind)
+  check(ns.hand.settings.post.bagSort == "kind", "back to kind")
 end
 
 -- A price addon's full scan (ReplicateItems) shows in Hand's title bar until the game says it's done

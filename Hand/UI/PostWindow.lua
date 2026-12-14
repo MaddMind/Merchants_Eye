@@ -140,9 +140,17 @@ end
 
 -- Layout: bag items on the left; on the right the picked item (quantity, duration), its pricing,
 -- the totals with the Post button, and the live listings underneath.
-local LEFT_W, ITEM_H, ITEM_ROWS = 236, 26, 16
+local LEFT_W, ITEM_H, ITEM_ROWS = 236, 26, 15
 local RX = PAD + LEFT_W + 14          -- left edge of the right side
 local LIST_ROWS, LIST_H = 14, 18
+-- The bag list's sort titles: key, label, x, width, justify, tip.
+local BAG_SORTS = {
+  { "kind", "Kind", 10, 34, "LEFT", "Grouped by kind of item (Trade Goods, Consumables...), names in order." },
+  { "name", "Name", 48, 44, "LEFT", "By name, all kinds together." },
+  { "count", "Qty", 96, 32, "LEFT", "By how many are in your bags." },
+  { "each", "Each", 128, 44, "RIGHT", "By the price each Hand would post at." },
+  { "value", "Value", 172, 54, "RIGHT", "By what the whole stack brings after the AH cut, at the price Hand would post at. The right column shows it while this sort is on." },
+}
 local QCOL = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
 local CLASS_NAME = { [0] = "Consumables", [1] = "Containers", [2] = "Weapons", [3] = "Gems", [4] = "Armor", [5] = "Reagents", [6] = "Ammo",
   [7] = "Trade Goods", [8] = "Enhancements", [9] = "Recipes", [12] = "Quest Items", [15] = "Miscellaneous" }
@@ -172,12 +180,17 @@ local function build(parent)
   f = CreateFrame("Frame", "MerchantsHandPost", parent)
 
   -- Left: your bag items, grouped by kind
-  local left = box(f, PAD, 0, LEFT_W, ITEM_ROWS * ITEM_H + 34)
+  local left = box(f, PAD, 0, LEFT_W, ITEM_ROWS * ITEM_H + 52)
   f.header = text(left, "GameFontNormal"); f.header:SetPoint("TOPLEFT", 10, -10)
   f.priceAll = button(left, "Check all", 72, function() Win.PriceAll() end)
   f.priceAll:SetPoint("TOPRIGHT", -6, -5)
+  -- Sort titles, as Search & Buy's: Kind groups the list (the default); the rest list it flat.
+  f.bagHeads = {}
+  for _, h in ipairs(BAG_SORTS) do
+    f.bagHeads[h[1]] = W.SortHeader(left, h[2], h[4], h[3], -32, h[5], h[6], function() Win.SortBags(h[1]) end)
+  end
   f.list = CreateFrame("Frame", nil, left)
-  f.list:SetPoint("TOPLEFT", 5, -30); f.list:SetSize(LEFT_W - 10, ITEM_ROWS * ITEM_H)
+  f.list:SetPoint("TOPLEFT", 5, -48); f.list:SetSize(LEFT_W - 10, ITEM_ROWS * ITEM_H)
   f.list:EnableMouseWheel(true)
   f.list:SetScript("OnMouseWheel", function(_, delta) Win.Scroll(-delta * 2) end)
   for i = 1, ITEM_ROWS do
@@ -323,6 +336,41 @@ function Win.Scroll(step)
   Win.DrawList()
 end
 
+-- What the bag list sorts on for a row: name, count, price each (Hand's suggested price) or the
+-- stack's value after the AH cut at that price. nil when not known yet (those go last).
+local function sortValue(r, key)
+  if key == "name" then return (r.name or ""):lower() end
+  if key == "count" then return r.count end
+  local s = Win.SuggestFor(r)
+  local each = s and s.price
+  if key == "each" or not each then return each end
+  return (ns.Pricing.Net(each, r.count or 1, cutBps()))
+end
+
+local function sortRows(list, key, desc)
+  local v = {}
+  for _, r in ipairs(list) do v[r] = sortValue(r, key) end
+  table.sort(list, function(a, b)
+    local x, y = v[a], v[b]
+    if x == y or x == nil and y == nil then return (a.name or "") < (b.name or "") end
+    if x == nil then return false end
+    if y == nil then return true end
+    if desc then return x > y end
+    return x < y
+  end)
+  return list
+end
+
+-- Sorts the bag list by key (BAG_SORTS); the same key again reverses it. Counts and money start
+-- highest first. Kept in settings.
+function Win.SortBags(key)
+  local p = S().post
+  if p.bagSort == key then p.bagDesc = not p.bagDesc
+  else p.bagSort, p.bagDesc = key, (key == "count" or key == "each" or key == "value") end
+  offset = 0
+  Win.DrawList()
+end
+
 -- The left list, with a header for each kind of item.
 local showHidden = false
 function Win.IsFavorite(id) return S().post.favorites[id] == true end
@@ -358,6 +406,17 @@ local function buildEntries()
     end
   end
   table.sort(order)
+  local key, desc = S().post.bagSort or "kind", S().post.bagDesc
+  if key ~= "kind" then -- one flat list in that order (reposts and favourites still first)
+    local all = {}
+    for _, name in ipairs(order) do for _, r in ipairs(groups[name]) do all[#all + 1] = r end end
+    groups, order = { ["All items"] = sortRows(all, key, desc) }, #all > 0 and { "All items" } or {}
+    sortRows(reposts, key, desc); sortRows(favs, key, desc)
+  elseif desc then -- Kind reversed: the kinds in reverse order
+    local rev = {}
+    for i = #order, 1, -1 do rev[#rev + 1] = order[i] end
+    order = rev
+  end
   entries = {}
   if #reposts > 0 then -- cancelled to post again cheaper: first
     entries[#entries + 1] = { header = "|cff6fb7d4To repost|r" }
@@ -368,7 +427,7 @@ local function buildEntries()
     for _, r in ipairs(favs) do entries[#entries + 1] = { row = r } end
   end
   for _, name in ipairs(order) do
-    if #order > 1 or #reposts > 0 or #favs > 0 then entries[#entries + 1] = { header = name } end
+    if (#order > 1 or #reposts > 0 or #favs > 0) and (key == "kind" or #reposts > 0 or #favs > 0) then entries[#entries + 1] = { header = name } end
     for _, r in ipairs(groups[name]) do entries[#entries + 1] = { row = r } end
   end
   if #hidden > 0 then
@@ -381,6 +440,8 @@ function Win.DrawList()
   buildEntries()
   offset = math.max(0, math.min(offset, math.max(0, #entries - ITEM_ROWS)))
   f.header:SetText(#rows == 0 and "Nothing to post" or ("Your bags  |cffaaaaaa" .. #rows .. "|r"))
+  local key = S().post.bagSort or "kind"
+  for k, h in pairs(f.bagHeads) do h:SetActive(k == key, S().post.bagDesc) end
   for i = 1, ITEM_ROWS do
     local b, e = f.list[i], entries[i + offset]
     b.row = e and e.row
@@ -398,7 +459,10 @@ function Win.DrawList()
         .. (row.ilvl and ("  |cffaaaaaa" .. row.ilvl .. "|r") or ""))
       local n = row.count
       b.count:SetText(n > 9999 and (math.floor(n / 1000) .. "k") or n > 999 and (string.format("%.1f", n / 1000):gsub("%.0$", "") .. "k") or n > 1 and n or "")
-      b.price:SetText(priceText(row))
+      if key == "value" then
+        local v = sortValue(row, "value")
+        b.price:SetText(v and C.Short(v) or "|cff888888--|r")
+      else b.price:SetText(priceText(row)) end
       if same(sel, row) then b.hl:Show() else b.hl:Hide() end
       b:Show()
     else b:Hide() end

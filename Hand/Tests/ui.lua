@@ -394,6 +394,9 @@ check("sell-list", main)
 for _, r in ipairs(post) do if r.id == 22861 then ns.PostWindow.Select(r) end end
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 22861)
 check("sell-commodity", main)
+ns.PostWindow.SortBags("value") -- the bag list by what each stack brings, flat
+check("sell-sorted-value", main)
+ns.PostWindow.SortBags("kind")
 for _, r in ipairs(post) do if r.id == 1200 then ns.PostWindow.Select(r) end end
 fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1200, itemLevel = 115 })
 check("sell-gear", main)

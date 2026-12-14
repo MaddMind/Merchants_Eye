@@ -264,6 +264,29 @@ function W.Ladder(parent, cols, o)
   return rows
 end
 
+-- A clickable column title that sorts a list (Search & Buy's results, Sell's bags). onClick runs on
+-- a click; b:SetActive(on) brightens the title the list is sorted by. tip: what the column holds.
+function W.SortHeader(parent, label, w, x, y, justify, tip, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  if tip then CW.Tip(b, label, tip .. "|n|cff9d9d9dClick to sort; again to reverse.|r"); b.tipAnchor = "ANCHOR_TOP" end
+  b:SetSize(w, 16); b:SetPoint("TOPLEFT", x, y or 0)
+  b.text = W.Text(b, "GameFontNormalSmall", justify); b.text:SetAllPoints(); b.text:SetText(label)
+  b:SetScript("OnClick", function() onClick() end)
+  -- the same sort arrow as Eye's tables (W.Table): beside the title, flipped when reversed
+  b.arrow = b:CreateTexture(nil, "OVERLAY"); b.arrow:SetTexture(CW.MEDIA .. "arrow"); b.arrow:SetSize(10, 10)
+  b.arrow:SetVertexColor(CW.C("arrow")); b.arrow:Hide()
+  function b:SetActive(on, desc)
+    self.arrow:SetShown(on and true or false)
+    if not on then return end
+    local tw = math.min(self.text:GetStringWidth() or 0, w)
+    self.arrow:ClearAllPoints()
+    if justify == "RIGHT" then self.arrow:SetPoint("RIGHT", self, "RIGHT", -tw - 3, 0)
+    else self.arrow:SetPoint("LEFT", self, "LEFT", tw + 3, 0) end
+    if desc then self.arrow:SetTexCoord(0, 1, 1, 0) else self.arrow:SetTexCoord(0, 1, 0, 1) end
+  end
+  return b
+end
+
 -- "Sells about 7,100 a day": the market's sales pace in words (RowFormat.Pace), or nil.
 function W.PaceText(perDay)
   local p = ns.RowFormat.Pace(perDay)
