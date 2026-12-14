@@ -102,7 +102,7 @@ function Craft.Moved()
   if P and P.Place then pcall(P.Place); pcall(P.Refresh) end
 end
 local function apply()
-  if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame, { away = true }); Craft.Moved() end
+  if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame, { away = true }); Craft.Moved(); if Craft.SyncBack then Craft.SyncBack() end end
 end
 -- Shows the game's window again (it stays open). "Show game window" on the Professions page.
 function Craft.Reveal()
@@ -111,6 +111,7 @@ function Craft.Reveal()
   if concealed and ProfessionsFrame then W.Reveal(ProfessionsFrame, concealed) end
   concealed = nil
   if was then Craft.Moved() end
+  if Craft.SyncBack then Craft.SyncBack() end
 end
 -- Hide the game's window when it opens from our button, from the Professions tab, with the setting on.
 function Craft.ShouldHide(p)
@@ -220,10 +221,40 @@ function Craft.Close()
   if T() and T().CloseTradeSkill then call(T().CloseTradeSkill) end
 end
 
+-- "Eye window" on the game's window: the way back after "Game window" (Aj). Shown on a
+-- profession's page while Eye is the crafting window; out of combat only.
+local back
+function Craft.SyncBack()
+  if not back then return end
+  local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+  back:SetShown(Craft.Replaces() and not concealed and not combat() and not (page and page.IsShown and not page:IsShown()) and Craft.Window() ~= nil)
+end
+function Craft.BackToEye()
+  if combat() then return end
+  gameChosen = false
+  Craft.TakeOver()
+  Craft.SyncBack()
+end
+local function makeBack()
+  if back or not ProfessionsFrame then return end
+  back = W.Button(ProfessionsFrame, "Eye window", 96, function() Craft.BackToEye() end)
+  back:SetPoint("TOPRIGHT", ProfessionsFrame, "TOPRIGHT", -30, -1)
+  back:SetFrameLevel((ProfessionsFrame:GetFrameLevel() or 0) + 20)
+  W.Tip(back, "Eye window", "Shows this profession in Merchant's Eye's crafting window again.")
+  back:Hide()
+  Craft._back = back
+end
+
 local hookedFrame = false
 local function hookFrame()
   if hookedFrame or not (ProfessionsFrame and ProfessionsFrame.HookScript) then return end
   hookedFrame = true
+  makeBack()
+  ProfessionsFrame:HookScript("OnShow", function() Craft.SyncBack() end)
+  if ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.HookScript then
+    ProfessionsFrame.CraftingPage:HookScript("OnShow", function() Craft.SyncBack() end)
+    ProfessionsFrame.CraftingPage:HookScript("OnHide", function() Craft.SyncBack() end)
+  end
   ProfessionsFrame:HookScript("OnShow", apply)
   ProfessionsFrame:HookScript("OnHide", function(f) Craft.FrameHidden(f) end)
 end
@@ -400,6 +431,7 @@ function Craft.Click(bar, count)
 end
 
 On("PLAYER_REGEN_DISABLED", function()
+  if back then back:Hide() end
   -- the last moment a secure button can be hidden: hide them all, and say Open waits
   for _, bar in ipairs(bars) do
     if bar.secure then bar.secure:Hide() end
@@ -409,13 +441,14 @@ end)
 On("PLAYER_REGEN_ENABLED", function()
   for _, bar in ipairs(bars) do if bar.prof and bar:IsShown() then pcall(bar.Set, bar, bar.prof, bar.recipeID, bar.reagents, bar.most) end end
   Craft.Sync()
+  Craft.SyncBack()
 end)
 On("UNIT_SPELLCAST_SENT", function(_, unit, _, _, spellID) Craft.Cast(unit, spellID) end)
 On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID) Craft.Cast(unit, spellID) end)
 On("TRADE_SKILL_SHOW", function() hookFrame(); onShow() end)
 On("TRADE_SKILL_CLOSE", function() replacing = false; Craft.Reveal(); if dialog then dialog.Hide() end end)
 -- the window can name its profession only once its list arrives
-On("TRADE_SKILL_LIST_UPDATE", function() if replacing then openEye() end end)
+On("TRADE_SKILL_LIST_UPDATE", function() if replacing then openEye() end; Craft.SyncBack() end)
 On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hookFrame() end end)
 
 return Craft

@@ -1095,6 +1095,17 @@ screen("professions-book-key", "MerchantsEyePanel", function()
   if ns.Craft.Concealed() or ns.CraftWindow.IsShown() then
     problems[#problems + 1] = { screen = "professions-book-key", msg = "after Game window, switching profession jumped back to Eye's" }
   end
+  -- "Eye window" on the game's window goes back to Eye's
+  local back = ns.Craft._back
+  if not (back and back:IsShown()) then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "no Eye window button on the game's window after Game window" }
+  else
+    back:Click(); M.Settle()
+    if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) or back:IsShown() then
+      problems[#problems + 1] = { screen = "professions-book-key", msg = "Eye window did not switch back to Eye's window" }
+    end
+    _G.MerchantsEyeCrafting.reveal:Click(); M.Settle()
+  end
   -- closing the game's window forgets its last profession tab, so K opens the overview next
   ProfessionsFrame.selectedSkillLine = 171
   windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
