@@ -764,7 +764,9 @@ screen("settings", "MerchantsEyeSettings", function()
   p:SetBackdrop({}); p:SetBackdropColor(0.08, 0.08, 0.1, 1); p:SetBackdropBorderColor(0.4, 0.4, 0.45, 1)
 end)
 -- the whole settings page at once (in game it scrolls), so every row is checked
-screen("settings-full", "MerchantsEyeSettings", function() _G.MerchantsEyeSettings:SetSize(560, 2400) end)
+screen("settings-full", "MerchantsEyeSettings", function() _G.MerchantsEyeSettings:SetSize(560, 2900) end)
+-- Asked once on the first auction house visit: who runs the full scans.
+screen("scan-choice", "MerchantsEyeScanChoice", function() _G.MerchantsEyeSettings:Hide(); ns.ScanChoice.Show() end)
 screen("list-at-ah", "MerchantsEyeList", function()
   _G.MerchantsEyeSettings:Hide()
   C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end, SendSearchQuery = function() end,

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Merchant's Eye now works fully on its own, with no other addon installed:
+  - The Professions tab and skill-up planner carry WoW: Forever's recipes and skill colours with
+    them (the embedded LibProfessionDB, MIT), so planning no longer needs OneForAll. Learn levels
+    not yet confirmed for Forever show with a "~", and recipes that need a specialization you don't
+    have are never planned. Your own profession windows still win for materials and yield.
+  - Full auction house scans: on your first auction house visit Eye asks whether it should run the
+    scans or another addon already does. If Eye does, it scans only when the last scan is over 2
+    hours old (Settings), waits a few seconds and steps aside if another addon scans, and keeps to
+    the server's one scan every 15 minutes. A Scan button in Merchant's Hand's title bar and
+    `/meye scan` ask for one by hand; the title bar shows the last scan's age.
+  - Without a price addon that gives sales paces, Vendor Flips, the merchant marks and Bags list
+    profitable items marked "Sales pace unknown" instead of hiding them all.
+  - Settings and windows only name other addons you actually have (AHledger options, price
+    sources); the Vendor Flips tab no longer suggests installing anything.
 - Checked the logic behind every suggestion and fixed the ones that could mislead:
   - Crafting profit (recipe panel, recipe lists, Professions tab, the planner's figures) counted a
     single spiked or thin listing as the sale price, so a craft could look very profitable on one

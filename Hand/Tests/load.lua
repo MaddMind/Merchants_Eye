@@ -972,7 +972,7 @@ do
   check(ns.Scan.Running() == nil and mf.scan.text:find("refused", 1, true), "a refused scan stops showing as running: " .. tostring(mf.scan.text))
   now = now + ns.Scan.REFUSED_SHOWN + 1
   ns.Window.DrawScan()
-  check(mf.scan.text == "", "and the refusal clears after a while")
+  check(not mf.scan.text:find("refused", 1, true) and mf.scan.text:find("Last scan", 1, true), "and the refusal clears after a while, back to the last scan's age: " .. tostring(mf.scan.text))
   ns.db.scan = savedScan
   hooksecurefunc = nil
 end

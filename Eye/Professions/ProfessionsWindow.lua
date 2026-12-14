@@ -62,6 +62,12 @@ local function context(prof)
     end,
     owned = function(id) return owned[id] end,
     where = ns.Merchants.Where(),
+    hasSpell = function(id)
+      local f = rawget(_G, "IsPlayerSpell") or rawget(_G, "IsSpellKnown")
+      if type(f) ~= "function" then return false end
+      local ok, yes = pcall(f, id)
+      return ok and yes and true or false
+    end,
   }
 end
 
@@ -239,7 +245,8 @@ end
 
 local COLUMNS = {
   { key = "name", label = "Recipe", width = 110, fit = true, text = recipeName, sort = function(row) return (row.recipe.name or ""):lower() end },
-  { key = "learn", label = "Lvl", tip = "The skill the recipe needs.", width = 28, justify = "RIGHT", text = function(row) return row.recipe.learnedAt and tostring(row.recipe.learnedAt) or dim("?") end,
+  { key = "learn", label = "Lvl", tip = "The skill the recipe needs. ~ marks a level not yet confirmed for WoW: Forever (taken from the original game).", width = 28, justify = "RIGHT",
+    text = function(row) local r = row.recipe; return r.learnedAt and ((r.learnedAtEstimated and "~" or "") .. r.learnedAt) or dim("?") end,
     sort = function(row) return row.recipe.learnedAt or 1e9 end },
   { key = "cost", label = "Cost", tip = "One craft's materials at today's prices.", width = 66, justify = "RIGHT", text = function(row) return row.cost and money(row.cost) or dim("?") end,
     sort = function(row) return row.cost or 1e12 end },
@@ -297,6 +304,8 @@ local function drawDetail()
     lines[#lines + 1] = { "Learned", "yes" }
   elseif l.kind == "start" then
     lines[#lines + 1] = { "Learned", "from the start" }
+  elseif l.kind == "spec" then
+    lines[#lines + 1] = { "Learned", dim("needs a specialization") }
   elseif l.kind == "trainer" then
     lines[#lines + 1] = { "Trainer fee", l.cost and money(l.cost) or dim("visit a trainer") }
     if l.trainer then lines[#lines + 1] = { "At", (l.trainer.name or "?") .. (l.trainer.zone and (", " .. l.trainer.zone) or "") } end
@@ -371,7 +380,7 @@ local function drawProfession()
   p.groups:Select(group)
   local empty
   if #rows == 0 then
-    empty = ns.RecipeBook.HasOneForAll() and "No recipes for this profession"
+    empty = ns.RecipeBook.HasData() and "No recipes for this profession"
       or "No recipes seen yet: open its window once"
   elseif group == "skillup" and not mine then
     empty = "Not learned on this character"
@@ -508,8 +517,8 @@ end
 
 local function footer()
   if not frame then return end
-  local src = ns.RecipeBook.HasOneForAll() and "Recipes and skill colours from OneForAll (WoW: Forever's own data)"
-    or "Recipes from your profession windows (turn on OneForAll for every recipe and its skill colours)"
+  local src = ns.RecipeBook.HasData() and "Recipes and skill colours from WoW: Forever's game data and your profession windows"
+    or "Recipes from your profession windows"
   frame.sub:SetText(src .. ". Costs at today's AH prices.")
 end
 

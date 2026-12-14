@@ -67,10 +67,15 @@ function PV.Resale(r, ctx)
   return out
 end
 
--- How a recipe is learned: { kind = "known" | "start" | "trainer" | "pattern", cost (copper, nil
--- when not known), trainer, vendors = { { merchant, price } }, ah (pattern's AH price), text }.
+-- How a recipe is learned: { kind = "known" | "start" | "trainer" | "pattern" | "spec", cost (copper,
+-- nil when not known), trainer, vendors = { { merchant, price } }, ah (pattern's AH price), text }.
+-- "spec": it needs a specialization (r.spec, a spell) the character does not have; never planned on.
+-- ctx.hasSpell(spellID) -> whether the character has that spell (optional).
 function PV.Learn(r, ctx)
   if ctx.known and ctx.known[r.spellID] then return { kind = "known", text = "Known" } end
+  if r.spec and not (ctx.hasSpell and ctx.hasSpell(r.spec)) then
+    return { kind = "spec", text = "Specialization" }
+  end
   if r.knownFromStart then return { kind = "start", cost = 0, text = "Starts known" } end
   if r.recipeItemID then
     local vendors, best = {}, nil

@@ -168,7 +168,7 @@ function AW.Refresh()
   if not frame then return end
   local now = time()
   local result = ns.Appraisal.Appraise(AW.Collect(now), {
-    feeBps = ns.Profit.FeeBps(), minGain = S().minGain, allowUnknownPace = S().allowUnknownPace,
+    feeBps = ns.Profit.FeeBps(), minGain = S().minGain, allowUnknownPace = S().allowUnknownPace or not ns.Sources.HasCap("pace", ns.db.settings.sources),
     disenchant = S().disenchant ~= false,
     demand = function(id, sale) return ns.DemandRecorder.For(id, sale, now) end })
   local rows = AW.Rows(result)

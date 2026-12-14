@@ -126,6 +126,9 @@ SlashCmdList.MERCHANTSEYE = function(msg)
     ns.SettingsPanel.Open()
   elseif msg == "status" then
     ns.Diagnostics.Status()
+  elseif msg == "scan" then
+    local ok, why = ns.AutoScan.Now("command")
+    ns.Print(ok and "scanning the auction house" or ("no scan: " .. why))
   elseif msg:match("^price ") then
     ns.Diagnostics.Price(ns.Items.Parse(raw:match("^%S+%s+(.+)$")))
   elseif msg == "deposits" or msg == "deposit" or msg:match("^deposits? ") then

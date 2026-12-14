@@ -50,6 +50,9 @@ Config.DEFAULTS = {
   },
   appraisal = { minGain = 100, allowUnknownPace = false, keepListItems = true, merchantButton = true, disenchant = true },
   restock = { enabled = true },
+  -- Full auction house scans (Core/Integrations/AutoScan.lua). mode: nil until the player is asked
+  -- (first AH visit), "eye" (Eye scans when no other addon has), "others" (another addon scans).
+  scan = { hours = 2 },
   ledger = { record = true, tooltip = true, period = "7" }, -- period: all, 90, 30, 7, 1 (days)
   compatibility = { askScannerOnly = true, ahledgerDotWidth = 30,
     oneForAllPrices = true, -- answer TSM price requests while TSM is off (key name kept from 0.4 for saved settings) (Core/Integrations/TSMStandIn.lua)

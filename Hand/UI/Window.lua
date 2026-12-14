@@ -105,6 +105,16 @@ local function build()
   end)
   f.gameAH = W.Button(f, "Blizzard's AH", 104, function() Window.SwitchToGameAH() end)
   f.gameAH:SetPoint("RIGHT", h.right, "LEFT", -8, 0)
+  -- A full scan by hand (Core/Integrations/AutoScan.lua: the server's 15-minute rule applies).
+  f.scanBtn = W.Button(f, "Scan", 56, function()
+    local ok, why = ns.AutoScan.Now("button")
+    if not ok then ns.HandPrint("No scan: " .. why) end
+    Window.DrawScan()
+  end)
+  f.scanBtn:SetPoint("RIGHT", f.gameAH, "LEFT", -6, 0)
+  ns.Widgets.Tip(f.scanBtn, "Scan the auction house", "Asks the server for every listing, for today's prices. The server allows one full scan every 15 minutes.")
+  f.scan:SetPoint("RIGHT", f.scanBtn, "LEFT", -10, 0)
+  f.scan:SetJustifyH("RIGHT")
   -- Tabs along the top edge of the window, as the game's own windows have.
   f.tabs = {}
   local x = 14
@@ -208,8 +218,12 @@ function Window.DrawScan()
     text = "|cffffd100Scanning the auction house... " .. s .. "s|r  |cff888888searches wait for it|r"
   elseif S.Refused() then
     text = "|cffff9933The server refused the scan (one every 15 min)|r" .. (age and ("  |cff888888prices are from the scan " .. age .. "|r") or "")
+  elseif age then
+    text = "|cff888888Last scan " .. age .. "|r"
   end
   f.scan:SetText(text)
+  local wait = ns.AutoScan.Wait(time())
+  f.scanBtn:SetEnabled(not s and wait <= 0 and C_AuctionHouse ~= nil and C_AuctionHouse.ReplicateItems ~= nil)
 end
 ns.Scan.onUpdate = function() Window.DrawScan() end
 

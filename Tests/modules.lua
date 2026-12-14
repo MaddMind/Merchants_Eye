@@ -44,8 +44,8 @@ local function run(off, before)
   local targets = hookTargets()
   local before = {}
   for k, get in pairs(targets) do before[k] = get() end
-  -- Full AH scans: the core version recorder always hooks ReplicateItems; Hand's scan banner
-  -- ("hand") adds a second hook only while one of Hand's parts runs.
+  -- Full AH scans: the core version recorder and Eye's own-scan timer always hook ReplicateItems; Hand's scan banner
+  -- ("hand") adds a third hook only while one of Hand's parts runs.
   C_AuctionHouse = { ReplicateItems = function() end }
   local replicateHooks, hook = 0, hooksecurefunc
   hooksecurefunc = function(t, name, ...)
@@ -79,7 +79,7 @@ local function run(off, before)
   local hooked = {}
   for k, get in pairs(targets) do hooked[k] = get() ~= before[k] end
   hooked.tooltip = tipHooks > 0
-  hooked.hand = replicateHooks > 1
+  hooked.hand = replicateHooks > 2 -- Eye's scan reader and its own-scan timer always hook it
   hooksecurefunc = hook
   return ns, ran, hooked, M
 end

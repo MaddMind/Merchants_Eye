@@ -87,6 +87,17 @@ function Sources.CreditText(settings)
   return table.concat(Sources.Credits(settings), "  ")
 end
 
+-- Whether any enabled, available source can supply `cap` (e.g. "pace"). Without one, Eye works from
+-- its own scans alone, and views that would need it (a sales-pace filter) must not hide everything.
+function Sources.HasCap(cap, settings)
+  local disabled = (settings and settings.disabled) or {}
+  for _, id in ipairs(Sources.Ordered(settings and settings.order)) do
+    local s = registry[id]
+    if s and type(s.caps) == "table" and s.caps[cap] and not disabled[id] and Sources.IsAvailable(id) then return true end
+  end
+  return false
+end
+
 -- For tests.
 function Sources._Reset() registry, ids = {}, {} end
 
