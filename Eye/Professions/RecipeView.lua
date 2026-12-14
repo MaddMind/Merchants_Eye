@@ -55,7 +55,17 @@ function RV.Build(parent, top)
     GameTooltip:Show()
   end)
   p.iconHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  p.title = W.Text(p, "GameFontNormalLarge"); p.title:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 8, -2); p.title:SetPoint("RIGHT", p, "RIGHT", 0, 0)
+  -- "Track recipe", as the game's window has it: the game's own tracking (its objective tracker
+  -- lists the materials), so it is the same tracked recipe whichever window set it.
+  p.track = W.Check(p, "Track", function(self)
+    if not (p.recipeID and T() and T().SetRecipeTracked) then return end
+    call(T().SetRecipeTracked, p.recipeID, self:GetChecked() and true or false, false)
+    if PlaySound and SOUNDKIT and SOUNDKIT.UI_PROFESSION_TRACK_RECIPE_CHECKBOX then PlaySound(SOUNDKIT.UI_PROFESSION_TRACK_RECIPE_CHECKBOX) end
+  end)
+  p.track:SetPoint("TOPRIGHT", p, "TOPRIGHT", -(p.track.label:GetStringWidth() or 30) - 4, 0)
+  W.Tip(p.track, "Track recipe", "Shows this recipe's materials in the game's objective tracker, the same as Track recipe in the game's window.")
+  p.track:Hide()
+  p.title = W.Text(p, "GameFontNormalLarge"); p.title:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 8, -2); p.title:SetPoint("RIGHT", p.track, "LEFT", -8, 0)
   p.makes = W.Text(p, "GameFontDisableSmall"); p.makes:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -4); p.makes:SetPoint("RIGHT", p, "RIGHT", 0, 0)
 
   -- The game's text for it, then tools and cooldown (each only when there is one).
@@ -126,9 +136,26 @@ local function toolsText(recipeID)
   return #parts > 0 and ("Requires: " .. table.concat(parts, ", ")) or nil
 end
 
+-- The Track check for a recipe: shown where the game's window would show it (a recipe of the open
+-- window that takes materials: Professions.CanTrackRecipe when the game has it), ticked when
+-- the game tracks it.
+function RV.SyncTrack(recipeID, info)
+  local p = pane
+  if not (p and p.track) then return end
+  p.recipeID = recipeID
+  local can = recipeID and type(info) == "table" and T() and T().IsRecipeTracked and T().SetRecipeTracked and true or false
+  if can and Professions and Professions.CanTrackRecipe then
+    local ok, yes = pcall(Professions.CanTrackRecipe, info)
+    can = ok and yes and true or false
+  end
+  p.track:SetShown(can)
+  if can then p.track:SetChecked(call(T().IsRecipeTracked, recipeID, false) and true or false) end
+end
+
 function RV.Refresh(recipeID)
   local p = pane
   if not p then return end
+  if p.track and not recipeID then p.track:Hide() end
   if not recipeID then
     p.title:SetText("Pick a recipe"); p.makes:SetText(""); p.desc:SetText(""); p.needs:SetText("")
     p.icon:SetTexture(nil); p.profit:Hide(); p.reagentHead:Hide()
@@ -148,6 +175,7 @@ function RV.Refresh(recipeID)
   local lo = model and model.outputMin or (book and book.count) or 1
   local hi = model and model.outputMax or lo
   local learned = type(info) == "table" and info.learned
+  RV.SyncTrack(recipeID, info)
   local makes = "Makes " .. (hi > lo and (lo .. "-" .. hi) or tostring(lo))
   if learned == false then makes = makes .. "  -  " .. dim("not learned") end
   p.makes:SetText(makes)
@@ -212,6 +240,13 @@ function RV.Refresh(recipeID)
     p.more:Hide()
   end
   if #list == 0 then p.reagentHead:SetText("Reagents  " .. dim("(none known)")) else p.reagentHead:SetText("Reagents") end
+end
+
+-- Tracked from anywhere (the game's window, the objective tracker): the check follows.
+if ns.Modules and ns.Modules.On then
+  ns.Modules.On("professions")("TRACKED_RECIPE_UPDATE", function()
+    if pane and pane.recipeID and pane:IsShown() then RV.SyncTrack(pane.recipeID, call(T() and T().GetRecipeInfo, pane.recipeID)) end
+  end)
 end
 
 return RV
