@@ -60,15 +60,25 @@ function WW.Rows()
   return out
 end
 
+-- The Alert box: say in chat when a look finds it well under its usual lowest (off until ticked).
+local function alertTip()
+  return "Tick to be told in chat when an AH scan or search finds it " .. math.floor(ns.Watch.ALERT_UNDER * 100 + 0.5)
+    .. "% or more under its usual lowest (the middle of your looks over the last two weeks). Off until you tick it."
+end
 local COLUMNS = {
+  { key = "alert", label = "Alert", width = 34, justify = "CENTER", fit = false,
+    check = { get = function(r) return ns.db.watchAlerts[r.id] end,
+      set = function(r, on) ns.db.watchAlerts[r.id] = on or nil; ns.db.watchAlerted[r.id] = nil; if frame then WW.Refresh() end end,
+      tip = alertTip() },
+    sort = function(r) return ns.db.watchAlerts[r.id] and 0 or 1 end },
   { key = "name", label = "Item", width = 150, text = function(r) return W.Quality(r.name, r.quality) end,
     sort = function(r) return (r.name or ""):lower() end },
   { key = "lowest", label = "Lowest", width = 70, justify = "RIGHT", tip = "The lowest buyout at your last look (before any AH cut).",
     text = function(r) return r.last and r.last[3] and money(r.last[3]) or dim("--") end, sort = function(r) return r.last and r.last[3] or 0 end },
   { key = "listed", label = "Listed", width = 50, justify = "RIGHT", tip = "How many were up for sale at your last look.",
     text = function(r) return r.last and r.last[2] or dim("--") end, sort = function(r) return r.last and r.last[2] or -1 end },
-  { key = "busiest", label = "Sells most", width = 64, justify = "CENTER", tip = "The weekday most of them disappear from the AH (sold or cancelled). Needs looks on 4 days.",
-    text = function(r) return r.peaks.enough and short(r.peaks.busiest) or dim("--") end, sort = function(r) return r.peaks.busiest or 9 end },
+  { key = "busiest", label = "Sells most", width = 64, justify = "CENTER", tip = "The weekday most of them disappear from the AH (sold or cancelled). Shown once one day clearly stands out.",
+    text = function(r) return r.peaks.clear and short(r.peaks.busiest) or dim("--") end, sort = function(r) return r.peaks.busiest or 9 end },
   { key = "priciest", label = "Priciest", width = 54, justify = "CENTER", tip = "The weekday the lowest price is usually highest.",
     text = function(r) return r.peaks.enough and short(r.peaks.priciest) or dim("--") end, sort = function(r) return r.peaks.priciest or 9 end },
   { key = "points", label = "Seen", width = 40, justify = "RIGHT", tip = "How many looks are recorded: each AH scan and each search of the item adds one.", text = function(r) return r.totals.points end,
@@ -91,7 +101,7 @@ local function drawDetail()
     local rows, looks, votes, top = frame.rows or {}, 0, {}, {}
     for _, r in ipairs(rows) do
       looks = looks + (r.totals.points or 0)
-      if r.peaks.enough and r.peaks.busiest then
+      if r.peaks.clear and r.peaks.busiest then
         votes[r.peaks.busiest] = (votes[r.peaks.busiest] or 0) + 1
         if #top < 5 then top[#top + 1] = { icon(r.id), W.Quality(r.name, r.quality), "sells most " .. short(r.peaks.busiest) } end
       end
@@ -108,7 +118,12 @@ local function drawDetail()
   end
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
   local t = sel.totals
-  d.state:SetText(t.points == 0 and dim("Not seen on the AH yet") or (t.points .. (t.points == 1 and " look on " or " looks on ") .. t.dates .. (t.dates == 1 and " day" or " days")))
+  local alert = ""
+  if ns.db.watchAlerts[sel.id] then
+    local under = ns.Watch.AlertPrice(ns.db.watchHist[sel.id], time())
+    alert = under and ("  |cffffd100Alert under " .. money(under) .. "|r") or dim("  Alert on: needs a few more looks")
+  end
+  d.state:SetText((t.points == 0 and dim("Not seen on the AH yet") or (t.points .. (t.points == 1 and " look on " or " looks on ") .. t.dates .. (t.dates == 1 and " day" or " days"))) .. alert)
   local p = sel.peaks
   for i, day in ipairs(view == "days" and sel.days or {}) do
     local row = d.rows[i]
@@ -152,6 +167,7 @@ function WW.Add(text)
 end
 function WW.Remove(id)
   ns.Watch.Remove(ns.db.watchlist, ns.db.watchHist, id)
+  ns.db.watchAlerts[id], ns.db.watchAlerted[id] = nil, nil
   if sel and sel.id == id then sel = nil end
   if frame then WW.Refresh() end
 end

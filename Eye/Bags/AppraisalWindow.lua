@@ -169,7 +169,7 @@ function AW.Refresh()
   local now = time()
   local result = ns.Appraisal.Appraise(AW.Collect(now), {
     feeBps = ns.Profit.FeeBps(), minGain = S().minGain, allowUnknownPace = S().allowUnknownPace,
-    disenchant = S().disenchant ~= false,
+    disenchant = S().disenchant ~= false and ns.Disenchant.Able(), -- none here with Enchanting: left out
     demand = function(id, sale) return ns.DemandRecorder.For(id, sale, now) end })
   local rows = AW.Rows(result)
   frame.result = result

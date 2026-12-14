@@ -587,7 +587,13 @@ function Win.UpdateTotals()
     f.sum[2]:SetText("|cffff7755-" .. C.Coins(cut or (unit * qty - net)) .. "|r")
     f.sum[3]:SetText("|cff55ff55" .. C.Coins(net) .. "|r")
     f.sum[4]:SetText(dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?")
+    -- Only when the chosen duration likely runs out before these sell (Pricing.DurationHint).
+    local res = resultsFor(sel)
+    local ahead = 0
+    for _, t in ipairs(res and res.tiers or {}) do if t.unitPrice <= unit then ahead = ahead + t.quantity end end
+    local hint = res and ns.Pricing.DurationHint(ns.Eye.SoldPerDay(sel.id), ahead, qty, ns.HandConfig.DURATION_HOURS[d])
     local warn = (s and unit < s.floor) and "|cffff5555Below your floor|r"
+      or (hint and ("|cffffcc66" .. hint.text .. "|r"))
       or (dep and "|cff888888Deposit comes back if it sells, lost if it expires or you cancel|r" or "")
     f.totals:SetText(warn)
     if Win.Guarded() then f.post:SetText("|cffffcc66Confirm low price|r")

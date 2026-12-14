@@ -1298,6 +1298,19 @@ do
     "a busiest day only a little above the rest: no advice")
   eq(WL.Advice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))), nil, "too few days: no advice")
   eq(WL.NoAdvice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))):find("at least 4", 1, true) ~= nil, true, "too few days: says so")
+  -- price alerts: usual = median lowest of the last two weeks (not the last half hour)
+  local now = 20 * DAY
+  local looks = { { now - 5 * DAY, 10, 1000 }, { now - 4 * DAY, 10, 1100 }, { now - 3 * DAY, 10, 900 }, { now - 2 * DAY, 10, 1000 },
+    { now - 30 * DAY, 10, 50 }, { now - 60, 10, 10 } }
+  eq(WL.Usual(looks, now), 1000, "usual lowest: two weeks, last half hour left out")
+  eq(WL.AlertPrice(looks, now), 850, "alert 15% under it")
+  eq(WL.Usual({ { now - DAY, 1, 1000 } }, now), nil, "too few looks: no usual")
+  eq(WL.ShouldAlert(looks, 900, now), nil, "900 isn't far enough under")
+  eq(WL.ShouldAlert(looks, 800, now), 1000, "800 alerts, says the usual")
+  eq(WL.ShouldAlert(looks, 800, now, { t = now - 3600, lo = 800 }), nil, "not again within hours")
+  eq(WL.ShouldAlert(looks, 700, now, { t = now - 3600, lo = 800 }), 1000, "again when it falls well further")
+  eq(WL.ShouldAlert(looks, 800, now, { t = now - 7 * 3600, lo = 800 }), 1000, "again after six hours")
+  eq(WL.ShouldAlert(looks, nil, now), nil, "none listed: no alert")
   -- day by day (price history chart): a gap day stays empty; lowest price and most listed per day
   local mid = function(t) return math.floor(t / DAY) * DAY end
   local daily = WL.Daily({ { DAY + 10, 50, 900 }, { DAY + 500, 60, 800 }, { 3 * DAY + 5, 40, nil } }, mid)
@@ -1712,6 +1725,18 @@ do
   eq(#DP.Report(nil), 6, "report without an item: the last 5 checks under a heading")
   ns.hand = nil
   C_Item = oldInfo
+end
+
+-- Does anyone on this market have a profession? (Bags and the tooltip skip disenchanting when not)
+do
+  local SK = ns.Skills
+  local profs = { ["A-PvP"] = { market = "PvP/Horde", list = { Alchemy = { skill = 100 } } },
+    ["B-PvE"] = { market = "PvE/Alliance", list = { Enchanting = { skill = 50 } } } }
+  eq(SK.Has(profs, "Enchanting", "PvP/Horde"), false, "nobody on PvP Horde enchants")
+  eq(SK.Has(profs, "Enchanting", "PvE/Alliance"), true, "an Alliance enchanter")
+  eq(SK.Has(profs, "Enchanting", nil), true, "any market")
+  eq(SK.Has({}, "Enchanting", "PvP/Horde"), nil, "no characters recorded: can't say")
+  eq(SK.Has(profs, "Enchanting", "PvE/Horde"), nil, "no character on that market: can't say")
 end
 
 print(string.format("%d passed, %d failed", passed, failed))
