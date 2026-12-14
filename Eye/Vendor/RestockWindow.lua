@@ -27,6 +27,7 @@ local function statusText(d)
   if d.off then return "|cff888888Not tracked|r" end
   if d.due then return "|cff73bfffBuy " .. need(d) .. "|r" end
   if d.onAH then return "|cff55ff55" .. d.listed .. " on AH|r" end
+  if d.unsold and need(d) > 0 then return "|cffffcc66Not selling|r" end
   return "|cff55ff55Stocked|r"
 end
 
@@ -37,7 +38,7 @@ local COLUMNS = {
     sort = function(d) return (d.name or ""):lower() end },
   { key = "have", label = "Have", tip = "How many you hold now, in your bags and bank.", width = 34, justify = "RIGHT", text = function(d) return d.have end, sort = function(d) return d.have or 0 end },
   { key = "target", label = "Keep", tip = "How many to keep on hand. Change it in the detail box; empty goes back to the suggested amount.", width = 34, justify = "RIGHT", text = function(d) return d.target end, sort = function(d) return d.target or 0 end },
-  { key = "status", label = "Status", tip = "Buy N: short of what you keep. Stocked: you have enough.", width = 70, text = statusText,
+  { key = "status", label = "Status", tip = "Buy N: short of what you keep. Stocked: you have enough. Not selling: short, but no recent sales on the AH, so not bought again.", width = 70, text = statusText,
     sort = function(d) return d.off and 2 or (d.due and 0 or 1) end },
   { key = "profit", label = "Profit so far", tip = "What you actually made flipping it, all sales together: AH sales after the AH cut, less what you paid the vendor (from the ledger, not an estimate).", width = 74, justify = "RIGHT",
     text = function(d) return (d.profit >= 0 and "+" or "-") .. money(math.abs(d.profit)) end, sort = function(d) return d.profit or 0 end },

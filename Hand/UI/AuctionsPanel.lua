@@ -22,6 +22,7 @@ function P.StatusText(r)
   if r.sold then return "|cff888888Sold|r" end
   local s = r.status or { state = "unknown" }
   if s.state == "undercut" then return "|cffff5555Undercut by " .. C.Short(s.by) .. "|r" end
+  if s.state == "floor" then return "|cffff9955Under your floor|r" end
   if s.state == "slight" then return "|cffffcc66Under by " .. C.Short(s.by) .. "|r |cff888888(small)|r" end
   if s.state == "lowest" then return "|cff55ff55Lowest|r" end
   if s.state == "alone" then return "|cff55ff55Only seller|r" end
@@ -59,7 +60,7 @@ end
 local SHOWS = { { "all", "All" }, { "undercut", "Undercut" }, { "lowest", "Lowest" }, { "sold", "Sold" } }
 
 -- Status: undercut first, then tied, unchecked, lowest; sold ones last.
-local RANK = { undercut = 0, slight = 1, tied = 1, unknown = 2, lowest = 3, alone = 3 }
+local RANK = { undercut = 0, floor = 1, slight = 1, tied = 1, unknown = 2, lowest = 3, alone = 3 }
 local function rank(r) return r.sold and 9 or RANK[(r.status or {}).state or "unknown"] or 2 end
 local KEYS = {
   name = function(r) return (r.name or ""):lower() end,
@@ -103,8 +104,10 @@ function P.LoseText(r)
   local undercut = r.status and r.status.state == "undercut"
   local lead = undercut and "|cffff7755Cancel to repost loses|r " or "Cancelling loses "
   if not dep then return lead .. "its deposit |cff888888(amount not known)|r" end
+  local floor = r.status and r.status.state == "floor" and r.status.floor
   return lead .. (exact and "" or "about ") .. C.Coins(dep) .. " deposit" .. (fee > 0 and (" + " .. C.Coins(fee) .. " fee") or "")
     .. (undercut and " |cff888888(the new post puts down its own deposit, back if it sells)|r" or "")
+    .. (floor and (" |cff888888(they sell under your floor of " .. C.Coins(floor) .. ": a repost would not beat them)|r") or "")
 end
 
 local function drawDetail()

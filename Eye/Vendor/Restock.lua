@@ -2,7 +2,8 @@
 -- sold on the auction house), and how many to pick up next time. Pure.
 --
 -- The target is what you set, else about a day's sales (VendorDeals' suggestion), else 1.
--- An item is due when you hold fewer than the target and the flip still pays. An item a merchant
+-- An item is due when you hold fewer than the target and the flip still pays and still sells (an
+-- item with no recent sales on the AH is not bought again, however well it paid). An item a merchant
 -- sells without a stock limit is not due while you have some of it up on the auction house (you
 -- can buy more any time); limited-stock goods stay due, as they may be gone next time.
 local _, ns = ...
@@ -53,7 +54,8 @@ end
 -- The restock list. opts: have(id) -> count, deal(id) -> VendorDeals result or nil (needs a
 -- known vendor price), listed(id) -> how many you have up on the AH, limited(id) -> true when
 -- its merchant's stock is limited, overrides (key -> { target, off }), includeOff.
--- Returns rows { name, id, key, profit, sold, have, listed, target, need, deal, due, onAH, off }.
+-- Returns rows { name, id, key, profit, sold, have, listed, target, need, deal, due, onAH, off,
+-- unsold (no recent AH sales, so not due) }.
 -- onAH: not due only because some are listed (and its merchant always has it).
 function R.List(ledger, opts)
   opts = opts or {}
@@ -67,11 +69,13 @@ function R.List(ledger, opts)
       local have = f.id and opts.have and opts.have(f.id) or 0
       local need = math.max(0, target - have)
       local listed = f.id and opts.listed and opts.listed(f.id) or 0
-      local due = need > 0 and d ~= nil and d.profit > 0 or false
+      -- no recent sales (a known pace of 0): restocking it only adds to a pile nobody buys
+      local unsold = d ~= nil and d.perDay == 0 or nil
+      local due = need > 0 and d ~= nil and d.profit > 0 and not unsold or false
       local onAH = due and listed > 0 and not (opts.limited and opts.limited(f.id)) or nil
       if onAH then due = false end
       out[#out + 1] = { name = f.name, id = f.id, key = f.key, profit = f.profit, sold = f.sold, have = have,
-        listed = listed, target = target, need = need, deal = d, off = o.off or nil, due = due, onAH = onAH }
+        listed = listed, target = target, need = need, deal = d, off = o.off or nil, due = due, onAH = onAH, unsold = unsold }
     end
   end
   return out

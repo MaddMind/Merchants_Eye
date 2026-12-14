@@ -103,7 +103,7 @@ local function drawDetail()
     { "Merchant's price", neg(r.vendor), "What the merchant charges for one." },
     { "Profit each", tint(plus(r.profit), C.good), "Sale after the AH cut, less the merchant's price. An estimate: the AH price can move before you sell.", sum = true },
     { head = "Good to know" },
-    { "Profit for " .. r.qty, tint(plus(r.value), C.good), "Profit each times how many to buy: about a day's sales, no more than the merchant had in stock.", quiet = true },
+    { "Profit for " .. r.qty, tint(plus(r.value), C.good), "Profit each times how many to buy: about a day's sales, less what you already have up on the AH, no more than the merchant had in stock.", quiet = true },
     { "Sells a day", r.perDay and pace(r.perDay) or dim("not known"), "About how many sell on the AH a day.", quiet = true },
     { "Last visited", r.seen and ns.Freshness.Age(r.seen, time()) or dim("not visited"), "When you last opened this merchant's window. Stock and price are as you saw them then.", quiet = true },
   }, 12, -142, 12)
@@ -148,7 +148,9 @@ function FW.Refresh()
   local here = FW.Here()
   local fdb = foreverMerchants(here)
   local merchants = fdb and ns.ForeverMerchants.Merge(ns.Merchants.Known(), fdb) or ns.Merchants.Known()
+  local listed = ns.VendorMarkers and ns.VendorMarkers.Listed(now) or {}
   local all = ns.VendorFlips.List(merchants, {
+    listed = function(id) return listed[id] or 0 end,
     quote = function(id) return ns.Market.Quote(id, now) end,
     stack = function(id) return C_Item and C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(id)) or nil end,
     feeBps = ns.Profit.FeeBps(), minProfit = s.vendor.minProfit, minPerDay = s.vendor.minPerDay,

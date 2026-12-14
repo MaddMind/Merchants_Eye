@@ -6,7 +6,7 @@
 -- prices: {
 --   buy(itemID)    -> unit copper, how ("listing" | "median") or nil
 --   vendor(itemID) -> unit copper a vendor sells it for, or nil
---   sale(itemID)   -> unit copper the output sells for, or nil
+--   sale(itemID)   -> unit copper the output sells for, or nil (and "spike" | "thin" when held down)
 --   pace(itemID)   -> { perDay, quantity } or nil
 --   craft(itemID)  -> unit copper to craft it yourself (a recipe you know), or nil (optional)
 -- }
@@ -54,10 +54,12 @@ function Crafting.Evaluate(model, prices, opts)
   end
   -- Variable yields are costed at the guaranteed (minimum) quantity.
   local outputQty = model.outputMin or 1
+  local unitSale, saleWarn = prices.sale(model.outputItemID)
   local res = ns.Profit.Compute({
     reagents = reagents, outputQty = outputQty,
-    unitSale = prices.sale(model.outputItemID), feeBps = opts.feeBps,
+    unitSale = unitSale, feeBps = opts.feeBps,
   })
+  res.saleWarn = saleWarn -- "spike" | "thin": the sale price was held to the usual price (Market.CraftSale)
   res.reagents = reagents
   res.estimated = estimated
   res.variableYield = (model.outputMax or outputQty) > outputQty

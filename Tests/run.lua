@@ -458,6 +458,24 @@ do
   for i = 2, #rows do
     if rows[i - 1].value < rows[i].value then eq(false, true, "flips: sorted by a day's worth") end
   end
+  -- What you already have up comes off the quantity to buy
+  local lrows = VF.List(merchants, { quote = opts.quote, feeBps = 500, minProfit = 100, minPerDay = 1, stack = opts.stack,
+    listed = function(id) return id == 2592 and 12 or id == 4306 and 40 or 0 end })
+  local lw = find(lrows, "Innkeeper Farley", 2592)
+  eq(lw.qty, 18, "flips: a day's sales (30) less the 12 you have up"); eq(lw.mine, 12, "flips: your listed count kept")
+  eq(lw.value, (240 - 12 - 50) * 18, "flips: the day's worth counts only what to buy")
+  local ls = find(lrows, "Innkeeper Farley", 4306)
+  eq(ls.qty, 0, "flips: more than a day's sales up: none to buy")
+  local found = false
+  for _, t in ipairs(VF.Warnings(ls, function(v) return tostring(v) end)) do if t:find("already have 40", 1, true) then found = true end end
+  eq(found, true, "flips: says you already have some up")
+  -- Old prices: a quote whose listings are over a day old is still a flip, but says so
+  local oldQ = { minBuyout = 240, median = 250, soldPerDay = 30, quantity = 100, state = "historical", updated = 1 }
+  local od = ns.VendorDeals.Evaluate({ vendor = 50, quote = oldQ, feeBps = 500 })
+  eq(od.deal, true, "old prices: still a deal"); eq(od.old, true, "old prices: marked")
+  eq(ns.VendorDeals.OldText(od):find("^Prices from") ~= nil, true, "old prices: says how old")
+  eq(ns.VendorDeals.OldText({ old = true }), "Prices are an old snapshot", "old snapshot without a time")
+  eq(ns.VendorDeals.Evaluate({ vendor = 50, quote = quotes[2592], feeBps = 500 }).old, nil, "fresh quote: not marked")
   -- This zone
   local here = VF.List(merchants, { quote = opts.quote, feeBps = 500, minProfit = 100, minPerDay = 1, here = { map = 1429, zone = "Elwynn Forest" } })
   eq(#here, 3, "flips: this zone only (Farley's wool and silk, Danil's wool)")
@@ -693,6 +711,12 @@ do
   eq(AP.Classify({ id = 5, name = "Gem", count = 1, sell = 1, quote = { minBuyout = 9000 } }, o).group, "vendor", "unknown pace not sold by default")
   eq(AP.Classify({ id = 5, name = "Gem", count = 1, sell = 1, quote = { minBuyout = 9000 } }, { allowUnknownPace = true }).group, "ah", "unknown pace allowed")
   eq(AP.Classify({ id = 6, name = "Herb", count = 3, sell = 2, keep = true, quote = { minBuyout = 50 } }, o).group, "keep", "list items kept")
+  local slow = AP.Classify({ id = 7, name = "Bolt", count = 200, sell = 5, quote = { minBuyout = 100, soldPerDay = 4, quantity = 50 } }, o)
+  eq(slow.group, "ah", "slow stack still worth most on the AH"); eq(slow.slowDays, 50, "but takes ~50 days of sales")
+  eq(slow.why:find("about 50 days of sales", 1, true) ~= nil, true, "and says so")
+  eq(AP.Classify({ id = 7, name = "Bolt", count = 20, sell = 5, quote = { minBuyout = 100, soldPerDay = 4, quantity = 50 } }, o).slowDays, nil, "five days of sales is fine")
+  local old = AP.Classify({ id = 1, name = "Ore", count = 20, sell = 5, quote = { minBuyout = 100, median = 120, soldPerDay = 50, state = "historical", updated = 1 } }, o)
+  eq(old.why:find("prices from", 1, true) ~= nil, true, "old prices said in the why")
   local all = AP.Appraise({ { id = 1, name = "Ore", count = 20, sell = 5, quote = { minBuyout = 100, soldPerDay = 50 } },
     { id = 2, name = "Cloth", count = 1, sell = 90, quote = { minBuyout = 100, soldPerDay = 50 } },
     { id = 7, name = "Junk", count = 2, sell = 300 } }, o)
@@ -717,6 +741,10 @@ do
   eq(list[1].target, 1, "default target 1"); eq(list[1].due, false, "not due without a vendor price")
   list = RS.List(led, { have = function() return 0 end, deal = function() return { profit = -5 } end })
   eq(list[1].due, false, "not due when the flip no longer pays")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return { profit = 900, perDay = 0 } end })
+  eq(list[1].due, false, "not due when it no longer sells"); eq(list[1].unsold, true, "marked as not selling")
+  list = RS.List(led, { have = function() return 0 end, deal = function() return { profit = 900 } end })
+  eq(list[1].due, true, "unknown pace still due (the merchant marks say list one and see)")
   local ov = { ["weighted throwing axe"] = { target = 10 } }
   eq(RS.List(led, { overrides = ov, have = function() return 4 end, deal = function() return deal end })[1].need, 6, "own target")
   ov["weighted throwing axe"].off = true
@@ -1000,6 +1028,15 @@ do
   eq(mp.craft(2), 20, "bolt crafted from cloth: 2 x 10c")
   eq(select(2, CR.ReagentPrice(mp, 2)), "craft", "bolt priced at craft cost")
   eq(mp.craft(4), 50, "a recipe needing its own output stops, priced at the AH")
+  -- the sale price crafting counts on: a spike or a thin market is held to the usual price
+  eq(ns.Market.CraftSale({ minBuyout = 900, median7d = 400 }, "minBuyout"), 400, "craft sale: spike held to the 7-day median")
+  eq(select(2, ns.Market.CraftSale({ minBuyout = 900, median7d = 400 }, "minBuyout")), "spike", "craft sale: says why")
+  eq(ns.Market.CraftSale({ minBuyout = 500, median = 480, quantity = 3 }, "minBuyout"), 500, "craft sale: thin without a usual price keeps your setting")
+  eq(ns.Market.CraftSale({ minBuyout = 500, quantity = 2, median7d = 450 }, "minBuyout"), 450, "craft sale: thin held to the usual price")
+  eq(ns.Market.CraftSale({ minBuyout = 500, median = 520, quantity = 50, median7d = 500 }, "median"), 520, "craft sale: a normal market keeps your setting")
+  ns.Market.Quote = function(id) return ({ [5] = { minBuyout = 5000, median7d = 1000, quantity = 1 } })[id] end
+  local spiked = CR.Evaluate({ outputItemID = 5, outputMin = 1, reagents = {} }, ns.Market.CraftPrices(0, "minBuyout"), { feeBps = 0 })
+  eq(spiked.revenue, 1000, "craft profit counted at the usual price, not one spiked listing"); eq(spiked.saleWarn, "spike", "and marked")
   ns.db.settings.profit.craftIntermediates = false
   eq(ns.Market.CraftPrices(0, "minBuyout").craft, nil, "setting off: no craft pricing")
   ns.Professions, ns.Market.Quote, ns.db = oldProf, oldQuote, nil
@@ -1238,8 +1275,29 @@ do
   eq(days[3].sold, 150, "Tuesday sells 150 a day"); eq(days[2].price, 1850, "Monday average lowest")
   local peaks = WL.Peaks(days, totals)
   eq(peaks.busiest, 3, "busiest Tuesday"); eq(peaks.priciest, 2, "priciest Monday"); eq(peaks.enough, true, "enough days")
-  eq(WL.Advice(peaks), "Sells most on Tuesday: list on Monday evening", "advice")
+  -- Sunday to Wednesday only: Thursday to Saturday unseen, so Tuesday can't be called the busiest
+  eq(peaks.clear, false, "four weekdays seen: no clear busiest day"); eq(WL.Advice(peaks), nil, "no advice yet")
+  eq(WL.NoAdvice(peaks):find("No day stands out", 1, true) ~= nil, true, "says why")
+  -- two full weeks, Tuesday selling 150 and the other days 30: Tuesday stands out
+  local function weeks(n, dropOf)
+    local out, c = {}, 5000
+    for d = 0, n * 7 - 1 do
+      if d > 0 then c = c - dropOf(d % 7) end
+      out[#out + 1] = { d * DAY, c, 1500 }
+    end
+    return out
+  end
+  local two = weeks(2, function(wd) return wd == 2 and 150 or 30 end)
+  local tp = WL.Peaks(WL.Pattern(two, wday, key))
+  eq(tp.clear, true, "two weeks: Tuesday stands out")
+  eq(WL.Advice(tp), "Sells most on Tuesday: list on Monday evening", "advice")
+  eq(WL.NoAdvice(tp), nil, "no excuse when there is advice")
+  eq(WL.Advice(WL.Peaks(WL.Pattern(weeks(1, function(wd) return wd == 2 and 150 or 30 end), wday, key))), nil,
+    "one week: one Tuesday is chance, no advice")
+  eq(WL.Advice(WL.Peaks(WL.Pattern(weeks(2, function(wd) return wd == 2 and 34 or 30 end), wday, key))), nil,
+    "a busiest day only a little above the rest: no advice")
   eq(WL.Advice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))), nil, "too few days: no advice")
+  eq(WL.NoAdvice(WL.Peaks(WL.Pattern({ { 0, 5 } }, wday, key))):find("at least 4", 1, true) ~= nil, true, "too few days: says so")
   -- day by day (price history chart): a gap day stays empty; lowest price and most listed per day
   local mid = function(t) return math.floor(t / DAY) * DAY end
   local daily = WL.Daily({ { DAY + 10, 50, 900 }, { DAY + 500, 60, 800 }, { 3 * DAY + 5, 40, nil } }, mid)

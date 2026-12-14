@@ -52,6 +52,18 @@ function Market.SalePrice(q, basis)
   return q.minBuyout or q.median
 end
 
+-- The sale price every crafting view counts on: your sale-price setting (Market.SalePrice), but
+-- never above what vendor flips and bag appraisal count on when today's price misleads: a spike
+-- over its usual level, or a thin market, is held to the usual price (VendorDeals.SalePrice).
+-- Returns price, warn ("spike" | "thin" | nil, only when it lowered the price).
+function Market.CraftSale(q, basis)
+  local s = Market.SalePrice(q, basis)
+  if not s then return nil end
+  local _, warn, usual = ns.VendorDeals.SalePrice(q)
+  if warn and usual and usual > 0 and usual < s then return usual, warn end
+  return s, nil
+end
+
 -- The price used for buying a reagent: what the cheapest few listings cost each, else the lowest
 -- listing, median as an estimate.
 function Market.BuyPrice(q)
@@ -88,7 +100,7 @@ function Market.CraftPrices(now, basis, vendorPrice, depth)
     craft = craft,
     buy = function(id) return Market.BuyPrice(Market.Quote(id, now)) end,
     vendor = vendorPrice,
-    sale = function(id) return Market.SalePrice(Market.Quote(id, now), basis) end,
+    sale = function(id) return Market.CraftSale(Market.Quote(id, now), basis) end,
     pace = function(id)
       local q = Market.Quote(id, now)
       if q and q.soldPerDay then return { perDay = q.soldPerDay, quantity = q.quantity } end

@@ -114,7 +114,8 @@ function Win.SuggestFor(row)
     mode = ns.Reposts.Mode()
     if not res and rp.unit then
       local s = { price = rp.unit, qty = math.min(rp.qty, row.count), basis = "repost", early = true, notes = {},
-        floor = ns.Pricing.Floor((ns.Eye.Cost(row.id, row.name)), row.vendorSell, cutBps()), cheaper = 0, repost = rp }
+        floor = ns.Eye.Floor(row.id, row.name, row.vendorSell), cheaper = 0, repost = rp }
+      if s.price < s.floor then s.price, s.basis = s.floor, "floor" end -- as Pricing.Suggest does
       return s, nil
     end
   end

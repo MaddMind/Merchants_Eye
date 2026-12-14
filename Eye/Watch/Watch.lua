@@ -101,7 +101,11 @@ function WL.Daily(points, dayStart)
 end
 
 -- The day each figure peaks: { busiest, priciest, cheapest, emptiest } as weekday numbers (or nil),
--- and enough = at least 4 different days seen, below which a pattern means little.
+-- enough = at least 4 different days seen, below which a pattern means little, and clear = the
+-- busiest day really stands out (WL.Clear), which the advice needs.
+WL.MIN_WEEKDAYS = 5   -- weekdays with figures before one can be called the busiest
+WL.MIN_REPEATS = 2    -- the busiest weekday seen on at least this many dates (one day is chance)
+WL.STANDS_OUT = 1.25  -- and selling at least this many times the other days' average
 function WL.Peaks(days, totals)
   local function best(field, lower)
     local pick, val
@@ -111,17 +115,44 @@ function WL.Peaks(days, totals)
     end
     return pick
   end
-  return {
+  local p = {
     busiest = best("sold"), priciest = best("price"), cheapest = best("price", true), emptiest = best("listed", true),
     enough = totals and totals.dates >= 4,
   }
+  p.clear = p.enough and WL.Clear(days, p.busiest) or false
+  return p
 end
 
--- One line of advice, or nil without enough data: list the day before the busiest day.
+-- Whether weekday `busy` stands out from the rest: enough weekdays seen, the busy one on more than
+-- one date, and well above the others' average. A pattern from one Tuesday is not a pattern.
+function WL.Clear(days, busy)
+  local d = busy and days[busy]
+  if not (d and d.sold and d.sold > 0 and (d.dates or 0) >= WL.MIN_REPEATS) then return false end
+  local seen, sum = 0, 0
+  for i, o in ipairs(days) do
+    if o.sold then
+      seen = seen + 1
+      if i ~= busy then sum = sum + o.sold end
+    end
+  end
+  if seen < WL.MIN_WEEKDAYS then return false end
+  return d.sold >= WL.STANDS_OUT * (sum / (seen - 1))
+end
+
+-- One line of advice, or nil without a clear pattern: list the day before the busiest day.
 function WL.Advice(peaks)
-  if not (peaks and peaks.enough and peaks.busiest) then return nil end
+  if not (peaks and peaks.enough and peaks.clear and peaks.busiest) then return nil end
   local before = (peaks.busiest + 5) % 7 + 1
   return "Sells most on " .. WL.DAYS[peaks.busiest] .. ": list on " .. WL.DAYS[before] .. " evening"
+end
+
+-- Why there is no advice yet, in plain words (nil when there is advice).
+function WL.NoAdvice(peaks)
+  if WL.Advice(peaks) then return nil end
+  if not (peaks and peaks.enough) then
+    return "Needs looks on at least 4 different days to show a pattern. Each AH scan and each search of the item adds one."
+  end
+  return "No day stands out yet: needs each weekday seen, the busiest on two dates and clearly above the rest."
 end
 
 return WL

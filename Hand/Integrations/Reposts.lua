@@ -23,11 +23,17 @@ end
 
 -- The price to repost at, from the lowest other seller (nil when not checked, false when nobody
 -- else sells it: then your own price stands).
+-- Never under the row's floor (row.floor, Pricing.Floor, when known): that is the Sell tab's floor too.
 function Reposts.PriceFor(row, lowest)
   if not lowest then return row.unit end
-  if Reposts.Mode() == "match" then return lowest end
-  local by = ns.hand and ns.hand.settings.post.undercut or 1
-  return math.max(1, lowest - by)
+  local p
+  if Reposts.Mode() == "match" then p = lowest
+  else
+    local by = ns.hand and ns.hand.settings.post.undercut or 1
+    p = math.max(1, lowest - by)
+  end
+  if row.floor and p < row.floor then p = row.floor end
+  return p
 end
 
 function Reposts.Add(id, qty, unit, name)

@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Checked the logic behind every suggestion and fixed the ones that could mislead:
+  - Crafting profit (recipe panel, recipe lists, Professions tab, the planner's figures) counted a
+    single spiked or thin listing as the sale price, so a craft could look very profitable on one
+    silly listing. It now holds the price to its usual level, as vendor flips and Bags already did,
+    and the recipe panel says so.
+  - Vendor flips, the merchant "+18s" marks and Bags now say when the prices are over a day old
+    ("Prices from 3 d ago"), and the marks turn yellow: the lowest price and the count may have moved.
+  - Vendor Flips' "how many to buy" now takes off what you already have up on the AH, as Hand's Sell
+    tab does (a day's sales less your own listings). It says when you already have a day's sales up.
+  - Restock no longer says "Buy N" for a flip that has had no recent sales on the AH: it shows
+    "Not selling" instead.
+  - The watchlist's "list on Monday evening" advice spoke after 4 days of looks, so one busy
+    Tuesday was enough. It now needs most weekdays seen, the busiest on two dates, and that day
+    clearly above the rest; until then it says why there is no advice yet.
+  - Bags says when a stack would take more than a week of sales to sell on the AH ("about 50 days of
+    sales at 4/day").
+  - My Auctions: an undercut by someone selling under your floor (what you paid, else the vendor
+    price) is now "Under your floor", not "Undercut". It isn't offered to cancel, since a repost
+    couldn't beat them without a loss and cancelling loses the deposit. A repost is never priced
+    under your floor.
+
 - Selling something you craft (never bought): Hand's price floor and "Your cost plus margin" now
   count what its materials cost at today's AH prices (the recipe panel's figure, from recipes Eye
   has seen in your profession windows), so the suggested price never goes under your materials.
