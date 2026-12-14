@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed: the skill-up planner could plan a recipe below the skill a trainer needs to teach it
+  (Discolored Healing Potion from 102, when the trainer asks for Alchemy 110). Recipes new to
+  Forever carry no learn level in the data, so Eye counted them from skill 1. Now a trainer you
+  visited sets the level ("Requires Alchemy (110)"), and until you visit one, Eye guesses from where
+  the recipe turns yellow, shown as "~". The plan fills the skill before that with what you can
+  learn now.
+
 - Fixed: the game's Professions overview (K) opened Eye's recipe panel beside it, showing an empty
   skill-up plan. The panel now comes only with a profession's own page, and goes when you switch
   to the overview.
