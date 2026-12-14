@@ -951,6 +951,9 @@ C_TradeSkillUI.CraftRecipe = function(rid, n) crafted[#crafted + 1] = rid .. "x"
 C_TradeSkillUI.CloseTradeSkill = function() closedSkill = closedSkill + 1; windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide() end
 C_TradeSkillUI.OpenRecipe = function() end
 C_TradeSkillUI.GetCategoryInfo = function(id) return ({ [21] = { categoryID = 21, name = "Cloth", uiOrder = 1 }, [22] = { categoryID = 22, name = "Reagents", uiOrder = 2 } })[id] end
+local tracked = {}
+C_TradeSkillUI.IsRecipeTracked = function(rid) return tracked[rid] == true end
+C_TradeSkillUI.SetRecipeTracked = function(rid, on) tracked[rid] = on and true or nil end
 C_TradeSkillUI.GetRecipeDescription = function(rid) if rid == 9001 then return "Weave runecloth into a bolt: the cloth that high-level tailoring patterns are made of." end end
 C_TradeSkillUI.GetRecipeCooldown = function(rid) if rid == 9003 then return 5400 end; return 0 end
 local function pickRecipe(spell)
@@ -992,6 +995,15 @@ screen("crafting-window", "MerchantsEyeCrafting", function()
     problems[#problems + 1] = { screen = "crafting-window", msg = "recipe panel not inside the crafting window" }
   end
   if MW.Active and _G.MerchantsEyeMain:IsShown() then problems[#problems + 1] = { screen = "crafting-window", msg = "the main window opened too" } end
+  -- Track recipe, as the game's window has it: the game's own tracking
+  local track = _G.MerchantsEyePanel.craft and _G.MerchantsEyePanel.craft.track
+  if not (track and track:IsShown()) then
+    problems[#problems + 1] = { screen = "crafting-window", msg = "no Track recipe check on the recipe" }
+  else
+    track:SetChecked(true); track:GetScript("OnClick")(track)
+    if not C_TradeSkillUI.IsRecipeTracked(9001) then problems[#problems + 1] = { screen = "crafting-window", msg = "Track did not track the recipe in the game" } end
+    track:SetChecked(false); track:GetScript("OnClick")(track)
+  end
 end)
 screen("crafting-window-list", "MerchantsEyeCrafting", function()
   -- like the game's window: only what you know, unlearned ones behind "Show unlearned" on All
