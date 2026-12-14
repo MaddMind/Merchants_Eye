@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Crafting window: the recipe list is grouped under the game's categories again (Camping,
+  Reagents, Potions, Elixirs...), in the game's order, each sorted by the column you pick. Click a
+  heading to fold it. Unlearned recipes (Show unlearned) come last under their own heading.
 - Fixed: "Game window" / "Show game window" brought the game's profession window back broken
   (no reagents, no Create buttons, cut short). While Eye's crafting window is up, the game's window
   is now kept at its real size off the screen instead of shrunk, so its own layout stays intact and

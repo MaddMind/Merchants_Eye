@@ -843,13 +843,16 @@ function W.Quality(name, q) return "|cff" .. (W.QUALITY[q or 1] or "ffffff") .. 
 -- with an item icon, the picked row lit, mouse-wheel scrolling and the item's tooltip on hover.
 -- opts = { columns = { { key, label, width, justify, text = fn(row), sort = fn(row), fit = cut long text } },
 --   icon = fn(row), item = fn(row) -> itemID, onClick = fn(row), selected = fn(row) -> bool,
---   sort = key, desc = bool, empty = text, rowHeight }
+--   sort = key, desc = bool, empty = text, rowHeight,
+--   group = { key = fn(row) -> group key, label = fn(key) -> text, order = fn(key) -> sortable } }
+-- With opts.group the rows come under a heading per group (the game's recipe categories), sorted
+-- inside each; a click on a heading folds it (t.folded[key]).
 -- Size the returned box with anchors; call :SetRows(rows) then :Draw().
 function W.Table(parent, opts)
   local t = W.Box(parent)
   local RH = opts.rowHeight or 20
   t.rowsData, t.offset, t.sortKey, t.desc = {}, 0, opts.sort, opts.desc and true or false
-  t.heads, t.lines = {}, {}
+  t.heads, t.lines, t.folded = {}, {}, {}
   -- One column (opts.fill, else the "name" column) takes any width the box has to spare, so long
   -- item names are cut only when there really is no room.
   local fill = opts.fill
@@ -913,7 +916,7 @@ function W.Table(parent, opts)
   t.thumb:SetWidth(5)
   t.thumb.tex = t.thumb:CreateTexture(nil, "ARTWORK"); t.thumb.tex:SetAllPoints(); t.thumb.tex:SetColorTexture(W.C("thumb"))
   t.thumb.hl = t.thumb:CreateTexture(nil, "HIGHLIGHT"); t.thumb.hl:SetAllPoints(); t.thumb.hl:SetColorTexture(W.C("thumbHover"))
-  local function maxOffset() return math.max(0, #(t.rowsData or {}) - t:Visible()) end
+  local function maxOffset() return math.max(0, (t.shownCount or #(t.rowsData or {})) - t:Visible()) end
   t.track:SetScript("OnClick", function(self)
     local _, cy = GetCursorPosition(); cy = cy / (self:GetEffectiveScale() or 1)
     local ty = t.thumb:GetTop() or 0
@@ -956,6 +959,11 @@ function W.Table(parent, opts)
     -- A thin ring in the item's quality colour around its icon.
     b.ring = b:CreateTexture(nil, "OVERLAY"); b.ring:SetTexture(W.MEDIA .. "edge")
     b.ring:SetPoint("TOPLEFT", b.icon, -1, 1); b.ring:SetPoint("BOTTOMRIGHT", b.icon, 1, -1)
+    -- a group's heading: its name in gold and a fold sign, over the whole row
+    b.headText = W.Text(b, "GameFontNormal", "LEFT"); b.headText:SetPoint("LEFT", 8, 0); b.headText:SetPoint("RIGHT", -24, 0)
+    b.headText:SetTextColor(W.C("gold")); b.headText:Hide()
+    b.fold = W.Text(b, "GameFontNormal", "RIGHT"); b.fold:SetPoint("RIGHT", -8, 0); b.fold:SetTextColor(W.C("gold")); b.fold:Hide()
+    b.headLine = W.Divider(b); b.headLine:SetPoint("BOTTOMLEFT", 4, 1); b.headLine:SetPoint("BOTTOMRIGHT", -4, 1); b.headLine:Hide()
     b.cells, b.checks = {}, {}
     for _, c in ipairs(opts.columns) do
       local fs = W.Text(b, nil, c.justify or "LEFT"); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.shown)
@@ -969,9 +977,13 @@ function W.Table(parent, opts)
         b.checks[c.key] = cb
       end
     end
-    b:SetScript("OnClick", function(self) if self.row and opts.onClick then opts.onClick(self.row) end end)
+    b:SetScript("OnClick", function(self)
+      local r = self.row
+      if r and r._group ~= nil then t.folded[r._group] = not t.folded[r._group] or nil; t:Draw(); return end
+      if r and opts.onClick then opts.onClick(r) end
+    end)
     b:SetScript("OnEnter", function(self)
-      local id = self.row and opts.item and opts.item(self.row)
+      local id = self.row and self.row._group == nil and opts.item and opts.item(self.row)
       if id and GameTooltip then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(id); GameTooltip:Show() end
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -1004,16 +1016,47 @@ function W.Table(parent, opts)
         return false
       end)
     end
-    return rows
+    if not opts.group then return rows end
+    -- under their group headings, in the groups' order, each group sorted as above
+    local byKey, keys = {}, {}
+    for _, r in ipairs(rows) do
+      local k = opts.group.key(r)
+      if k == nil then k = "" end
+      if not byKey[k] then byKey[k] = {}; keys[#keys + 1] = k end
+      table.insert(byKey[k], r)
+    end
+    local order = opts.group.order or function(k) return k end
+    table.sort(keys, function(a, b)
+      local x, y = order(a), order(b)
+      if type(x) ~= type(y) then x, y = tostring(x), tostring(y) end
+      if x ~= y then return x < y end
+      return tostring(a) < tostring(b)
+    end)
+    local out = {}
+    for _, k in ipairs(keys) do
+      out[#out + 1] = { _group = k, _count = #byKey[k] }
+      if not self.folded[k] then for _, r in ipairs(byKey[k]) do out[#out + 1] = r end end
+    end
+    return out
   end
   function t:Draw()
     local rows = self:Sorted()
+    self.shownCount = #rows
     local n = self:Visible()
     self.offset = math.max(0, math.min(self.offset, math.max(0, #rows - n)))
     for i = 1, n do
       local b, r = line(i), rows[i + self.offset]
       b.row = r
-      if r then
+      local head = r ~= nil and r._group ~= nil
+      b.headText:SetShown(head); b.fold:SetShown(head); b.headLine:SetShown(head)
+      if head then
+        b.icon:SetTexture(nil); b.ring:Hide(); b.hl:Hide(); b.mark:Hide(); b.stripe:Hide()
+        for _, c in ipairs(opts.columns) do b.cells[c.key]:SetText(""); if c.check then b.checks[c.key]:Hide() end end
+        W.Fit(b.headText, (opts.group.label and opts.group.label(r._group) or tostring(r._group)) .. "  |cff888888(" .. r._count .. ")|r")
+        b.fold:SetText(self.folded[r._group] and "+" or "-")
+        b:Show()
+      elseif r then
+        for _, c in ipairs(opts.columns) do if c.check then b.checks[c.key]:Show() end end
         local tex = opts.icon and opts.icon(r) or nil
         b.icon:SetTexture(tex)
         local id = tex and opts.item and opts.item(r)

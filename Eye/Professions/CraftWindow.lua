@@ -67,7 +67,10 @@ local function build()
     icon = function(row) return row.recipe.itemID and W.Icon(row.recipe.itemID) or nil end,
     item = function(row) return row.recipe.itemID end,
     onClick = function(row) CW.Pick(row) end,
-    selected = function(row) return state.pick ~= nil and row.recipe.spellID == state.pick end })
+    selected = function(row) return state.pick ~= nil and row.recipe.spellID == state.pick end,
+    -- the game's recipe categories (Camping, Reagents, Potions...), in the game's order
+    group = { key = function(row) return row.cat end, label = function(k) return CW.CategoryName(k) end,
+      order = function(k) return CW.CategoryOrder(k) end } })
   frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -TOP)
   frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 30)
   frame.list:SetWidth(LIST_W)
@@ -107,6 +110,37 @@ end
 -- The frame the recipe panel docks into while this window shows; nil when it doesn't.
 function CW.Slot() return frame and frame:IsVisible() and frame.slot or nil end
 
+-- The game's recipe categories. A recipe's category comes from the open window (a learned one's
+-- is always there); one the game doesn't place goes under "Other" (or "Not learned"), last.
+local categories = {}
+local function category(id)
+  if not id then return nil end
+  if categories[id] == nil then
+    local f = C_TradeSkillUI and C_TradeSkillUI.GetCategoryInfo
+    local ok, info = false, nil
+    if f then ok, info = pcall(f, id) end
+    categories[id] = ok and type(info) == "table" and info or false
+  end
+  return categories[id] or nil
+end
+function CW.CategoryName(k)
+  if k == "unlearned" then return "Not learned" end
+  local c = type(k) == "number" and category(k)
+  return c and c.name or "Other"
+end
+function CW.CategoryOrder(k)
+  if k == "unlearned" then return 1e9 + 1 end
+  local c = type(k) == "number" and category(k)
+  if not c then return 1e9 end
+  return (c.uiOrder or 0) * 1e5 + k
+end
+local function categoryOf(row)
+  if not row.known then return "unlearned" end
+  local info = C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo and select(2, pcall(C_TradeSkillUI.GetRecipeInfo, row.recipe.spellID))
+  local id = type(info) == "table" and info.categoryID or nil
+  return id and category(id) and id or "other"
+end
+
 -- The rows for the open profession, filtered by the tab and the search.
 local function rows()
   local prof = state.prof
@@ -123,6 +157,7 @@ local function rows()
     -- the open window knows best what this character has learned
     local learned = ns.Craft.Learned(row.recipe.spellID)
     if learned ~= nil then row.known = learned end
+    row.cat = categoryOf(row)
     state.rows[row.recipe.spellID] = row
   end
   local unlearned = ns.db.settings.planner.showUnlearned and true or false
