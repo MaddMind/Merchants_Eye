@@ -1276,6 +1276,21 @@ do
   end
 end
 
+-- Windows remember where you drag them, across reloads (Aj: the crafting window reset each time).
+do
+  local W = ns.Widgets
+  local f = W.Window("MerchantsEyeTestPlace", { width = 200, height = 100 })
+  f:ClearAllPoints(); f:SetPoint("CENTER", UIParent, "CENTER", -300, 40)
+  f:GetScript("OnDragStart")(f); f:GetScript("OnDragStop")(f)
+  ns.db.settings.appearance.windows.MerchantsEyeTestPlace2 = ns.db.settings.appearance.windows.MerchantsEyeTestPlace
+  local again = W.Window("MerchantsEyeTestPlace2", { width = 200, height = 100 })
+  local p, _, rp, x, y = again:GetPoint(1)
+  if not (p == "CENTER" and x == -300 and y == 40) then
+    problems[#problems + 1] = { screen = "stacking", msg = "a dragged window's place is not remembered: " .. tostring(p) .. " " .. tostring(x) .. "," .. tostring(y) }
+  end
+  ns.db.settings.appearance.windows.MerchantsEyeTestPlace, ns.db.settings.appearance.windows.MerchantsEyeTestPlace2 = nil, nil
+end
+
 -- Report ---------------------------------------------------------------------------------------
 local errs = ns.Diagnostics.Errors()
 for _, e in ipairs(errs) do problems[#problems + 1] = { screen = "addon", msg = "error recorded: " .. tostring(e) } end

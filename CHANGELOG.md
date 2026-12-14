@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Eye's windows remember where you drag them, across reloads (the crafting window, Restock, Vendor
+  Flips, Ledger and the rest; the main window, shopping list and Hand already did). The crafting
+  window now opens left of centre by default.
 - Fixed: K opened the last profession you used instead of the Professions overview. The game's
   window reopens the profession tab it showed last; Eye now clears that when the window closes, so
   K always lands on the overview.

@@ -189,26 +189,56 @@ end
 -- yourself: the UI test fails on it.
 -- opts = { width, height, dialog, point = { ... } (default the screen's centre), onDragStop = fn(f),
 --   escape = false (Escape leaves it open), clampInsets = { l, r, t, b } }
+-- Where you drag a window is remembered across reloads (settings.appearance.windows[name]); a
+-- window that places itself (point = false) keeps its own place instead.
 W.WINDOW_STRATA, W.DIALOG_STRATA = "HIGH", "DIALOG"
 function W.Window(name, opts)
   opts = opts or {}
   local f = W.Panel(name, UIParent)
   f.eyeWindow = true
   if opts.width then f:SetSize(opts.width, opts.height) end
-  if opts.point ~= false then f:SetPoint(unpack(opts.point or { "CENTER", UIParent, "CENTER", 0, 0 })) end
+  local remember = opts.point ~= false and not opts.dialog and name ~= nil
+  if opts.point ~= false then
+    local saved = remember and W.SavedPoint(name)
+    if saved then f:SetPoint(saved[1], UIParent, saved[2], saved[3], saved[4])
+    else f:SetPoint(unpack(opts.point or { "CENTER", UIParent, "CENTER", 0, 0 })) end
+  end
   f:SetFrameStrata(opts.dialog and W.DIALOG_STRATA or W.WINDOW_STRATA)
   if f.SetToplevel then f:SetToplevel(true) end
   f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
   f:SetClampedToScreen(true)
   if opts.clampInsets then f:SetClampRectInsets(unpack(opts.clampInsets)) end
   f:SetScript("OnDragStart", function(self) W.Raise(self); self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); if opts.onDragStop then opts.onDragStop(self) end end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    if remember then W.SavePoint(name, self) end
+    if opts.onDragStop then opts.onDragStop(self) end
+  end)
   -- raised whenever it opens: a child's OnShow runs then, and the window's own scripts stay free
   f.raiser = CreateFrame("Frame", nil, f)
   f.raiser:SetScript("OnShow", function() W.Raise(f) end)
   f:Hide()
   if opts.escape ~= false and name and UISpecialFrames then table.insert(UISpecialFrames, name) end
   return f
+end
+-- A window's remembered place: { point, relPoint, x, y } on UIParent, or nil.
+local function placeStore()
+  local st = ns.db and ns.db.settings
+  local a = st and st.appearance
+  if type(a) ~= "table" then return nil end
+  a.windows = type(a.windows) == "table" and a.windows or {}
+  return a.windows
+end
+function W.SavedPoint(name)
+  local store = placeStore()
+  local p = store and store[name]
+  if type(p) == "table" and type(p[1]) == "string" and type(p[3]) == "number" and type(p[4]) == "number" then return p end
+  return nil
+end
+function W.SavePoint(name, f)
+  local store = placeStore()
+  local point, _, relPoint, x, y = f:GetPoint(1)
+  if store and point then store[name] = { point, relPoint or point, x or 0, y or 0 } end
 end
 -- Brings a window above the other windows of its strata, with everything in it.
 function W.Raise(f) if f and f.Raise then pcall(f.Raise, f) end end
