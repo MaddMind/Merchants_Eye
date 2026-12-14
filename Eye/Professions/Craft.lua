@@ -166,26 +166,11 @@ end
 --   * K toggles that window. On show it re-casts the profession whose side tab was picked last
 --     (RecastSelectedProfession), or shows its overview (the book page) when none was. Eye wants
 --     K to land on the overview (Aj), so when the window closes Eye forgets that last tab.
---   * A profession opened any other way (spellbook, action bar, the overview's entries, the side
---     tabs) is a cast of its spell, just before the window. With Eye as the crafting window, that
---     opens Eye's. "Game window" on Eye's window keeps the game's until it closes.
-local lastCast -- { at }: the player's last profession cast
+--   * Every other opening of a profession (spellbook, action bar, the overview's entries, the side
+--     tabs) opens Eye's window, with Eye as the crafting window. Eye does not wait for the
+--     profession's cast to tell them apart: the cast can come after the window (Aj saw the game's
+--     window now and then). "Game window" on Eye's window keeps the game's until it closes.
 local gameChosen = false -- "Game window" was pressed; the game's window stays until it closes
-local function professionSpell(spellID)
-  local name = spellID and ((C_Spell and C_Spell.GetSpellName and call(C_Spell.GetSpellName, spellID))
-    or (GetSpellInfo and call(GetSpellInfo, spellID)))
-  if not name then return false end
-  for _, p in ipairs(ns.ProfessionInfo.LIST) do if Craft.Spell(p.name) == name then return true end end
-  return false
-end
-function Craft.Cast(unit, spellID)
-  if unit ~= "player" or not professionSpell(spellID) then return end
-  lastCast = { at = now() }
-end
-function Craft.FromCast()
-  local c = lastCast
-  return c ~= nil and now() - c.at < 5
-end
 -- The game's own window, by the player's choice ("Game window"): kept until it closes.
 function Craft.UseGameWindow()
   gameChosen = true
@@ -194,17 +179,15 @@ end
 local function onShow()
   local p = pending
   pending = nil
-  local cast = Craft.FromCast()
-  lastCast = nil
   if Craft.ShouldHide(p) then
     Craft.TakeOver()
-  elseif (not p or p.from ~= "tab") and cast and not gameChosen and Craft.Replaces() and not combat() then
+  elseif (not p or p.from ~= "tab") and not gameChosen and Craft.Replaces() and not combat() then
     Craft.TakeOver()
   else
     -- the game's window, as the game opened it (and Eye's own window gives way to it)
     Craft.Reveal()
     if ns.CraftWindow and ns.CraftWindow.IsShown() then ns.CraftWindow.Hide(true) end
-    if not p and cast and settings().craftWindow == nil and ns.Choice then Craft.Ask() end
+    if not p and not gameChosen and settings().craftWindow == nil and ns.Choice then Craft.Ask() end
   end
 end
 -- The game's window closed: "Game window" is over, and K next opens its overview, not the last
@@ -443,8 +426,6 @@ On("PLAYER_REGEN_ENABLED", function()
   Craft.Sync()
   Craft.SyncBack()
 end)
-On("UNIT_SPELLCAST_SENT", function(_, unit, _, _, spellID) Craft.Cast(unit, spellID) end)
-On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID) Craft.Cast(unit, spellID) end)
 On("TRADE_SKILL_SHOW", function() hookFrame(); onShow() end)
 On("TRADE_SKILL_CLOSE", function() replacing = false; Craft.Reveal(); if dialog then dialog.Hide() end end)
 -- the window can name its profession only once its list arrives
