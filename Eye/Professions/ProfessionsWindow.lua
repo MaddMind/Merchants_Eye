@@ -66,6 +66,7 @@ local function context(prof)
       local dur = ns.hand and ns.hand.settings and ns.hand.settings.post and ns.hand.settings.post.duration or 3
       return (ns.Deposit.Quote(id, dur, qty))
     end,
+    sellPrice = function(id) return ns.Unsellable.SellPrice(id) end,
     owned = function(id) return owned[id] end,
     where = ns.Merchants.Where(),
     hasSpell = function(id)

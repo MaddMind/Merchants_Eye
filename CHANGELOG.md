@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Skill-up planner: the "Full resale" tab counted every craft as sold at today's AH price, so a
+  plan could show 80 robes as a big profit when the market buys about 12 a day. The tab is now
+  "Most profit". It counts only the sales the market takes in about 3 days, and only half of each
+  item's daily sales (other sellers sell to the same buyers), less again when the price may not
+  hold. Crafts past that count only at the vendor price, so the plan moves on to other recipes once
+  an item's market is used up. Balanced uses the same share. The side panel's "If you sell the
+  crafts" totals do this on every tab: AH sales for what sells, then "N more than sells: vendor".
+
 - Eye's own crafting window: with Eye as your crafting window, opening a profession now shows a
   compact window laid out like the game's (skill bar, recipe list with search, the picked recipe's
   details, Craft / Craft all at the bottom) in Eye's theme, instead of the whole Merchant's Eye

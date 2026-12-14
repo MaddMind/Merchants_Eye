@@ -14,12 +14,12 @@ local view, state = nil, { target = nil, prof = nil, plan = nil, side = "cost" }
 
 -- The objectives, as the tabs name them, and the line under the list that says what each counts.
 PV.OBJECTIVES = {
-  { "cost", "Lowest cost" }, { "fast", "Fastest" }, { "balanced", "Balanced" }, { "net", "Full resale" } }
+  { "cost", "Lowest cost" }, { "fast", "Fastest" }, { "balanced", "Balanced" }, { "net", "Most profit" } }
 PV.ABOUT = {
   cost = "Least gold for materials and recipes; sales not counted",
   fast = "Fewest crafts; the cheapest of equally fast recipes",
   balanced = "Counts sales the market takes in a few days, less cut and deposits",
-  net = "Counts every craft as sold at today's price: a best case",
+  net = "Counts every sale the market takes in a few days; the rest at vendor price",
 }
 local function settings()
   local s = ns.db and ns.db.settings
@@ -118,14 +118,22 @@ local function sideRows(plan, ctx)
     local how = plan.within == "cut" and "runs out at " .. plan.reached or plan.within == "leaned" and "kept to it" or "fits"
     out[#out + 1] = { "Spending limit " .. money(plan.limit), how, "The most gold up front you set. The plan stops or leans cheaper to stay within it." }
   end
-  if plan.value > 0 then
+  if plan.value > 0 or (plan.over or 0) > 0 then
     out[#out + 1] = { head = "If you sell the crafts" }
-    out[#out + 1] = { "They sell for, after AH cut", money(plan.value), "What the crafts would bring on the AH at today's prices, after the AH cut. An estimate, and not part of the cost above.", quiet = true }
+    local days = ns.Planner.ABSORB_DAYS
+    out[#out + 1] = { "AH sales, after cut" .. ((plan.over or 0) > 0 and (" (" .. plan.sold .. ")") or ""), money(plan.value),
+      "What the crafts the market takes in about " .. days .. " days would bring on the AH after its cut, at today's prices: "
+        .. "half of each item's daily sales (other sellers sell to the same buyers), less when the price may not hold. An estimate, and not part of the cost above.", quiet = true }
+    if (plan.over or 0) > 0 then
+      out[#out + 1] = { plan.over .. " more than sells: vendor", money(plan.vendorValue),
+        "Crafts past what the market takes in about " .. days .. " days. Counted only at what a vendor pays: dumping them on the AH would push the price down.", quiet = true }
+    end
     if plan.objective == "balanced" and plan.credit and plan.credit > 0 then
-      out[#out + 1] = { "Sales counted", money(plan.credit), "The part of the sales the Balanced plan counts against the cost (only items that sell steadily).", quiet = true }
+      out[#out + 1] = { "Sales counted", money(plan.credit), "The part of the sales the Balanced plan counts against the cost (only items that sell steadily, at most 3/4 of a craft's materials).", quiet = true }
     elseif plan.objective == "net" then
-      local net = plan.cost + plan.learnCost - plan.value
-      out[#out + 1] = { net < 0 and "Profit if all sell" or "Cost after all sales", money(math.abs(net)), "Total cost less what the crafts sell for, if every one sells.", quiet = true }
+      local net = plan.cost + plan.learnCost - plan.value - (plan.vendorValue or 0)
+      out[#out + 1] = { net < 0 and "Profit if these sell" or "Cost after these sales", money(math.abs(net)),
+        "Total cost less the AH sales and vendor value above. Assumes prices hold while you sell.", quiet = true }
     end
   end
   return out
