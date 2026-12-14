@@ -33,14 +33,18 @@
 --     except a trainer recipe whose fee is not known yet, taken at 0 and marked feeUnknown),
 --   objective = one of PL.OBJECTIVES (default "cost"; the old `net = true` means "balanced"),
 --   bonus = extra skill-up chance (ProfessionInfo.OvertimeBonus),
---   weight = 0..1, how far to lean towards the lowest upfront cost (PL.Within sets it) }
+--   weight = 0..1, how far to lean towards the lowest upfront cost (PL.Within sets it),
+--   out = { [spellID] = true }: recipes the player left out (never planned on),
+--   pins = { { spell, from, to } }: the player's own choice of recipe for skill from..to-1; at
+--     those points it is used whenever it gives points, whatever the objective prefers; the
+--     planner fills the rest. A pin whose recipe cannot be planned (no price) is skipped. }
 -- Returns { steps = { { recipe, from, to, crafts, each, cost, learn (first use when not known),
 --   credited (crafts whose sale was counted), sell (what one craft sells for), per (expected crafts per point) } }, reached,
 --   crafts, safe (crafts that reach the target 9 times in 10), cost (materials), learnCost,
 --   value (what the crafts the market takes sell for, after the cut), sold (how many), over (crafts
 --   past what the market takes), vendorValue (what a vendor pays for those), credit (sales counted
 --   by the objective), objective,
---   stuck (skill where nothing gives points) }.
+--   stuck (skill where nothing gives points) }. A step made by a pin has pinned = true.
 local _, ns = ...
 local PL = {}
 ns.Planner = PL
@@ -68,15 +72,12 @@ local function objectiveOf(opts)
 end
 PL.Objective = objectiveOf
 
-function PL.Plan(recipes, from, to, opts)
-  opts = opts or {}
-  local PI = ns.ProfessionInfo
-  local obj = objectiveOf(opts)
-  local w = math.max(0, math.min(1, opts.weight or 0))
-  local bonus = opts.bonus
+-- The recipes the planner can use: priced and learnable, each with what it costs and what selling
+-- it counts under the objective. Shared by PL.Plan and PL.Options.
+local function candidates(recipes, opts, obj)
   local cands = {}
   for _, r in ipairs(recipes or {}) do
-    if r.yellow and r.grey then
+    if r.yellow and r.grey and not (opts.out and opts.out[r.spellID]) then
       local each = opts.cost and opts.cost(r) or nil
       local lc, linfo = learnable(r, opts)
       if each and lc then
@@ -99,6 +100,24 @@ function PL.Plan(recipes, from, to, opts)
           end
         end
         cands[#cands + 1] = c
+      end
+    end
+  end
+  return cands
+end
+
+function PL.Plan(recipes, from, to, opts)
+  opts = opts or {}
+  local PI = ns.ProfessionInfo
+  local obj = objectiveOf(opts)
+  local w = math.max(0, math.min(1, opts.weight or 0))
+  local bonus = opts.bonus
+  local cands = candidates(recipes, opts, obj)
+  local pinAt = {}
+  for _, pn in ipairs(opts.pins or {}) do
+    for _, c in ipairs(cands) do
+      if c.r.spellID == pn.spell then
+        for k = math.max(from, pn.from or from), math.min(to, pn.to or to) - 1 do pinAt[k] = c end
       end
     end
   end
@@ -128,9 +147,19 @@ function PL.Plan(recipes, from, to, opts)
         if not bestScore or score < bestScore then best, bestScore, bestChance, bestCredit = c, score, chance, credit end
       end
     end
+    local pinned = pinAt[s]
+    if pinned then
+      local chance = PI.Chance(s, pinned.r, bonus)
+      if chance and chance > 0 then
+        local n = 1 / chance
+        local left = math.max(0, pinned.units - pinned.used)
+        best, bestChance = pinned, chance
+        bestCredit = (obj == "net" or obj == "balanced") and (pinned.credit * math.min(n, left) + pinned.over * math.max(0, n - left)) or 0
+      else pinned = nil end
+    end
     if not best then plan.stuck = s; break end
-    if not (step and step.c == best) then
-      step = { c = best, recipe = best.r, from = s, to = s, exp = 0, var = 0, each = best.each, per = {}, credit = 0 }
+    if not (step and step.c == best and (step.pinned or false) == (pinned ~= nil)) then
+      step = { c = best, recipe = best.r, from = s, to = s, exp = 0, var = 0, each = best.each, per = {}, credit = 0, pinned = pinned ~= nil or nil }
       if not acquired[best] and best.learn then
         step.learn = best.learn
         plan.learnCost = plan.learnCost + best.learnCost
@@ -174,6 +203,40 @@ function PL.Plan(recipes, from, to, opts)
   end
   plan.safe = plan.crafts + math.ceil(PL.Z90 * math.sqrt(var) - 1e-9)
   return plan
+end
+
+-- The recipes that could make a step from..to-1: every one the planner can use (priced and
+-- learnable, left-out ones too, marked out) that gives a point at `from`, with what it would take
+-- on its own: { { recipe, crafts, to (it gives points up to here, at most the step's end), cost
+-- (materials, plus learning when not known), each (cost a point), learn, out } }, cheapest a point first.
+-- had = { [spellID] = true }: recipes the plan already learns before this step (not paid again).
+function PL.Options(recipes, from, to, opts, had)
+  opts = opts or {}
+  local PI = ns.ProfessionInfo
+  local all = {}
+  for k, v in pairs(opts) do all[k] = v end
+  all.out = nil
+  local out = {}
+  for _, c in ipairs(candidates(recipes, all, objectiveOf(opts))) do
+    local n, s = 0, from
+    while s < to do
+      local chance = PI.Chance(s, c.r, opts.bonus)
+      if not (chance and chance > 0) then break end
+      n, s = n + 1 / chance, s + 1
+    end
+    if s > from then
+      local crafts = math.ceil(n - 1e-9)
+      local paid = had and had[c.r.spellID]
+      local cost = crafts * c.each + (paid and 0 or c.learnCost)
+      out[#out + 1] = { recipe = c.r, crafts = crafts, to = s, cost = cost, each = cost / (s - from), learn = not paid and c.learn or nil,
+        out = (opts.out and opts.out[c.r.spellID]) and true or nil }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.each ~= b.each then return a.each < b.each end
+    return (a.recipe.spellID or 0) < (b.recipe.spellID or 0)
+  end)
+  return out
 end
 
 -- What the plan costs in gold to start: the materials still to buy after what you own (each

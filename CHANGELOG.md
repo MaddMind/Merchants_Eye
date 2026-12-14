@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Skill-up plan: make it your own. Click a step and the new Swap tab shows every recipe that
+  could make those points instead (crafts and cost for each); click one to use it. "Leave out"
+  drops a recipe from the plan, and "Reset plan" goes back to the suggested one. The planner fills
+  the rest around your choices, they are saved per character and profession, and your swaps are
+  marked "(yours)" in the plan and in the panel beside the profession window.
 - Crafting window: the recipe search moved out of the title bar onto its own row over the recipe
   list, with "Show unlearned" beside it. The title bar keeps only the window's own buttons.
 - Crafting window: Craft and Craft N moved from under the recipe list into the recipe panel, on the

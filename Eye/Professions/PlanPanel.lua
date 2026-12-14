@@ -51,7 +51,7 @@ local function makeNow(st) return ns.Crafting.CanMakeNow(st.recipe.reagents, "ba
 local COLUMNS = {
   { key = "skill", label = "Skill", width = 50, tip = "The skill points this step covers. The step you are on is first.",
     text = function(st) return st.from .. "-" .. st.to end, sort = function(st) return st.from end },
-  { key = "name", label = "Recipe", width = 120, fit = true, text = function(st) return ns.PlanView.StepName(st) end, sort = function(st) return st.recipe.name or "" end },
+  { key = "name", label = "Recipe", width = 120, fit = true, text = function(st) return ns.PlanView.StepLabel(st) end, sort = function(st) return st.recipe.name or "" end },
   { key = "crafts", label = "Crafts", width = 38, justify = "RIGHT", tip = "How many crafts the step expects, from the recipe's skill-up chance.",
     text = function(st) return tostring(st.crafts) end, sort = function(st) return st.crafts end },
   { key = "bags", label = "Bags", width = 34, justify = "RIGHT", tip = "How many crafts the materials in your bags make now.",
@@ -169,6 +169,7 @@ function PP.Refresh()
   elseif plan then
     local name
     for _, d in ipairs(ns.PlanView.OBJECTIVES) do if d[1] == plan.objective then name = d[2] end end
+    if (plan.swaps or 0) + (plan.left or 0) > 0 then name = "Your plan" end
     note = (name or "Plan") .. " to " .. plan.target .. (plan.max and plan.target > plan.max and (", past your cap of " .. plan.max) or "")
   end
   W.Fit(pane.sub, note and dim(note) or "")
@@ -192,7 +193,8 @@ function PP.Refresh()
     pane.cards[2]:Set("Interface\\Icons\\INV_Misc_Coin_02", W.Money(plan.cash or 0) .. (plan.unpriced and dim(" +?") or ""), "gold up front", nil, nil, nil,
       "What the rest of the plan needs: materials still to buy after what you own, and recipes to learn, at today's prices.")
   end
-  pane.list:SetEmpty(why or (plan and plan.within == "cut" and "The spending limit does not cover the next step") or "Target reached")
+  pane.list:SetEmpty(why or (plan and plan.within == "cut" and "The spending limit does not cover the next step")
+    or (plan and plan.stuck and "Nothing to plan from here") or "Target reached")
   local st = current(plan)
   pane.picked = st
   pane.list:SetRows(plan and plan.steps or {})
