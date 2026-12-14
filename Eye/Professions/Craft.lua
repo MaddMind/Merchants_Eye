@@ -96,14 +96,21 @@ local wantHidden = false
 local function now() return GetTime and GetTime() or time() end
 
 function Craft.Concealed() return concealed ~= nil end
+-- The recipe panel moves between the game's window and Eye's (DetailPanel.Host).
+function Craft.Moved()
+  local P = ns.DetailPanel
+  if P and P.Place then pcall(P.Place); pcall(P.Refresh) end
+end
 local function apply()
-  if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame) end
+  if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame); Craft.Moved() end
 end
 -- Shows the game's window again (it stays open). "Show game window" on the Professions page.
 function Craft.Reveal()
   wantHidden = false
+  local was = concealed
   if concealed and ProfessionsFrame then W.Reveal(ProfessionsFrame, concealed) end
   concealed = nil
+  if was then Craft.Moved() end
 end
 -- Hide the game's window when it opens from our button, from the Professions tab, with the setting on.
 function Craft.ShouldHide(p)

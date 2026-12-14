@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Professions tab recipe list: new Margin (profit as a share of the sale, coloured like the profit
+  column in the game's window) and Sells (sales a day) columns, both sortable, with short money so
+  recipe names keep their room. A picked recipe's details now lead with how the profit adds up
+  (sells for, AH cut, materials, profit a craft), then margin and return, sales a day and what
+  buying it instead costs, then the materials and how it is learned. Every line has a hover tip,
+  and the sale is held to its usual price on a spike or a thin market, as everywhere else.
 - Skill-up plan beside the profession window: the recipe panel has a new "Skill-up plan" tab
   (next to "Recipe") with the same plan as the Professions tab, worked out from the skill the window
   shows, so it moves on as you craft. It leads with crafts left and gold up front, lists the steps
@@ -23,6 +29,10 @@
   instead, with the game's window open behind it out of sight. "Show game window" on the page
   brings it back; closing Eye closes the profession. Settings > Skill-up planner > Crafting window
   changes the answer.
+- With Eye as the crafting window (or a profession opened from the Professions tab), the recipe
+  panel comes along: it docks beside Eye's window instead of the hidden game window, with its
+  Recipe tab (profit, selling, making, material shopping and Add to list) and its Skill-up plan
+  tab, and it follows the recipe you pick in Eye's list. Showing the game window moves it back.
 - Merchant's Eye now works fully on its own, with no other addon installed:
   - The Professions tab and skill-up planner carry WoW: Forever's recipes and skill colours with
     them (the embedded LibProfessionDB, MIT), so planning no longer needs OneForAll. Learn levels
