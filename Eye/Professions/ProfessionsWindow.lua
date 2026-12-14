@@ -17,7 +17,9 @@ local DETAIL_W = 240
 local frame
 local page, group, filter, sel = "overview", "skillup", "", nil
 local planning = false -- the profession page shows the skill-up plan instead of the recipe list
-local GROUPS = { { "skillup", "Skill-up" }, { "known", "Known" }, { "unlearned", "Not learned" }, { "all", "All" } }
+-- All first (Aj): every recipe, then the narrower lists.
+local GROUPS = { { "all", "All" }, { "skillup", "Skill-up" }, { "known", "Known" }, { "unlearned", "Not learned" } }
+PW.GROUPS = GROUPS
 
 local PI = function() return ns.ProfessionInfo end
 local money = W.Money
@@ -270,6 +272,10 @@ local COLUMNS = {
     text = function(row) return row.make and row.make > 0 and tostring(row.make) or dim(row.make and "0" or "-") end,
     sort = function(row) return row.make or -1 end },
 }
+
+-- The list's columns by key, for Eye's crafting window (Eye/Professions/CraftWindow.lua).
+function PW.Column(key) for _, c in ipairs(COLUMNS) do if c.key == key then return c end end end
+PW.RecipeName = recipeName
 
 local function drawDetail()
   local d = frame.detail
@@ -545,8 +551,8 @@ function PW.Page(key)
   if key ~= "overview" and not PI().Get(key) then key = "overview" end
   if key ~= page then sel, filter = nil, ""; if frame then frame.prof.search:SetText("") end end
   page = key
-  -- A profession you have opens on its skill-up recipes; one you don't on all of them.
-  if key ~= "overview" then group = myProf(key) and "skillup" or "all" end
+  -- Every profession opens on All (Aj): the narrower lists are one tab away.
+  if key ~= "overview" then group = "all" end
   if frame then frame.prof.list.offset = 0; PW.Refresh() end
 end
 function PW.Current() return page end
@@ -598,8 +604,7 @@ local function build()
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
   frame:SetScript("OnShow", function() PW.Refresh(); ns.Craft.Moved() end)
-  -- a profession window opened from here out of sight closes with the tab
-  frame:SetScript("OnHide", function() ns.Craft.LeftTab() end)
+
 end
 
 local function footer()
