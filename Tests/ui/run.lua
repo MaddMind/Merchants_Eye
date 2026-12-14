@@ -1018,6 +1018,13 @@ end)
 screen("panel-plan-step", "MerchantsEyePanel", function()
   local plan = ns.PlanPanel.Refresh()
   ns.PlanPanel.Pick(plan.steps[#plan.steps])
+  -- Mooncloth Robe needs Bolt of Runecloth, which this Tailor crafts: "Make N" on its row
+  local made = false
+  ns.db.crafts[14048] = 9001
+  ns.PlanPanel.Refresh()
+  local sb = ns.PlanPanel._step and ns.PlanPanel._step()
+  for _, r in ipairs(sb and sb.rows or {}) do if r.make and r.make:IsShown() and r.make.rid == 9001 then made = true end end
+  if not made then problems[#problems + 1] = { screen = "panel-plan-step", msg = "no Make button for Bolt of Runecloth" } end
 end)
 screen("panel-recipe-again", "MerchantsEyePanel", function() ns.DetailPanel.SetPane("recipe") end)
 screen("panel-plan-off", "MerchantsEyePanel", function()

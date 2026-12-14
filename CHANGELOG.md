@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Materials you craft yourself get a "Make N" button wherever materials are listed (the
+  Professions tab's recipe details, the recipe panel's material shopping, the skill-up plan's step):
+  when the open profession window can make it (Bolt of Linen Cloth for Tailoring) and your bags hold
+  less than needed, one click crafts the shortfall. Its tip says how many and why.
 - Ledger: "All characters / This character" toggle at the bottom left. This character narrows every
   tab, the chart (gold on hand too) and the CSV export to the character you're logged in on. New
   trades, returned auctions, repairs, postage and flights now record which character made them, and
