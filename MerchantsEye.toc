@@ -90,6 +90,7 @@ Eye\Bags\InventoryWindow.lua
 Eye\Watch\WatchWindow.lua
 Eye\Professions\PlanView.lua
 Eye\Professions\ProfessionsWindow.lua
+Eye\Professions\RecipeView.lua
 Eye\Professions\CraftWindow.lua
 Core\UI\Choice.lua
 Core\UI\ScanChoice.lua

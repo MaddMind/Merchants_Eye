@@ -80,27 +80,56 @@ end
 local HEADER, RECIPE = 46, 40 -- the title bar and the recipe line under it (px)
 
 -- The panel's two panes, as its top-edge tabs name them.
-Panel.PANES = { { "recipe", "Recipe", "Interface\\Icons\\INV_Scroll_03" }, { "plan", "Skill-up plan", "Interface\\Icons\\INV_Misc_Note_01" } }
+-- "craft" is the recipe as the game's window shows it (Eye/Professions/RecipeView.lua): only inside
+-- Eye's crafting window, where it comes first and "recipe" (profit, selling, making, material
+-- shopping) is called Profit. Beside the game's window, the game shows the recipe itself.
+Panel.PANES = { { "craft", "Recipe", "Interface\\Icons\\INV_Scroll_03" }, { "recipe", "Recipe", "Interface\\Icons\\INV_Misc_Coin_01" },
+  { "plan", "Skill-up plan", "Interface\\Icons\\INV_Misc_Note_01" } }
 -- Whether the plan pane can show: the planner's module and its setting on.
 function Panel.PlanOn()
   local p = S().planner
   return ns.PlanPanel ~= nil and ns.Modules.IsOn("professions") and not (type(p) == "table" and p.panel == false)
 end
+local function inside() return frame ~= nil and frame.docked == "inside" and frame.craft ~= nil end
 function Panel.Pane()
+  if inside() then
+    local k = S().appearance.craftPane
+    if k == "plan" and not Panel.PlanOn() then k = nil end
+    return (k == "recipe" or k == "plan") and k or "craft"
+  end
   if not Panel.PlanOn() then return "recipe" end
   return S().appearance.panelPane == "plan" and "plan" or "recipe"
 end
--- Shows a pane ("recipe" or "plan"); the choice is kept for the next time the window opens.
+-- Shows a pane ("craft", "recipe" or "plan"); the choice is kept for the next time the window
+-- opens (inside the crafting window and beside the game's window apart).
 function Panel.SetPane(k)
-  S().appearance.panelPane = k == "plan" and "plan" or "recipe"
+  if inside() then S().appearance.craftPane = k
+  elseif k ~= "craft" then S().appearance.panelPane = k == "plan" and "plan" or "recipe" end
   Panel.Refresh()
 end
 local function showPane()
   local pane = Panel.Pane()
-  local on = Panel.PlanOn()
-  for k, b in pairs(frame.paneTabs) do b:SetShown(on); b:SetSelected(k == pane) end
+  local on, inn = Panel.PlanOn(), inside()
+  -- the tabs that apply here, left to right on the top edge
+  local x = 14
+  for _, d in ipairs(Panel.PANES) do
+    local b = frame.paneTabs[d[1]]
+    local shown = (d[1] == "craft" and inn) or (d[1] == "recipe" and (on or inn)) or (d[1] == "plan" and on)
+    if d[1] == "recipe" then
+      local label = inn and "Profit" or "Recipe"
+      if b.label:GetText() ~= label then
+        b.label:SetText(label)
+        b:SetWidth(math.max(90, math.ceil((b.label:GetStringWidth() or 0) + 16 + 5 + 22)))
+      end
+    end
+    b:SetShown(shown and true or false); b:SetSelected(d[1] == pane)
+    if shown then b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", x, -3); x = x + b:GetWidth() + 2 end
+  end
   for _, part in ipairs(frame.recipeParts) do part:SetShown(pane == "recipe") end
+  -- the recipe as the game shows it keeps Add to list under it
+  if pane == "craft" then frame.buttons:Show(); frame.credit:Show() end
   if frame.plan then frame.plan:SetShown(pane == "plan") end
+  if frame.craft then frame.craft:SetShown(pane == "craft") end
   frame.subtitle:SetText(pane == "plan" and "SKILL-UP PLAN" or "RECIPE DETAILS")
   return pane
 end
@@ -225,6 +254,7 @@ local function build()
     frame.paneTabs[d[1]] = b
   end
   if ns.PlanPanel then frame.plan = ns.PlanPanel.Build(frame, HEADER) end
+  if ns.RecipeView then frame.craft = ns.RecipeView.Build(frame, HEADER) end
   frame.top = HEADER
 
   -- Collapsed tab: a narrow button on the profession window's edge to bring the panel back.
@@ -312,6 +342,7 @@ local function setTop(top)
     frame.plan:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(top + 8))
     frame.plan:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
   end
+  if frame.craft then ns.RecipeView.Place(top) end
 end
 
 -- Anchors panel and tab beyond anything on the edge. A manual offset (/meye offset) adds to it.
@@ -382,6 +413,12 @@ function Panel.Refresh()
   if showPane() == "plan" then
     local ok, err = pcall(ns.PlanPanel.Refresh)
     if not ok then ns.Diagnostics.Record("plan panel", err) end
+    return
+  end
+  if Panel.Pane() == "craft" then
+    state.model = state.recipeID and ns.Professions.Model(state.recipeID) or nil
+    local ok, err = pcall(ns.RecipeView.Refresh, state.recipeID)
+    if not ok then ns.Diagnostics.Record("recipe view", err) end
     return
   end
   local recipeID = state.recipeID

@@ -3,10 +3,12 @@
 -- from Eye's Professions tab. The game's window stays open behind it, out of sight, because the
 -- game only crafts while it is open (Eye/Professions/Craft.lua).
 -- The game's layout in Eye's look: the profession and its skill on top, the recipe list on the
--- left (All / Skill-up / Known / Not learned, search, profit, margin and what your bags make), the
--- picked recipe on the right, and Craft / Craft N under the list. The right side is the recipe
--- panel that otherwise sits beside the game's window (Eye/Crafting/DetailPanel.lua: profit,
--- selling, making, material shopping, Add to list, and the Skill-up plan tab), moved in here.
+-- left (the recipes you know, as the game lists them: All and Skill-up, with "Show unlearned" on
+-- All for planning; search, profit, margin and what your bags make), the picked recipe on the
+-- right as the game shows it (Eye/Professions/RecipeView.lua), and Craft / Craft N under the list.
+-- The right side is the recipe panel that otherwise sits beside the game's window
+-- (Eye/Crafting/DetailPanel.lua), moved in here: Recipe first, then Profit (selling, making,
+-- material shopping) and the Skill-up plan.
 -- Closing this window closes the profession; "Game window" shows the game's own instead.
 local _, ns = ...
 local W = ns.Widgets
@@ -20,7 +22,9 @@ local HEADER = 46
 local TOP = HEADER + 46 -- the list's and the panel's top: skill bar and their tabs above it
 
 local frame
-local state = { prof = nil, group = "all", filter = "", pick = nil }
+local state = { prof = nil, group = "all", filter = "", pick = nil, rows = {} }
+-- The game's window lists what you know; unlearned recipes only on All, behind its toggle.
+CW.GROUPS = { { "all", "All" }, { "skillup", "Skill-up" } }
 local revealing = false -- hiding only to show the game's window: the profession stays open
 
 local function dim(s) return "|cff888888" .. s .. "|r" end
@@ -55,6 +59,10 @@ local function build()
   local PW = ns.ProfessionsWindow
   local cols = {}
   for _, k in ipairs({ "name", "profit", "margin", "make" }) do cols[#cols + 1] = PW.Column(k) end
+  local make = {}
+  for k, v in pairs(cols[4]) do make[k] = v end
+  make.tip = "How many crafts the reagents in your bags make, vendor goods included."
+  cols[4] = make
   frame.list = W.Table(frame, { columns = cols, sort = "name",
     icon = function(row) return row.recipe.itemID and W.Icon(row.recipe.itemID) or nil end,
     item = function(row) return row.recipe.itemID end,
@@ -63,7 +71,13 @@ local function build()
   frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -TOP)
   frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 30)
   frame.list:SetWidth(LIST_W)
-  frame.groups = W.BoxTabs(frame.list, PW.GROUPS, 44, function(k) state.group = k; frame.list.offset = 0; CW.Refresh() end)
+  frame.groups = W.BoxTabs(frame.list, CW.GROUPS, 64, function(k) state.group = k; frame.list.offset = 0; CW.Refresh() end)
+  frame.unlearned = W.Check(frame, "Show unlearned", function(self)
+    ns.db.settings.planner.showUnlearned = self:GetChecked() and true or false
+    frame.list.offset = 0; CW.Refresh()
+  end)
+  frame.unlearned:SetPoint("BOTTOMRIGHT", frame.list, "TOPRIGHT", -(frame.unlearned.label:GetStringWidth() or 90) - 4, 2)
+  W.Tip(frame.unlearned, "Show unlearned", "Adds the recipes you haven't learned yet to All, for planning. The game's window lists only what you know.")
   -- the search sits in the title bar, as the game's window has it over its list
   frame.search = W.Search(frame, 130, "Search recipes", function(t) state.filter = t or ""; frame.list.offset = 0; CW.Refresh() end)
   frame.search:SetPoint("RIGHT", frame.reveal, "LEFT", -10, 0)
@@ -103,13 +117,25 @@ local function rows()
   if live then ctx.skill = live end
   local all = ns.ProfessionView.Rows(ns.RecipeBook.Recipes(prof), ctx)
   local have = {}
-  for _, row in ipairs(all) do row.make = ns.Crafting.CanMakeNow(row.recipe.reagents, "bags", have) end
+  state.rows = {}
+  for _, row in ipairs(all) do
+    row.make = ns.Crafting.CanMakeNow(row.recipe.reagents, "bags", have)
+    -- the open window knows best what this character has learned
+    local learned = ns.Craft.Learned(row.recipe.spellID)
+    if learned ~= nil then row.known = learned end
+    state.rows[row.recipe.spellID] = row
+  end
+  local unlearned = ns.db.settings.planner.showUnlearned and true or false
+  local function inGroup(row, g)
+    if not row.known and not (g == "all" and unlearned) then return false end
+    return ns.ProfessionView.InGroup(row, g, ctx.skill)
+  end
   local shown, counts = {}, {}
-  for _, g in ipairs(PW.GROUPS) do counts[g[1]] = 0 end
+  for _, g in ipairs(CW.GROUPS) do counts[g[1]] = 0 end
   local needle = state.filter:lower()
   for _, row in ipairs(all) do
-    for _, g in ipairs(PW.GROUPS) do if ns.ProfessionView.InGroup(row, g[1], ctx.skill) then counts[g[1]] = counts[g[1]] + 1 end end
-    if ns.ProfessionView.InGroup(row, state.group, ctx.skill) and (needle == "" or (row.recipe.name or ""):lower():find(needle, 1, true)) then
+    for _, g in ipairs(CW.GROUPS) do if inGroup(row, g[1]) then counts[g[1]] = counts[g[1]] + 1 end end
+    if inGroup(row, state.group) and (needle == "" or (row.recipe.name or ""):lower():find(needle, 1, true)) then
       shown[#shown + 1] = row
     end
   end
@@ -131,8 +157,10 @@ function CW.Refresh()
   frame.fill:SetWidth(math.max(1, (frame.track:GetWidth() or 0) * frac))
 
   local shown, counts = rows()
-  for _, g in ipairs(ns.ProfessionsWindow.GROUPS) do frame.groups:Label(g[1], g[2] .. " (" .. counts[g[1]] .. ")") end
+  for _, g in ipairs(CW.GROUPS) do frame.groups:Label(g[1], g[2] .. " (" .. counts[g[1]] .. ")") end
   frame.groups:Select(state.group)
+  frame.unlearned:SetChecked(ns.db.settings.planner.showUnlearned and true or false)
+  frame.unlearned:SetShown(state.group == "all")
   -- keep the pick while it is listed; else the first recipe this character knows
   local picked
   for _, row in ipairs(shown) do if row.recipe.spellID == state.pick then picked = row end end
@@ -166,7 +194,7 @@ end
 function CW.Show(prof)
   if not frame then build() end
   if prof ~= state.prof then state.prof, state.pick, state.filter = prof, nil, ""; frame.search:SetText("") end
-  state.group = state.group or "all"
+  if state.group ~= "skillup" then state.group = "all" end
   frame:Show()
   local ok, err = pcall(CW.Refresh)
   if not ok then ns.Diagnostics.Record("crafting window", err) end
@@ -178,6 +206,8 @@ function CW.Hide(keepOpen)
   frame:Hide()
 end
 function CW._pick() return state.pick end
+-- The list's row for a recipe (its profit, margin, what your bags make), for the recipe view.
+function CW.Row(recipeID) return recipeID and state.rows[recipeID] or nil end
 function CW.IsShown() return frame ~= nil and frame:IsShown() end
 function CW.Current() return state.prof end
 

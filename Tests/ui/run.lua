@@ -917,7 +917,7 @@ local crafted, closedSkill = {}, 0
 local windowOpen = false
 local baseInfo = C_TradeSkillUI.GetRecipeInfo
 C_TradeSkillUI.GetRecipeInfo = function(rid)
-  if rid == 9001 or rid == 9004 or rid == 9002 then return { recipeID = rid, learned = rid ~= 9002 or windowOpen, numAvailable = rid == 9001 and 7 or 0, name = "x" } end
+  if rid == 9001 or rid == 9004 or rid == 9002 then return { recipeID = rid, learned = rid ~= 9002, numAvailable = rid == 9001 and 7 or 0, name = "x" } end
   return baseInfo(rid)
 end
 local baseSchematic = C_TradeSkillUI.GetRecipeSchematic
@@ -930,6 +930,8 @@ C_TradeSkillUI.GetBaseProfessionInfo = function() if windowOpen then return { pr
 C_TradeSkillUI.CraftRecipe = function(rid, n) crafted[#crafted + 1] = rid .. "x" .. n end
 C_TradeSkillUI.CloseTradeSkill = function() closedSkill = closedSkill + 1; windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE") end
 C_TradeSkillUI.OpenRecipe = function() end
+C_TradeSkillUI.GetRecipeDescription = function(rid) if rid == 9001 then return "Weave runecloth into a bolt: the cloth that high-level tailoring patterns are made of." end end
+C_TradeSkillUI.GetRecipeCooldown = function(rid) if rid == 9003 then return 5400 end; return 0 end
 local function pickRecipe(spell)
   ns.ProfessionsWindow.Group("all")
   for _, r in ipairs(ns.ProfessionsWindow.Refresh() or {}) do if r.recipe.spellID == spell then ns.ProfessionsWindow.Select(r) end end
@@ -967,9 +969,21 @@ screen("crafting-window", "MerchantsEyeCrafting", function()
   end
   if MW.Active and _G.MerchantsEyeMain:IsShown() then problems[#problems + 1] = { screen = "crafting-window", msg = "the main window opened too" } end
 end)
+screen("crafting-window-list", "MerchantsEyeCrafting", function()
+  -- like the game's window: only what you know, unlearned ones behind "Show unlearned" on All
+  local function has(id) for _, r in ipairs(ns.CraftWindow.Refresh() or {}) do if r.recipe.spellID == id then return true end end end
+  if has(9002) then problems[#problems + 1] = { screen = "crafting-window-list", msg = "an unlearned recipe is listed by default" } end
+  if ns.DetailPanel.Pane() ~= "craft" then problems[#problems + 1] = { screen = "crafting-window-list", msg = "the recipe pane is not first: " .. tostring(ns.DetailPanel.Pane()) } end
+  ns.db.settings.planner.showUnlearned = true
+  if not has(9002) then problems[#problems + 1] = { screen = "crafting-window-list", msg = "Show unlearned did not add the unlearned recipe" } end
+end)
+screen("crafting-window-profit", "MerchantsEyeCrafting", function()
+  ns.db.settings.planner.showUnlearned = nil; ns.CraftWindow.Refresh()
+  ns.DetailPanel.SetPane("recipe")
+end)
 screen("crafting-window-plan", "MerchantsEyeCrafting", function() ns.DetailPanel.SetPane("plan") end)
 screen("crafting-window-closed", main, function()
-  ns.DetailPanel.SetPane("recipe")
+  ns.DetailPanel.SetPane("craft")
   _G.MerchantsEyeCrafting:Hide() -- closing it closes the profession
   if closedSkill ~= 1 or ns.Craft.Concealed() or (ProfessionsFrame:GetAlpha() or 0) < 1 then
     problems[#problems + 1] = { screen = "crafting-window-closed", msg = "closing the crafting window did not close and restore the profession" }

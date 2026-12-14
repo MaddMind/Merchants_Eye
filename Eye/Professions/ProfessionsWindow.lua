@@ -277,6 +277,7 @@ local COLUMNS = {
 -- The list's columns by key, for Eye's crafting window (Eye/Professions/CraftWindow.lua).
 function PW.Column(key) for _, c in ipairs(COLUMNS) do if c.key == key then return c end end end
 PW.RecipeName = recipeName
+PW.Signed = signed
 
 local function drawDetail()
   local d = frame.detail
