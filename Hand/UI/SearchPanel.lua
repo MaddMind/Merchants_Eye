@@ -544,6 +544,7 @@ function P.Draw()
       b:Show()
     else b:Hide() end
   end
+  for col, h in pairs(f.heads) do h:SetActive(col == sortCol, sortDesc) end
   for name, frame in pairs(f.views) do frame:SetShown(name == view) end
   for name, b in pairs(f.viewTabs) do b:SetSelected(name == view) end
   drawTree()
@@ -561,15 +562,10 @@ function P.Draw()
 end
 
 local function header(parent, label, col, w, x, justify, tip)
-  local b = CreateFrame("Button", nil, parent)
-  if tip then ns.Widgets.Tip(b, label, tip .. "|n|cff9d9d9dClick to sort.|r"); b.tipAnchor = "ANCHOR_TOP" end
-  b:SetSize(w, 16); b:SetPoint("TOPLEFT", x, 0)
-  b.text = W.Text(b, "GameFontNormalSmall", justify); b.text:SetAllPoints(); b.text:SetText(label)
-  b:SetScript("OnClick", function()
+  return W.SortHeader(parent, label, w, x, 0, justify, tip, function()
     if sortCol == col then sortDesc = not sortDesc else sortCol, sortDesc = col, col == "qty" end
     P.Draw()
   end)
-  return b
 end
 
 local function label(parent, text, x, y, template)
@@ -648,10 +644,12 @@ local function build(parent)
   local rv = f.views.results
   f.head = CreateFrame("Frame", nil, rv)
   f.head:SetPoint("TOPLEFT", 0, 0); f.head:SetSize(LIST_W, 16)
-  header(f.head, "Name", "name", 400, 20, "LEFT")
-  header(f.head, "Qty", "qty", 60, 424, "RIGHT", "How many are for sale.")
-  header(f.head, "Price", "price", 80, 488, "RIGHT", "The cheapest one's buyout, what you would pay.")
-  header(f.head, "% of market", "pct", 76, 556, "RIGHT", "The price against the market's usual price (the median): under 100% is cheaper than usual.")
+  f.heads = {
+    name = header(f.head, "Name", "name", 400, 20, "LEFT"),
+    qty = header(f.head, "Qty", "qty", 60, 424, "RIGHT", "How many are for sale."),
+    price = header(f.head, "Price", "price", 80, 488, "RIGHT", "The cheapest one's buyout, what you would pay."),
+    pct = header(f.head, "% of market", "pct", 76, 556, "RIGHT", "The price against the market's usual price (the median): under 100% is cheaper than usual."),
+  }
   f.list = CreateFrame("Frame", nil, rv)
   f.list:SetPoint("TOPLEFT", 0, -18); f.list:SetSize(LIST_W, ROWS * ROW_H)
   f.list:EnableMouseWheel(true)
