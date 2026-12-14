@@ -1,6 +1,6 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.8.0
 
 - Selling knows your place in line. On WoW Forever's auction house the cheapest listing sells
   first and, at the same price, the newest one does. So the Sell tab no longer counts listings at
