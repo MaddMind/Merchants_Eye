@@ -189,9 +189,10 @@ function Window.ResetPosition()
   if f then position() end
 end
 
--- The scan line in the title bar.
--- A scan asked for less than 15 minutes after the last one is refused by the server, so it says
--- that and how old the prices are instead of "Scanning".
+-- The scan line in the title bar: scanning while the server works on it, reading once it has
+-- arrived, then the new scan's age. A scan asked for less than 15 minutes after the last one is
+-- refused by the server, so it says that and how old the prices are instead of "Scanning"; any
+-- other scan is called refused only when the server really did (see Hand/Integrations/Scan.lua).
 function Window.DrawScan()
   if not f then return end
   local S = ns.Scan
@@ -203,6 +204,8 @@ function Window.DrawScan()
     text = "|cffff9933Scan asked too soon: the server allows one every 15 min|r  |cff888888prices are from the scan " .. age .. "|r"
   elseif s then
     text = "|cffffd100Scanning the auction house... " .. s .. "s|r  |cff888888searches wait for it|r"
+  elseif S.Reading() then
+    text = "|cffffd100Scan arrived: reading the prices...|r"
   elseif S.Refused() then
     text = "|cffff9933The server refused the scan (one every 15 min)|r" .. (age and ("  |cff888888prices are from the scan " .. age .. "|r") or "")
   elseif age then

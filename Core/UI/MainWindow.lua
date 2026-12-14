@@ -1,4 +1,4 @@
--- One Merchant's Eye window with tabs: Shopping, Ledger, Restock, Vendor Flips, Bags, Inventory, Watchlist and Professions. Each tab is the
+-- One Merchant's Eye window with tabs: Ledger, Shopping, Restock, Vendor Flips, Bags, Inventory, Watchlist and Professions. Each tab is the
 -- existing window's frame, embedded in the host's body (its own border, title, close button and
 -- dragging are turned off there). The windows' Show/Hide/Toggle/IsShown are routed here, so
 -- every button, slash command and auto-open keeps working and lands on the right tab.
@@ -13,8 +13,8 @@ local HEADER = 58 -- the banner with the emblem, title and market (the tabs sit 
 local TOP = HEADER + 8 -- where a tab's frame starts (its own title row, hidden, keeps room for a search box)
 local host, active
 local tabs = {
-  { key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Note_01", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
   { key = "ledger", label = "Ledger", icon = "Interface\\Icons\\INV_Misc_Book_09", mod = "LedgerWindow", show = "Show", frame = "MerchantsEyeLedger", module = "ledger" },
+  { key = "shopping", label = "Shopping", icon = "Interface\\Icons\\INV_Misc_Note_01", mod = "ListWindow", show = "Open", frame = "MerchantsEyeList", module = "shopping" },
   { key = "restock", label = "Restock", icon = "Interface\\Icons\\INV_Crate_03", mod = "RestockWindow", show = "Show", frame = "MerchantsEyeRestock", module = "vendor" },
   { key = "flips", label = "Vendor Flips", icon = "Interface\\Icons\\INV_Misc_Coin_02", mod = "FlipsWindow", show = "Show", frame = "MerchantsEyeFlips", module = "vendor" },
   { key = "bags", label = "Bags", icon = "Interface\\Icons\\INV_Misc_Bag_08", mod = "AppraisalWindow", show = "Show", frame = "MerchantsEyeAppraisal", module = "bags" },
@@ -145,10 +145,21 @@ local function fit(f)
   if f.SetFrameLevel and host.GetFrameLevel then f:SetFrameLevel((host:GetFrameLevel() or 1) + 2) end
 end
 
--- Shows the window on a tab (default: the last one used).
+-- The tab the window opens on when none is asked for: the last one used, except an empty
+-- shopping list (a blank page), and otherwise the first tab (the Ledger).
+function MW.DefaultTab()
+  local last = A().mainTab
+  if last == "shopping" and ns.ListWindow and ns.ListWindow.HasItems then
+    local ok, has = pcall(ns.ListWindow.HasItems)
+    if ok and not has then last = nil end
+  end
+  return usable(last) and last or firstUsable()
+end
+
+-- Shows the window on a tab (default: MW.DefaultTab).
 function MW.Open(key)
   if byKey[key] and not usable(key) then ns.Print(ns.Modules.OffMessage(byKey[key].module)); return nil end
-  key = usable(key) and key or (usable(A().mainTab) and A().mainTab) or firstUsable()
+  key = usable(key) and key or MW.DefaultTab()
   if not key then ns.Print("Every tab's module is switched off: /meye modules"); return nil end
   build()
   local wasShown = host:IsShown()

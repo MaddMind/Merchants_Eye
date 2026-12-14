@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The Ledger is now the first tab and the one Eye opens on. Eye still reopens on the last tab you
+  used, except an empty shopping list, so you no longer open to a blank page.
+- Merchant's Hand's scan line is accurate: it says "Scanning" while a scan runs (even another
+  addon's, such as AHledger's), "Scan arrived: reading the prices" once it lands, then the new
+  scan's age. It no longer claims the server refused a scan that went through; it says refused
+  only when the scan was asked too soon, came back unchanged, or never arrived.
 - Skill-up plan: make it your own. Click a step and the new Swap tab shows every recipe that
   could make those points instead (crafts and cost for each); click one to use it. "Leave out"
   drops a recipe from the plan, and "Reset plan" goes back to the suggested one. The planner fills
