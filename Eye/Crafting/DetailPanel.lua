@@ -345,6 +345,23 @@ local function setTop(top)
   if frame.craft then ns.RecipeView.Place(top) end
 end
 
+-- Without a crafting page to ask (other clients): open between the game's TRADE_SKILL_SHOW and
+-- TRADE_SKILL_CLOSE (and taken as open before either has come).
+local tradeOpen = true
+-- Whether the game's window shows a profession (its crafting page). The game's Professions
+-- overview (K) is the same window without one: the panel stays away from it.
+function Panel.ForProfession()
+  local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+  if page and page.IsShown then return page:IsShown() and true or false end
+  return tradeOpen
+end
+-- Beside the game's window: the panel (or its tab, folded) only while it shows a profession.
+local function showBeside()
+  local on, collapsed = Panel.ForProfession(), S().appearance.panelCollapsed
+  frame:SetShown(on and not collapsed)
+  tab:SetShown(on and collapsed and true or false)
+end
+
 -- Anchors panel and tab beyond anything on the edge. A manual offset (/meye offset) adds to it.
 function Panel.Place()
   if not frame then return end
@@ -380,13 +397,13 @@ function Panel.Place()
   frame:SetPoint("BOTTOMLEFT", ProfessionsFrame, "BOTTOMRIGHT", x, 0)
   tab:ClearAllPoints()
   tab:SetPoint("TOPLEFT", ProfessionsFrame, "TOPRIGHT", x, -40)
+  showBeside()
 end
 
 function Panel.SetCollapsed(collapsed)
   S().appearance.panelCollapsed = collapsed
   if not frame then return end
-  frame:SetShown(not collapsed)
-  tab:SetShown(collapsed)
+  if frame.docked then frame:SetShown(not collapsed); tab:SetShown(collapsed) else showBeside() end
   if not collapsed then Panel.Refresh() end
 end
 
@@ -655,6 +672,12 @@ local function hook()
     if not ok then ns.Diagnostics.Record("detail panel", err) end
   end)
   ProfessionsFrame:HookScript("OnShow", function() C_Timer.After(0, Panel.Place) end)
+  -- the game's window switches between a profession and its Professions overview (K)
+  local page = ProfessionsFrame.CraftingPage
+  if page.HookScript then
+    page:HookScript("OnShow", function() Panel.Place(); Panel.Refresh() end)
+    page:HookScript("OnHide", function() Panel.Place() end)
+  end
   Panel.Place()
   Panel.SetCollapsed(S().appearance.panelCollapsed)
   local info = form.GetRecipeInfo and form:GetRecipeInfo()
@@ -664,7 +687,8 @@ Panel.Hook = hook
 
 On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hook() end end)
 On("PLAYER_LOGIN", hook)
-On("TRADE_SKILL_SHOW", function() hook(); Panel.Place(); Panel.Refresh() end)
+On("TRADE_SKILL_SHOW", function() tradeOpen = true; hook(); Panel.Place(); Panel.Refresh() end)
+On("TRADE_SKILL_CLOSE", function() tradeOpen = false end)
 -- Bag changes and item names arriving come in bursts: refresh once, a moment later.
 local pending = false
 local function soon()

@@ -1,5 +1,11 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Fixed: the game's Professions overview (K) opened Eye's recipe panel beside it, showing an empty
+  skill-up plan. The panel now comes only with a profession's own page, and goes when you switch
+  to the overview.
+
 ## 0.7.1
 
 - Fixed: with Eye as your crafting window, the K key (the game's Professions window) opened Eye's
