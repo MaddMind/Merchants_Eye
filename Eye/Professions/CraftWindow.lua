@@ -16,10 +16,11 @@ local On = ns.Modules.On("professions")
 local CW = {}
 ns.CraftWindow = CW
 
-CW.WIDTH, CW.HEIGHT = 780, 600
+CW.WIDTH, CW.HEIGHT = 780, 628
 local LIST_W = 380
 local HEADER = 46
-local TOP = HEADER + 46 -- the list's and the panel's top: skill bar and their tabs above it
+local SEARCH_Y = HEADER + 22 -- the search row over the list, under the skill bar (as the game's window has it)
+local TOP = HEADER + 74 -- the list's and the panel's top: skill bar, search row and their tabs above it
 
 local frame
 local state = { prof = nil, group = "all", filter = "", pick = nil, rows = {} }
@@ -71,12 +72,13 @@ local function build()
     ns.db.settings.planner.showUnlearned = self:GetChecked() and true or false
     frame.list.offset = 0; CW.Refresh()
   end)
-  frame.unlearned:SetPoint("BOTTOMRIGHT", frame.list, "TOPRIGHT", -(frame.unlearned.label:GetStringWidth() or 90) - 4, 2)
+  -- The search, in the working area over the list, not in the title bar (Aj: only the window's
+  -- own buttons belong up there); "Show unlearned" beside it.
+  frame.search = W.Search(frame, 220, "Search recipes", function(t) state.filter = t or ""; frame.list.offset = 0; CW.Refresh() end)
+  frame.search:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD + 2, -SEARCH_Y)
+  frame.unlearned:SetPoint("LEFT", frame.search, "RIGHT", 14, 0)
   W.Tip(frame.unlearned, "Show unlearned", "Adds the recipes you haven't learned yet to All, for planning. The game's window lists only what you know.")
-  -- the search sits in the title bar, as the game's window has it over its list
-  frame.search = W.Search(frame, 130, "Search recipes", function(t) state.filter = t or ""; frame.list.offset = 0; CW.Refresh() end)
-  frame.search:SetPoint("RIGHT", frame.reveal, "LEFT", -10, 0)
-  h.title:SetPoint("RIGHT", frame.search, "LEFT", -8, 0)
+  h.title:SetPoint("RIGHT", frame.reveal, "LEFT", -8, 0)
 
   -- Craft / Craft N for the picked recipe, under the list (Eye/Professions/Craft.lua).
   frame.craft = ns.Craft.Bar(frame, { from = "window" })
