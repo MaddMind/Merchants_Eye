@@ -482,7 +482,13 @@ ns.Search.Forget(2589)
 ns.SearchPanel.Select(ns.Browse.rows[1])
 check(sp.detail.cost.text == "Loading listings...", "waits for the listings: " .. sp.detail.cost.text)
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
-check(sp.detail.cost.text:find("^Cost"), "and redraws when they come in: " .. sp.detail.cost.text)
+check(sp.detail.cost.text:find("^Cheapest first"), "and redraws when they come in: " .. sp.detail.cost.text)
+check(sp.detail.sum.rows[3].label.text == "You pay" and sp.detail.sum.rows[3].value.text ~= "", "the money lines lead with You pay")
+check(sp.detail.ladder[1]:IsShown() and sp.detail.ladder[1].upTo ~= nil, "the listing ladder is filled")
+-- clicking a ladder row buys everything down to it
+local deep = sp.detail.ladder[2]
+deep.scripts.OnClick(deep)
+check(sp.qty.text == tostring(deep.upTo), "a ladder row sets how many to buy: " .. tostring(sp.qty.text))
 sp.qty.text = "6"
 local w = ns.SearchPanel.Estimate()
 check(w and w.total == 4 * 50 + 2 * 55, "walks the listings for 6: " .. tostring(w and w.total))

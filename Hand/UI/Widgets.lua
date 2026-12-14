@@ -212,4 +212,68 @@ function W.Toggle(parent, label, w, get, set)
   return b
 end
 
+-- The picked item's heading, shared by the Sell and Search & Buy tabs: a 36 px icon at (x, y) of
+-- parent, the name beside it (large when it fits nameW) and one line under it. The line can carry a
+-- hover tip (h:Set's tipTitle, tip). h:Set(icon, name, sub, tipTitle, tip).
+function W.ItemHeader(parent, x, y, nameW)
+  local h = {}
+  h.icon = parent:CreateTexture(nil, "ARTWORK"); h.icon:SetSize(36, 36); h.icon:SetPoint("TOPLEFT", x, y)
+  h.name = W.Text(parent, "GameFontNormalLarge"); h.name:SetPoint("TOPLEFT", x + 42, y - 2); h.name:SetWidth(nameW)
+  h.sub = W.Text(parent); h.sub:SetPoint("TOPLEFT", h.name, "BOTTOMLEFT", 0, -4); h.sub:SetWidth(nameW)
+  if h.sub.SetWordWrap then h.sub:SetWordWrap(false) end
+  h.subHit = CreateFrame("Frame", nil, parent)
+  h.subHit:SetPoint("TOPLEFT", h.sub, "TOPLEFT", 0, 2); h.subHit:SetPoint("BOTTOMRIGHT", h.sub, "BOTTOMRIGHT", 0, -2)
+  h.subHit.tipAnchor = "ANCHOR_BOTTOM"
+  CW.Tip(h.subHit)
+  function h:Set(icon, name, sub, tipTitle, tip)
+    self.icon:SetTexture(icon)
+    W.FitText(self.name, name or "", nameW)
+    self.sub:SetText(sub or "")
+    self.subHit.tipTitle, self.subHit.tip = tipTitle, tip
+  end
+  return h
+end
+
+-- The listing ladder, shared by the Sell and Search & Buy tabs: the auctions of one item, cheapest
+-- first, a row per price. cols = { {label, x, width, justify, tip} } (x from parent's left);
+-- o = { x, y (first row's top), headY, w (row width), rows, rowH, onClick(row) }. Returns the rows
+-- (Buttons with .cells[k], .hl for marking a row, and whatever the tab stores on them).
+function W.Ladder(parent, cols, o)
+  local rows = {}
+  rows.heads = {}
+  for k, c in ipairs(cols) do
+    local hd = CreateFrame("Frame", nil, parent)
+    hd:SetPoint("TOPLEFT", c[2], o.headY); hd:SetSize(c[3], 14)
+    hd.text = W.Text(hd, "GameFontNormalSmall", c[4]); hd.text:SetAllPoints(); hd.text:SetText(c[1])
+    if c[5] then hd.tipAnchor = "ANCHOR_TOP"; CW.Tip(hd, c[1], c[5]) end
+    rows.heads[k] = hd
+  end
+  for i = 1, o.rows do
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(o.w, o.rowH); b:SetPoint("TOPLEFT", o.x, o.y - (i - 1) * o.rowH)
+    b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(CW.C("pick")); b.hl:SetAlpha(0.45); b.hl:Hide()
+    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(CW.C("rowHover"))
+    b.cells = {}
+    for k, c in ipairs(cols) do
+      local t = W.Text(b, nil, c[4]); t:SetPoint("LEFT", c[2] - o.x, 0); t:SetWidth(c[3]); b.cells[k] = t
+    end
+    if o.onClick then b:SetScript("OnClick", function(self) o.onClick(self) end) end
+    b:Hide()
+    rows[i] = b
+  end
+  return rows
+end
+
+-- "Sells about 7,100 a day": the market's sales pace in words (RowFormat.Pace), or nil.
+function W.PaceText(perDay)
+  local p = ns.RowFormat.Pace(perDay)
+  return p and ("Sells about " .. p .. " a day") or nil
+end
+
+-- How old a market quote is, quietly: "market 8 min ago" (Freshness.Age), or nil.
+function W.FreshText(q)
+  if not (q and q.updated) then return nil end
+  return "|cff9d9d9dmarket " .. ns.Freshness.Age(q.updated, time()) .. "|r"
+end
+
 return W

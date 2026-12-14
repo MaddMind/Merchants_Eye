@@ -30,6 +30,10 @@ function Eye.Cost(id, name)
   if mats and mats > 0 then return mats, "materials" end
   return nil
 end
+-- How many you own (bags, bank, alts on this market) and what one sells back for (after the AH
+-- cut, and to a merchant): see PublicAPI.GetOwned / GetSellBack.
+function Eye.Owned(id) return call("GetOwned", id) end
+function Eye.SellBack(id) return call("GetSellBack", id) end
 function Eye.CutBps() return call("GetAuctionCutBps") end
 -- The lowest price worth selling one at (Pricing.Floor): your cost (Eye.Cost) and the vendor price,
 -- after the cut. The Sell tab and My Auctions use the same one.

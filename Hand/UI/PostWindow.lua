@@ -211,9 +211,8 @@ local function build(parent)
   -- Right, top: the item, quantity and duration
   local top = box(f, RX, 0, 848 - RX, 168)
   f.top = top
-  f.icon = top:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(36, 36); f.icon:SetPoint("TOPLEFT", 10, -10)
-  f.item = text(top, "GameFontNormalLarge"); f.item:SetPoint("TOPLEFT", 52, -12); f.item:SetWidth(170)
-  f.have = text(top); f.have:SetPoint("TOPLEFT", f.item, "BOTTOMLEFT", 0, -4)
+  f.head = W.ItemHeader(top, 10, -10, 170) -- the same heading as the Search & Buy tab's
+  f.icon, f.item, f.have = f.head.icon, f.head.name, f.head.sub
   local ql = text(top); ql:SetPoint("TOPLEFT", 12, -66); ql:SetText("Quantity")
   f.minus = button(top, "-", 22, function() Win.Nudge(-1) end); f.minus:SetPoint("TOPLEFT", 70, -61)
   f.qty = editBox(top, 44); f.qty:SetPoint("LEFT", f.minus, "RIGHT", 6, 0)
@@ -273,29 +272,16 @@ local function build(parent)
   div2:SetPoint("TOPLEFT", tx - 10, -10); div2:SetSize(1, 148)
   -- Reads as a sum: the sale, less the AH cut, is what you get (the line that matters, in gold);
   -- the deposit sits apart, as it comes back when the auction sells. Each line has a hover tip.
-  f.sum = {}
   local SUM = {
     { "Buyers pay", "The sale before the AH cut: price each times how many." },
     { "AH cut", "The auction house's share, taken when it sells." },
-    { "You get", "After the AH cut: what reaches your mailbox when everything sells." },
-    { "Deposit", "Paid now, when you post. It comes back if the auction sells; it is lost if the auction expires or you cancel it." },
+    { "You get", "After the AH cut: what reaches your mailbox when everything sells.", sum = true },
+    { "Deposit", "Paid now, when you post. It comes back if the auction sells; it is lost if the auction expires or you cancel it.", quiet = true },
   }
-  local y = -10
-  for i, l in ipairs(SUM) do
-    if i == 3 then
-      local rule = top:CreateTexture(nil, "ARTWORK"); rule:SetColorTexture(CW.C("divider"))
-      rule:SetPoint("TOPLEFT", tx, y - 1); rule:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, y - 1); rule:SetHeight(1)
-      y = y - 4
-    elseif i == 4 then y = y - 4 end
-    local a = text(top); a:SetPoint("TOPLEFT", tx, y); a:SetText(l[1])
-    local v = text(top, nil, "RIGHT"); v:SetPoint("TOPRIGHT", -10, y); v:SetWidth(84)
-    if i == 3 then a:SetTextColor(CW.C("gold")) elseif i == 4 then a:SetTextColor(CW.C("tan")) end
-    local hit = CreateFrame("Frame", nil, top)
-    hit:SetPoint("TOPLEFT", a, "TOPLEFT", 0, 2); hit:SetPoint("BOTTOMRIGHT", v, "BOTTOMRIGHT", 0, -2)
-    CW.Tip(hit, l[1], l[2])
-    f.sum[i] = v
-    y = y - 18
-  end
+  f.SUM = SUM
+  f.sumRows = CW.SumRows(top, #SUM, 0) -- the same "how it adds up" lines as the Search & Buy tab's
+  f.sumX = tx
+  Win.SetSum({})
   f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -92)
   f.totals:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, -92)
   if f.totals.SetWordWrap then f.totals:SetWordWrap(true) end
@@ -304,25 +290,24 @@ local function build(parent)
 
   -- Right, below: the live listings, cheapest first; click one to match its price
   local lb = box(f, RX, -176, 848 - RX, LIST_ROWS * LIST_H + 32)
-  local cols = { { "For sale", 10, 70, "RIGHT" }, { "Price each", 100, 110, "RIGHT" }, { "% of market", 230, 90, "RIGHT" },
+  local cols = { { "For sale", 10, 70, "RIGHT", "How many are listed at this price." },
+    { "Price each", 100, 110, "RIGHT", "What each one is listed for. Click a row to use its price." },
+    { "% of market", 230, 90, "RIGHT", "This price against the market's usual price (the median): under 100% is cheaper than usual." },
     { "", 340, 200, "LEFT" } }
-  for _, c in ipairs(cols) do
-    local h = text(lb, "GameFontNormalSmall", c[4]); h:SetPoint("TOPLEFT", c[2], -9); h:SetWidth(c[3]); h:SetText(c[1])
-  end
-  f.listings = {}
-  for i = 1, LIST_ROWS do
-    local b = CreateFrame("Button", nil, lb)
-    b:SetSize(848 - RX - 10, LIST_H); b:SetPoint("TOPLEFT", 5, -26 - (i - 1) * LIST_H)
-    b.hover = b:CreateTexture(nil, "HIGHLIGHT"); b.hover:SetAllPoints(); b.hover:SetColorTexture(CW.C("rowHover"))
-    b.cells = {}
-    for k, c in ipairs(cols) do
-      local t = text(b, nil, c[4]); t:SetPoint("LEFT", c[2] - 5, 0); t:SetWidth(c[3]); b.cells[k] = t
-    end
-    b:SetScript("OnClick", function(self) if self.unit then Win.UsePrice(self.unit) end end)
-    f.listings[i] = b
-  end
+  -- The same listing ladder as the Search & Buy tab's.
+  f.listings = W.Ladder(lb, cols, { x = 5, y = -26, headY = -9, w = 848 - RX - 10, rows = LIST_ROWS, rowH = LIST_H,
+    onClick = function(self) if self.unit then Win.UsePrice(self.unit) end end })
 
   f.status = text(f); f.status:SetPoint("BOTTOMLEFT", RX + 4, PAD); f.status:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+end
+
+-- The money lines on the right: Buyers pay, AH cut, You get, Deposit (values: their texts, "" blank).
+function Win.SetSum(values)
+  local rows = {}
+  for i, l in ipairs(f.SUM) do rows[i] = { l[1], values[i] or "", l[2], sum = l.sum, quiet = l.quiet } end
+  f.sumRows:Set(rows, f.sumX, -10, 10)
+  f.sum = {}
+  for i = 1, #f.SUM do f.sum[i] = f.sumRows.rows[i].value end
 end
 
 local function priceText(row)
@@ -482,15 +467,13 @@ function Win.DrawDetail()
   if f and f.whyHit then f.whyHit.lines = nil end
   drawMode()
   if not sel then
-    f.icon:SetTexture(nil); W.FitText(f.item, "Pick an item to sell", 170); f.have:SetText("")
+    f.head:Set(nil, "Pick an item to sell", "")
     f.why:SetText(""); f.price:SetText(""); f.qty:SetText(""); f.totals:SetText(""); f.pricePct:SetText("")
     drawListings(nil)
     f.post:Disable(); Win.UpdateTotals()
     return
   end
-  f.icon:SetTexture(sel.icon)
-  W.FitText(f.item, sel.name, 170)
-  f.have:SetText((sel.ilvl and ("Item level " .. sel.ilvl .. ",  ") or "") .. sel.count .. " in your bags")
+  f.head:Set(sel.icon, sel.name, (sel.ilvl and ("Item level " .. sel.ilvl .. ",  ") or "") .. sel.count .. " in your bags")
   local s, res = Win.SuggestFor(sel)
   drawListings(res)
   local waiting = ns.Search.IsOpen() and "Searching the auction house..." or "Open the auction house to price it"
@@ -519,7 +502,7 @@ function Win.DrawDetail()
   -- own auctions of it did are on the hover (f.whyHit), so the box stays three lines.
   local d = s.demand
   local tag = d and (d.caution and " |cffffcc66(may not hold here)|r" or d.level == "held" and " |cff55dd55(lowest held near this)|r") or ""
-  if perDay then why[#why + 1] = string.format("Sells about %.1f a day", perDay) .. tag end
+  if perDay then why[#why + 1] = W.PaceText(perDay) .. tag end
   local own = ns.Eye.OwnAuctions(sel.id, sel.name)
   local tip = {}
   for _, l in ipairs(d and d.lines or {}) do tip[#tip + 1] = { l.text, l.tone } end
@@ -572,7 +555,7 @@ function Win.UpdateTotals()
   dropChangedWarning()
   local d = S().post.duration
   f.durations.Refresh(d)
-  for _, v in ipairs(f.sum) do v:SetText("") end
+  Win.SetSum({})
   f.post:SetText(ns.Poster.Warned() and "Confirm" or "Post")
   if not sel then f.status:SetText(status); return end
   local unit, qty = C.Parse(f.price:GetText()), tonumber(f.qty:GetText())
@@ -583,10 +566,8 @@ function Win.UpdateTotals()
     local net, cut = ns.Pricing.Net(unit, qty, cutBps())
     local dep = ns.Poster.Deposit(sel, d, qty)
     local s = Win.SuggestFor(sel)
-    f.sum[1]:SetText(C.Coins(unit * qty))
-    f.sum[2]:SetText("|cffff7755-" .. C.Coins(cut or (unit * qty - net)) .. "|r")
-    f.sum[3]:SetText("|cff55ff55" .. C.Coins(net) .. "|r")
-    f.sum[4]:SetText(dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?")
+    Win.SetSum({ C.Coins(unit * qty), "|cffff7755-" .. C.Coins(cut or (unit * qty - net)) .. "|r",
+      "|cff55ff55" .. C.Coins(net) .. "|r", dep and ("|cffff7755-" .. C.Coins(dep) .. "|r") or "?" })
     -- Only when the chosen duration likely runs out before these sell (Pricing.DurationHint).
     local res = resultsFor(sel)
     local ahead = 0

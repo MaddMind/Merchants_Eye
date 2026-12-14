@@ -145,6 +145,9 @@ eq(RF.PaceTier({ perDay = 0 }), "none", "pace none"); eq(RF.PaceTier({ perDay = 
 eq(RF.PaceTier({ perDay = 1, quantity = 100 }), "barely", "pace barely"); eq(RF.PaceTier(nil), nil, "pace unknown")
 eq(RF.PerDay(0.5), "<1/d", "perday small"); eq(RF.PerDay(1234), "1.2k/d", "perday k"); eq(RF.PerDay(19161), "19k/d", "perday big")
 eq(RF.PerDay(0), "0/d", "perday zero"); eq(RF.PerDay(nil), "--", "perday nil"); eq(RF.PaceTone(nil), "missing", "pacetone nil")
+eq(RF.Pace(7129.7), "7,100", "pace: AHledger's 7129.7 a day reads 7,100"); eq(RF.Pace(12.5), "13", "pace: whole from 10"); eq(RF.Pace(2.5), "2.5", "pace: one decimal under 10")
+eq(RF.Pace(3), "3", "pace: no .0"); eq(RF.Pace(0.4), "under 1", "pace: under one"); eq(RF.Pace(0), "0", "pace: none"); eq(RF.Pace(nil), nil, "pace: unknown")
+eq(RF.Pace(456), "460", "pace: 10s from 100"); eq(RF.Pace(1234567), "1,234,600", "pace: thousands separated")
 -- Scale: totals multiply, ratios stay, sell time from pace
 local sc = Cr.Scale(r, 5)
 eq(sc.materialCost, 2385 * 5, "scaled cost"); eq(sc.netProfit, r.netProfit * 5, "scaled profit"); eq(sc.fee, r.fee * 5, "scaled fee")

@@ -843,6 +843,14 @@ end
 check(api.GetSalePrice(5000) == 500 and api.GetSoldPerDay(5000) == 5 and api.GetAuctionCutBps() == 500, "API sale price, pace, cut")
 check(api.GetCostBasis(5000, "Item5000") == 20, "API cost basis from the ledger: " .. tostring(api.GetCostBasis(5000, "Item5000")))
 check(api.GetQuote("x") == nil and api.GetTrades(424242) == nil, "API bad input is nil")
+-- What you own and what one sells back for, for Hand's Search & Buy heading and money lines
+do
+  local o = api.GetOwned(2589)
+  check(o and o.bags == 3 and o.bank == 0 and o.total >= 3 and o.alts == o.total - 3, "API owned: bags, bank, alts: " .. tostring(o and o.total))
+  local b = api.GetSellBack(5000)
+  check(b and b.resale and b.sale and b.resale < b.sale, "API sell back: after the cut is under the sale: " .. tostring(b and b.resale))
+  check(api.GetOwned("x") == nil and api.GetSellBack("x") == nil, "API owned/sell back bad input is nil")
+end
 -- Craft cost for Hand's floor: item 5000's recipe takes 2 x item 2589, which the AH lists at 1s
 -- and a merchant always sells for 99c, so 2 x 99c = 1s 98c; no recipe, no cost
 do
