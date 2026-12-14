@@ -7,7 +7,8 @@
   K always lands on the overview.
 - Fixed: with Eye as your crafting window, picking a profession in the game's overview or its side
   tabs opened the game's window, while the spellbook opened Eye's, so it looked random. Every
-  profession you open now opens Eye's window. "Game window" keeps the game's until you close it.
+  profession you open now opens Eye's window, every time (Eye no longer waits for the profession's
+  spell, which sometimes came after the window). "Game window" keeps the game's until you close it.
 - The game's profession window now has an "Eye window" button (with Eye as your crafting window),
   so after "Game window" you can switch back.
 - Fixed: recipes from one profession could show in another (Cooking recipes in Alchemy's "Not

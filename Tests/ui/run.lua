@@ -1070,20 +1070,22 @@ end)
 -- even with Eye as the crafting window, and Eye's window gives way if it was up.
 screen("professions-book-key", "MerchantsEyePanel", function()
   windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
-  windowOpen = true
-  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  -- K: the game's window on its overview (no trade skill opens): nothing of Eye's
+  ProfessionsFrame:Show(); M.Settle()
   if ns.Craft.Concealed() or ns.CraftWindow.IsShown() or ns.Craft.Asking() then
-    problems[#problems + 1] = { screen = "professions-book-key", msg = "K (no cast) opened Eye's crafting window instead of the game's" }
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "K (the overview) opened Eye's crafting window" }
   end
-  -- K while Eye's window is up: the game's window shows, Eye's gives way
+  ProfessionsFrame:Hide(); M.Settle()
+  -- a profession opened with its cast arriving only after the window: still Eye's (Aj saw the
+  -- game's window now and then)
+  windowOpen = true
+  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); castTailoring(); M.Settle()
+  if not ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-book-key", msg = "a profession whose cast came after the window opened the game's" } end
   windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
+  if ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-book-key", msg = "closing the profession left Eye's window up" } end
   windowOpen = true
   castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
   if not ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-book-key", msg = "casting the profession did not open Eye's window" } end
-  M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
-  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() then
-    problems[#problems + 1] = { screen = "professions-book-key", msg = "K over Eye's window left the game's window hidden" }
-  end
   -- a profession picked inside the game's window (its overview or side tabs: a cast) opens Eye's
   castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
   if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) then
