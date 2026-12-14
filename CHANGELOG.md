@@ -1,6 +1,6 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.7.1
 
 - Fixed: with Eye as your crafting window, the K key (the game's Professions window) opened Eye's
   crafting window for your last profession. Eye now takes over only a profession you open yourself
