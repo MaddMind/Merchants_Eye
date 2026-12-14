@@ -10,6 +10,8 @@ ns.LedgerReport = RP
 
 local panel
 local chartMode = "profit" -- or "gold"
+local who -- the character the ledger window is narrowed to (nil: all characters)
+local function goldTitle() return "Gold on hand (" .. (who and (who:match("^(.-)%-[^%-]*$") or who) or "all characters") .. ")" end
 local GREEN, RED = { 0.25, 0.8, 0.35 }, { 0.9, 0.3, 0.25 }
 
 local money = W.Money
@@ -186,15 +188,15 @@ local function drawChart(rep, now, tz)
   chart.wait:SetShown(not ready); chart.wait:SetText(why or "")
   if not ready then
     draw(chart, {}, nil, nil, function() return {} end)
-    panel.chartTitle:SetText(chartMode == "gold" and "Gold on hand (all characters)" or ("Profit by " .. unit))
+    panel.chartTitle:SetText(chartMode == "gold" and goldTitle() or ("Profit by " .. unit))
     panel.toggle:SetText(chartMode == "gold" and "Show profit" or "Show gold")
     return 0
   end
   if chartMode == "gold" then
-    local g = ns.Report.GoldSeries(ns.db.gold, nil, days[1].start, now, tz, hourly and 3600 or nil)
+    local g = ns.Report.GoldSeries(ns.db.gold, who, days[1].start, now, tz, hourly and 3600 or nil)
     local vals = {}
     for i, d in ipairs(g) do vals[i] = d.money end
-    panel.chartTitle:SetText("Gold on hand (all characters)")
+    panel.chartTitle:SetText(goldTitle())
     panel.toggle:SetText("Show profit")
     chart.legend:SetText("gold line: end of each " .. unit)
     return draw(chart, g, nil, vals, function(d)
@@ -237,7 +239,7 @@ local function sideRows(rep, wf, ex)
         "All the gold you spent buying in this period, including on items you haven't sold yet. Spending only counts against profit when the item sells.",
         quiet = true },
       { "Unsold stock, at what you paid", money(rep.stock),
-        "Items you bought and still hold, at what you paid (all time). An estimate of gold tied up, not of what they will sell for.", quiet = true },
+        "Items you bought and still hold, at what you paid (all time, all characters). An estimate of gold tied up, not of what they will sell for.", quiet = true },
     }
   elseif sideView == "kinds" then
     local out = {}
@@ -276,7 +278,7 @@ end
 
 local function drawSummary(rep)
   local t = rep.totals
-  local ex = ns.Ledger.Expenses(ns.db.ledger, panel.since, time())
+  local ex = ns.Ledger.Expenses(ns.Ledger.View(ns.db.ledger, who), panel.since, time())
   local parts = {}
   for _, k in ipairs(ns.Ledger.EXPENSE_KINDS) do
     if (ex[k] or 0) > 0 then parts[#parts + 1] = ns.Ledger.EXPENSE_TEXT[k] .. " " .. money(ex[k]) end
@@ -311,7 +313,7 @@ function RP.Refresh(since, phrase, mode)
   local craftCost = ns.LedgerCraftCost and ns.LedgerCraftCost.ForGame(ns.db.ledger, now) or nil
   -- a period of a day or less (Today) is charted by the hour
   local hourly = since ~= nil and now - since <= 86400
-  local rep = ns.Report.Build(ns.db.ledger, { from = since, to = now, tz = tz, craftCost = craftCost, hours = hourly or nil })
+  local rep = ns.Report.Build(ns.Ledger.View(ns.db.ledger, who), { from = since, to = now, tz = tz, craftCost = craftCost, hours = hourly or nil })
   panel.summary:SetShown(mode == "summary")
   panel.chartPanel:SetShown(mode == "chart")
   if mode == "chart" then rep.drawn = drawChart(rep, now, tz) else drawSummary(rep) end
@@ -321,6 +323,8 @@ end
 function RP.Show() if panel then panel:Show() end end
 function RP.Hide() if panel then panel:Hide() end end
 function RP.SetChart(mode) chartMode = mode end
+-- Narrows Summary and Chart to one character ("Name Surname-Realm"), or nil for all.
+function RP.SetWho(w) who = w end
 -- The Summary side box's tab: "net" (How it adds up), "kinds" or "activity".
 function RP.SetSide(k) sideView = k end
 

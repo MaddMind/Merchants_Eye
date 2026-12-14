@@ -6,6 +6,8 @@
 --  * Auctions that come back unsold (expired or cancelled): from the returned item's mail.
 --  * Other costs: repairs (Repair All at a merchant, not from the guild bank), postage (mail you
 --    send) and flights, at the price the game shows for each.
+-- Each is tagged with the logged-in character (who). Auction house mail only reaches the mailbox
+-- of the character who bought or posted, so reading it on that character tags the right one.
 local _, ns = ...
 local On = ns.Modules.On("ledger")
 local R = {}
@@ -13,6 +15,8 @@ ns.LedgerRecorder = R
 
 local function on() local s = ns.db and ns.db.settings.ledger; return s and s.record end
 local function ledger() return ns.db.ledger end
+-- "Name Surname-Realm" (Core/Faction.lua: on Forever the realm is the ruleset, "Madd Hellequin-PvP").
+function R.Who() return ns.Faction.Who() end
 
 local function itemName(id)
   return (ns.Items and ns.Items.Name(id)) or (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id))
@@ -29,7 +33,7 @@ function R.VendorBuy(index, quantity)
   if GetMoney and GetMoney() < total then return end -- the game refuses it
   local name = itemName(id)
   if not name then return end
-  return ns.Ledger.Add(ledger(), { t = time(), kind = "buy", src = "vendor", id = id, name = name, qty = qty, total = total })
+  return ns.Ledger.Add(ledger(), { t = time(), kind = "buy", src = "vendor", id = id, name = name, qty = qty, total = total, who = R.Who() })
 end
 
 -- Vendor sale of the item in a bag slot, while a merchant is open.
@@ -42,7 +46,7 @@ function R.VendorSell(bag, slot)
   local qty = info.stackCount or 1
   local name = itemName(info.itemID)
   if not name then return end
-  local e = ns.Ledger.Add(ledger(), { t = time(), kind = "sell", src = "vendor", id = info.itemID, name = name, qty = qty, total = sell * qty })
+  local e = ns.Ledger.Add(ledger(), { t = time(), kind = "sell", src = "vendor", id = info.itemID, name = name, qty = qty, total = sell * qty, who = R.Who() })
   return e
 end
 
@@ -116,7 +120,7 @@ function R.ScanMail(now)
         local id = kind == "buyer" and GetInboxItemLink and idFromLink(GetInboxItemLink(i, 1)) or idFromName(name)
         ns.Ledger.Add(ledger(), { t = receivedAt, kind = kind == "buyer" and "buy" or "sell", src = "ah",
           id = id, name = name, qty = count, total = bid,
-          fee = kind == "seller" and (consignment or 0) or 0, deposit = kind == "seller" and (deposit or 0) or 0 })
+          fee = kind == "seller" and (consignment or 0) or 0, deposit = kind == "seller" and (deposit or 0) or 0, who = R.Who() })
         added = added + 1
       end
     elseif not kind and GetInboxHeaderInfo then
@@ -133,7 +137,7 @@ function R.ScanMail(now)
           local fid = id or idFromName(name)
           local dep, exact = R.Forfeited(fid, count)
           ns.Ledger.AddFailed(ledger(), { t = receivedAt, reason = reason, id = fid, name = name, qty = count,
-            deposit = dep, depositExact = exact or nil })
+            deposit = dep, depositExact = exact or nil, who = R.Who() })
           added = added + 1
         end
       end
@@ -153,17 +157,17 @@ local function readRepairCost()
 end
 function R.Repaired(guildBank)
   if not on() or guildBank or repairCost <= 0 then return end
-  local x = ns.Ledger.AddExpense(ledger(), { t = time(), kind = "repair", total = repairCost })
+  local x = ns.Ledger.AddExpense(ledger(), { t = time(), kind = "repair", total = repairCost, who = R.Who() })
   repairCost = 0
   return x
 end
 function R.Posted(price)
   if not on() then return end
-  return ns.Ledger.AddExpense(ledger(), { t = time(), kind = "postage", total = price or 0 })
+  return ns.Ledger.AddExpense(ledger(), { t = time(), kind = "postage", total = price or 0, who = R.Who() })
 end
 function R.Flew(index)
   if not on() or not TaxiNodeCost then return end
-  return ns.Ledger.AddExpense(ledger(), { t = time(), kind = "flight", total = TaxiNodeCost(index) or 0 })
+  return ns.Ledger.AddExpense(ledger(), { t = time(), kind = "flight", total = TaxiNodeCost(index) or 0, who = R.Who() })
 end
 
 local hooked = false
@@ -193,8 +197,6 @@ local function hook()
 end
 
 -- Gold over time, per character, for the report's gold chart.
--- "Name Surname-Realm" (Core/Faction.lua: on Forever the realm is the ruleset, "Madd Hellequin-PvP").
-function R.Who() return ns.Faction.Who() end
 local function gold()
   if not (GetMoney and ns.db and ns.db.gold) then return end
   local who = R.Who()

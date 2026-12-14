@@ -1,5 +1,7 @@
 -- The ledger window: a plain Summary of the period, a daily Chart, and what you bought and sold
--- per item (By item) or as a dated History. The period toggles sit at the top right. Opened by /meye ledger, the shopping list's Ledger button and the settings page.
+-- per item (By item) or as a dated History. The period toggles sit at the top right; All
+-- characters / This character at the bottom left (settings.ledger.scope) narrows every tab, the
+-- chart and the CSV export to the logged-in character's trades. Opened by /meye ledger, the shopping list's Ledger button and the settings page.
 local _, ns = ...
 local W = ns.Widgets
 local LG = {}
@@ -17,6 +19,11 @@ local PERIODS = { { "1", "Today", "Today" }, { "7", "7 days", "In the last 7 day
 local function phraseOf(p) for _, d in ipairs(PERIODS) do if d[1] == p then return d[3] end end return "So far" end
 
 local function S() return ns.db.settings.ledger end
+-- The character the ledger is narrowed to, or nil for all characters.
+local function who() return S().scope == "char" and ns.Faction.Who() or nil end
+-- The ledger to read: one character's view of it (ns.Ledger.View) or all of it.
+local function book() return ns.Ledger.View(ns.db.ledger, who()) end
+local function nameOf(w) return w and (w:match("^(.-)%-[^%-]*$") or w) or nil end
 local money, icon = W.Money, W.Icon
 local function hex(t) local c = ns.RowFormat.COLORS[t] or ns.RowFormat.COLORS.neutral
   return string.format("|cff%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
@@ -47,7 +54,7 @@ local SUB_SUMMARY = "An item's cost counts when it sells. " .. MATERIALS_MARK ..
 local SUB_ITEMS = "Profit marks: " .. MATERIALS_MARK .. " cost from the materials of a recipe you know,  ~ nothing bought, so the whole sale."
 -- The ledger summary with crafted items costed from their materials (one resolver per redraw).
 local function summary(from)
-  return ns.Ledger.Summary(ns.db.ledger, from, { craftCost = ns.LedgerCraftCost.ForGame(ns.db.ledger) })
+  return ns.Ledger.Summary(book(), from, { craftCost = ns.LedgerCraftCost.ForGame(ns.db.ledger) })
 end
 
 local ITEM_COLS = {
@@ -184,15 +191,19 @@ function LG.Refresh()
   local from = since()
   frame.views:Select(view)
   for k, b in pairs(frame.periods) do b:SetSelected(k == S().period) end
+  local me = who()
+  for k, b in pairs(frame.scopes) do b:SetSelected(k == (me and "char" or "all")) end
+  ns.LedgerReport.SetWho(me)
   local isReport = REPORT_VIEWS[view] or false
   frame.report:SetShown(isReport)
   frame.reportBox:SetShown(isReport)
   frame.search:SetShown(not isReport)
   for _, f in ipairs({ frame.itemList, frame.resaleList, frame.histList, frame.side }) do f:SetShown(false) end
-  if isReport then frame.sub:SetText(view == "summary" and SUB_SUMMARY or SUB_TEXT); return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
+  local function sub(text) frame.sub:SetText(me and LG.ScopeNote(me) or text) end
+  if isReport then sub(view == "summary" and SUB_SUMMARY or SUB_TEXT); return ns.LedgerReport.Refresh(from, phraseOf(S().period), view) end
   local list = view == "items" and frame.itemList or view == "resales" and frame.resaleList or frame.histList
   list:Show(); frame.side:Show()
-  frame.sub:SetText(view == "items" and SUB_ITEMS or SUB_TEXT)
+  sub(view == "items" and SUB_ITEMS or SUB_TEXT)
   local data = {}
   if view == "items" then
     for _, s in ipairs(summary(from)) do if matches(s.name) then data[#data + 1] = s end end
@@ -203,11 +214,12 @@ function LG.Refresh()
     end
   else
     -- the newest 500 that match the search (searching first, so older matches are found too)
-    for _, e in ipairs(ns.Ledger.History(ns.db.ledger, from)) do
+    local b = book()
+    for _, e in ipairs(ns.Ledger.History(b, from)) do
       if #data >= 500 then break end
       if matches(e.name) then data[#data + 1] = e end
     end
-    for _, f in ipairs(ns.Ledger.Failed(ns.db.ledger, from)) do
+    for _, f in ipairs(ns.Ledger.Failed(b, from)) do
       if matches(f.name) then f.kind = "fail"; data[#data + 1] = f end
     end
   end
@@ -232,6 +244,13 @@ end
 function LG.SetView(v) view = v; sel = nil; toTop() end
 function LG.Select(r) sel = r; if frame then LG.Refresh() end end
 function LG.SetFilter(t) filter = t or ""; toTop(); if frame then LG.Refresh() end end
+-- "all" or "char" (the logged-in character only).
+function LG.SetScope(k) S().scope = k == "char" and "char" or "all"; sel = nil; toTop(); if frame then LG.Refresh() end end
+-- The line under the lists while one character is shown: whose trades, and why older ones are missing.
+function LG.ScopeNote(me)
+  local n = ns.Ledger.Untagged(ns.db.ledger)
+  return nameOf(me) .. "'s trades only." .. (n > 0 and " Older trades aren't tied to a character: see All characters." or "")
+end
 function LG.SetPeriod(p) S().period = p; S().periodPicked = true; sel = nil; toTop(); if frame then LG.Refresh() end end
 -- From a Summary row: the item on the By item tab, picked.
 function LG.ShowItem(it) view = "items"; filter = ""; if frame then frame.search:SetText(""); frame.itemList.offset = 0 end
@@ -344,6 +363,27 @@ local function build()
     prev = b
   end
 
+  -- Whose trades, bottom left: All characters or This character (the top row is full: view tabs,
+  -- search and periods)
+  frame.scopes = {}
+  local SCOPES = { { "all", "All characters", 104 }, { "char", "This character", 104 } }
+  local SCOPE_TIPS = {
+    all = "Every character's trades on this market (ruleset and faction), including trades recorded before they were tied to a character.",
+    char = "Only the character you are logged in on. Auction house trades count for the character whose mailbox their mail reaches, "
+      .. "which is the one who bought or posted. An item's cost is still what you paid on any character, since items move between them by mail. "
+      .. "Trades recorded before this was added aren't tied to a character, so they show under All characters only.",
+  }
+  for i, d in ipairs(SCOPES) do
+    local b = W.Tab(frame, d[2], d[3], function() LG.SetScope(d[1]) end)
+    b:SetHeight(22)
+    if i == 1 then b:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, 5) else b:SetPoint("LEFT", frame.scopes.all, "RIGHT", 2, 0) end
+    b.join:Hide(); b.SetSelectedBase = b.SetSelected
+    function b:SetSelected(on) self:SetSelectedBase(on); self.join:Hide() end
+    W.Tip(b, d[2], SCOPE_TIPS[d[1]])
+    b.tipAnchor = "ANCHOR_TOP"
+    frame.scopes[d[1]] = b
+  end
+
   -- Bottom row: Restock and Reset, and where AH trades come from
   frame.restock = W.Button(frame, "Restock", 80, function() ns.RestockWindow.Toggle() end)
   frame.restock:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, 5)
@@ -358,13 +398,14 @@ local function build()
   frame.reset:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Reset the ledger", 1, 0.82, 0)
-    GameTooltip:AddLine("Deletes every recorded purchase and sale and the gold history. Click twice to confirm.", 1, 1, 1, true)
+    GameTooltip:AddLine("Deletes every recorded purchase and sale and the gold history, for all characters. Click twice to confirm.", 1, 1, 1, true)
     GameTooltip:AddLine("Auction mail already in your mailbox is not counted again.", 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
   end)
   frame.reset:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  frame.sub = W.Text(frame, "GameFontDisableSmall")
-  frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
+  frame.sub = W.Text(frame, "GameFontDisableSmall", "LEFT")
+  if frame.sub.SetWordWrap then frame.sub:SetWordWrap(true) end
+  frame.sub:SetPoint("LEFT", frame.scopes.char, "RIGHT", W.GAP + 2, 0)
   frame.sub:SetPoint("RIGHT", frame.export, "LEFT", -W.GAP, 0)
   frame.sub:SetText(SUB_TEXT)
   frame:SetScript("OnShow", function() LG.Refresh() end)
@@ -381,12 +422,14 @@ local resetArmed = false
 -- The period's trades, returned auctions and expenses as CSV, in a window to copy them from.
 -- Returns the text and the row count (for tests).
 function LG.Export()
-  local text, n = ns.Ledger.CSV(ns.db.ledger, since())
+  local me = who()
+  local text, n = ns.Ledger.CSV(book(), since())
   local p = S().period
   local what = phraseOf(p)
   local market = ns.Faction.CurrentKey()
   W.CopyBox("Ledger export", text, n .. (n == 1 and " row" or " rows") .. " (" .. (p == "all" and "all time" or what:lower())
-    .. (market and (", " .. ns.Faction.Label(market)) or "") .. "). Money is in copper: 10000 is 1g.")
+    .. (market and (", " .. ns.Faction.Label(market)) or "") .. (me and (", " .. nameOf(me) .. " only") or "")
+    .. "). Money is in copper: 10000 is 1g.")
   return text, n
 end
 

@@ -734,6 +734,39 @@ do
   check(cw.edit:GetText() == text, "export: the box holds the CSV")
   cw:Hide()
 end
+-- This character / All characters: new trades carry the character; the toggle narrows every tab
+do
+  local realWho = ns.Faction.Who
+  local me, alt = "Madd Hellequin-PvP", "Bow Zangas-PvP"
+  ns.Faction.Who = function() return me end
+  local L = ns.db.ledger
+  local x = ns.LedgerRecorder.Posted(30)
+  check(x and x.who == me, "new expenses are tagged with the character: " .. tostring(x and x.who))
+  local now = time()
+  local mine = ns.Ledger.Add(L, { t = now - 60, kind = "sell", src = "vendor", id = 5000, name = "Item5000", qty = 1, total = 25, who = me })
+  local theirs = ns.Ledger.Add(L, { t = now - 50, kind = "sell", src = "vendor", id = 5000, name = "Item5000", qty = 1, total = 25, who = alt })
+  local allRep = (function() ns.LedgerWindow.SetScope("all"); ns.LedgerWindow.SetView("summary"); return ns.LedgerWindow.Refresh() end)()
+  ns.LedgerWindow.SetScope("char")
+  local rep = ns.LedgerWindow.Refresh()
+  check(lw.scopes.char.selected and not lw.scopes.all.selected, "This character is picked")
+  check(rep.totals.sales == 1 and allRep.totals.sales >= 3, "This character: only its sales: " .. rep.totals.sales .. " of " .. allRep.totals.sales)
+  local sub = lw.sub:GetText() or ""
+  check(sub:find("Madd Hellequin's trades only", 1, true) and sub:find("aren't tied to a character", 1, true), "says whose trades and why older ones are missing: " .. sub)
+  ns.LedgerWindow.SetView("history")
+  check(ns.LedgerWindow.Refresh() == 1, "history: one trade on this character")
+  local text, n = ns.LedgerWindow.Export()
+  check(n == 2 and text:find(",Madd Hellequin%-PvP\n") and not text:find("Bow Zangas", 1, true), "export: this character's rows, with the character: " .. n)
+  check((_G.MerchantsEyeCopy.note:GetText() or ""):find("Madd Hellequin only", 1, true), "export says whose: " .. tostring(_G.MerchantsEyeCopy.note:GetText()))
+  _G.MerchantsEyeCopy:Hide()
+  ns.LedgerWindow.SetView("chart"); ns.LedgerReport.SetChart("gold"); ns.LedgerWindow.Refresh(); ns.LedgerReport.SetChart("profit")
+  check((lw.report.chartTitle:GetText() or ""):find("Madd Hellequin)", 1, true), "gold chart is this character's: " .. tostring(lw.report.chartTitle:GetText()))
+  ns.LedgerWindow.SetScope("all"); ns.LedgerWindow.SetView("summary")
+  check(ns.db.settings.ledger.scope == "all" and lw.scopes.all.selected, "back to All characters")
+  for i = #L.entries, 1, -1 do if L.entries[i] == mine or L.entries[i] == theirs then table.remove(L.entries, i) end end
+  for i = #L.expenses, 1, -1 do if L.expenses[i] == x then table.remove(L.expenses, i) end end
+  ns.Faction.Who = realWho
+  check(#ns.Diagnostics.Errors() == 0, "character toggle: no errors: " .. tostring(ns.Diagnostics.Errors()[1]))
+end
 -- clicking a Summary row opens the item on By item
 ns.LedgerWindow.SetView("summary"); ns.LedgerWindow.Refresh()
 ns.LedgerWindow.ShowItem(lw.report.items.rowsData[1])

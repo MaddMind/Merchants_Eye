@@ -9,6 +9,8 @@
 -- "cancelled", id, name, qty, deposit, depositExact }, so nothing that sums trades counts them as
 -- money. deposit there is the deposit LOST (expired or cancelled auctions keep it); depositExact
 -- when Merchant's Hand posted it, otherwise worked out from the vendor price (Core/Deposit.lua).
+-- Entries, failed auctions and expenses recorded since 2026-12-14 carry who: the character
+-- ("Name Surname-Realm", Core/Faction.lua Who) whose trade it was. Older ones have none.
 local _, ns = ...
 local L = {}
 ns.Ledger = L
@@ -51,6 +53,34 @@ function L.Expenses(ledger, from, to)
 end
 
 local function key(name) return name and name:lower() or nil end
+
+-- One character's part of the ledger, to hand to anything that reads a ledger (Summary,
+-- Report.Build, Expenses, History, Failed, CSV). who nil: the whole ledger, unchanged.
+-- .all is the whole ledger: an item's cost stays what you paid on any character, since items
+-- move between characters by mail (an alt buys, the main sells).
+function L.View(ledger, who)
+  if not who then return ledger end
+  local function pick(list)
+    local out = {}
+    for _, x in ipairs(list or {}) do if x.who == who then out[#out + 1] = x end end
+    return out
+  end
+  return { entries = pick(ledger.entries), failed = pick(ledger.failed), expenses = pick(ledger.expenses),
+    seen = ledger.seen, who = who, all = ledger }
+end
+
+-- Every buy and sale on every character, for working out what an item cost you.
+function L.CostEntries(ledger) return ledger and (ledger.all or ledger).entries or {} end
+
+-- How many recorded trades, returned auctions and expenses carry no character (from before
+-- trades were tied to one). They count under All characters only.
+function L.Untagged(ledger)
+  local n = 0
+  for _, list in ipairs({ ledger and ledger.entries, ledger and ledger.failed, ledger and ledger.expenses }) do
+    for _, x in ipairs(list or {}) do if not x.who then n = n + 1 end end
+  end
+  return n
+end
 
 function L.Add(ledger, e)
   if not (e and e.name and e.qty and e.qty > 0 and e.total and e.total >= 0) then return nil end
@@ -217,7 +247,8 @@ end
 -- when you ever bought the item (costFrom "paid", costEach = avgCost). An item never bought but
 -- made by a recipe you know (opts.craftCost) is costed from its materials: costKnown false,
 -- costFrom "materials", costEach the cost per item, materials the detail. Otherwise (farmed,
--- looted, unknown recipe) costFrom is nil and profit is the net sales.
+-- looted, unknown recipe) costFrom is nil and profit is the net sales. On one character's view
+-- (L.View) the cost is still over every character's buys.
 function L.Summary(ledger, since, opts)
   local by, order = {}, {}
   local paid = {} -- every buy, any time: key -> { bought, spent }
@@ -225,13 +256,16 @@ function L.Summary(ledger, since, opts)
     return { name = name, id = id, bought = 0, spent = 0, sold = 0, revenue = 0, fees = 0, deposits = 0, depositsLost = 0, last = 0,
       ahSales = 0, failed = 0, expired = 0, cancelled = 0 }
   end
-  for _, e in ipairs(ledger.entries) do
+  for _, e in ipairs(L.CostEntries(ledger)) do
     local k = key(e.name)
     if e.kind == "buy" and k then
       local p = paid[k] or { bought = 0, spent = 0 }
       paid[k] = p
       p.bought, p.spent = p.bought + e.qty, p.spent + e.total
     end
+  end
+  for _, e in ipairs(ledger.entries) do
+    local k = key(e.name)
     if not since or e.t >= since then
       local s = by[k]
       if not s then s = new(e.name); by[k] = s; order[#order + 1] = s end
@@ -311,8 +345,9 @@ end
 
 -- The ledger as CSV text (a spreadsheet's import format) from `since` on (nil = all): trades,
 -- auctions that came back, and expenses, oldest first. Money columns are copper. fmt(t) -> the
--- date text (default ISO "YYYY-MM-DD HH:MM" in local time).
-L.CSV_HEADER = "date,type,where,item,item_id,qty,total_copper,ah_cut_copper,deposit_copper"
+-- date text (default ISO "YYYY-MM-DD HH:MM" in local time). character is empty for rows from
+-- before trades were tied to a character.
+L.CSV_HEADER = "date,type,where,item,item_id,qty,total_copper,ah_cut_copper,deposit_copper,character"
 local function csvField(v)
   v = v == nil and "" or tostring(v)
   if v:find('[,"\r\n]') then v = '"' .. v:gsub('"', '""') .. '"' end
@@ -324,20 +359,20 @@ function L.CSV(ledger, since, fmt)
   local function add(t, ...) rows[#rows + 1] = { t = t, cells = { fmt(t), ... } } end
   for _, e in ipairs(ledger and ledger.entries or {}) do
     if not since or e.t >= since then
-      add(e.t, e.kind, e.src == "ah" and "auction house" or "vendor", e.name, e.id, e.qty, e.total, e.fee or 0, e.deposit or 0)
+      add(e.t, e.kind, e.src == "ah" and "auction house" or "vendor", e.name, e.id, e.qty, e.total, e.fee or 0, e.deposit or 0, e.who)
     end
   end
   for _, f in ipairs(ledger and ledger.failed or {}) do
-    if not since or f.t >= since then add(f.t, f.reason, "auction house", f.name, f.id, f.qty, 0, 0, f.deposit or 0) end
+    if not since or f.t >= since then add(f.t, f.reason, "auction house", f.name, f.id, f.qty, 0, 0, f.deposit or 0, f.who) end
   end
   for _, x in ipairs(ledger and ledger.expenses or {}) do
-    if not since or x.t >= since then add(x.t, x.kind, "", L.EXPENSE_TEXT[x.kind] or x.kind, "", "", x.total, 0, 0) end
+    if not since or x.t >= since then add(x.t, x.kind, "", L.EXPENSE_TEXT[x.kind] or x.kind, "", "", x.total, 0, 0, x.who) end
   end
   table.sort(rows, function(a, b) return a.t < b.t end)
   local out = { L.CSV_HEADER }
   for _, r in ipairs(rows) do
     local cells = {}
-    for i = 1, 9 do cells[i] = csvField(r.cells[i]) end
+    for i = 1, 10 do cells[i] = csvField(r.cells[i]) end
     out[#out + 1] = table.concat(cells, ",")
   end
   return table.concat(out, "\n"), #rows

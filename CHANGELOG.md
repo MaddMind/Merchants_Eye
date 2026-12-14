@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Ledger: "All characters / This character" toggle at the bottom left. This character narrows every
+  tab, the chart (gold on hand too) and the CSV export to the character you're logged in on. New
+  trades, returned auctions, repairs, postage and flights now record which character made them, and
+  the CSV has a character column. Auction house trades count for the character whose mailbox the
+  mail reaches (the one who bought or posted). An item's cost is still what you paid on any
+  character, since items move between them by mail. Trades recorded before this update aren't tied
+  to a character, so they show under All characters only.
 - Professions tab recipe list: new Margin (profit as a share of the sale, coloured like the profit
   column in the game's window) and Sells (sales a day) columns, both sortable, with short money so
   recipe names keep their room. A picked recipe's details now lead with how the profit adds up
