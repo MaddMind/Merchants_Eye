@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Eye's own crafting window: with Eye as your crafting window, opening a profession now shows a
+  compact window laid out like the game's (skill bar, recipe list with search, the picked recipe's
+  details, Craft / Craft all at the bottom) in Eye's theme, instead of the whole Merchant's Eye
+  window. The list adds Profit, Margin and how many you can make; the right side is the recipe
+  panel (profit breakdown, material shopping with Make buttons, add to list) with its Skill-up plan
+  tab. "Game window" switches to the game's own window. Closing it closes the profession.
+- Profession recipe lists (Professions tab and the crafting window) now open on All; Skill-up is
+  the second tab.
 - Materials you craft yourself get a "Make N" button wherever materials are listed (the
   Professions tab's recipe details, the recipe panel's material shopping, the skill-up plan's step):
   when the open profession window can make it (Bolt of Linen Cloth for Tailoring) and your bags hold

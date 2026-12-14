@@ -1252,6 +1252,8 @@ do
   SlashCmdList.MERCHANTSEYE("professions")
   check(ns.MainWindow.Active() == "professions", "/meye professions opens the Professions tab")
   ns.ProfessionsWindow.Page("Alchemy")
+  check(#(ns.ProfessionsWindow.Refresh() or {}) == 2, "a profession page opens on All")
+  ns.ProfessionsWindow.Group("skillup")
   local rows = ns.ProfessionsWindow.Refresh()
   check(rows and #rows == 1, "Alchemy's skill-up recipes: the known yellow one, by the game's colour: " .. tostring(rows and #rows))
   ns.ProfessionsWindow.Select(rows[1]); ns.ProfessionsWindow.AddToList()

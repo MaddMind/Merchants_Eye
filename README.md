@@ -96,8 +96,10 @@ In game:
   profession's window is open; "Open <profession>" while it is closed (out of combat). Opened from
   the Professions tab, the game's window stays out of sight until you leave the tab (Settings).
   The first profession window you open asks once whether Eye should be your crafting window; if so,
-  opening a profession any way shows Eye's page for it instead of the game's window ("Show game
-  window" brings that back; Settings > Skill-up planner > Crafting window changes it).
+  opening a profession any way shows Eye's own crafting window instead of the game's: the game's
+  layout (skill bar, recipe list, the picked recipe, Craft buttons) in Eye's theme, with profit,
+  margin, materials and the skill-up plan ("Game window" brings the game's back; Settings >
+  Skill-up planner > Crafting window changes it).
 - Watchlist (`/meye watch`, or the Watchlist tab): pick items and Eye records their lowest price and
   how many are listed at every auction house scan and every search of them. For each item it shows
   a weekday table (lowest price, listed, sold a day from drops in stock) and, after looks on at least

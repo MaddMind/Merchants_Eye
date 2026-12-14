@@ -121,6 +121,7 @@ local function build()
   h.title:SetPoint("RIGHT", h.right, "LEFT", -6, 0)
   h.subtitle:SetText("RECIPE DETAILS")
   frame.banner, frame.brand, frame.collapse, frame.subtitle = h.banner, h.title, h.close, h.subtitle
+  frame.header = h
 
   -- The recipe: its result's icon, name in its quality colour, and where the prices come from.
   frame.icon = frame:CreateTexture(nil, "ARTWORK")
@@ -224,6 +225,7 @@ local function build()
     frame.paneTabs[d[1]] = b
   end
   if ns.PlanPanel then frame.plan = ns.PlanPanel.Build(frame, HEADER) end
+  frame.top = HEADER
 
   -- Collapsed tab: a narrow button on the profession window's edge to bring the panel back.
   tab = W.Button(ProfessionsFrame, "<", 22, function() Panel.SetCollapsed(false) end)
@@ -283,11 +285,34 @@ end
 -- tab), beside Eye's own window, so the recipe details, material shopping and skill-up plan come
 -- with Eye's crafting window. The same panel either way.
 function Panel.Host()
+  local cw = ns.CraftWindow and ns.CraftWindow.Slot()
+  if cw then return cw, "inside" end
   local eye = ns.Craft and ns.Craft.Concealed() and ns.ProfessionsWindow and ns.ProfessionsWindow.IsVisible()
     and (_G.MerchantsEyeMain and _G.MerchantsEyeMain:IsVisible() and _G.MerchantsEyeMain or _G.MerchantsEyeProfessions)
-  return eye or ProfessionsFrame, eye and true or false
+  return eye or ProfessionsFrame, eye and "beside" or nil
 end
-function Panel.Docked() return frame ~= nil and frame.docked == true end
+function Panel.Docked() return frame ~= nil and frame.docked ~= nil end
+function Panel.Inside() return frame ~= nil and frame.docked == "inside" end
+
+-- Inside Eye's crafting window the panel drops its own title bar (the window has one): what it
+-- shows starts at the top. top = HEADER beside a window, 0 inside.
+local function setTop(top)
+  if frame.top == top then return end
+  frame.top = top
+  local h = frame.header
+  for _, part in ipairs({ h.banner, h.line, h.emblem, h.close, h.settings, h.title, h.subtitle, h.glow }) do
+    if part then part:SetShown(top > 0 and (part ~= h.banner or W.T.banner) and true or false) end
+  end
+  frame.icon:ClearAllPoints(); frame.icon:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -top - 8)
+  frame.scroll:ClearAllPoints()
+  frame.scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD - 2, -(top + RECIPE + 8))
+  frame.scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(W.PAD + 20), W.PAD + 14 + 4 + 40 + 4)
+  if frame.plan then
+    frame.plan:ClearAllPoints()
+    frame.plan:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(top + 8))
+    frame.plan:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
+  end
+end
 
 -- Anchors panel and tab beyond anything on the edge. A manual offset (/meye offset) adds to it.
 function Panel.Place()
@@ -297,6 +322,12 @@ function Panel.Place()
   if frame:GetParent() ~= host then
     frame:SetParent(host); tab:SetParent(host)
     frame:SetFrameStrata(host:GetFrameStrata()); tab:SetFrameStrata(host:GetFrameStrata())
+  end
+  setTop(eye == "inside" and 0 or HEADER)
+  if eye == "inside" then
+    frame:ClearAllPoints(); frame:SetAllPoints(host)
+    tab:Hide(); frame:Show()
+    return
   end
   if eye then
     frame:ClearAllPoints()

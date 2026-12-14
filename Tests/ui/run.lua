@@ -922,6 +922,7 @@ C_TradeSkillUI.GetRecipeInfo = function(rid)
 end
 local baseSchematic = C_TradeSkillUI.GetRecipeSchematic
 C_TradeSkillUI.GetRecipeSchematic = function(rid)
+  if rid == 9002 then return { outputItemID = 5000, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagentType = 1, quantityRequired = 5, reagents = { { itemID = 14047 } } }, { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 4338 } } } } } end
   if rid == 9001 then return { outputItemID = 14048, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagentType = 1, quantityRequired = 4, reagents = { { itemID = 14047 } } } } } end
   return baseSchematic(rid)
 end
@@ -949,6 +950,7 @@ screen("professions-craft-open", main, function()
   if not ns.Craft.Concealed() or (ProfessionsFrame:GetAlpha() or 1) > 0 then
     problems[#problems + 1] = { screen = "professions-craft-open", msg = "the profession window opened from the tab is not hidden" }
   end
+  if not ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-craft-open", msg = "Eye's crafting window did not open" } end
   pickRecipe(9001)
   if not (d.craft.one:IsShown() and d.craft.all:GetText() == "Craft 7") then
     problems[#problems + 1] = { screen = "professions-craft-open", msg = "craft buttons: " .. tostring(d.craft.all:GetText()) }
@@ -956,55 +958,62 @@ screen("professions-craft-open", main, function()
   d.craft.all:Click()
   if crafted[1] ~= "9001x7" then problems[#problems + 1] = { screen = "professions-craft-open", msg = "Craft 7 crafted " .. tostring(crafted[1]) } end
 end)
-screen("professions-craft-left", main, function()
-  MW.Open("shopping") -- leaving the tab closes the hidden profession window
-  if closedSkill ~= 1 or ns.Craft.Concealed() or (ProfessionsFrame:GetAlpha() or 0) < 1 then
-    problems[#problems + 1] = { screen = "professions-craft-left", msg = "leaving the tab did not close and restore the hidden window" }
+-- Eye's crafting window: the game's layout in Eye's look, the recipe panel inside it.
+screen("crafting-window", "MerchantsEyeCrafting", function()
+  MW.Hide()
+  for _, r in ipairs(ns.CraftWindow.Refresh() or {}) do if r.recipe.spellID == 9001 then ns.CraftWindow.Pick(r) end end
+  if not (ns.DetailPanel.Inside() and _G.MerchantsEyePanel:GetParent() == ns.CraftWindow.Slot()) then
+    problems[#problems + 1] = { screen = "crafting-window", msg = "recipe panel not inside the crafting window" }
   end
+  if MW.Active and _G.MerchantsEyeMain:IsShown() then problems[#problems + 1] = { screen = "crafting-window", msg = "the main window opened too" } end
+end)
+screen("crafting-window-plan", "MerchantsEyeCrafting", function() ns.DetailPanel.SetPane("plan") end)
+screen("crafting-window-closed", main, function()
+  ns.DetailPanel.SetPane("recipe")
+  _G.MerchantsEyeCrafting:Hide() -- closing it closes the profession
+  if closedSkill ~= 1 or ns.Craft.Concealed() or (ProfessionsFrame:GetAlpha() or 0) < 1 then
+    problems[#problems + 1] = { screen = "crafting-window-closed", msg = "closing the crafting window did not close and restore the profession" }
+  end
+  ProfessionsFrame:Hide()
   MW.Open("professions")
 end)
 -- Eye as the crafting window: asked once at the first profession window; "Use Merchant's Eye"
--- hides the game's window and shows Eye's page for the profession.
+-- hides the game's window and shows Eye's crafting window.
 screen("craft-choice", "MerchantsEyeCraftChoice", function()
   MW.Hide(); ns.db.settings.planner.craftWindow = nil
   windowOpen = true
   M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
   if ns.Craft.Concealed() then problems[#problems + 1] = { screen = "craft-choice", msg = "window hidden before the answer" } end
 end)
-screen("professions-replace", main, function()
+screen("professions-replace", "MerchantsEyeCrafting", function()
   _G.MerchantsEyeCraftChoice.a:Click()
   if ns.db.settings.planner.craftWindow ~= "eye" or ns.Craft.Asking() then problems[#problems + 1] = { screen = "professions-replace", msg = "answer not kept" } end
-  if not (ns.Craft.Concealed() and ns.ProfessionsWindow.IsVisible() and ns.ProfessionsWindow.Current() == "Tailoring") then
-    problems[#problems + 1] = { screen = "professions-replace", msg = "choosing Eye did not show Eye's page with the game window hidden" }
+  if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown() and ns.CraftWindow.Current() == "Tailoring") then
+    problems[#problems + 1] = { screen = "professions-replace", msg = "choosing Eye did not show Eye's crafting window with the game window hidden" }
   end
-  if not ns.ProfessionsWindow._prof().reveal:IsShown() then problems[#problems + 1] = { screen = "professions-replace", msg = "no Show game window button" } end
-  -- the recipe panel (details, material shopping, plan) comes along beside Eye's window
-  if not (ns.DetailPanel.Docked() and _G.MerchantsEyePanel:IsVisible() and _G.MerchantsEyePanel:GetParent() == _G.MerchantsEyeMain) then
-    problems[#problems + 1] = { screen = "professions-replace", msg = "recipe panel not beside Eye's window" }
-  end
-  for _, r in ipairs(ns.ProfessionsWindow.Refresh() or {}) do if r.recipe.spellID == 9001 then ns.ProfessionsWindow.Select(r) end end
-  _G.MerchantsEyeMain._svgWith = { _G.MerchantsEyePanel }
+  if _G.MerchantsEyeMain:IsShown() then problems[#problems + 1] = { screen = "professions-replace", msg = "the main window opened too" } end
+  if not ns.DetailPanel.Inside() then problems[#problems + 1] = { screen = "professions-replace", msg = "recipe panel not inside the crafting window" } end
 end)
-screen("professions-replace-again", main, function()
-  -- closed and opened again from the spellbook: Eye's page, no question
-  MW.Hide(); M.FireEvent("TRADE_SKILL_CLOSE"); windowOpen = true
+screen("professions-replace-again", "MerchantsEyeCrafting", function()
+  -- closed and opened again from the spellbook: Eye's window, no question
+  _G.MerchantsEyeCrafting:Hide(); windowOpen = true
   M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
-  if ns.Craft.Asking() or not (ns.Craft.Concealed() and ns.ProfessionsWindow.IsVisible()) then
+  if ns.Craft.Asking() or not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) then
     problems[#problems + 1] = { screen = "professions-replace-again", msg = "second open did not go straight to Eye" }
   end
 end)
-screen("professions-replace-revealed", main, function()
-  ns.ProfessionsWindow._prof().reveal:Click()
-  if ns.Craft.Concealed() or ns.ProfessionsWindow._prof().reveal:IsShown() then
-    problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "Show game window did not show it" }
+screen("professions-replace-revealed", "MerchantsEyePanel", function()
+  local before = closedSkill
+  _G.MerchantsEyeCrafting.reveal:Click()
+  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() or closedSkill ~= before then
+    problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "Game window did not show the game's window (still open)" }
   end
-  _G.MerchantsEyeMain._svgWith = nil
   if ns.DetailPanel.Docked() or _G.MerchantsEyePanel:GetParent() ~= ProfessionsFrame then
     problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "recipe panel did not go back beside the game's window" }
   end
-  ns.db.settings.planner.craftWindow = "game"
-  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide()
 end)
+ns.db.settings.planner.craftWindow = "game"
+windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide()
 -- The recipe panel's Skill-up plan tab beside the game's window (opened the usual way: shown).
 screen("panel-plan", "MerchantsEyePanel", function()
   windowOpen = true

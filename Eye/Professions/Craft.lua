@@ -119,13 +119,13 @@ function Craft.ShouldHide(p)
 end
 -- Eye as the crafting window (asked once, the first time a profession window opens; Settings >
 -- Skill-up planner > Crafting window changes it): a profession
--- opened any way (spellbook, action bar) opens Eye's Professions page for it, with the game's
--- window open behind it, out of sight. "Show game window" on the page brings it back.
+-- opened any way (spellbook, action bar) opens Eye's crafting window (Eye/Professions/CraftWindow.lua)
+-- for it, with the game's window open behind it, out of sight. "Game window" on it brings that back.
 function Craft.Replaces() return settings().craftWindow == "eye" and ns.ProfessionsWindow ~= nil end
 
 -- The one-time question, as the auction house scans one asks (ns.Choice).
-Craft.ASK = "Merchant's Eye can be your crafting window: opening a profession shows its page in Eye,"
-  .. " with the skill-up plan and Craft buttons, while the game's window stays open out of sight."
+Craft.ASK = "Merchant's Eye can be your crafting window: opening a profession shows Eye's own,"
+  .. " with profit, the skill-up plan and Craft buttons, while the game's window stays open out of sight."
   .. "\n\nOr keep the game's window, with Eye's panel beside it."
 local dialog
 function Craft.Ask()
@@ -152,11 +152,10 @@ local function openEye()
   local prof = Craft.Window()
   if not prof then return false end
   replacing = false
-  if ns.MainWindow and ns.MainWindow.Open then ns.MainWindow.Open("professions") else ns.ProfessionsWindow.Show() end
-  ns.ProfessionsWindow.Page(prof)
+  ns.CraftWindow.Show(prof) -- Eye's crafting window, not the whole main window (Aj)
   return true
 end
--- Hides the game's window and shows Eye's page for its profession.
+-- Hides the game's window and shows Eye's crafting window for its profession.
 function Craft.TakeOver()
   hide()
   replacing = true
@@ -166,7 +165,7 @@ local function onShow()
   local p = pending
   pending = nil
   if Craft.ShouldHide(p) then
-    hide()
+    Craft.TakeOver()
   elseif not p and Craft.Replaces() and not combat() then
     Craft.TakeOver()
   else
@@ -174,8 +173,8 @@ local function onShow()
     if not p and settings().craftWindow == nil and ns.Choice then Craft.Ask() end
   end
 end
--- Leaving the Professions tab (or closing Eye) closes a hidden profession window.
-function Craft.LeftTab()
+-- Closing Eye's crafting window closes the hidden profession window behind it.
+function Craft.Close()
   if not (concealed or wantHidden) then return end
   Craft.Reveal()
   if T() and T().CloseTradeSkill then call(T().CloseTradeSkill) end
