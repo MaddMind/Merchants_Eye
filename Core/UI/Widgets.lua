@@ -890,10 +890,18 @@ function W.Table(parent, opts)
     -- A thin ring in the item's quality colour around its icon.
     b.ring = b:CreateTexture(nil, "OVERLAY"); b.ring:SetTexture(W.MEDIA .. "edge")
     b.ring:SetPoint("TOPLEFT", b.icon, -1, 1); b.ring:SetPoint("BOTTOMRIGHT", b.icon, 1, -1)
-    b.cells = {}
+    b.cells, b.checks = {}, {}
     for _, c in ipairs(opts.columns) do
       local fs = W.Text(b, nil, c.justify or "LEFT"); fs:SetPoint("LEFT", c.x - 5, 0); fs:SetWidth(c.shown)
       b.cells[c.key] = fs
+      -- c.check = { get(row) -> bool, set(row, on), tip }: a checkbox in the cell instead of text
+      if c.check then
+        local cb = W.Check(b, "", function(self) if b.row then c.check.set(b.row, self:GetChecked() and true or false) end end)
+        cb:SetSize(RH - 2, RH - 2)
+        cb:SetPoint("LEFT", c.x - 5 + math.max(0, math.floor((c.shown - (RH - 2)) / 2)), 0)
+        if c.check.tip then W.Tip(cb, c.label, c.check.tip) end
+        b.checks[c.key] = cb
+      end
     end
     b:SetScript("OnClick", function(self) if self.row and opts.onClick then opts.onClick(self.row) end end)
     b:SetScript("OnEnter", function(self)
@@ -952,6 +960,7 @@ function W.Table(parent, opts)
           local fs = b.cells[c.key]
           fs:SetText(c.text and c.text(r) or "")
           if c.fit ~= false then W.Fit(fs) end
+          if c.check then b.checks[c.key]:SetChecked(c.check.get(r) and true or false) end
         end
         local picked = opts.selected and opts.selected(r) and true or false
         b.hl:SetShown(picked); b.mark:SetShown(picked)

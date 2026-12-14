@@ -72,6 +72,20 @@ function SK.Who(db, prof, keep)
   return out
 end
 
+-- Whether a character on `market` (nil: any) has `prof`: true, false (characters on it are known
+-- and none has it), or nil (no character on it recorded yet, so nothing can be said).
+function SK.Has(db, prof, market)
+  local seen = false
+  for _, c in pairs(type(db) == "table" and db or {}) do
+    if type(c) == "table" and (not market or not c.market or c.market == market) then
+      seen = true
+      if type(c.list) == "table" and c.list[prof] then return true end
+    end
+  end
+  if seen then return false end
+  return nil
+end
+
 -- Whether any of the kept characters knows the recipe; the first such character's name.
 function SK.KnownBy(db, prof, spellID, keep)
   for who, c in pairs(type(db) == "table" and db or {}) do

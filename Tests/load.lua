@@ -1258,6 +1258,40 @@ do
   ns.db.watchlist[2589] = nil
   check(#ns.Diagnostics.Errors() == 0, "no errors after demand: " .. tostring(ns.Diagnostics.Errors()[1]))
 end
+-- Watchlist price alerts: off until ticked; then one chat line when a scan finds it well under usual
+do
+  local WR, id, t = ns.WatchRecorder, 2589, time()
+  ns.db.watchlist[id] = true
+  ns.db.watchHist[id] = { { t - 4 * 86400, 10, 1000 }, { t - 3 * 86400, 10, 1000 }, { t - 2 * 86400, 10, 1000 }, { t - 86400, 10, 1000 } }
+  local function said() for _, m in ipairs(chat) do if m:find("watchlist alert", 1, true) then return true end end end
+  local n0 = #chat
+  WR.FromScan({ [id] = { 10, 500 } }, t)
+  check(not said(), "alerts are off until ticked")
+  ns.db.watchAlerts[id] = true
+  WR.FromScan({ [id] = { 10, 500 } }, t + 600)
+  check(said(), "ticked: a scan far under the usual says so in chat")
+  local n1 = #chat
+  WR.FromScan({ [id] = { 10, 500 } }, t + 1200)
+  check(#chat == n1, "not said again minutes later")
+  ns.db.watchAlerts[id], ns.db.watchAlerted[id], ns.db.watchlist[id], ns.db.watchHist[id] = nil, nil, nil, nil
+  check(#ns.Diagnostics.Errors() == 0, "no errors after alerts: " .. tostring(ns.Diagnostics.Errors()[1]) .. " " .. n0)
+end
+-- Disenchanting is left out when your characters here are known and none has Enchanting
+do
+  local was, m = ns.db.profs, ns.Faction.CurrentKey()
+  ns.db.profs = {}
+  check(ns.Disenchant.Able(), "no characters recorded: disenchanting stays")
+  ns.db.profs = { ["Me-X"] = { market = m, list = { Alchemy = { skill = 10 } } } }
+  check(not ns.Disenchant.Able(), "nobody here enchants: disenchanting left out")
+  ns.db.profs["Alt-X"] = { market = m, list = { Enchanting = { skill = 10 } } }
+  check(ns.Disenchant.Able(), "an enchanter on this market: disenchanting shown")
+  ns.db.profs["Alt-X"] = nil
+  SlashCmdList.MERCHANTSEYE("disenchant always")
+  check(ns.db.settings.disenchant.who == "always" and ns.Disenchant.Able(), "/meye disenchant always: shown without an enchanter")
+  SlashCmdList.MERCHANTSEYE("disenchant auto")
+  check(ns.db.settings.disenchant.who == "auto" and not ns.Disenchant.Able(), "/meye disenchant auto: hidden again")
+  ns.db.profs = was
+end
 -- Markets: a Horde login (or another realm) gets its own ledger; this one's comes back after
 do
   local before = #ns.db.ledger.entries

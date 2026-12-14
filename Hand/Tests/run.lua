@@ -219,6 +219,19 @@ local w = R.Walk({ { unitPrice = 10, quantity = 3 }, { unitPrice = 12, quantity 
 eq(w.total, 54, "walk total"); eq(w.top, 12, "walk top price"); eq(w.enough, true, "enough")
 eq(R.Walk({ { unitPrice = 10, quantity = 3 } }, 5).got, 3, "walk short")
 
+-- Duration hint: only when the chosen duration likely runs out before these sell
+eq(P.DurationHint(24, 0, 5, 8), nil, "sells in 5 h: nothing said for 8h")
+local dh = P.DurationHint(3, 0, 1, 2)
+eq(dh and dh.better, 8, "1 at 3/day takes 8 h: 2h too short, 8h fits")
+eq(dh.text, "Sells in about 8 h at 3.0/day: 2h likely comes back mostly unsold, 8h suits it", "duration hint text")
+eq(P.DurationHint(6, 0, 3, 8), nil, "a day's sales at 8h: most sells in time, nothing said")
+local far = P.DurationHint(1, 10, 2, 24)
+eq(far.better, nil, "nothing fits 12 days"); eq(far.text:find("of cheaper stock ahead", 1, true) ~= nil, true, "cheaper stock ahead first")
+eq(P.DurationHint(2, 1, 3, 24), nil, "two days of stock at 24h: half sells, nothing said")
+local some = P.DurationHint(2, 1, 5, 24)
+eq(some.text:find("most likely back unsold", 1, true) ~= nil, true, "starts selling in time, but most comes back")
+eq(P.DurationHint(nil, 0, 5, 2), nil, "pace unknown: nothing said"); eq(P.DurationHint(0, 0, 5, 2), nil, "no sales: nothing said (the pace line says it)")
+
 -- Undercut
 local U = ns.Undercut
 eq(U.Status(100, 90).state, "undercut", "cheaper other seller"); eq(U.Status(100, 90).by, 10, "by how much")

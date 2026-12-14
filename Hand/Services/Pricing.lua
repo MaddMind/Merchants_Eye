@@ -124,4 +124,42 @@ function P.Suggest(o)
   return r
 end
 
+-- Whether the chosen duration is likely too short to sell, from the day's sales: the units other
+-- sellers list at or under your price go first, then yours. Says something only when it likely
+-- changes the outcome: none of yours would sell before the auction ends, or most of them would
+-- still be up (their part of the deposit lost). A post that sells a good part in time says
+-- nothing, as sales come in bursts, not evenly through the day. perDay: Eye's sales a day (nil or
+-- 0: nothing said); ahead: other sellers' units at or under your price; qty: yours; hours: the
+-- chosen duration; choices: durations in hours, shortest first (default WoW Forever's 2, 8, 24).
+-- Returns nil or { hours (to sell all of yours), first (hours before yours start selling),
+-- better (a longer choice that most of it sells in, or nil), text }.
+P.DURATION_HOURS = { 2, 8, 24 }
+local function span(h)
+  if h < 1 then return "under an hour" end
+  if h < 36 then return "about " .. floor(h + 0.5) .. " h" end
+  return "about " .. floor(h / 24 + 0.5) .. " days"
+end
+local function cap(t) return (t:gsub("^%l", string.upper)) end
+function P.DurationHint(perDay, ahead, qty, hours, choices)
+  if not (perDay and perDay > 0 and qty and qty > 0 and hours and hours > 0) then return nil end
+  ahead = ahead or 0
+  local need, first = (ahead + qty) / perDay * 24, ahead / perDay * 24
+  local fits = function(h) return first < h and need <= 2 * h end -- some sell, and most of it
+  if fits(hours) then return nil end
+  local better
+  for _, h in ipairs(choices or P.DURATION_HOURS) do
+    if h > hours and fits(h) then better = h; break end
+  end
+  local at = " at " .. (perDay >= 10 and tostring(floor(perDay + 0.5)) or string.format("%.1f", perDay)) .. "/day"
+  local text
+  if better then
+    text = "Sells in " .. span(need) .. at .. ": " .. hours .. "h likely comes back mostly unsold, " .. better .. "h suits it"
+  elseif first >= hours then
+    text = cap(span(first)) .. " of cheaper stock ahead" .. at .. ": likely back unsold"
+  else
+    text = cap(span(need)) .. " to sell these" .. at .. ": most likely back unsold"
+  end
+  return { hours = need, first = first, better = better, text = text }
+end
+
 return P

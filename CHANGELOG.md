@@ -16,6 +16,21 @@
     profitable items marked "Sales pace unknown" instead of hiding them all.
   - Settings and windows only name other addons you actually have (AHledger options, price
     sources); the Vendor Flips tab no longer suggests installing anything.
+- Hand's Sell tab warns when the chosen duration is likely too short: when none of what you post
+  would sell before the auction ends, or most of it would come back (losing its share of the
+  deposit), from the day's sales and the cheaper stock ahead of you. It names a longer duration when
+  one suits ("Sells in about 14 h at 3.0/day: 8h likely comes back mostly unsold, 24h suits it").
+  Otherwise it says nothing.
+- Watchlist price alerts: a new Alert box on each watchlist row, off until you tick it. Then a scan
+  or search that finds the item 15% or more under its usual lowest (the middle of your looks over
+  the last two weeks) says so in chat, at most once every six hours unless it falls further.
+- Disenchanting is left out of Bags and the tooltip when Eye knows your characters on this realm
+  and faction and none of them has Enchanting. Settings > Tooltips > "Disenchanting without an
+  enchanter" (or /meye disenchant always) shows it anyway, for an enchanter alt Eye hasn't seen;
+  /meye disenchant auto goes back.
+- Watchlist "Sells most" column and its overview follow the stricter advice rule (a day that clearly
+  stands out).
+
 - Checked the logic behind every suggestion and fixed the ones that could mislead:
   - Crafting profit (recipe panel, recipe lists, Professions tab, the planner's figures) counted a
     single spiked or thin listing as the sale price, so a craft could look very profitable on one
