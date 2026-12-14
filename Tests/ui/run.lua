@@ -917,7 +917,8 @@ local crafted, closedSkill = {}, 0
 local windowOpen = false
 local baseInfo = C_TradeSkillUI.GetRecipeInfo
 C_TradeSkillUI.GetRecipeInfo = function(rid)
-  if rid == 9001 or rid == 9004 or rid == 9002 then return { recipeID = rid, learned = rid ~= 9002, numAvailable = rid == 9001 and 7 or 0, name = "x" } end
+  if rid == 9001 or rid == 9004 or rid == 9002 then return { recipeID = rid, learned = rid ~= 9002, numAvailable = rid == 9001 and 7 or 0, name = "x",
+    categoryID = rid == 9004 and 22 or 21 } end
   return baseInfo(rid)
 end
 local baseSchematic = C_TradeSkillUI.GetRecipeSchematic
@@ -930,6 +931,7 @@ C_TradeSkillUI.GetBaseProfessionInfo = function() if windowOpen then return { pr
 C_TradeSkillUI.CraftRecipe = function(rid, n) crafted[#crafted + 1] = rid .. "x" .. n end
 C_TradeSkillUI.CloseTradeSkill = function() closedSkill = closedSkill + 1; windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE") end
 C_TradeSkillUI.OpenRecipe = function() end
+C_TradeSkillUI.GetCategoryInfo = function(id) return ({ [21] = { categoryID = 21, name = "Cloth", uiOrder = 1 }, [22] = { categoryID = 22, name = "Reagents", uiOrder = 2 } })[id] end
 C_TradeSkillUI.GetRecipeDescription = function(rid) if rid == 9001 then return "Weave runecloth into a bolt: the cloth that high-level tailoring patterns are made of." end end
 C_TradeSkillUI.GetRecipeCooldown = function(rid) if rid == 9003 then return 5400 end; return 0 end
 local function pickRecipe(spell)
@@ -979,6 +981,12 @@ screen("crafting-window-list", "MerchantsEyeCrafting", function()
   if ns.DetailPanel.Pane() ~= "craft" then problems[#problems + 1] = { screen = "crafting-window-list", msg = "the recipe pane is not first: " .. tostring(ns.DetailPanel.Pane()) } end
   ns.db.settings.planner.showUnlearned = true
   if not has(9002) then problems[#problems + 1] = { screen = "crafting-window-list", msg = "Show unlearned did not add the unlearned recipe" } end
+  -- the game's categories as headings, in the game's order, unlearned ones last
+  local heads = {}
+  for _, r in ipairs(_G.MerchantsEyeCrafting.list:Draw()) do if r._group ~= nil then heads[#heads + 1] = ns.CraftWindow.CategoryName(r._group) end end
+  if table.concat(heads, ",") ~= "Cloth,Reagents,Not learned" then
+    problems[#problems + 1] = { screen = "crafting-window-list", msg = "category headings: " .. table.concat(heads, ",") }
+  end
 end)
 screen("crafting-window-profit", "MerchantsEyeCrafting", function()
   ns.db.settings.planner.showUnlearned = nil; ns.CraftWindow.Refresh()
