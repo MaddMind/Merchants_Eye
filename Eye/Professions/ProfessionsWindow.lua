@@ -12,7 +12,7 @@ local PW = {}
 ns.ProfessionsWindow = PW
 
 local WIDTH, HEIGHT = 860, 520
-local SIDE_W = 150
+local SIDE_W = 132
 local DETAIL_W = 240
 local frame
 local page, group, filter, sel = "overview", "skillup", "", nil
@@ -24,7 +24,9 @@ local money = W.Money
 local function dim(s) return "|cff888888" .. s .. "|r" end
 local function rgb(c, s) return string.format("|cff%02x%02x%02x%s|r", c[1] * 255, c[2] * 255, c[3] * 255, s) end
 local C = ns.RowFormat and ns.RowFormat.COLORS or { good = { 0.3, 0.9, 0.3 }, bad = { 1, 0.3, 0.3 }, warn = { 1, 0.7, 0.2 } }
-local function signed(c) if not c then return dim("?") end; return rgb(c >= 0 and C.good or C.bad, (c >= 0 and "+" or "-") .. money(math.abs(c))) end
+-- Short money for the list's narrow columns: copper left out from 1g ("2g 24s").
+local function short(c) return ns.Currency.Coins(c, { compact = 1 }) end
+local function signed(c, brief) if not c then return dim("?") end; return rgb(c >= 0 and C.good or C.bad, (c >= 0 and "+" or "-") .. (brief and short or money)(math.abs(c))) end
 
 local function me() return ns.LedgerRecorder and ns.LedgerRecorder.Who() or nil end
 local function market() return ns.Faction.CurrentKey() end
@@ -252,10 +254,17 @@ local COLUMNS = {
   { key = "learn", label = "Lvl", tip = "The skill the recipe needs. ~ marks a level not yet confirmed for WoW: Forever (taken from the original game).", width = 28, justify = "RIGHT",
     text = function(row) local r = row.recipe; return r.learnedAt and ((r.learnedAtEstimated and "~" or "") .. r.learnedAt) or dim("?") end,
     sort = function(row) return row.recipe.learnedAt or 1e9 end },
-  { key = "cost", label = "Cost", tip = "One craft's materials at today's prices.", width = 66, justify = "RIGHT", text = function(row) return row.cost and money(row.cost) or dim("?") end,
+  { key = "cost", label = "Cost", tip = "One craft's materials at today's prices.", width = 52, justify = "RIGHT", text = function(row) return row.cost and short(row.cost) or dim("?") end,
     sort = function(row) return row.cost or 1e12 end },
-  { key = "profit", label = "Profit", tip = "What one craft should sell for after the AH cut, less its materials. An estimate from today's prices.", width = 72, justify = "RIGHT", text = function(row) return row.profit and signed(row.profit) or dim("--") end,
+  { key = "profit", label = "Profit", tip = "What one craft should sell for after the AH cut, less its materials. An estimate from today's prices; a spiked or thin price is held to its usual level.", width = 58, justify = "RIGHT", text = function(row) return row.profit and signed(row.profit, true) or dim("--") end,
     sort = function(row) return row.profit or -1e12 end },
+  { key = "margin", label = "Margin", tip = "Profit as a share of the sale price (before the AH cut). Pick a recipe for how it adds up.", width = 42, justify = "RIGHT",
+    text = function(row)
+      if not row.margin then return dim("--") end
+      return rgb(C[ns.RowFormat.Tone(row.roi)] or { 1, 1, 1 }, ns.Currency.Percent(row.margin))
+    end, sort = function(row) return row.margin or -1e12 end },
+  { key = "pace", label = "Sells", tip = "About how many of the result sell on the AH a day. A profit means little if it never sells.", width = 36, justify = "RIGHT",
+    text = function(row) return row.perDay and ns.RowFormat.PerDay(row.perDay) or dim("--") end, sort = function(row) return row.perDay or -1 end },
   -- how many your materials make (Settings: bags, bank, or with alts)
   { key = "make", label = "Make", tip = "How many crafts the materials you have make (Settings: bags, bank, or with alts).", width = 36, justify = "RIGHT",
     text = function(row) return row.make and row.make > 0 and tostring(row.make) or dim(row.make and "0" or "-") end,
@@ -293,17 +302,41 @@ local function drawDetail()
   W.Fit(d.name, recipeName(row))
   local th = ns.ProfessionView.Thresholds(r)
   W.Fit(d.colours, th and ("Skill colours: " .. th) or dim("Skill colours not known"))
+  -- How the profit adds up first (sale, cut, materials = profit), then what it rests on, then the
+  -- materials one by one, then how the recipe is learned. Each line has a hover tip.
   local lines = {}
   local _, mats = ns.ProfessionView.Materials(r, frame.ctx)
-  for _, m in ipairs(mats) do
+  local b = ns.ProfessionView.Breakdown(r, frame.ctx, row.cost)
+  local per = (r.count or 1) > 1 and (" (" .. r.count .. ")") or ""
+  if r.itemID then
+    lines[#lines + 1] = { "Sells for" .. per, b.sale and money(b.sale) or dim("no price"),
+      tip = "What the craft should sell for on the AH at today's price" .. (b.held and ", held to its usual level: today's looks like a " .. (b.held == "spike" and "spike" or "thin market") or "") .. ". An estimate." }
+    if b.fee then lines[#lines + 1] = { "AH cut", "-" .. money(b.fee), tip = "The auction house's share of the sale (Settings > Profit math)." } end
+  end
+  lines[#lines + 1] = { "Materials", row.cost and ("-" .. money(row.cost)) or dim("?"), tip = "One craft's materials at today's prices: the cheaper of the AH and a vendor for each." }
+  if row.profit then
+    lines[#lines + 1] = { "Profit a craft", signed(row.profit), gold = true, tip = "Sale after the AH cut, less the materials. An estimate: prices can move before you sell." }
+    lines[#lines + 1] = { "Margin / return", ns.Currency.Percent(row.margin) .. " / " .. ns.Currency.Percent(row.roi), quiet = true,
+      tip = "Margin: profit as a share of the sale. Return: profit as a share of what the materials cost." }
+  end
+  if r.itemID then
+    lines[#lines + 1] = { "Sells a day", b.perDay and ns.RowFormat.PerDay(b.perDay) or dim("unknown"), quiet = true,
+      tip = "About how many of the result sell on the AH a day, from the AH's sales data." }
+    local q = frame.ctx.quote and frame.ctx.quote(r.itemID)
+    local cob = ns.Crafting.CraftOrBuy({ materialCost = row.cost, items = r.count or 1 }, q and ns.Market.BuyPrice(q))
+    if cob then
+      lines[#lines + 1] = { "Buying it instead", short(cob.buyTotal) .. dim(cob.cheaper == "buy" and (" (saves " .. short(-cob.saving) .. ")") or (" (crafting saves " .. short(cob.saving) .. ")")), quiet = true,
+        tip = "What the finished item costs on the AH, against crafting it from these materials." }
+    end
+  end
+  for i, m in ipairs(mats) do
     local nm = ns.Items.Label(m.id) or m.name or ("Item " .. m.id)
     local have = m.have and m.have > 0 and dim(" (" .. m.have .. ")") or ""
-    lines[#lines + 1] = { m.qty .. "x " .. nm .. have, m.unit and money(m.unit * m.qty) or dim("?") }
+    lines[#lines + 1] = { m.qty .. "x " .. nm .. have, m.unit and money(m.unit * m.qty) or dim("?"), gap = i == 1,
+      tip = "Needed for one craft" .. (m.have and m.have > 0 and (", " .. m.have .. " owned (with alts)") or "") .. (m.how == "median" and ". Priced at its median: no current listing." or ".") }
   end
-  if #mats == 0 then lines[#lines + 1] = { dim("Materials not known"), "" } end
-  lines[#lines + 1] = { "Materials", row.cost and money(row.cost) or dim("?") }
-  if r.itemID then lines[#lines + 1] = { "Sells for, after the cut", row.value and money(row.value) or dim("no price") } end
-  if row.profit then lines[#lines + 1] = { "Profit a craft", signed(row.profit) } end
+  if #mats == 0 then lines[#lines + 1] = { dim("Materials not known"), "", gap = true } end
+  local learnAt = #lines + 1
   local l = row.learn
   if l.kind == "known" then
     lines[#lines + 1] = { "Learned", "yes" }
@@ -328,9 +361,20 @@ local function drawDetail()
     if w.who ~= me() and p and p.known and p.known[r.spellID] then others[#others + 1] = ns.Skills.Name(w.who) end
   end
   if #others > 0 then lines[#lines + 1] = { "Also known by", table.concat(others, ", ") } end
+  if lines[learnAt] then lines[learnAt].gap = true end -- learning starts its own block
+  local y = -50
   for i, x in ipairs(lines) do
     local vr = d.rows[i]
-    if vr then vr:Set(x[1], x[2]); vr:Show() end
+    if vr then
+      if x.gap then y = y - 6 end
+      vr:ClearAllPoints(); vr:SetPoint("TOPLEFT", frame.prof.detailBox, "TOPLEFT", 10, y); vr:SetPoint("RIGHT", frame.prof.detailBox, "RIGHT", -10, 0)
+      y = y - 17
+      vr:Set(x[1], x[2])
+      local c = x.gold and W.GOLD or x.quiet and W.TAN or nil
+      if c then vr.label:SetTextColor(c[1], c[2], c[3]) else vr.label:SetTextColor(1, 1, 1) end
+      vr.tipTitle, vr.tip = x.tip and x[1] or nil, x.tip
+      vr:Show()
+    end
   end
   -- A map pin to where it is learned, when that place is known (opt-in, on click).
   local place = (l.kind == "trainer" and l.trainer) or (l.vendors and l.vendors[1] and l.vendors[1].merchant) or nil
@@ -439,8 +483,8 @@ local function buildProfession(parent)
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(30, 30); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormal"); d.name:SetPoint("TOPLEFT", 46, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   d.colours = W.Text(db, "GameFontHighlightSmall"); d.colours:SetPoint("TOPLEFT", 46, -28); d.colours:SetPoint("RIGHT", db, "RIGHT", -10, 0)
-  for i = 1, 14 do
-    local r = W.ValueRow(db)
+  for i = 1, 20 do
+    local r = W.Tip(W.ValueRow(db))
     r:SetPoint("TOPLEFT", db, "TOPLEFT", 10, -50 - (i - 1) * 17); r:SetPoint("RIGHT", db, "RIGHT", -10, 0)
     r:Hide(); d.rows[i] = r
   end

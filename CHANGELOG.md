@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Professions tab recipe list: new Margin (profit as a share of the sale, coloured like the profit
+  column in the game's window) and Sells (sales a day) columns, both sortable, with short money so
+  recipe names keep their room. A picked recipe's details now lead with how the profit adds up
+  (sells for, AH cut, materials, profit a craft), then margin and return, sales a day and what
+  buying it instead costs, then the materials and how it is learned. Every line has a hover tip,
+  and the sale is held to its usual price on a spike or a thin market, as everywhere else.
 - Skill-up plan beside the profession window: the recipe panel has a new "Skill-up plan" tab
   (next to "Recipe") with the same plan as the Professions tab, worked out from the skill the window
   shows, so it moves on as you craft. It leads with crafts left and gold up front, lists the steps
