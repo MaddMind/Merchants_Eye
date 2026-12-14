@@ -6,7 +6,7 @@
   first and, at the same price, the newest one does. So the Sell tab no longer counts listings at
   your price as "ahead of you": only cheaper stock is, and the hours-to-sell warning uses only
   that. Listings at your price show as competition ("None cheaper. 6 others at your price"), with
-  a hover tip. Gear has been seen listed newest first at the same price too; `/meye tieorder` shows
+  a hover tip. Gear is listed newest first at the same price too (seen in play); `/meye tieorder` shows
   which way your auction house lists gear, and Merchant's Hand now keeps that order when buying.
 - Match is now the default pricing, for new posts and reposts: matching the lowest price puts
   yours at the front without lowering it. Undercut is still there if you prefer it.
