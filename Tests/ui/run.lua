@@ -948,7 +948,7 @@ C_TradeSkillUI.GetRecipeSchematic = function(rid)
 end
 C_TradeSkillUI.GetBaseProfessionInfo = function() if windowOpen then return { professionName = "Tailoring", skillLevel = 268, maxSkillLevel = 300 } end end
 C_TradeSkillUI.CraftRecipe = function(rid, n) crafted[#crafted + 1] = rid .. "x" .. n end
-C_TradeSkillUI.CloseTradeSkill = function() closedSkill = closedSkill + 1; windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE") end
+C_TradeSkillUI.CloseTradeSkill = function() closedSkill = closedSkill + 1; windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide() end
 C_TradeSkillUI.OpenRecipe = function() end
 C_TradeSkillUI.GetCategoryInfo = function(id) return ({ [21] = { categoryID = 21, name = "Cloth", uiOrder = 1 }, [22] = { categoryID = 22, name = "Reagents", uiOrder = 2 } })[id] end
 C_TradeSkillUI.GetRecipeDescription = function(rid) if rid == 9001 then return "Weave runecloth into a bolt: the cloth that high-level tailoring patterns are made of." end end
@@ -1021,12 +1021,17 @@ screen("crafting-window-closed", main, function()
   ProfessionsFrame:Hide()
   MW.Open("professions")
 end)
+-- Opening a profession yourself: the game sends its cast just before the window.
+C_Spell = C_Spell or {}
+local spellNames = { [3908] = "Tailoring", [2259] = "Alchemy" }
+C_Spell.GetSpellName = function(id) return spellNames[id] end
+local function castTailoring() M.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 3908) end
 -- Eye as the crafting window: asked once at the first profession window; "Use Merchant's Eye"
 -- hides the game's window and shows Eye's crafting window.
 screen("craft-choice", "MerchantsEyeCraftChoice", function()
   MW.Hide(); ns.db.settings.planner.craftWindow = nil
   windowOpen = true
-  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
   if ns.Craft.Concealed() then problems[#problems + 1] = { screen = "craft-choice", msg = "window hidden before the answer" } end
 end)
 screen("professions-replace", "MerchantsEyeCrafting", function()
@@ -1041,7 +1046,7 @@ end)
 screen("professions-replace-again", "MerchantsEyeCrafting", function()
   -- closed and opened again from the spellbook: Eye's window, no question
   _G.MerchantsEyeCrafting:Hide(); windowOpen = true
-  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
   if ns.Craft.Asking() or not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) then
     problems[#problems + 1] = { screen = "professions-replace-again", msg = "second open did not go straight to Eye" }
   end
@@ -1059,6 +1064,30 @@ screen("professions-replace-revealed", "MerchantsEyePanel", function()
   local p, rel, rp, x, y = ProfessionsFrame:GetPoint(1)
   if (ProfessionsFrame:GetScale() or 1) ~= 1 or (ProfessionsFrame:GetAlpha() or 1) ~= 1 or x == -5000 or p == nil then
     problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "the game's window was not put back as it was: " .. tostring(p) .. " " .. tostring(x) .. " scale " .. tostring(ProfessionsFrame:GetScale()) }
+  end
+end)
+-- The game's own Professions window (K) opens a profession without a cast: it stays the game's,
+-- even with Eye as the crafting window, and Eye's window gives way if it was up.
+screen("professions-book-key", "MerchantsEyePanel", function()
+  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
+  windowOpen = true
+  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() or ns.Craft.Asking() then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "K (no cast) opened Eye's crafting window instead of the game's" }
+  end
+  -- K while Eye's window is up: the game's window shows, Eye's gives way
+  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
+  windowOpen = true
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if not ns.CraftWindow.IsShown() then problems[#problems + 1] = { screen = "professions-book-key", msg = "casting the profession did not open Eye's window" } end
+  M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
+  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "K over Eye's window left the game's window hidden" }
+  end
+  -- a profession switched inside the game's open window stays in the game's window
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
+  if ns.Craft.Concealed() or ns.CraftWindow.IsShown() then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "switching profession in the game's window jumped to Eye's" }
   end
 end)
 ns.db.settings.planner.craftWindow = "game"
