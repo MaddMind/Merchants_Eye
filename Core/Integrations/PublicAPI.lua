@@ -65,6 +65,18 @@ function API.GetCostBasis(itemID, name)
   return t and t.avgCost or nil
 end
 
+-- What one of an item you craft costs in materials at today's prices, or nil when you know no
+-- recipe for it (or a material has no price). The recipe panel's own figure: each material at the
+-- cheaper of its AH price and a merchant that always stocks it (Market.RecipePrices), split over
+-- the recipe's guaranteed yield (Crafting.UnitCost). Hand floors crafted items with it.
+function API.GetCraftCost(itemID)
+  if not (db() and type(itemID) == "number" and ns.Professions and ns.Professions.RecipeFor) then return nil end
+  local rid = ns.Professions.RecipeFor(itemID)
+  local model = rid and ns.Professions.Model(rid)
+  if not model then return nil end
+  return ns.Crafting.UnitCost(model, ns.Market.RecipePrices(now()))
+end
+
 -- Modules switched on this session: { tooltip = true, ledger = false, ... }.
 function API.GetModules()
   local out = {}

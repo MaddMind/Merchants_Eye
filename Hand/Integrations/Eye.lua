@@ -17,6 +17,19 @@ function Eye.Available() return ns.Modules.IsOn("shopping") end
 function Eye.Quote(id) return call("GetQuote", id) end
 function Eye.SoldPerDay(id) return call("GetSoldPerDay", id) end
 function Eye.CostBasis(id, name) return call("GetCostBasis", id, name) end
+function Eye.CraftCost(id) return call("GetCraftCost", id) end
+-- Your cost of one, for the price floor and "cost plus margin": what you paid on average (the
+-- ledger), else for an item you craft its materials at today's AH prices (unless Settings floor
+-- crafted items at the vendor price). Returns copper and how ("paid" | "materials"), or nil.
+function Eye.Cost(id, name)
+  local paid = Eye.CostBasis(id, name)
+  if paid then return paid, "paid" end
+  local post = ns.hand and ns.hand.settings and ns.hand.settings.post
+  if post and post.craftFloor == "vendor" then return nil end
+  local mats = Eye.CraftCost(id)
+  if mats and mats > 0 then return mats, "materials" end
+  return nil
+end
 function Eye.CutBps() return call("GetAuctionCutBps") end
 function Eye.ShoppingList(name) return call("GetShoppingList", name) or {} end
 function Eye.ShoppingNeeds() return call("GetShoppingNeeds") or {} end

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Selling something you craft (never bought): Hand's price floor and "Your cost plus margin" now
+  count what its materials cost at today's AH prices (the recipe panel's figure, from recipes Eye
+  has seen in your profession windows), so the suggested price never goes under your materials.
+  The floor line says "(materials ...)". Settings > Selling > "Floor for items you craft" switches
+  back to the vendor price only. Items you bought still use what you paid; nothing goes under the
+  vendor price.
 - Fixed wrong figures found by a check of every computed number:
   - Ledger By item, Resales and their totals for Today, 7, 30 or 90 days only charged what you
     bought inside the period. An item bought before the period and sold in it counted its whole
