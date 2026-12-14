@@ -48,6 +48,10 @@ Config.DEFAULTS = {
     minProfit = 100,       -- copper per unit; 1s. Raise it as the small flips get crowded
     minPerDay = 1,         -- sales a day the market must show; 0 also marks unknown pace
   },
+  -- who: "auto" (Bags and tooltips leave disenchanting out when none of your characters on this
+  -- realm and faction has Enchanting) or "always" (shown anyway, e.g. for an enchanter alt Eye
+  -- hasn't seen). /meye disenchant auto|always.
+  disenchant = { who = "auto" },
   appraisal = { minGain = 100, allowUnknownPace = false, keepListItems = true, merchantButton = true, disenchant = true },
   restock = { enabled = true },
   ledger = { record = true, tooltip = true, period = "7" }, -- period: all, 90, 30, 7, 1 (days)

@@ -1285,6 +1285,11 @@ do
   check(not ns.Disenchant.Able(), "nobody here enchants: disenchanting left out")
   ns.db.profs["Alt-X"] = { market = m, list = { Enchanting = { skill = 10 } } }
   check(ns.Disenchant.Able(), "an enchanter on this market: disenchanting shown")
+  ns.db.profs["Alt-X"] = nil
+  SlashCmdList.MERCHANTSEYE("disenchant always")
+  check(ns.db.settings.disenchant.who == "always" and ns.Disenchant.Able(), "/meye disenchant always: shown without an enchanter")
+  SlashCmdList.MERCHANTSEYE("disenchant auto")
+  check(ns.db.settings.disenchant.who == "auto" and not ns.Disenchant.Able(), "/meye disenchant auto: hidden again")
   ns.db.profs = was
 end
 -- Markets: a Horde login (or another realm) gets its own ledger; this one's comes back after
