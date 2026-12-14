@@ -718,6 +718,25 @@ end
 
 -- Money in a list (coin icons, copper left out from 100g) and an item's icon (nil while unknown),
 -- as Eye's windows show them.
+-- Makes a game window invisible and click-through while it stays open (closing it would end what
+-- it is for: the auction house session, the profession window crafts need). Returns what to put
+-- back with W.Reveal; nil when there is no frame. Used by Hand (auction house) and Eye (crafting).
+function W.Conceal(f)
+  if not f then return nil end
+  local keep = { scale = f:GetScale() or 1, alpha = f:GetAlpha() or 1 }
+  f:SetScale(0.001)
+  f:SetAlpha(0)
+  if f.EnableMouse then f:EnableMouse(false) end
+  return keep
+end
+function W.Reveal(f, keep)
+  if not (f and keep) then return false end
+  f:SetScale(keep.scale)
+  f:SetAlpha(keep.alpha)
+  if f.EnableMouse then f:EnableMouse(true) end
+  return true
+end
+
 function W.Money(c) return ns.Currency.Coins(c, { compact = 100 }) end
 function W.Icon(id) return id and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or nil end
 

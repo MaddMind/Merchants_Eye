@@ -159,6 +159,11 @@ local function entries()
   add({ kind = "number", label = "Working Overtime rank (Legacy perk)", unit = "of 5", min = 0, max = ns.ProfessionInfo.OVERTIME_RANKS,
     tip = "Each rank adds 4% to the chance of a skill-up from yellow and green recipes, so fewer crafts are planned. Set the rank your account has (0 when you don't have it)",
     get = function() return S().planner.overtime end, set = function(v) S().planner.overtime = math.floor(v) end })
+  local PLN = function() return S().planner end
+  check("Skill-up plan beside the profession window", PLN, "panel",
+    "A Skill-up plan tab on the recipe panel: the plan's steps while you craft, with Craft buttons. Off: the panel shows recipe details only")
+  check("Open professions from Eye out of sight", PLN, "hideGameWindow",
+    "Open <profession> in Eye's Professions tab opens the game's window hidden (crafting needs it open) and closes it when you leave the tab. Opening a profession any other way shows the window as usual")
 
   section("Profit math", "How profit is worked out everywhere: recipes, flips and bag appraisal.")
   cycle("Count sales at", { "minBuyout", "median" }, { minBuyout = "Lowest listing", median = "Market median" }, P, "saleBasis",

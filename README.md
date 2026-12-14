@@ -89,6 +89,12 @@ In game:
   needed, or says where the money runs out. Settings has the Working Overtime Legacy perk rank (+4%
   skill-up chance a rank on yellow and green recipes). "Add all to list" puts every step on the
   shopping list.
+  The same plan sits beside the game's profession window, as the recipe panel's "Skill-up plan"
+  tab: it follows your skill as you craft, with the steps, each step's materials in your bags, and
+  Craft buttons.
+- Crafting from Eye: "Craft" / "Craft N" on a recipe's details and the plan's steps while that
+  profession's window is open; "Open <profession>" while it is closed (out of combat). Opened from
+  the Professions tab, the game's window stays out of sight until you leave the tab (Settings).
 - Watchlist (`/meye watch`, or the Watchlist tab): pick items and Eye records their lowest price and
   how many are listed at every auction house scan and every search of them. For each item it shows
   a weekday table (lowest price, listed, sold a day from drops in stock) and, after looks on at least

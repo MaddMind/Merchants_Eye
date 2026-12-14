@@ -1,0 +1,267 @@
+-- Crafting from Eye's own windows. The game only crafts while that profession's window is open,
+-- and only from a click, so:
+--   * Craft.Bar(parent) is a row of buttons for one recipe: "Craft" and "Craft N" while the
+--     profession's window is open (each is one click: C_TradeSkillUI.CraftRecipe(recipe, count)),
+--     or "Open <profession>" while it is closed. Opening casts the profession's spell, which an
+--     addon may only do through the game's secure button: an invisible one lies over our button
+--     (it cannot be moved or shown in combat, so in combat the button says so and waits).
+--   * Opened from Eye's Professions tab, the game's window can stay out of sight (Settings >
+--     Skill-up planner): it is open, as crafting needs, but invisible and click-through (W.Conceal,
+--     as Hand does with the auction house). Opening the profession any other way shows it again,
+--     and leaving the Professions tab closes it.
+-- Nothing is crafted without a click on Craft; nothing is opened without a click on Open.
+local _, ns = ...
+local W = ns.Widgets
+local On = ns.Modules.On("professions")
+local Craft = {}
+ns.Craft = Craft
+
+local function T() return C_TradeSkillUI end
+local function call(f, ...)
+  if type(f) ~= "function" then return nil end
+  local ok, a, b, c = pcall(f, ...)
+  if ok then return a, b, c end
+  return nil
+end
+local function combat() return InCombatLockdown and InCombatLockdown() or false end
+local function settings() return ns.db and ns.db.settings and ns.db.settings.planner or {} end
+
+-- The spell that opens a profession's window ("Smelting" for Mining); nil when it has none.
+Craft.SPELL = { Mining = "Smelting", Herbalism = false, Skinning = false, Fishing = false }
+function Craft.Spell(prof)
+  if not prof or not ns.ProfessionInfo.Get(prof) then return nil end
+  local s = Craft.SPELL[prof]
+  if s == false then return nil end
+  return s or prof
+end
+
+-- The profession whose window is open now (this character's own), its skill and cap; or nil.
+function Craft.Window()
+  local PR = ns.ProfessionRecorder
+  if not (PR and PR.OpenProfession) then return nil end
+  if ProfessionsFrame and ProfessionsFrame.IsShown and not ProfessionsFrame:IsShown() then return nil end
+  return PR.OpenProfession()
+end
+function Craft.IsOpen(prof) return prof ~= nil and Craft.Window() == prof end
+
+-- Whether this character knows the recipe, as the open window says (nil: no window to ask).
+function Craft.Learned(recipeID)
+  local info = recipeID and T() and call(T().GetRecipeInfo, recipeID)
+  if type(info) ~= "table" then return nil end
+  return info.learned and true or false
+end
+
+-- How many crafts the materials in your bags make (what the game can craft right now).
+function Craft.Available(recipeID, reagents)
+  local info = recipeID and T() and call(T().GetRecipeInfo, recipeID)
+  if type(info) == "table" and type(info.numAvailable) == "number" then return info.numAvailable end
+  return ns.Crafting.CanMakeNow(reagents, "bags") or 0
+end
+
+-- What a Craft button can do for a recipe of `prof`: { state, n }. state is "craft" (n crafts the
+-- bags make, at least 1), "none" (no materials), "unlearned", "closed" (open the window first),
+-- "noWindow" (a profession with no window), or "combat" (closed, and opening waits for combat).
+function Craft.State(prof, recipeID, reagents)
+  if not Craft.Spell(prof) then return { state = "noWindow" } end
+  if not Craft.IsOpen(prof) then return { state = combat() and "combat" or "closed" } end
+  if not recipeID then return { state = "open" } end
+  if Craft.Learned(recipeID) == false then return { state = "unlearned" } end
+  local n = Craft.Available(recipeID, reagents)
+  if n <= 0 then return { state = "none", n = 0 } end
+  return { state = "craft", n = n }
+end
+
+-- Crafts `count` of a recipe in the open profession window. Call only from a click.
+function Craft.Do(recipeID, count)
+  local f = T() and T().CraftRecipe
+  if not (recipeID and f) then return false, "this game client has no crafting call" end
+  count = math.max(1, math.floor(count or 1))
+  local ok, err = pcall(f, recipeID, count)
+  if not ok then ns.Diagnostics.Record("craft", err); return false, "the game refused the craft" end
+  return true
+end
+
+-- Picks the recipe in the game's own window too, so its reagents and buttons match (harmless while
+-- that window is hidden).
+function Craft.Show(recipeID)
+  if recipeID and T() and T().OpenRecipe and Craft.Window() then call(T().OpenRecipe, recipeID) end
+end
+
+-- The hidden game window -----------------------------------------------------------------------
+
+local pending   -- { prof, at }: our Open button was just clicked
+local concealed -- what W.Conceal keeps, while the game's window is hidden
+local wantHidden = false
+
+local function now() return GetTime and GetTime() or time() end
+
+function Craft.Concealed() return concealed ~= nil end
+local function apply()
+  if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame) end
+end
+-- Shows the game's window again (it stays open).
+function Craft.Reveal()
+  wantHidden = false
+  if concealed and ProfessionsFrame then W.Reveal(ProfessionsFrame, concealed) end
+  concealed = nil
+end
+-- Hide the game's window when it opens from our button, from the Professions tab, with the setting on.
+function Craft.ShouldHide(p)
+  return p ~= nil and now() - p.at < 10 and settings().hideGameWindow ~= false
+    and p.from == "tab" and ns.ProfessionsWindow ~= nil and ns.ProfessionsWindow.IsVisible()
+end
+local function onShow()
+  local p = pending
+  pending = nil
+  if Craft.ShouldHide(p) then
+    wantHidden = true
+    apply()
+    if C_Timer then C_Timer.After(0, apply) end -- the window may be built after this event
+  else
+    Craft.Reveal()
+  end
+end
+-- Leaving the Professions tab (or closing Eye) closes a hidden profession window.
+function Craft.LeftTab()
+  if not (concealed or wantHidden) then return end
+  Craft.Reveal()
+  if T() and T().CloseTradeSkill then call(T().CloseTradeSkill) end
+end
+
+local hookedFrame = false
+local function hookFrame()
+  if hookedFrame or not (ProfessionsFrame and ProfessionsFrame.HookScript) then return end
+  hookedFrame = true
+  ProfessionsFrame:HookScript("OnShow", apply)
+end
+
+-- Secure Open buttons --------------------------------------------------------------------------
+
+local bars = {}
+-- Lays each bar's invisible secure button over its Open button, or takes it away. Only out of
+-- combat: the game forbids moving or showing a secure button in combat.
+function Craft.Sync()
+  if combat() then return end
+  for _, bar in ipairs(bars) do
+    local s, host = bar.secure, bar.open
+    if s then
+      local show = host:IsShown() and host:IsVisible() and host:IsEnabled() and bar.spell ~= nil
+      if show then
+        s:ClearAllPoints(); s:SetAllPoints(host)
+        s:SetFrameStrata(host:GetFrameStrata()); s:SetFrameLevel((host:GetFrameLevel() or 0) + 5)
+        s:SetAttribute("type", "spell"); s:SetAttribute("spell", bar.spell)
+      end
+      s:SetShown(show)
+    end
+  end
+end
+local syncing = false
+local function syncSoon()
+  if syncing then return end
+  syncing = true
+  local function go() syncing = false; Craft.Sync() end
+  if C_Timer then C_Timer.After(0, go) else go() end
+end
+
+local function secureFor(bar)
+  local ok, s = pcall(CreateFrame, "Button", nil, UIParent, "SecureActionButtonTemplate")
+  if not ok or not s then return nil end
+  s:RegisterForClicks("AnyUp", "AnyDown")
+  s:Hide()
+  s:SetScript("PreClick", function() pending = { prof = bar.prof, at = now(), from = bar.from } end)
+  s:SetScript("OnEnter", function()
+    if bar.open.LockHighlight then bar.open:LockHighlight() end
+    if GameTooltip then
+      GameTooltip:SetOwner(bar.open, "ANCHOR_TOP")
+      GameTooltip:SetText("Open " .. (bar.prof or ""))
+      GameTooltip:AddLine("Crafting needs the profession's window open."
+        .. (Craft.ShouldHide({ at = now(), from = bar.from }) and " It opens out of sight (Settings > Skill-up planner)." or ""), 1, 1, 1, true)
+      GameTooltip:Show()
+    end
+  end)
+  s:SetScript("OnLeave", function()
+    if bar.open.UnlockHighlight then bar.open:UnlockHighlight() end
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  return s
+end
+
+-- A row of craft buttons for one recipe. opts.from = "tab" (Eye's Professions tab: may open the
+-- window hidden) or "panel" (beside the game's window). bar:Set(prof, recipeID, reagents, most)
+-- with most = the most "Craft N" offers (a plan step's crafts; nil = what the bags make).
+-- bar.status says what the buttons can't do. Height 22.
+function Craft.Bar(parent, opts)
+  opts = opts or {}
+  local bar = CreateFrame("Frame", nil, parent)
+  bar:SetHeight(22)
+  bar.from = opts.from or "tab"
+  bar.one = W.Button(bar, "Craft", 64, function() Craft.Click(bar, 1) end)
+  bar.one:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  bar.all = W.Button(bar, "Craft all", 92, function() Craft.Click(bar, bar.n) end)
+  bar.all:SetPoint("LEFT", bar.one, "RIGHT", 6, 0)
+  bar.open = W.Button(bar, "Open", 130, function() end)
+  bar.open:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  bar.open:SetScript("OnShow", syncSoon); bar.open:SetScript("OnHide", syncSoon)
+  bar.status = W.Text(bar, "GameFontDisableSmall")
+  bar.status:SetPoint("LEFT", bar.all, "RIGHT", 8, 0); bar.status:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+  W.Tip(bar.one, "Craft one", "Makes one in the open profession window.")
+  W.Tip(bar.all, "Craft several", "Makes as many as the button says, one after another, in the open profession window. Moving stops it.")
+  bar.secure = secureFor(bar)
+  function bar:Set(prof, recipeID, reagents, most)
+    self.prof, self.recipeID, self.reagents, self.most, self.spell = prof, recipeID, reagents, most, Craft.Spell(prof)
+    local st = Craft.State(prof, recipeID, reagents)
+    local opening = st.state == "closed" or st.state == "combat"
+    self.open:SetShown(opening)
+    self.one:SetShown(not opening and st.state ~= "noWindow" and recipeID ~= nil)
+    self.all:SetShown(self.one:IsShown())
+    self.status:ClearAllPoints()
+    self.status:SetPoint("LEFT", opening and self.open or self.all, "RIGHT", 8, 0); self.status:SetPoint("RIGHT", self, "RIGHT", 0, 0)
+    local msg = ""
+    if opening then
+      self.open:SetText(st.state == "combat" and "In combat" or ("Open " .. prof))
+      self.open:SetEnabled(st.state ~= "combat")
+      if st.state == "combat" then msg = "opens after combat" end
+    elseif st.state == "craft" then
+      local n = most and math.min(most, st.n) or st.n
+      self.n = math.max(1, n)
+      self.one:SetEnabled(true); self.all:SetEnabled(self.n > 1)
+      self.all:SetText("Craft " .. self.n)
+      msg = st.n .. " in bags"
+    else
+      self.n = 0
+      self.one:SetEnabled(false); self.all:SetEnabled(false); self.all:SetText("Craft all")
+      msg = st.state == "unlearned" and "not learned yet" or st.state == "none" and "no materials in bags" or ""
+    end
+    W.Fit(self.status, msg)
+    self:SetShown(st.state ~= "noWindow")
+    syncSoon()
+    return st
+  end
+  bars[#bars + 1] = bar
+  return bar
+end
+
+-- A Craft button's click: crafts in the open window, then says what happened.
+function Craft.Click(bar, count)
+  if not (bar.recipeID and Craft.IsOpen(bar.prof)) then return false end
+  local ok, why = Craft.Do(bar.recipeID, count)
+  W.Fit(bar.status, ok and ("crafting " .. (count or 1)) or why)
+  return ok
+end
+
+On("PLAYER_REGEN_DISABLED", function()
+  -- the last moment a secure button can be hidden: hide them all, and say Open waits
+  for _, bar in ipairs(bars) do
+    if bar.secure then bar.secure:Hide() end
+    if bar.open:IsShown() then bar.open:SetText("In combat"); bar.open:SetEnabled(false) end
+  end
+end)
+On("PLAYER_REGEN_ENABLED", function()
+  for _, bar in ipairs(bars) do if bar.prof and bar:IsShown() then pcall(bar.Set, bar, bar.prof, bar.recipeID, bar.reagents, bar.most) end end
+  Craft.Sync()
+end)
+On("TRADE_SKILL_SHOW", function() hookFrame(); onShow() end)
+On("TRADE_SKILL_CLOSE", function() Craft.Reveal() end)
+On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hookFrame() end end)
+
+return Craft

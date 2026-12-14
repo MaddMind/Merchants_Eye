@@ -27,19 +27,14 @@ function Window.AuxLoaded() return type(_G.aux_frame) == "table" end
 function Window.HideGameAH()
   local ah = AuctionHouseFrame
   if hidden or not ah or Window.AuxLoaded() or not S().hideGameAH then return false end
-  hidden = { scale = ah:GetScale() or 1, alpha = ah:GetAlpha() or 1 }
-  ah:SetScale(0.001)
-  ah:SetAlpha(0)
-  if ah.EnableMouse then ah:EnableMouse(false) end
+  hidden = ns.Widgets.Conceal(ah)
   return true
 end
 
 function Window.ShowGameAH()
   local ah = AuctionHouseFrame
   if not (hidden and ah) then return false end
-  ah:SetScale(hidden.scale)
-  ah:SetAlpha(hidden.alpha)
-  if ah.EnableMouse then ah:EnableMouse(true) end
+  ns.Widgets.Reveal(ah, hidden)
   hidden = nil
   return true
 end

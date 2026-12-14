@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Skill-up plan beside the profession window: the recipe panel has a new "Skill-up plan" tab
+  (next to "Recipe") with the same plan as the Professions tab, worked out from the skill the window
+  shows, so it moves on as you craft. It leads with crafts left and gold up front, lists the steps
+  (the one you're on first, with how many crafts your bags make), and shows the picked step's
+  materials in your bags against what it needs, with Craft buttons. "Full plan" opens the
+  Professions tab for the objective, spending limit and target. Settings > Skill-up planner can
+  turn the tab off.
+- Craft from Eye: "Craft" and "Craft N" buttons on the Professions tab's recipe details and on the
+  plan's steps, while that profession's window is open (one click crafts one, or N in a row; moving
+  stops it). With the window closed, the button says "Open <profession>" and opens it. In combat
+  it waits, as the game only allows that out of combat.
+- A profession opened from Eye's Professions tab keeps the game's window out of sight (it has to
+  stay open for crafting), and leaving the tab closes it. Opening a profession any other way shows
+  the window as usual. Settings > Skill-up planner > "Open professions from Eye out of sight" turns
+  this off.
 - Merchant's Eye now works fully on its own, with no other addon installed:
   - The Professions tab and skill-up planner carry WoW: Forever's recipes and skill colours with
     them (the embedded LibProfessionDB, MIT), so planning no longer needs OneForAll. Learn levels
