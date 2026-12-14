@@ -368,7 +368,10 @@ end
 
 -- Disenchant lines. Plain view: one "Disenchant:" money line when it is the best use (or always,
 -- by setting). Detail view: the expected value and each material with its chance.
-local function deSetting() local t = S(); return t and t.disenchant or "best" end
+local function deSetting()
+  if not ns.Disenchant.Able() then return "off" end -- none of your characters here has Enchanting
+  local t = S(); return t and t.disenchant or "best"
+end
 function Tip.DisenchantInline(itemID, q, now)
   local mode = deSetting()
   if mode == "off" then return nil end

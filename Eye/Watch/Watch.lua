@@ -155,4 +155,45 @@ function WL.NoAdvice(peaks)
   return "No day stands out yet: needs each weekday seen, the busiest on two dates and clearly above the rest."
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- Price alerts (opt-in per item: the Alert box on the watchlist; off until ticked).
+-- An alert says in chat when a look finds the lowest price well under its usual level: the median
+-- lowest of your looks over the last two weeks (not counting the last half hour), less WL.ALERT_UNDER.
+-- ---------------------------------------------------------------------------------------------
+WL.ALERT_UNDER = 0.15        -- 15% under the usual lowest
+WL.ALERT_DAYS = 14
+WL.ALERT_MIN_LOOKS = 4       -- looks needed before "usual" means anything
+WL.ALERT_AGAIN = 6 * 3600    -- once per item in this time, unless the price falls well further
+WL.ALERT_FURTHER = 0.9
+
+-- The usual lowest from your looks, or nil with too few.
+function WL.Usual(points, now)
+  local lows = {}
+  for _, p in ipairs(points or {}) do
+    if p[3] and now - p[1] <= WL.ALERT_DAYS * 86400 and now - p[1] > 1800 then lows[#lows + 1] = p[3] end
+  end
+  if #lows < WL.ALERT_MIN_LOOKS then return nil end
+  table.sort(lows)
+  local m = math.floor((#lows + 1) / 2)
+  if #lows % 2 == 0 then return math.floor((lows[m] + lows[m + 1]) / 2 + 0.5) end
+  return lows[m]
+end
+
+-- The price under which an alert fires, and the usual it comes from; nil without enough looks.
+function WL.AlertPrice(points, now)
+  local usual = WL.Usual(points, now)
+  if not usual then return nil end
+  return math.floor(usual * (1 - WL.ALERT_UNDER)), usual
+end
+
+-- Whether a look at `lo` should alert. last: { t, lo } of the last alert for the item, or nil.
+-- Returns usual (the alert fires) or nil.
+function WL.ShouldAlert(points, lo, now, last)
+  if not lo then return nil end
+  local under, usual = WL.AlertPrice(points, now)
+  if not (under and lo <= under) then return nil end
+  if last and last.t and now - last.t < WL.ALERT_AGAIN and not (last.lo and lo < last.lo * WL.ALERT_FURTHER) then return nil end
+  return usual
+end
+
 return WL

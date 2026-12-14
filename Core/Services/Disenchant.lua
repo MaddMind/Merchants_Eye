@@ -115,6 +115,14 @@ function DE.BestUse(de, ah, vendor)
   return best, de - next, next > 0 and (de - next) < next * 0.10
 end
 
+-- In game: whether disenchanting is open to you: false only when Eye knows your characters on this
+-- market (their professions as last seen) and none of them has Enchanting. Then Bags and the
+-- tooltip leave disenchanting out.
+function DE.Able()
+  if not (ns.Skills and ns.db and ns.db.profs) then return true end
+  return ns.Skills.Has(ns.db.profs, "Enchanting", ns.Faction and ns.Faction.CurrentKey and ns.Faction.CurrentKey()) ~= false
+end
+
 -- In game: the item's disenchant yield and value, or nil. Prices are the same AH sale price
 -- vendor flips and bag appraisal use (spikes held to the usual price), less the AH cut.
 function DE.ForItem(itemID, now)

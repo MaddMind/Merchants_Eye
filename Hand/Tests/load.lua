@@ -184,6 +184,15 @@ end
 check(f.price.text == "49c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
 check(f.post.enabled, "post enabled")
 check(f.sum[4].text ~= "" and f.totals.text:find("comes back if it sells", 1, true), "deposit line, and when it comes back or is lost: " .. f.totals.text)
+do -- the duration hint only shows when it likely changes the outcome
+  local was = ns.hand.settings.post.duration
+  ns.hand.settings.post.duration = 1
+  ns.PostWindow.UpdateTotals()
+  check(f.totals.text:find("8h suits it", 1, true), "2h too short for 3 at 6/day: says 8h suits it: " .. f.totals.text)
+  ns.hand.settings.post.duration = was
+  ns.PostWindow.UpdateTotals()
+  check(f.totals.text:find("comes back if it sells", 1, true), "back at 8h: no hint")
+end
 
 -- Pricing modes from the dropdown, remembered per item
 ns.PostWindow.SetMode("match")

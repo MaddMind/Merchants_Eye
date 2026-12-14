@@ -11,6 +11,18 @@ local function num(v)
   if issecretvalue and issecretvalue(v) then return nil end
   return type(v) == "number" and v or nil
 end
+-- An opt-in price alert for a watched item (ns.db.watchAlerts[id] = true, the Alert box).
+function WR.Check(id, lo, now)
+  local on = ns.db and ns.db.watchAlerts
+  if not (on and on[id] and lo) then return end
+  ns.db.watchAlerted = ns.db.watchAlerted or {}
+  local usual = ns.Watch.ShouldAlert(hist() and hist()[id], lo, now, ns.db.watchAlerted[id])
+  if not usual then return end
+  ns.db.watchAlerted[id] = { t = now, lo = lo }
+  ns.Print(ns.Items.Label(id) .. " is " .. ns.Currency.Format(lo) .. " on the AH, usually about " .. ns.Currency.Format(usual)
+    .. " (watchlist alert)")
+end
+
 local function changed() if ns.WatchWindow and ns.WatchWindow.IsShown() then pcall(ns.WatchWindow.Refresh) end end
 
 -- A full scan: every watched item gets a point, 0 listed when the scan did not see it.
@@ -20,6 +32,7 @@ function WR.FromScan(items, now)
   for id in pairs(l) do
     local it = items[id]
     ns.Watch.Record(h, id, now, it and it[1] or 0, it and it[2] or nil)
+    WR.Check(id, it and it[2] or nil, now)
   end
   changed()
 end
@@ -39,7 +52,9 @@ function WR.Commodity(id)
       if p and others > 0 and (not lo or p < lo) then lo = p end
     end
   end
-  ns.Watch.Record(hist(), id, time(), qty, lo)
+  local now = time()
+  ns.Watch.Record(hist(), id, now, qty, lo)
+  WR.Check(id, lo, now)
   changed()
 end
 
@@ -57,7 +72,9 @@ function WR.Item(key)
       if p and not r.containsOwnerItem and (not lo or p < lo) then lo = p end
     end
   end
-  ns.Watch.Record(hist(), id, time(), qty, lo)
+  local now = time()
+  ns.Watch.Record(hist(), id, now, qty, lo)
+  WR.Check(id, lo, now)
   changed()
 end
 

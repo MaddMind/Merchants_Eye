@@ -137,6 +137,8 @@ function Config.Load(db)
   db.suffixNames = type(db.suffixNames) == "table" and db.suffixNames or {} -- suffix ID -> "of the Eagle" (Versions.lua)
   db.watchlist = type(db.watchlist) == "table" and db.watchlist or {}
   db.watchHist = type(db.watchHist) == "table" and db.watchHist or {}
+  db.watchAlerts = type(db.watchAlerts) == "table" and db.watchAlerts or {}   -- item ID -> true: price alert on (off by default)
+  db.watchAlerted = type(db.watchAlerted) == "table" and db.watchAlerted or {} -- item ID -> { t, lo } of its last alert
   -- Short scan history of the items you care about, and your Hand posts (Core/Services/Demand.lua).
   db.demand = type(db.demand) == "table" and db.demand or {}
   db.demand.pts = type(db.demand.pts) == "table" and db.demand.pts or {}
