@@ -332,7 +332,7 @@ local function drawDetail()
   for i, m in ipairs(mats) do
     local nm = ns.Items.Label(m.id) or m.name or ("Item " .. m.id)
     local have = m.have and m.have > 0 and dim(" (" .. m.have .. ")") or ""
-    lines[#lines + 1] = { m.qty .. "x " .. nm .. have, m.unit and money(m.unit * m.qty) or dim("?"), gap = i == 1,
+    lines[#lines + 1] = { m.qty .. "x " .. nm .. have, m.unit and money(m.unit * m.qty) or dim("?"), gap = i == 1, item = m.id, need = m.qty,
       tip = "Needed for one craft" .. (m.have and m.have > 0 and (", " .. m.have .. " owned (with alts)") or "") .. (m.how == "median" and ". Priced at its median: no current listing." or ".") }
   end
   if #mats == 0 then lines[#lines + 1] = { dim("Materials not known"), "", gap = true } end
@@ -373,6 +373,7 @@ local function drawDetail()
       local c = x.gold and W.GOLD or x.quiet and W.TAN or nil
       if c then vr.label:SetTextColor(c[1], c[2], c[3]) else vr.label:SetTextColor(1, 1, 1) end
       vr.tipTitle, vr.tip = x.tip and x[1] or nil, x.tip
+      vr.make:Set(x.item, x.need) -- "Make N" for a material this profession crafts
       vr:Show()
     end
   end
@@ -485,6 +486,7 @@ local function buildProfession(parent)
   d.colours = W.Text(db, "GameFontHighlightSmall"); d.colours:SetPoint("TOPLEFT", 46, -28); d.colours:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   for i = 1, 20 do
     local r = W.Tip(W.ValueRow(db))
+    ns.Craft.MakeOnRow(r)
     r:SetPoint("TOPLEFT", db, "TOPLEFT", 10, -50 - (i - 1) * 17); r:SetPoint("RIGHT", db, "RIGHT", -10, 0)
     r:Hide(); d.rows[i] = r
   end
@@ -622,7 +624,10 @@ function PW.IsVisible() return frame ~= nil and frame:IsVisible() end
 function PW.Toggle() if PW.IsShown() then PW.Hide() else PW.Show() end end
 
 -- The craft buttons follow the game's profession window and your bags.
-local function craftChanged() if PW.IsVisible() and page ~= "overview" then pcall(PW.DrawCraft) end end
+local function craftChanged()
+  if not (PW.IsVisible() and page ~= "overview") then return end
+  if planning then pcall(PW.DrawCraft) else pcall(drawDetail) end -- the details' Make buttons too
+end
 for _, e in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "BAG_UPDATE_DELAYED" }) do On(e, craftChanged) end
 
 return PW

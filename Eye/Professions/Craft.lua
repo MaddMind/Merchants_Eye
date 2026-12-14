@@ -294,6 +294,63 @@ function Craft.Bar(parent, opts)
   return bar
 end
 
+-- Materials you craft yourself ------------------------------------------------------------------
+
+-- The recipe that makes `itemID` in the open profession window, when this character knows it:
+-- recipeID, its model (reagents, yield). nil otherwise (no window, another profession, not known).
+function Craft.MaterialRecipe(itemID)
+  local open = Craft.Window()
+  local rid = open and ns.Professions.RecipeFor(itemID)
+  if not rid or Craft.Learned(rid) ~= true then return nil end
+  local r = ns.RecipeBook and ns.RecipeBook.Get(rid)
+  if r and r.prof and r.prof ~= open then return nil end
+  return rid, ns.Professions.Model(rid)
+end
+
+-- A small "Make N" button for a material row: shown when the open profession window can craft the
+-- material and your bags hold fewer than the row needs. place(shown, button) re-anchors the row's
+-- right-hand cell beside it. button:Set(itemID, need) -> whether it shows.
+function Craft.MakeButton(row, place)
+  local b = W.Button(row, "Make", 60, function(self) if self.rid and self.n > 0 then Craft.Do(self.rid, self.n) end end)
+  b:SetHeight(16)
+  b:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  W.Tip(b)
+  b:Hide()
+  function b:Set(itemID, need)
+    local short = itemID and need and need - ns.Crafting.Have(itemID, "bags") or 0
+    local rid, model
+    if short > 0 then rid, model = Craft.MaterialRecipe(itemID) end
+    if not rid then
+      self.rid = nil
+      if self:IsShown() then self:Hide(); if place then place(false, self) end end
+      return false
+    end
+    local yield = math.max(1, model and model.outputMin or 1)
+    local want = math.ceil(short / yield)
+    local can = Craft.Available(rid, model and model.reagents)
+    self.rid, self.n = rid, math.min(want, can)
+    self:SetText("Make " .. want)
+    self:SetEnabled(self.n > 0)
+    local name = ns.Items.Label(itemID) or "it"
+    self.tipTitle = "Craft " .. name
+    self.tip = "You need " .. short .. " more than your bags hold. This crafts " .. want .. " in the open profession window"
+      .. (self.n < want and (": your bags have materials for " .. self.n .. ".") or ".")
+    if not self:IsShown() then self:Show(); if place then place(true, self) end end
+    return true
+  end
+  return b
+end
+
+-- The same button on a W.ValueRow: its value moves left while the button shows.
+function Craft.MakeOnRow(vr)
+  vr.make = Craft.MakeButton(vr, function(on, b)
+    vr.value:ClearAllPoints()
+    vr.value:SetPoint("RIGHT", on and b or vr, on and "LEFT" or "RIGHT", on and -6 or 0, 0)
+    vr.value:SetPoint("LEFT", vr.label, "RIGHT", W.GAP, 0)
+  end)
+  return vr.make
+end
+
 -- A Craft button's click: crafts in the open window, then says what happened.
 function Craft.Click(bar, count)
   if not (bar.recipeID and Craft.IsOpen(bar.prof)) then return false end

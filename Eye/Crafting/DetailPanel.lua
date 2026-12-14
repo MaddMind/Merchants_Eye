@@ -49,6 +49,8 @@ local function matRow(i)
     r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(16, 16); r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     r.name:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
+    -- "Make N" for a material this profession crafts (Eye/Professions/Craft.lua)
+    if ns.Craft then r.make = ns.Craft.MakeButton(r) end
   else
     r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
   end
@@ -521,6 +523,19 @@ function Panel.Refresh()
     r:Show(); items[#items + 1] = r
   end
   for i = #plan + 1, #matRows do matRows[i]:Hide() end
+  -- Materials you craft get a "Make N" button at the row's end; the columns move left for it.
+  local makes = false
+  for i, row in ipairs(plan) do
+    local r = matRows[i]
+    if r.make and r.make:Set(row.id, row.need) then makes = true end
+  end
+  for i = 0, #matRows do
+    local r = matRows[i]
+    if r then
+      r.cost:ClearAllPoints()
+      r.cost:SetPoint("RIGHT", r, "RIGHT", makes and -(60 + W.GAP) or 0, 0)
+    end
+  end
 
   rows.ahTotal:Set("Estimated AH cost", C.Coins(ahTotal) .. (unknown and " +?" or "")); rows.ahTotal:Show()
   rows.vendorTotal:Set("Vendor cost", C.Coins(vendTotal)); rows.vendorTotal:SetShown(vendTotal > 0)

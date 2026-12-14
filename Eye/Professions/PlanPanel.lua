@@ -108,6 +108,7 @@ function PP.Build(parent, top)
   sb.rows = {}
   for i = 1, MATS do
     local r = W.Tip(W.ValueRow(sb))
+    ns.Craft.MakeOnRow(r)
     r:SetPoint("TOPLEFT", sb, "TOPLEFT", 10, -46 - i * 17); r:SetPoint("RIGHT", sb, "RIGHT", -10, 0)
     sb.rows[i] = r
   end
@@ -140,13 +141,14 @@ local function drawStep(st, prof)
   for i, r in ipairs(sb.rows) do
     local m = mats[i]
     if i == MATS and #mats > MATS then
-      r:Set(dim((#mats - MATS + 1) .. " more materials"), ""); r.tipTitle, r.tip = nil, nil; r:Show()
+      r:Set(dim((#mats - MATS + 1) .. " more materials"), ""); r.tipTitle, r.tip = nil, nil; r.make:Set(nil); r:Show()
     elseif m then
       local need, have = m.qty * st.crafts, bags(m.id)
       local nm = ns.Items.Label(m.id) or ("Item " .. m.id)
       local c = have >= need and GOOD or WARN
       r:Set(m.qty .. "x " .. nm, have .. " / " .. need, c[1], c[2], c[3])
       r.tipTitle, r.tip = nm, m.qty .. " a craft, " .. need .. " for the step's " .. st.crafts .. " crafts. In your bags: " .. have .. "."
+      r.make:Set(m.id, need)
       r:Show()
     else r:Hide() end
   end
@@ -206,6 +208,8 @@ function PP.Pick(st)
   if st and ns.Craft.Learned(st.recipe.spellID) then ns.Craft.Show(st.recipe.spellID) end
   PP.Refresh()
 end
+
+function PP._step() return pane and pane.step end
 
 function PP.AddAll()
   if not (pane and pane.plan) then return 0 end
