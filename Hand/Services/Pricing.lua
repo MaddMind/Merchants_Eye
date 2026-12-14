@@ -41,7 +41,7 @@ P.MODES = {
 -- o = {
 --   tiers      other sellers' listings, cheapest first: { {unitPrice, quantity} }
 --   ownQty     units you already have listed;  have  units in your bags
---   cost       your average cost (Merchant's Eye ledger), vendorSell  vendor price per unit
+--   cost       your cost of one (Eye.Cost: what you paid, or a crafted item's materials), vendorSell  vendor price per unit
 --   market     market price (Eye's median); perDay  sales a day (Eye)
 --   mode       "undercut" (default), "match", "market", "pct" (pct of market), "margin" (cost + margin%)
 --   undercut   copper under the lowest seller (default 1); pct (default 100); margin (default 20)
@@ -93,7 +93,7 @@ function P.Suggest(o)
   end
   if r.price and r.price < r.floor then
     r.price, r.basis = r.floor, "floor"
-    r.notes[#r.notes + 1] = "The lowest seller is under your floor (your cost or the vendor price)"
+    r.notes[#r.notes + 1] = "The lowest seller is under your floor (your cost, materials or the vendor price)"
   end
   if r.price then
     for _, t in ipairs(o.tiers or {}) do

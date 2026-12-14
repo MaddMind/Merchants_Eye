@@ -810,6 +810,16 @@ end
 check(api.GetSalePrice(5000) == 500 and api.GetSoldPerDay(5000) == 5 and api.GetAuctionCutBps() == 500, "API sale price, pace, cut")
 check(api.GetCostBasis(5000, "Item5000") == 20, "API cost basis from the ledger: " .. tostring(api.GetCostBasis(5000, "Item5000")))
 check(api.GetQuote("x") == nil and api.GetTrades(424242) == nil, "API bad input is nil")
+-- Craft cost for Hand's floor: item 5000's recipe takes 2 x item 2589, which the AH lists at 1s
+-- and a merchant always sells for 99c, so 2 x 99c = 1s 98c; no recipe, no cost
+do
+  local saved = ns.db.crafts[5000]
+  ns.db.crafts[5000] = 77
+  ns.Market.Invalidate()
+  check(api.GetCraftCost(5000) == 198, "API craft cost: 2 x 99c: " .. tostring(api.GetCraftCost(5000)))
+  check(api.GetCraftCost(424242) == nil, "API craft cost: no recipe known")
+  ns.db.crafts[5000] = saved
+end
 check(type(api.GetShoppingList()) == "table", "API shopping list")
 -- Main window: tabs embed each window; the list also opens alone beside the AH
 local MWn = ns.MainWindow

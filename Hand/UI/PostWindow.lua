@@ -114,7 +114,7 @@ function Win.SuggestFor(row)
     mode = ns.Reposts.Mode()
     if not res and rp.unit then
       local s = { price = rp.unit, qty = math.min(rp.qty, row.count), basis = "repost", early = true, notes = {},
-        floor = ns.Pricing.Floor(ns.Eye.CostBasis(row.id, row.name), row.vendorSell, cutBps()), cheaper = 0, repost = rp }
+        floor = ns.Pricing.Floor((ns.Eye.Cost(row.id, row.name)), row.vendorSell, cutBps()), cheaper = 0, repost = rp }
       return s, nil
     end
   end
@@ -124,7 +124,7 @@ function Win.SuggestFor(row)
   end
   local s = ns.Pricing.Suggest({
     tiers = res and res.tiers, ownQty = res and res.ownQty, have = row.count,
-    cost = ns.Eye.CostBasis(row.id, row.name), vendorSell = row.vendorSell,
+    cost = (ns.Eye.Cost(row.id, row.name)), vendorSell = row.vendorSell,
     market = market, perDay = ns.Eye.SoldPerDay(row.id),
     mode = mode, undercut = S().post.undercut, pct = S().post.pct, margin = S().post.margin,
     cutBps = cutBps(), demandFor = function(price) return ns.Eye.Demand(row.id, price) end,
@@ -509,11 +509,11 @@ function Win.DrawDetail()
     Win.UpdateTotals()
     return
   end
-  local cost = ns.Eye.CostBasis(sel.id, sel.name)
+  local cost, costHow = ns.Eye.Cost(sel.id, sel.name)
   local perDay = ns.Eye.SoldPerDay(sel.id)
   local why = {}
   if #s.notes > 0 then why[#why + 1] = "|cffffcc66" .. table.concat(s.notes, ". ") .. "|r" end
-  why[#why + 1] = "Floor " .. C.Coins(s.floor) .. (cost and (" (you paid " .. C.Coins(cost) .. ")") or (sel.vendorSell and sel.vendorSell > 0 and " (vendor)" or ""))
+  why[#why + 1] = "Floor " .. C.Coins(s.floor) .. (cost and (costHow == "materials" and (" (materials " .. C.Coins(cost) .. ")") or (" (you paid " .. C.Coins(cost) .. ")")) or (sel.vendorSell and sel.vendorSell > 0 and " (vendor)" or ""))
   -- Whether that pace held at this price (Eye's scans) as a short tag; the reasons and what your
   -- own auctions of it did are on the hover (f.whyHit), so the box stays three lines.
   local d = s.demand

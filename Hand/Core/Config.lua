@@ -20,6 +20,7 @@ Config.DEFAULTS = {
     hidden = {},           -- [itemID] = true: left out of the Sell tab
     guardPct = 50,         -- ask before posting under this percent of market (0 = never ask)
     guardFloor = true,     -- ask before posting under your floor
+    craftFloor = "materials", -- an item you craft (never bought): floor at its materials' AH cost, or "vendor" price only
   },
   window = {},             -- saved position, when the player has moved it
   watch = { onOpen = true, quiet = false, -- check your auctions when the AH opens; quiet = only say when undercut

@@ -161,6 +161,26 @@ check(res.tiers[1].unitPrice == 50 and res.tiers[1].quantity == 4, "cheapest oth
 check(s.price == 49 and s.basis == "undercut", "1c under the lowest other seller: " .. tostring(s.price))
 check(s.qty == 3, "a day's sales (6) minus the 3 listed: " .. tostring(s.qty))
 check(s.floor == 42, "floor from your 40c cost after the 5% cut: " .. tostring(s.floor))
+-- A sword you craft (never bought), materials 20s at today's prices, vendor pays 5s: the floor is
+-- the lowest price that returns 20s after the 5% cut (21s 05c: 2105 - 105 cut = 2000), not the
+-- vendor's 5s 27c; "cost plus margin" (20%) prices it to return 24s (25s 26c).
+do
+  EyeFeed.GetCraftCost = function(id) if id == 1200 then return 2000 end end
+  local c, how = ns.Eye.Cost(1200, "Sword")
+  check(c == 2000 and how == "materials", "crafted item: cost from its materials: " .. tostring(c) .. " " .. tostring(how))
+  check(ns.Eye.Cost(2589) == 40, "an item you bought keeps what you paid")
+  ns.hand.settings.post.itemModes[1200] = "margin"
+  local m = ns.PostWindow.SuggestFor(rows[2])
+  check(m and m.floor == 2105 and m.price == 2526 and m.basis == "margin", "crafted: floor 21s 05c, margin price 25s 26c: "
+    .. tostring(m and m.floor) .. " " .. tostring(m and m.price))
+  ns.hand.settings.post.craftFloor = "vendor"
+  check(ns.Eye.Cost(1200) == nil, "setting: crafted items floored at the vendor price")
+  check(ns.Pricing.Floor((ns.Eye.Cost(1200)), 500, 500) == 527, "vendor floor: 5s 27c returns more than the vendor's 5s")
+  check(ns.Eye.Cost(2589) == 40, "the setting leaves what you paid alone")
+  ns.hand.settings.post.craftFloor = "materials"
+  ns.hand.settings.post.itemModes[1200] = nil
+  EyeFeed.GetCraftCost = nil
+end
 check(f.price.text == "49c" and f.qty.text == "3", "price and quantity filled in: " .. f.price.text .. " / " .. f.qty.text)
 check(f.post.enabled, "post enabled")
 check(f.sum[4].text ~= "" and f.totals.text:find("comes back if it sells", 1, true), "deposit line, and when it comes back or is lost: " .. f.totals.text)

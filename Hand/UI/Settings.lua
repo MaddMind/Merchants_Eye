@@ -53,6 +53,9 @@ function SP.Entries()
     get = function() return post().guardPct end, set = function(v) post().guardPct = math.floor(v) end })
   add({ kind = "check", label = "Ask before posting under your floor", get = function() return post().guardFloor end,
     set = function(v) post().guardFloor = v end })
+  add({ kind = "cycle", label = "Floor for items you craft", values = { "materials", "vendor" },
+    text = { materials = "Materials at AH prices", vendor = "Vendor price only" },
+    get = function() return post().craftFloor end, set = function(v) post().craftFloor = v end })
   add({ kind = "button", label = "Items hidden in the Sell tab", button = "Show them all", run = function()
     post().hidden = {}; ns.HandPrint("hidden Sell tab items are shown again") end })
   add({ kind = "button", label = "Pricing picked per item", button = "Forget them", run = function()
