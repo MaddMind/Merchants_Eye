@@ -179,25 +179,29 @@ function W.Panel(name, parent)
   return f
 end
 
--- Every Eye and Hand window is made here, so they all stack the same way: one strata ("HIGH"
--- unless opts.strata), toplevel (a click brings the whole window, lists and all, above the
--- others), raised when it opens, movable by dragging, kept on screen, closed by Escape. Two open
--- windows then never draw through each other (their parts interleaving). Never make a window
--- with W.Panel on UIParent and set these yourself: the UI test fails on it.
--- opts = { width, height, strata, point = { ... } (default the screen's centre), onDragStop = fn(f),
+-- Every Eye and Hand window is made here, so they all stack the same way: one layer for all of
+-- them, toplevel (a click or a drag brings the whole window, lists and all, above the others),
+-- raised when it opens and at no other time (never on a refresh), movable by dragging, kept on
+-- screen, closed by Escape. The window you last opened, clicked or moved is on top; no window
+-- keeps itself above the others. Two open windows never draw through each other. Only a question
+-- that waits for an answer (opts.dialog: the one-time choices, the buy confirmation, the copy box)
+-- sits on the layer above. Never make a window with W.Panel on UIParent or set its strata
+-- yourself: the UI test fails on it.
+-- opts = { width, height, dialog, point = { ... } (default the screen's centre), onDragStop = fn(f),
 --   escape = false (Escape leaves it open), clampInsets = { l, r, t, b } }
+W.WINDOW_STRATA, W.DIALOG_STRATA = "HIGH", "DIALOG"
 function W.Window(name, opts)
   opts = opts or {}
   local f = W.Panel(name, UIParent)
   f.eyeWindow = true
   if opts.width then f:SetSize(opts.width, opts.height) end
   if opts.point ~= false then f:SetPoint(unpack(opts.point or { "CENTER", UIParent, "CENTER", 0, 0 })) end
-  f:SetFrameStrata(opts.strata or "HIGH")
+  f:SetFrameStrata(opts.dialog and W.DIALOG_STRATA or W.WINDOW_STRATA)
   if f.SetToplevel then f:SetToplevel(true) end
   f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
   f:SetClampedToScreen(true)
   if opts.clampInsets then f:SetClampRectInsets(unpack(opts.clampInsets)) end
-  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  f:SetScript("OnDragStart", function(self) W.Raise(self); self:StartMoving() end)
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); if opts.onDragStop then opts.onDragStop(self) end end)
   -- raised whenever it opens: a child's OnShow runs then, and the window's own scripts stay free
   f.raiser = CreateFrame("Frame", nil, f)
@@ -681,7 +685,7 @@ end
 local copyBox
 function W.CopyBox(title, text, note)
   if not copyBox then
-    local f = W.Window("MerchantsEyeCopy", { width = 560, height = 380, strata = "DIALOG" })
+    local f = W.Window("MerchantsEyeCopy", { width = 560, height = 380, dialog = true })
     f.title = W.Text(f, "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", W.PAD, -W.PAD)
     f.title:SetTextColor(W.C("title"))
     f.close = W.CloseButton(f); f.close:SetPoint("TOPRIGHT", -8, -8)

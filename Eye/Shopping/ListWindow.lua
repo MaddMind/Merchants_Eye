@@ -174,7 +174,7 @@ end
 local popup
 local function buildPopup()
   if popup then return end
-  popup = W.Window("MerchantsEyeBuyPopup", { width = 380, height = 212, strata = "FULLSCREEN_DIALOG",
+  popup = W.Window("MerchantsEyeBuyPopup", { width = 380, height = 212, dialog = true,
     point = { "CENTER", UIParent, "CENTER", 0, 140 }, escape = false })
   popup:SetBackdropBorderColor(W.C("frame"))
   popup.title = W.Text(popup, "GameFontNormal", "CENTER")
@@ -415,7 +415,7 @@ end
 
 local function build()
   if frame then return end
-  frame = W.Window("MerchantsEyeList", { width = WIDTH, height = HEIGHT, strata = "DIALOG", point = false,
+  frame = W.Window("MerchantsEyeList", { width = WIDTH, height = HEIGHT, point = false,
     onDragStop = function() savePoint() end })
   frame:SetScript("OnHide", function() cancelOurs(); queue, qi = nil, 0; LW.HidePopup() end)
 

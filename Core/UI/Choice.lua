@@ -14,7 +14,7 @@ function Choice.New(name, o)
   local frame
   local function build()
     -- a question to answer: Escape leaves it up
-    frame = W.Window(name, { width = o.width or 400, height = o.height or 196, strata = "DIALOG",
+    frame = W.Window(name, { width = o.width or 400, height = o.height or 196, dialog = true,
       point = { "TOP", UIParent, "TOP", 0, -140 }, escape = false })
     frame.header = W.Header(frame, 40, { title = o.title, emblem = 24, emblemX = 22, textX = 40, textY = 13,
       onClose = function() frame:Hide() end })

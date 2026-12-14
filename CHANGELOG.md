@@ -12,7 +12,9 @@
 - Sales pace reads sensibly: "Sells about 7,100 a day", not "7129.7". (That Briarthorn figure is
   AHledger's own estimate for the server, which counts a listing gone between scans as sold; it is
   in line with its other herbs, so Eye now rounds it instead of showing false precision.)
-
+- Fixed: the shopping list (and the main window) stayed above every other window. All windows
+  now share one layer: the one you last opened, clicked or moved is on top, and clicking another
+  brings that one up. Only questions waiting for an answer sit above.
 - Fixed: two open windows (the crafting window and Hand's auction window, for one) could draw
   through each other, their lists and buttons mixed together. Every Eye and Hand window is now
   made the same one way: the one you open or click comes fully on top.
