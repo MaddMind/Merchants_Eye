@@ -1066,7 +1066,7 @@ screen("professions-replace-revealed", "MerchantsEyePanel", function()
     problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "the game's window was not put back as it was: " .. tostring(p) .. " " .. tostring(x) .. " scale " .. tostring(ProfessionsFrame:GetScale()) }
   end
 end)
--- The game's own Professions window (K) opens a profession without a cast: it stays the game's,
+-- The game's own Professions window (K) shows its overview without a cast: it stays the game's,
 -- even with Eye as the crafting window, and Eye's window gives way if it was up.
 screen("professions-book-key", "MerchantsEyePanel", function()
   windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
@@ -1084,11 +1084,40 @@ screen("professions-book-key", "MerchantsEyePanel", function()
   if ns.Craft.Concealed() or ns.CraftWindow.IsShown() then
     problems[#problems + 1] = { screen = "professions-book-key", msg = "K over Eye's window left the game's window hidden" }
   end
-  -- a profession switched inside the game's open window stays in the game's window
+  -- a profession picked inside the game's window (its overview or side tabs: a cast) opens Eye's
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
+  if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "picking a profession in the game's window did not open Eye's" }
+  end
+  -- after "Game window", switching profession stays in the game's window until it closes
+  _G.MerchantsEyeCrafting.reveal:Click()
   castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); M.Settle()
   if ns.Craft.Concealed() or ns.CraftWindow.IsShown() then
-    problems[#problems + 1] = { screen = "professions-book-key", msg = "switching profession in the game's window jumped to Eye's" }
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "after Game window, switching profession jumped back to Eye's" }
   end
+  -- "Eye window" on the game's window goes back to Eye's
+  local back = ns.Craft._back
+  if not (back and back:IsShown()) then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "no Eye window button on the game's window after Game window" }
+  else
+    back:Click(); M.Settle()
+    if not (ns.Craft.Concealed() and ns.CraftWindow.IsShown()) or back:IsShown() then
+      problems[#problems + 1] = { screen = "professions-book-key", msg = "Eye window did not switch back to Eye's window" }
+    end
+    _G.MerchantsEyeCrafting.reveal:Click(); M.Settle()
+  end
+  -- closing the game's window forgets its last profession tab, so K opens the overview next
+  ProfessionsFrame.selectedSkillLine = 171
+  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide(); M.Settle()
+  if ProfessionsFrame.selectedSkillLine ~= nil then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "closing the game's window kept its last profession (K would reopen it)" }
+  end
+  windowOpen = true
+  castTailoring(); M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if not ns.CraftWindow.IsShown() then
+    problems[#problems + 1] = { screen = "professions-book-key", msg = "Game window choice outlived the game's window" }
+  end
+  _G.MerchantsEyeCrafting.reveal:Click(); M.Settle() -- back to the game's window for the next check
 end)
 -- K's Professions overview is the game's window without a crafting page: no recipe panel beside it
 -- (not even its folded tab); back on a profession, the panel is back.

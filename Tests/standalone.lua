@@ -63,6 +63,20 @@ local str = RB.Get(2329)
 check(str and str.name == "Elixir of Minor Strength" and str.yellow == 55 and str.green == 75 and str.grey == 95 and str.learnedAt == 15,
   "Elixir of Minor Strength: name and colours from the data")
 check(str and str.itemID == 2454 and #str.reagents == 3 and str.from == "data", "its item and materials")
+-- Forever-new recipes have no learn level in the data: guessed from yellow (Discolored Healing
+-- Potion turns yellow at 135; its trainer asks 110), never "from skill 1".
+local disc = RB.Get(1244646)
+check(disc and disc.learnedAt > 100 and disc.learnedAt <= 135 and disc.learnedAtEstimated, "Discolored Healing Potion learn level guessed: " .. tostring(disc and disc.learnedAt))
+-- A Cooking recipe saved under Alchemy (read while the window switched) stays out of Alchemy.
+local cook
+for _, r in ipairs(RB.Recipes("Cooking")) do if r.from == "data" then cook = r; break end end
+ns.db.recipes = ns.db.recipes or {}
+ns.db.recipes[cook.spellID] = { p = "Alchemy", n = cook.name, r = {} }
+RB.Invalidate()
+local strays = 0
+for _, r in ipairs(RB.Recipes("Alchemy")) do if r.spellID == cook.spellID then strays = strays + 1 end end
+check(RB.DataProfession(cook.spellID) == "Cooking" and strays == 0, "a Cooking recipe saved as Alchemy is not listed in Alchemy")
+ns.db.recipes[cook.spellID] = nil; RB.Invalidate()
 local profs = {}
 for _, p in ipairs(RB.Professions()) do profs[p] = true end
 for _, p in ipairs({ "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Leatherworking", "Tailoring", "Cooking", "First Aid" }) do

@@ -41,6 +41,22 @@ function RB.HasData() return lpdb() ~= nil or ofa() ~= nil end
 
 local function num(v) return type(v) == "number" and v or nil end
 
+-- Which profession Eye's data puts a recipe in (nil for one it has no data on). Built once.
+local owners
+function RB.DataProfession(spellID)
+  if not owners then
+    local lib = lpdb()
+    if not lib then return nil end
+    owners = {}
+    for _, p in ipairs(ns.ProfessionInfo and ns.ProfessionInfo.LIST or {}) do
+      if lib:HasProfession(p.line) then
+        for id in pairs(lib:GetRecipes(p.line) or {}) do owners[id] = owners[id] or p.name end
+      end
+    end
+  end
+  return owners[spellID]
+end
+
 -- OneForAll's recipe table in Eye's shape (kept apart so a change on their side breaks one place).
 function RB.FromOneForAll(prof, t)
   if type(t) ~= "table" or not num(t.spellID) then return nil end
@@ -162,7 +178,9 @@ local function build(prof)
     end
   end
   for spellID, s in pairs(ns.db and type(ns.db.recipes) == "table" and ns.db.recipes or {}) do
-    if type(s) == "table" and s.p == prof then
+    -- (a recipe saved under the wrong profession, read while the window switched, stays out)
+    local owner = RB.DataProfession(spellID)
+    if type(s) == "table" and s.p == prof and (owner == nil or owner == prof) then
       local had = bySpell[spellID]
       if had then
         -- The game's own materials and yield win where they differ: they are what this client crafts.

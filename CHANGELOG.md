@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fixed: K opened the last profession you used instead of the Professions overview. The game's
+  window reopens the profession tab it showed last; Eye now clears that when the window closes, so
+  K always lands on the overview.
+- Fixed: with Eye as your crafting window, picking a profession in the game's overview or its side
+  tabs opened the game's window, while the spellbook opened Eye's, so it looked random. Every
+  profession you open now opens Eye's window. "Game window" keeps the game's until you close it.
+- The game's profession window now has an "Eye window" button (with Eye as your crafting window),
+  so after "Game window" you can switch back.
+- Fixed: recipes from one profession could show in another (Cooking recipes in Alchemy's "Not
+  learned"). They were read while the game's window was still switching professions.
+
 - Fixed: the skill-up planner could plan a recipe below the skill a trainer needs to teach it
   (Discolored Healing Potion from 102, when the trainer asks for Alchemy 110). Recipes new to
   Forever carry no learn level in the data, so Eye counted them from skill 1. Now a trainer you
