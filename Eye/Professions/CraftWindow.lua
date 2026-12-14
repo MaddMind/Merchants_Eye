@@ -241,7 +241,7 @@ function CW.Current() return state.prof end
 -- "Game window": the game's own window, with the recipe panel beside it as usual.
 function CW.ShowGameWindow()
   CW.Hide(true)
-  ns.Craft.Reveal()
+  ns.Craft.UseGameWindow()
 end
 
 -- Crafting, learning and bag changes come in bursts: redraw once, a moment after.

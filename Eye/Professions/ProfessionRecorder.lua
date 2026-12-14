@@ -67,6 +67,20 @@ local function openProfession()
 end
 PR.OpenProfession = openProfession
 
+-- Whether a recipe the open window lists belongs to another profession than `prof`: the game's
+-- list can still be the last profession's for a moment after switching (Aj saw Cooking recipes
+-- in Alchemy). Asks the game, then Eye's own data.
+function PR.Elsewhere(rid, prof)
+  local T = C_TradeSkillUI
+  if T and T.GetTradeSkillLineForRecipe then
+    local line, _, parent = call(T.GetTradeSkillLineForRecipe, rid)
+    local p = ns.ProfessionInfo.Get(parent) or ns.ProfessionInfo.Get(line)
+    if p then return p.name ~= prof end
+  end
+  local owner = ns.RecipeBook.DataProfession and ns.RecipeBook.DataProfession(rid)
+  return owner ~= nil and owner ~= prof
+end
+
 -- Reads the open profession window. Returns how many recipes it listed.
 function PR.RecordWindow()
   local T = C_TradeSkillUI
@@ -78,7 +92,7 @@ function PR.RecordWindow()
   local known, colours, n = {}, {}, 0
   for _, rid in ipairs(call(T.GetAllRecipeIDs) or {}) do
     local info = call(T.GetRecipeInfo, rid)
-    if type(info) == "table" then
+    if type(info) == "table" and not PR.Elsewhere(rid, prof) then
       n = n + 1
       if info.learned then
         known[rid] = true

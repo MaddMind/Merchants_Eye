@@ -161,11 +161,15 @@ function Craft.TakeOver()
   replacing = true
   if not openEye() and C_Timer then C_Timer.After(0, function() if replacing then openEye() end end) end
 end
--- Eye's window takes over only a profession you open yourself, by casting it (spellbook, action
--- bar, its key): the game then sends the cast just before the window. The game's own Professions
--- window (K) opens a profession without a cast, and stays the game's: Eye never stands in for it.
--- A profession switched inside the game's open window stays there too.
-local lastCast -- { at, closed }: the player's last profession cast, and whether no window was up
+-- Which opening is whose, on WoW: Forever's Professions window (Blizzard_Professions, Camelot):
+--   * K toggles that window. On show it re-casts the profession whose side tab was picked last
+--     (RecastSelectedProfession), or shows its overview (the book page) when none was. Eye wants
+--     K to land on the overview (Aj), so when the window closes Eye forgets that last tab.
+--   * A profession opened any other way (spellbook, action bar, the overview's entries, the side
+--     tabs) is a cast of its spell, just before the window. With Eye as the crafting window, that
+--     opens Eye's. "Game window" on Eye's window keeps the game's until it closes.
+local lastCast -- { at }: the player's last profession cast
+local gameChosen = false -- "Game window" was pressed; the game's window stays until it closes
 local function professionSpell(spellID)
   local name = spellID and ((C_Spell and C_Spell.GetSpellName and call(C_Spell.GetSpellName, spellID))
     or (GetSpellInfo and call(GetSpellInfo, spellID)))
@@ -175,12 +179,16 @@ local function professionSpell(spellID)
 end
 function Craft.Cast(unit, spellID)
   if unit ~= "player" or not professionSpell(spellID) then return end
-  local up = ProfessionsFrame and ProfessionsFrame:IsShown() and not concealed
-  lastCast = { at = now(), closed = not up }
+  lastCast = { at = now() }
 end
 function Craft.FromCast()
   local c = lastCast
-  return c ~= nil and now() - c.at < 5 and c.closed
+  return c ~= nil and now() - c.at < 5
+end
+-- The game's own window, by the player's choice ("Game window"): kept until it closes.
+function Craft.UseGameWindow()
+  gameChosen = true
+  Craft.Reveal()
 end
 local function onShow()
   local p = pending
@@ -189,7 +197,7 @@ local function onShow()
   lastCast = nil
   if Craft.ShouldHide(p) then
     Craft.TakeOver()
-  elseif (not p or p.from ~= "tab") and cast and Craft.Replaces() and not combat() then
+  elseif (not p or p.from ~= "tab") and cast and not gameChosen and Craft.Replaces() and not combat() then
     Craft.TakeOver()
   else
     -- the game's window, as the game opened it (and Eye's own window gives way to it)
@@ -197,6 +205,13 @@ local function onShow()
     if ns.CraftWindow and ns.CraftWindow.IsShown() then ns.CraftWindow.Hide(true) end
     if not p and cast and settings().craftWindow == nil and ns.Choice then Craft.Ask() end
   end
+end
+-- The game's window closed: "Game window" is over, and K next opens its overview, not the last
+-- profession again. (Out of combat only: the overview holds the game's secure buttons.)
+function Craft.FrameHidden(f)
+  gameChosen = false
+  f = f or ProfessionsFrame
+  if f and not combat() then f.selectedSkillLine = nil end
 end
 -- Closing Eye's crafting window closes the hidden profession window behind it.
 function Craft.Close()
@@ -210,6 +225,7 @@ local function hookFrame()
   if hookedFrame or not (ProfessionsFrame and ProfessionsFrame.HookScript) then return end
   hookedFrame = true
   ProfessionsFrame:HookScript("OnShow", apply)
+  ProfessionsFrame:HookScript("OnHide", function(f) Craft.FrameHidden(f) end)
 end
 
 -- Secure Open buttons --------------------------------------------------------------------------

@@ -475,7 +475,7 @@ local function buildProfession(parent)
   p.mode = W.Button(p, "Skill-up plan", 100, function() PW.Plan(not planning) end)
   p.mode:SetPoint("RIGHT", p.search, "LEFT", -10, 0)
   -- while the game's profession window is open out of sight: bring it back
-  p.reveal = W.Button(p, "Show game window", 120, function() ns.Craft.Reveal(); PW.DrawCraft() end)
+  p.reveal = W.Button(p, "Show game window", 120, function() ns.Craft.UseGameWindow(); PW.DrawCraft() end)
   p.reveal:SetPoint("RIGHT", p.mode, "LEFT", -8, 0)
   W.Tip(p.reveal, "Show game window", "The game's profession window is open behind Eye, out of sight, so Craft works. This shows it again.")
   p.reveal:Hide()
