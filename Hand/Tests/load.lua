@@ -631,6 +631,16 @@ check(byID[501].status.state == "slight" and byID[502].status.state == "slight",
 ns.hand.settings.watch.minBy = 0
 ns.Owned.Restatus()
 check(byID[501].status.state == "undercut", "threshold off: back to undercut")
+-- Undercut under your floor (what you paid, else the vendor price): a repost can't beat them
+byID[501].floor = 51
+ns.Owned.Restatus()
+check(byID[501].status.state == "floor" and #ns.Owned.Undercut() == 1, "under your floor: shown, but not offered to cancel")
+check(ns.AuctionsPanel.StatusText(byID[501]):find("floor", 1, true), "says under your floor")
+check(ns.AuctionsPanel.LoseText(byID[501]):find("would not beat them", 1, true), "cancelling says a repost would not beat them")
+check(ns.Reposts.PriceFor(byID[501], 50) == 51, "a repost is never priced under your floor")
+byID[501].floor = false
+ns.Owned.Restatus()
+check(byID[501].status.state == "undercut", "no floor: back to undercut")
 -- Right-click an auction: Search & Buy looks up the other sellers
 local rb
 for _, b in ipairs(ap.rows) do if b.row and b.row.auctionID == 502 then rb = b end end

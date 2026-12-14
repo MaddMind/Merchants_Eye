@@ -61,7 +61,12 @@ local function restatus()
   local w = (ns.hand and ns.hand.settings.watch) or {}
   for _, r in ipairs(Owned.rows) do
     if not r.sold then
-      r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct)
+      -- your floor (cost or vendor price, as the Sell tab's): undercut under it is not worth a repost
+      if r.floor == nil and r.id and ns.Eye and ns.Eye.Floor then
+        local sell = ns.Unsellable and ns.Unsellable.SellPrice and ns.Unsellable.SellPrice(r.id)
+        r.floor = ns.Eye.Floor(r.id, r.name, sell) or false
+      end
+      r.status = ns.Undercut.Status(r.unit, Owned.Lowest(r), w.minBy, w.minPct, r.floor or nil)
       r.below = Owned.Below(r)
     end
   end

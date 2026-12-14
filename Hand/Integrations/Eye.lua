@@ -31,6 +31,11 @@ function Eye.Cost(id, name)
   return nil
 end
 function Eye.CutBps() return call("GetAuctionCutBps") end
+-- The lowest price worth selling one at (Pricing.Floor): your cost (Eye.Cost) and the vendor price,
+-- after the cut. The Sell tab and My Auctions use the same one.
+function Eye.Floor(id, name, vendorSell)
+  return ns.Pricing.Floor((Eye.Cost(id, name)), vendorSell, Eye.CutBps() or 500)
+end
 function Eye.ShoppingList(name) return call("GetShoppingList", name) or {} end
 function Eye.ShoppingNeeds() return call("GetShoppingNeeds") or {} end
 -- Does the sales pace back this price? (PublicAPI.GetDemand), and your own auctions of it.

@@ -340,6 +340,8 @@ function Panel.Refresh()
       show("roi", "Return on materials", C.Percent(res.roi), t, "Profit as a share of what the materials cost.")
       rows.roi.label:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])
       show("margin", "Profit margin", C.Percent(res.margin), nil, "Profit as a share of the sale price.", "selling")
+      if res.saleWarn == "spike" then note("Today's price looks like a spike: the sale is counted at its usual price.", "selling")
+      elseif res.saleWarn == "thin" then note("Only a few listed: the sale is counted at its usual price.", "selling") end
     elseif res.status == "no_sale_price" then
       note("No sale price for the result, so profit is unknown.")
     else

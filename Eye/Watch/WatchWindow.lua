@@ -112,13 +112,13 @@ local function drawDetail()
   local p = sel.peaks
   for i, day in ipairs(view == "days" and sel.days or {}) do
     local row = d.rows[i]
-    local hot = p.enough and i == p.busiest
+    local hot = p.clear and i == p.busiest
     row[1]:SetText(hot and ("|cffffd100" .. ns.Watch.SHORT[i] .. "|r") or ns.Watch.SHORT[i])
     row[2]:SetText(day.price and money(day.price) or dim("--"))
     row[3]:SetText(day.listed and tostring(day.listed) or dim("--"))
     row[4]:SetText(day.sold and tostring(day.sold) or dim("--"))
   end
-  d.advice:SetText(ns.Watch.Advice(p) or dim("Needs looks on at least 4 different days to show a pattern. Each AH scan and each search of the item adds one."))
+  d.advice:SetText(ns.Watch.Advice(p) or dim(ns.Watch.NoAdvice(p)))
 end
 
 -- Redraws; returns the rows shown (for tests).
