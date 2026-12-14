@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Vendor Flips: a Distance column shows how far each merchant is from where you stand, in yards as
+  the crow flies ("elsewhere" on another continent), updating as you move while the tab is open.
+  It sorts like any column. A new "Near me" tab lists only flips within 500 yards, so sorting it by
+  Profit each answers "the best flip close by". A picked flip also shows what every flip at that
+  merchant adds up to, as one trip buys them all. The Stock column made room; limited stock is still
+  in the picked flip's notes. Nothing points the way: it is information only.
 - Hand's Sell tab: the "Your bags" list can be sorted. Click Kind (grouped, as before), Name, Qty,
   Each (the price Hand would post at) or Value (what the whole stack brings after the AH cut); click
   again to reverse. With Value on, the right column shows each stack's worth. The choice is

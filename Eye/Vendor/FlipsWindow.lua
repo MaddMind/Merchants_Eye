@@ -14,7 +14,8 @@ ns.FlipsWindow = FW
 local WIDTH, HEIGHT = 860, 520
 local frame
 local show, filter, sel = "here", "", nil
-local SHOWS = { { "here", "This zone" }, { "all", "All" } }
+local NEAR = 500 -- yards: "Near me" lists flips at merchants this close
+local SHOWS = { { "near", "Near me" }, { "here", "This zone" }, { "all", "All" } }
 
 local money, icon = W.Money, W.Icon
 local function dim(s) return "|cff888888" .. s .. "|r" end
@@ -42,6 +43,20 @@ function FW.CanPin()
     and type(UiMapPoint.CreateFromCoordinates) == "function"
 end
 
+-- "85 yd", "1,240 yd", "12k yd"; "elsewhere" on another continent; "--" when the place isn't known.
+function FW.DistanceText(r)
+  local y = r.yards
+  if not y then return dim(r.far == "elsewhere" and "elsewhere" or "--") end
+  if y >= 10000 then return string.format("%dk yd", math.floor(y / 1000 + 0.5)) end
+  local n = y >= 100 and math.floor(y / 10 + 0.5) * 10 or math.floor(y + 0.5)
+  return ns.TooltipLines.Count(n) .. " yd"
+end
+
+-- Works out each row's distance from here (Merchants.Yards); the rows keep it as yards / far.
+local function measure(rows, here)
+  for _, r in ipairs(rows) do r.yards, r.far = ns.Merchants.Yards(here, r) end
+end
+
 local COLUMNS = {
   { key = "name", label = "Item", width = 140, fit = true, text = function(r) return W.Quality(name(r), quality(r.id)) end,
     sort = function(r) return name(r):lower() end },
@@ -56,8 +71,9 @@ local COLUMNS = {
   { key = "pace", label = "Sells/day", width = 50, justify = "RIGHT",
     tip = "About how many sell on the AH a day (estimated from the AH's own sales data).", text = function(r) return pace(r.perDay) end,
     sort = function(r) return r.perDay or -1 end },
-  { key = "stock", label = "Stock", width = 50,
-    tip = "Limited stock: how many the merchant had when you were last there. Blank: it never runs out.", text = stockText, sort = function(r) return r.limited and (r.stock or 1) or 1e9 end },
+  { key = "dist", label = "Distance", width = 56, justify = "RIGHT",
+    tip = "How far the merchant is from where you stand, in yards as the crow flies; it updates as you move. \"Elsewhere\": on another continent. Limited stock is in the picked flip's notes.",
+    text = function(r) return FW.DistanceText(r) end, sort = function(r) return r.yards or (r.far == "elsewhere" and 1e8 or 1e9) end },
 }
 
 local function drawDetail()
@@ -105,6 +121,9 @@ local function drawDetail()
     { head = "Good to know" },
     { "Profit for " .. r.qty, tint(plus(r.value), C.good), "Profit each times how many to buy: about a day's sales, less what you already have up on the AH, no more than the merchant had in stock.", quiet = true },
     { "Sells a day", r.perDay and pace(r.perDay) or dim("not known"), "About how many sell on the AH a day.", quiet = true },
+    { "At this merchant", r.trip and r.trip.n > 1 and (tint(plus(r.trip.value), C.good) .. dim("  " .. r.trip.n .. " flips")) or dim("only this one"),
+      "Every flip at this merchant added up (each at its profit for the suggested amount): what one trip there could bring.", quiet = true },
+    { "Distance", FW.DistanceText(r), "How far the merchant is from where you stand, in yards as the crow flies.", quiet = true },
     { "Last visited", r.seen and ns.Freshness.Age(r.seen, time()) or dim("not visited"), "When you last opened this merchant's window. Stock and price are as you saw them then.", quiet = true },
   }, 12, -142, 12)
   local warns = ns.VendorFlips.Warnings(r, money)
@@ -154,12 +173,24 @@ function FW.Refresh()
     stack = function(id) return C_Item and C_Item.GetItemInfo and select(8, C_Item.GetItemInfo(id)) or nil end,
     feeBps = ns.Profit.FeeBps(), minProfit = s.vendor.minProfit, minPerDay = s.vendor.minPerDay,
     demand = function(id, sale) return ns.DemandRecorder.For(id, sale, now) end })
-  local n, shown, needle = { here = 0, all = #all }, {}, filter:lower()
+  local n, shown, needle = { near = 0, here = 0, all = #all }, {}, filter:lower()
   local found = false
+  measure(all, here)
+  -- each merchant's flips added up: one trip buys them all
+  local trip = {}
   for _, r in ipairs(all) do
+    local k = r.merchant or "?"
+    local t = trip[k] or { n = 0, value = 0 }
+    t.n, t.value = t.n + 1, t.value + (r.value or 0)
+    trip[k] = t
+  end
+  for _, r in ipairs(all) do
+    r.trip = trip[r.merchant or "?"]
     local inZone = ns.VendorFlips.InZone(r, here)
+    local near = r.yards ~= nil and r.yards <= NEAR
     if inZone then n.here = n.here + 1 end
-    if (show == "all" or inZone) and (needle == "" or name(r):lower():find(needle, 1, true)
+    if near then n.near = n.near + 1 end
+    if (show == "all" or (show == "here" and inZone) or (show == "near" and near)) and (needle == "" or name(r):lower():find(needle, 1, true)
       or (r.merchant or ""):lower():find(needle, 1, true) or (r.zone or ""):lower():find(needle, 1, true)) then
       shown[#shown + 1] = r
     end
@@ -173,7 +204,9 @@ function FW.Refresh()
   elseif #all == 0 then empty = "No profitable flips at the merchants you have visited"
   elseif filter ~= "" and #shown == 0 then empty = "Nothing matches \"" .. filter .. "\""
   elseif show == "here" then empty = "None in " .. (here.zone or "this zone") .. ": see All for other zones"
+  elseif show == "near" then empty = "No flips within " .. NEAR .. " yards: see This zone or All"
   else empty = "None here" end
+  frame.here = here
   frame.list:SetEmpty(empty)
   frame.list:SetRows(shown)
   frame.rows = shown
@@ -182,6 +215,18 @@ function FW.Refresh()
     or "Flips at merchants you have visited, at today's AH prices.") .. (hint or (here.zone and (" You are in " .. here.zone .. ".") or "")))
   drawDetail()
   return shown
+end
+
+-- Re-measures the shown rows when you have moved (a yard or more, or to another map) and redraws.
+function FW.Track()
+  if not (frame and frame:IsShown() and frame.rows) then return end
+  local here, was = FW.Here(), frame.here
+  if was and here.map == was.map and here.x and was.x and math.abs(here.x - was.x) < 0.0002 and math.abs(here.y - was.y) < 0.0002 then return end
+  if show == "near" then FW.Refresh(); return end -- what is near changes as you move
+  frame.here = here
+  measure(frame.rows, here)
+  frame.list:Draw()
+  if sel then drawDetail() end
 end
 
 function FW.Select(r) sel = r; if frame then frame.list:Draw(); drawDetail() end end
@@ -235,7 +280,7 @@ local function build()
   dd.head = W.Card(db, nil, 40)
   dd.head:SetPoint("TOPLEFT", 10, -92); dd.head:SetPoint("RIGHT", db, "RIGHT", -10, 0)
   dd.head.icon:SetSize(26, 26); dd.head.value:SetFontObject("GameFontHighlight")
-  dd.sum = W.SumRows(db, 8, 1)
+  dd.sum = W.SumRows(db, 10, 1)
   dd.warn = W.Text(db); dd.warn:SetPoint("BOTTOMLEFT", 12, 44); dd.warn:SetPoint("RIGHT", db, "RIGHT", -12, 0)
   if dd.warn.SetWordWrap then dd.warn:SetWordWrap(true) end
   dd.warn:SetJustifyV("BOTTOM")
@@ -249,6 +294,14 @@ local function build()
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
   frame:SetScript("OnShow", function() FW.Refresh() end)
+  -- While the tab is open, distances follow you: every second, and only when you have moved.
+  local wait = 0
+  frame:SetScript("OnUpdate", function(_, elapsed)
+    wait = wait - (elapsed or 0)
+    if wait > 0 then return end
+    wait = 1
+    FW.Track()
+  end)
 end
 
 function FW.Show()
