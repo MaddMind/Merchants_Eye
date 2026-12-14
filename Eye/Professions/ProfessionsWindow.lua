@@ -325,8 +325,8 @@ local function drawDetail()
     local q = frame.ctx.quote and frame.ctx.quote(r.itemID)
     local cob = ns.Crafting.CraftOrBuy({ materialCost = row.cost, items = r.count or 1 }, q and ns.Market.BuyPrice(q))
     if cob then
-      lines[#lines + 1] = { "Buying it instead", short(cob.buyTotal) .. dim(cob.cheaper == "buy" and (" (saves " .. short(-cob.saving) .. ")") or (" (crafting saves " .. short(cob.saving) .. ")")), quiet = true,
-        tip = "What the finished item costs on the AH, against crafting it from these materials." }
+      lines[#lines + 1] = { "Buying it instead", short(cob.buyTotal) .. dim(cob.cheaper == "buy" and " (cheaper)" or (" (saves " .. short(cob.saving) .. ")")), quiet = true,
+        tip = "What the finished item costs on the AH. \"(saves ...)\": what crafting it saves; \"(cheaper)\": buying beats crafting." }
     end
   end
   for i, m in ipairs(mats) do
@@ -550,7 +550,16 @@ end
 function PW.Current() return page end
 -- Shows the skill-up plan (on = true) or the recipe list on the profession page.
 function PW.Plan(on) planning = on and true or false; if frame then PW.Refresh() end end
-function PW.Select(row) sel = row; if frame then frame.prof.list:Draw(); drawDetail() end end
+function PW.Select(row)
+  sel = row
+  if frame then frame.prof.list:Draw(); drawDetail() end
+  -- Eye as the crafting window: the recipe panel beside Eye follows the pick, and so does the
+  -- game's hidden window
+  if row and ns.DetailPanel and ns.DetailPanel.Docked and ns.DetailPanel.Docked() then
+    ns.Craft.Show(row.recipe.spellID)
+    ns.DetailPanel.Select(row.recipe.spellID)
+  end
+end
 function PW.Group(k) group = k or "all"; if frame then frame.prof.list.offset = 0; PW.Refresh() end end
 function PW.SetFilter(t) filter = t or ""; if frame and page ~= "overview" then frame.prof.list.offset = 0; PW.Refresh() end end
 
@@ -586,7 +595,7 @@ local function build()
   frame.sub = W.Text(frame, "GameFontDisableSmall")
   frame.sub:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD + 4, 10)
   frame.sub:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
-  frame:SetScript("OnShow", function() PW.Refresh() end)
+  frame:SetScript("OnShow", function() PW.Refresh(); ns.Craft.Moved() end)
   -- a profession window opened from here out of sight closes with the tab
   frame:SetScript("OnHide", function() ns.Craft.LeftTab() end)
 end

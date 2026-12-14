@@ -29,6 +29,10 @@
   instead, with the game's window open behind it out of sight. "Show game window" on the page
   brings it back; closing Eye closes the profession. Settings > Skill-up planner > Crafting window
   changes the answer.
+- With Eye as the crafting window (or a profession opened from the Professions tab), the recipe
+  panel comes along: it docks beside Eye's window instead of the hidden game window, with its
+  Recipe tab (profit, selling, making, material shopping and Add to list) and its Skill-up plan
+  tab, and it follows the recipe you pick in Eye's list. Showing the game window moves it back.
 - Merchant's Eye now works fully on its own, with no other addon installed:
   - The Professions tab and skill-up planner carry WoW: Forever's recipes and skill colours with
     them (the embedded LibProfessionDB, MIT), so planning no longer needs OneForAll. Learn levels
