@@ -1,5 +1,10 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Crafting window: the recipe search moved out of the title bar onto its own row over the recipe
+  list, with "Show unlearned" beside it. The title bar keeps only the window's own buttons.
+
 ## 0.7.2
 
 - Eye's windows remember where you drag them, across reloads (the crafting window, Restock, Vendor
