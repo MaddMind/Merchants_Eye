@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Crafting window, closer to the game's: the list shows only the recipes you know (All and
+  Skill-up), with "Show unlearned" on All to add the rest for planning. The right side opens on the
+  recipe itself as the game shows it: what it makes, its description, tools and cooldown, and every
+  reagent with how many your bags hold (vendor goods like Empty Vial included), with Eye's profit
+  line and Make buttons as accents. Profit, material shopping and the skill-up plan are the next
+  tabs; the shopping list's filters no longer hide reagents from the recipe.
 - Skill-up planner: the "Full resale" tab counted every craft as sold at today's AH price, so a
   plan could show 80 robes as a big profit when the market buys about 12 a day. The tab is now
   "Most profit". It counts only the sales the market takes in about 3 days, and only half of each
