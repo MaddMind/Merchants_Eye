@@ -130,6 +130,7 @@ local function showPane()
   if pane == "craft" then frame.buttons:Show(); frame.credit:Show() end
   if frame.plan then frame.plan:SetShown(pane == "plan") end
   if frame.craft then frame.craft:SetShown(pane == "craft") end
+  if Panel.ShowCraftBar then Panel.ShowCraftBar() end
   frame.subtitle:SetText(pane == "plan" and "SKILL-UP PLAN" or "RECIPE DETAILS")
   return pane
 end
@@ -255,6 +256,14 @@ local function build()
   end
   if ns.PlanPanel then frame.plan = ns.PlanPanel.Build(frame, HEADER) end
   if ns.RecipeView then frame.craft = ns.RecipeView.Build(frame, HEADER) end
+  -- Craft / Craft N inside Eye's crafting window: on the Recipe and Profit tabs, over Add to list,
+  -- where the eye already is (Aj), as the Skill-up plan tab has them on its step.
+  if ns.Craft and ns.Craft.Bar then
+    frame.craftBar = ns.Craft.Bar(frame, { from = "window" })
+    frame.craftBar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 14 + 4 + 40 + 6)
+    frame.craftBar:SetPoint("RIGHT", frame, "RIGHT", -W.PAD, 0)
+    frame.craftBar:Hide()
+  end
   frame.top = HEADER
 
   -- Collapsed tab: a narrow button on the profession window's edge to bring the panel back.
@@ -336,13 +345,30 @@ local function setTop(top)
   frame.icon:ClearAllPoints(); frame.icon:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -top - 8)
   frame.scroll:ClearAllPoints()
   frame.scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD - 2, -(top + RECIPE + 8))
-  frame.scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(W.PAD + 20), W.PAD + 14 + 4 + 40 + 4)
+  -- inside Eye's crafting window (top 0) the Craft row sits over Add to list
+  local bottom = W.PAD + 14 + 4 + 40 + 4 + (top == 0 and frame.craftBar and 30 or 0)
+  frame.scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(W.PAD + 20), bottom)
   if frame.plan then
     frame.plan:ClearAllPoints()
     frame.plan:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -(top + 8))
     frame.plan:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -W.PAD, W.PAD)
   end
-  if frame.craft then ns.RecipeView.Place(top) end
+  if frame.craft then ns.RecipeView.Place(top, bottom) end
+  Panel.ShowCraftBar()
+end
+
+-- What Eye's crafting window has picked, for the Craft row (prof, recipeID, reagents).
+local craftPick = {}
+function Panel.SetCraft(prof, recipeID, reagents)
+  craftPick = { prof = prof, recipeID = recipeID, reagents = reagents }
+  Panel.ShowCraftBar()
+end
+function Panel.ShowCraftBar()
+  local bar = frame and frame.craftBar
+  if not bar then return end
+  local show = frame.top == 0 and Panel.Inside() and craftPick.prof ~= nil and Panel.Pane() ~= "plan"
+  bar:SetShown(show and true or false)
+  if show then bar:Set(craftPick.prof, craftPick.recipeID, craftPick.reagents) end
 end
 
 -- Without a crafting page to ask (other clients): open between the game's TRADE_SKILL_SHOW and

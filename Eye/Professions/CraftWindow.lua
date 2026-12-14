@@ -65,7 +65,7 @@ local function build()
     group = { key = function(row) return row.cat end, label = function(k) return CW.CategoryName(k) end,
       order = function(k) return CW.CategoryOrder(k) end } })
   frame.list:SetPoint("TOPLEFT", frame, "TOPLEFT", W.PAD, -TOP)
-  frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD + 30)
+  frame.list:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
   frame.list:SetWidth(LIST_W)
   frame.groups = W.BoxTabs(frame.list, CW.GROUPS, 64, function(k) state.group = k; frame.list.offset = 0; CW.Refresh() end)
   frame.unlearned = W.Check(frame, "Show unlearned", function(self)
@@ -80,10 +80,6 @@ local function build()
   W.Tip(frame.unlearned, "Show unlearned", "Adds the recipes you haven't learned yet to All, for planning. The game's window lists only what you know.")
   h.title:SetPoint("RIGHT", frame.reveal, "LEFT", -8, 0)
 
-  -- Craft / Craft N for the picked recipe, under the list (Eye/Professions/Craft.lua).
-  frame.craft = ns.Craft.Bar(frame, { from = "window" })
-  frame.craft:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", W.PAD, W.PAD)
-  frame.craft:SetWidth(LIST_W)
 
   -- Where the recipe panel goes (DetailPanel.Host): right of the list, its tabs above it.
   frame.slot = CreateFrame("Frame", nil, frame)
@@ -204,7 +200,8 @@ function CW.Refresh()
   frame.list:SetEmpty(state.filter ~= "" and ("Nothing matches \"" .. state.filter .. "\"") or "None here")
   frame.list:SetRows(shown)
   local r = picked and picked.recipe
-  frame.craft:Set(prof, r and r.spellID, r and r.reagents)
+  -- Craft / Craft N sit in the recipe panel, by the recipe (DetailPanel.SetCraft)
+  if ns.DetailPanel and ns.DetailPanel.SetCraft then ns.DetailPanel.SetCraft(prof, r and r.spellID, r and r.reagents) end
   frame.empty:SetShown(not (ns.DetailPanel and ns.DetailPanel.Inside and ns.DetailPanel.Inside()))
   return shown
 end

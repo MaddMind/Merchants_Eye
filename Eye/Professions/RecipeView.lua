@@ -83,12 +83,12 @@ function RV.Build(parent, top)
 end
 
 -- Anchors the pane under `top` (the recipe panel's own title bar, none inside the window).
-function RV.Place(top)
+function RV.Place(top, bottom)
   if not pane then return end
   local parent = pane:GetParent()
   pane:ClearAllPoints()
   pane:SetPoint("TOPLEFT", parent, "TOPLEFT", W.PAD, -(top + 10))
-  pane:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -W.PAD, W.PAD + 14 + 4 + 40 + 4)
+  pane:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -W.PAD, bottom or (W.PAD + 14 + 4 + 40 + 4))
 end
 
 -- The recipe book's entry for a recipe, for what the game's window doesn't say (unlearned ones).

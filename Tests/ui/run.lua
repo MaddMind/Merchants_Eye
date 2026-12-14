@@ -1007,11 +1007,20 @@ screen("crafting-window-list", "MerchantsEyeCrafting", function()
     problems[#problems + 1] = { screen = "crafting-window-list", msg = "category headings: " .. table.concat(heads, ",") }
   end
 end)
+-- Craft / Craft N sit in the recipe panel by the recipe (Recipe and Profit tabs), not under the list
+local function craftRow(where, want)
+  local bar = _G.MerchantsEyePanel.craftBar
+  local shown = bar and bar:IsShown() and bar.one:IsShown()
+  if (shown and true or false) ~= want then
+    problems[#problems + 1] = { screen = where, msg = want and "no Craft buttons on this tab" or "Craft buttons shown on this tab" }
+  end
+end
 screen("crafting-window-profit", "MerchantsEyeCrafting", function()
   ns.db.settings.planner.showUnlearned = nil; ns.CraftWindow.Refresh()
-  ns.DetailPanel.SetPane("recipe")
+  ns.DetailPanel.SetPane("craft"); craftRow("crafting-window-profit", true)
+  ns.DetailPanel.SetPane("recipe"); craftRow("crafting-window-profit", true)
 end)
-screen("crafting-window-plan", "MerchantsEyeCrafting", function() ns.DetailPanel.SetPane("plan") end)
+screen("crafting-window-plan", "MerchantsEyeCrafting", function() ns.DetailPanel.SetPane("plan"); craftRow("crafting-window-plan", false) end)
 screen("crafting-window-closed", main, function()
   ns.DetailPanel.SetPane("craft")
   _G.MerchantsEyeCrafting:Hide() -- closing it closes the profession

@@ -4,6 +4,9 @@
 
 - Crafting window: the recipe search moved out of the title bar onto its own row over the recipe
   list, with "Show unlearned" beside it. The title bar keeps only the window's own buttons.
+- Crafting window: Craft and Craft N moved from under the recipe list into the recipe panel, on the
+  Recipe and Profit tabs just above Add to list, where you're already reading about the recipe (the
+  Skill-up plan tab keeps its own on the step).
 
 ## 0.7.2
 
