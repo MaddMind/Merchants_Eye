@@ -30,16 +30,8 @@ local revealing = false -- hiding only to show the game's window: the profession
 local function dim(s) return "|cff888888" .. s .. "|r" end
 
 local function build()
-  frame = W.Panel("MerchantsEyeCrafting", UIParent)
-  frame:SetSize(CW.WIDTH, CW.HEIGHT)
-  frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -110)
-  frame:SetFrameStrata("HIGH")
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetClampedToScreen(true)
-  frame:Hide()
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeCrafting") end
+  frame = W.Window("MerchantsEyeCrafting", { width = CW.WIDTH, height = CW.HEIGHT,
+    point = { "TOPLEFT", UIParent, "TOPLEFT", 40, -110 } })
 
   local h = W.Header(frame, HEADER, { titleFont = "GameFontNormalLarge", button = 22,
     onClose = function() frame:Hide() end, onSettings = function() ns.SettingsPanel.Open() end })

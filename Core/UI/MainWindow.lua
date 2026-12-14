@@ -63,17 +63,9 @@ end
 
 local function build()
   if host then return end
-  host = W.Panel("MerchantsEyeMain", UIParent)
-  host:SetSize(WIDTH, HEIGHT)
-  host:SetFrameStrata("DIALOG")
-  host:SetClampedToScreen(true)
-  host:SetMovable(true); host:EnableMouse(true); host:RegisterForDrag("LeftButton")
-  host:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  host:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePoint() end)
-  host:Hide()
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeMain") end
-
-  host:SetClampRectInsets(0, 0, 26, 0) -- keep the tabs above the window on screen too
+  -- (the tabs above the window stay on screen too: clampInsets)
+  host = W.Window("MerchantsEyeMain", { width = WIDTH, height = HEIGHT, strata = "DIALOG", point = false,
+    clampInsets = { 0, 0, 26, 0 }, onDragStop = function() savePoint() end })
   -- The header: our market-street banner across the top, the emblem in a soft glow, the title,
   -- and the market this character trades in (realm and faction).
   local h = W.Header(host, HEADER, { title = "Merchant's Eye", emblem = 40, emblemX = 34, glow = true,

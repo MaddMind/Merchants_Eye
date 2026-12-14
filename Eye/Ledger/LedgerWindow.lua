@@ -266,15 +266,7 @@ local TOTAL_TIPS = {
 local function build()
   -- the ledger used to open on All time; open on 7 days until a period is picked
   if not S().periodPicked then S().period = "7" end
-  frame = W.Panel("MerchantsEyeLedger", UIParent)
-  frame:SetSize(WIDTH, HEIGHT)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  frame:SetFrameStrata("HIGH")
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetClampedToScreen(true)
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeLedger") end
+  frame = W.Window("MerchantsEyeLedger", { width = WIDTH, height = HEIGHT })
 
   frame.close = W.CloseButton(frame)
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)

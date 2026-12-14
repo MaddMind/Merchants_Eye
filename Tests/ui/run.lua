@@ -1109,6 +1109,29 @@ for _, tab in ipairs({ "search", "post", "auctions" }) do
   end)
 end
 
+-- Stacking: every Eye and Hand window is made by W.Window (one strata per kind, toplevel, raised
+-- when it opens), so two open windows never draw through each other. Not windows of their own: the
+-- recipe panel (docks into other windows) and the settings pages (they live in the game's Settings).
+do
+  local docked = { MerchantsEyePanel = true, MerchantsEyeSettings = true, MerchantsHandSettings = true }
+  for _, c in ipairs(UIParent._children or {}) do
+    local n = c.GetName and c:GetName()
+    if n and (n:find("^MerchantsEye") or n:find("^MerchantsHand")) and c._kind == "Frame" and c.SetBackdrop and not docked[n] then
+      if not c.eyeWindow then problems[#problems + 1] = { screen = "stacking", msg = n .. " is not made with W.Window" }
+      elseif not c:IsToplevel() then problems[#problems + 1] = { screen = "stacking", msg = n .. " is not toplevel" } end
+    end
+  end
+  -- the one opened last is on top: Hand's window over the crafting window, then back
+  local hand, craft = _G.MerchantsHandFrame, _G.MerchantsEyeCrafting
+  if hand and craft then
+    craft:Hide(); hand:Hide(); craft:Show(); hand:Show()
+    if not (hand._raisedAt and craft._raisedAt and hand._raisedAt > craft._raisedAt) then
+      problems[#problems + 1] = { screen = "stacking", msg = "the window opened last was not raised above the other" }
+    end
+    hand:Hide(); craft:Hide()
+  end
+end
+
 -- Report ---------------------------------------------------------------------------------------
 local errs = ns.Diagnostics.Errors()
 for _, e in ipairs(errs) do problems[#problems + 1] = { screen = "addon", msg = "error recorded: " .. tostring(e) } end

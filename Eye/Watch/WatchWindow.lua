@@ -197,15 +197,7 @@ function WW.SetFilter(t) filter = t or ""; if frame then frame.list.offset = 0; 
 
 local LIST_W = 520
 local function build()
-  frame = W.Panel("MerchantsEyeWatch", UIParent)
-  frame:SetSize(WIDTH, HEIGHT)
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  frame:SetFrameStrata("HIGH")
-  frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetClampedToScreen(true)
-  if UISpecialFrames then table.insert(UISpecialFrames, "MerchantsEyeWatch") end
+  frame = W.Window("MerchantsEyeWatch", { width = WIDTH, height = HEIGHT })
   frame.close = W.CloseButton(frame)
   frame.close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -8)
   frame.title = W.Text(frame, "GameFontNormal")

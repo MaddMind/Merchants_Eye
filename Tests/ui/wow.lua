@@ -267,6 +267,11 @@ function Region:GetObjectType() return self._kind end
 function Region:IsObjectType(k) return self._kind == k end
 function Region:IsForbidden() return false end
 function Region:SetFrameLevel(l) self._level = l end
+-- Stacking: a toplevel window comes above the others when clicked; Raise puts it on top now.
+M.raises = 0
+function Region:SetToplevel(v) self._toplevel = v and true or false end
+function Region:IsToplevel() return self._toplevel or false end
+function Region:Raise() M.raises = M.raises + 1; self._raisedAt = M.raises end
 function Region:GetFrameLevel() return self._level end
 function Region:SetFrameStrata(s) self._strata = s end
 function Region:GetFrameStrata() return self._strata or "MEDIUM" end
