@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Search & Buy now shows as much as the Sell tab. Pick a result and you get the item's heading
+  with how many you own (hover for bags, bank and alts) and what the shopping list still needs; the
+  full listing ladder, with what buying down to each row costs and the rows Buy would take lit
+  (click a row to buy that many); and the money lines, led by You pay, with the average each
+  against the market, what one sells back for after the AH cut, what a vendor pays and what you
+  paid before. The sales pace, how old the market price is and the 7/30-day history are kept. The
+  Sell tab's heading, ladder and money lines are now the same shared pieces.
+- Sales pace reads sensibly: "Sells about 7,100 a day", not "7129.7". (That Briarthorn figure is
+  AHledger's own estimate for the server, which counts a listing gone between scans as sold; it is
+  in line with its other herbs, so Eye now rounds it instead of showing false precision.)
 - Fixed: the shopping list (and the main window) stayed above every other window. All windows
   now share one layer: the one you last opened, clicked or moved is on top, and clicking another
   brings that one up. Only questions waiting for an answer sit above.

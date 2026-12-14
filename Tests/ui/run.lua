@@ -1105,6 +1105,27 @@ for _, tab in ipairs({ "search", "post", "auctions" }) do
     end
   end)
 end
+-- Search & Buy with a result picked: its heading, the listing ladder with what buying down to each
+-- row costs (the rows Buy would take lit), and the money lines, as the Sell tab has them.
+screen("hand-search-picked", "MerchantsHandFrame", function()
+  ns.Window.Show("search")
+  local tiers = {}
+  for i, t in ipairs({ { 4, 1150 }, { 44, 1200 }, { 44, 1240 }, { 89, 1250 }, { 51, 1260 }, { 20, 1270 }, { 80, 1280 },
+      { 548, 1300 }, { 190, 1310 }, { 94, 1330 }, { 212, 1350 }, { 300, 1430 } }) do
+    tiers[i] = { quantity = t[1], unitPrice = t[2] }
+  end
+  ns.Search.results[14047] = { tiers = tiers, ownQty = 0 }
+  ns.SearchPanel.Select(ns.Browse.rows[1])
+  local f = _G.MerchantsHandSearch
+  f.qty:SetText("60"); ns.SearchPanel.Draw()
+  local lit = 0
+  for _, b in ipairs(f.detail.ladder) do if b:IsShown() and b.hl:IsShown() then lit = lit + 1 end end
+  if lit ~= 3 then problems[#problems + 1] = { screen = "hand-search-picked", msg = "60 bought cheapest first should light 3 ladder rows, lit " .. lit } end
+  local pay = f.detail.sum.rows[3]
+  if not (pay:IsShown() and pay.label:GetText() == "You pay" and (pay.value:GetText() or ""):find("s", 1, true)) then
+    problems[#problems + 1] = { screen = "hand-search-picked", msg = "no You pay line" }
+  end
+end)
 
 -- Stacking: every Eye and Hand window is made by W.Window (one strata per kind, toplevel, raised
 -- when it opens), so two open windows never draw through each other. Not windows of their own: the

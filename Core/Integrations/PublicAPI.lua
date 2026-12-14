@@ -147,6 +147,33 @@ function API.GetOwnAuctions(itemID, name)
     text = ns.Demand.OwnText(o, function(c) return ns.Currency.Format(c, { compact = 100 }) end) }
 end
 
+-- How many of an item you own: { bags, bank, alts, total }. bags and bank are this character's
+-- (bank as last seen by the game); alts counts your other characters' bags, bank and mailbox on
+-- this auction house's market (Crafting.Have's count, so it matches the recipe panel). nil before login.
+function API.GetOwned(itemID)
+  if not (db() and type(itemID) == "number" and ns.Crafting) then return nil end
+  local count = C_Item and C_Item.GetItemCount or GetItemCount
+  if not count then return nil end
+  local bags = count(itemID, false) or 0
+  local here = count(itemID, true) or bags
+  local all = ns.Crafting.Have(itemID, "alts")
+  local alts = math.max(0, (all or here) - here)
+  return { bags = bags, bank = math.max(0, here - bags), alts = alts, total = here + alts }
+end
+
+-- What one of an item fetches when sold again: { resale (after the AH cut, at the conservative
+-- sale price: VendorDeals.NetSale), sale (before the cut), vendor (what a merchant pays: 0 when
+-- merchants refuse it) }. Fields are nil when unknown; nil when nothing is known.
+function API.GetSellBack(itemID)
+  if not (db() and type(itemID) == "number") then return nil end
+  local q = ns.Market.Quote(itemID, now())
+  local resale, sale
+  if q and ns.VendorDeals then resale, sale = ns.VendorDeals.NetSale(q, ns.Profit.FeeBps()) end
+  local vendor = ns.Unsellable and ns.Unsellable.SellPrice(itemID) or nil
+  if not (resale or vendor) then return nil end
+  return { resale = resale, sale = sale, vendor = vendor }
+end
+
 function API.GetVersion() return ns.version end
 
 MerchantsEyeAPI = API

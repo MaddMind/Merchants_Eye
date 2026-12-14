@@ -527,7 +527,7 @@ function W.SumRows(parent, nRows, nHeads)
         hi = hi + 1
         local h = self.heads[hi]
         if h then
-          h:ClearAllPoints(); h:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 6); h:SetPoint("RIGHT", parent, "RIGHT", -right, 0)
+          h:ClearAllPoints(); h:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y - 6); h:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -right, y - 6)
           h:SetText(r.head); h:Show()
           y = y - 28
         end
@@ -535,7 +535,7 @@ function W.SumRows(parent, nRows, nHeads)
         ri = ri + 1
         local l = self.rows[ri]
         if r.sum then y = y - 5 end
-        l:ClearAllPoints(); l:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y); l:SetPoint("RIGHT", parent, "RIGHT", -right, 0)
+        l:ClearAllPoints(); l:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y); l:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -right, y)
         local c = r.color or (r.quiet and W.TAN)
         l:Set(r[1], r[2], c and c[1], c and c[2], c and c[3])
         if r.quiet then l.label:SetTextColor(W.TAN[1], W.TAN[2], W.TAN[3])

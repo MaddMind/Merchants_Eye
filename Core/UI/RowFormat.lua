@@ -29,6 +29,24 @@ function RowFormat.PerDay(perDay)
   return string.format("%.0f/d", perDay)
 end
 
+-- A sales pace as words read it, without odd decimals: "7,100", "450", "12", "2.5", "under 1",
+-- "0". Big paces are estimates (a listing gone between scans is counted as sold), so they are
+-- rounded: to 100s from 1,000, to 10s from 100. Used for every "sells about N a day".
+function RowFormat.Pace(perDay)
+  if not perDay then return nil end
+  if perDay <= 0 then return "0" end
+  if perDay < 1 then return "under 1" end
+  if perDay < 10 then return (string.format("%.1f", perDay):gsub("%.0$", "")) end
+  local step = perDay >= 1000 and 100 or (perDay >= 100 and 10 or 1)
+  local n = math.floor(perDay / step + 0.5) * step
+  local s = tostring(n)
+  while true do
+    local k
+    s, k = s:gsub("^(%d+)(%d%d%d)", "%1,%2")
+    if k == 0 then return s end
+  end
+end
+
 local PACE_TONE = { fast = "good", steady = "neutral", slow = "warn", barely = "bad", none = "bad" }
 
 function RowFormat.PaceTone(pace)
