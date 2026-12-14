@@ -1114,10 +1114,10 @@ do
   local before = mapCalls
   fire("ZONE_CHANGED_NEW_AREA")
   check(mapCalls > before, "a new zone redraws the tab")
-  -- ForeverDB not installed: a one-line hint, nothing loaded.
+  -- ForeverDB not installed: nothing loaded, and no other addon named.
   local fw = _G.MerchantsEyeFlips
-  check(ns.ForeverMerchants.Status() == "missing" and fw.sub.text:find("Installing ForeverDB adds merchants you haven't visited", 1, true),
-    "ForeverDB missing: the tab says what installing it adds: " .. tostring(fw.sub.text))
+  check(ns.ForeverMerchants.Status() == "missing" and not fw.sub.text:find("ForeverDB", 1, true),
+    "ForeverDB missing: the tab does not name it: " .. tostring(fw.sub.text))
   ns.MainWindow.Hide()
   -- ForeverDB.net's Companion (same folder name) shares no vendor lists: says so, never loads anything.
   ForeverDB_Companion = { version = "0.81.1" }

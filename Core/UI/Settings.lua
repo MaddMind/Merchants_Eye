@@ -103,7 +103,9 @@ local function entries()
   cycle("Add price history while holding", KEYS, KEY_TEXT, T, "historyKey", "The 30-day range and the 7 and 30-day medians")
   cycle("Details layout", { "table", "compact" }, { table = "Table (one fact a line)", compact = "Compact (fewer lines)" }, T, "layout")
   check("Remind me which key shows more", T, "hints", "A small \"Alt: history\" line in the details")
-  check("Stay hidden while AHledger shows its own prices", T, "hideWhenAHledgerTooltip", "So the same prices never show twice")
+  if ns.Sources.IsAvailable("ahledger") then
+    check("Stay hidden while AHledger shows its own prices", T, "hideWhenAHledgerTooltip", "So the same prices never show twice")
+  end
   cycle("Disenchant value", { "best", "always", "off" }, { best = "Only when it pays most", always = "On all gear",
     off = "Off" }, T, "disenchant")
   cycle("Disenchanting without an enchanter", { "auto", "always" }, { auto = "Hide it", always = "Show it anyway" }, DS, "who",
@@ -167,14 +169,26 @@ local function entries()
   check("Price materials you can craft at their own cost", P, "craftIntermediates",
     "When a recipe you know makes a material more cheaply than buying it (open the profession once so it is known)")
 
-  section("Price sources", "Where prices come from. The first one that is loaded and has a price wins.")
+  section("Auction house scans", "Eye reads every full auction house scan, whichever addon runs it.")
+  add({ kind = "cycle", label = "Who runs the scans", values = { "eye", "others" },
+    text = { eye = "Merchant's Eye", others = "Another addon" },
+    get = function() return (S().scan or {}).mode or "others" end, set = function(v) ns.AutoScan.SetMode(v) end,
+    tip = "Another addon: Eye only reads its scans. Merchant's Eye: Eye waits a few seconds after the auction house opens and scans only if no other addon has, at most one every 15 minutes (the server's limit). /meye scan or the Scan button in Merchant's Hand asks for one by hand" })
+  add({ kind = "number", label = "Scan when the last one is older than", unit = "h", min = 1, max = 48,
+    tip = "Only with Merchant's Eye running the scans",
+    get = function() local s = S().scan or {}; return s.hours or 2 end,
+    set = function(v) local s = S(); s.scan = s.scan or {}; s.scan.hours = math.max(1, math.floor(v + 0.5)) end })
+
+  section("Price sources", "Eye prices items from the auction house scans it reads. Price addons you have are listed here: the first with a price adds medians and sales history.")
   add({ kind = "sources" })
 
   section("Window and other addons")
   add({ kind = "check", label = "Minimap button", get = function() return ns.MainWindow.MinimapShown() end,
     set = function(v) ns.MainWindow.SetMinimapShown(v) end })
   add({ kind = "button", label = "Main window", button = "Reset position", run = function() ns.MainWindow.ResetPosition() end })
-  check("Ask AHledger to run as a scanner only (asks once)", CO, "askScannerOnly", "AHledger keeps collecting prices and hides its own displays. AHledger asks you this once")
+  if ns.Sources.IsAvailable("ahledger") then
+    check("Ask AHledger to run as a scanner only (asks once)", CO, "askScannerOnly", "AHledger keeps collecting prices and hides its own displays. AHledger asks you this once")
+  end
   check("Answer TSM price requests with Eye's prices while TSM is off", CO, "oneForAllPrices",
     "Some addons only read prices from TSM. While TSM is not installed or is off, Eye answers those requests with prices from your last full auction house scan. Never active while TSM is on. Takes effect after /reload")
   return e
@@ -283,30 +297,40 @@ local function newRow(parent, item)
     r.lines = {}
     r.Update = function()
       local s = S().sources
-      local order = ns.Sources.Ordered(s.order)
-      s.order = order
-      r:SetHeight(#order * ROW)
-      r.stackHeight = #order * ROW
+      s.order = ns.Sources.Ordered(s.order)
+      -- Only the price addons that are loaded are listed; the order of the rest is kept.
+      local order, at = {}, {}
+      for j, id in ipairs(s.order) do
+        if ns.Sources.IsAvailable(id) then order[#order + 1] = id; at[#order] = j end
+      end
+      local function swap(a, b) local o = s.order; o[at[a]], o[at[b]] = o[at[b]], o[at[a]] end
+      if not r.none then
+        r.none = W.Text(r, "GameFontDisableSmall"); r.none:SetPoint("TOPLEFT", r, "TOPLEFT", 8, -6)
+        r.none:SetText("None loaded: Eye uses its own scans.")
+      end
+      r.none:SetShown(#order == 0)
+      r:SetHeight(math.max(1, #order) * ROW)
+      r.stackHeight = math.max(1, #order) * ROW
+      for _, l in ipairs(r.lines) do l:Hide() end
       for i, id in ipairs(order) do
         local l = r.lines[i]
         if not l then
           l = CreateFrame("Frame", nil, r); l:SetHeight(ROW)
           l.check = W.Check(l, "", function(self) s.disabled[l.id] = not self:GetChecked() or nil; applied(); r.Update() end)
           l.check:SetPoint("LEFT", l, "LEFT", 4, 0)
-          l.up = W.Button(l, "Up", 50, function() local o = s.order; local j = l.index
-            if j > 1 then o[j], o[j - 1] = o[j - 1], o[j]; applied(); r.Update() end end)
-          l.down = W.Button(l, "Down", 56, function() local o = s.order; local j = l.index
-            if j < #o then o[j], o[j + 1] = o[j + 1], o[j]; applied(); r.Update() end end)
+          l.up = W.Button(l, "Up", 50, function() local j = l.index
+            if j > 1 then l.swap(j, j - 1); applied(); r.Update() end end)
+          l.down = W.Button(l, "Down", 56, function() local j = l.index
+            if j < l.count then l.swap(j, j + 1); applied(); r.Update() end end)
           l.up:SetPoint("LEFT", l, "LEFT", CONTROL_X, 0); l.down:SetPoint("LEFT", l.up, "RIGHT", 4, 0)
           r.lines[i] = l
         end
-        l.id, l.index = id, i
+        l.id, l.index, l.count, l.swap = id, i, #order, swap
         l:ClearAllPoints()
         l:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -(i - 1) * ROW)
         l:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -(i - 1) * ROW)
         local src = ns.Sources.Get(id)
-        local avail = ns.Sources.IsAvailable(id)
-        l.check.label:SetText(i .. ". " .. (src and src.label or id) .. (avail and "" or "  |cff888888(not loaded)|r"))
+        l.check.label:SetText(i .. ". " .. (src and src.label or id))
         l.check:SetChecked(not s.disabled[id])
         l.up:SetEnabled(i > 1); l.down:SetEnabled(i < #order)
         l:Show()

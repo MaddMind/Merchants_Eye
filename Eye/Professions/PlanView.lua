@@ -66,7 +66,7 @@ function PV.Compute(prof, ctx, mine, target, objective, limit, bonus)
   local recipes = ns.RecipeBook.Recipes(prof)
   local any = false
   for _, r in ipairs(recipes) do if r.yellow then any = true; break end end
-  if not any then return nil, "Skill colours are not known: turn on OneForAll to plan skill-ups" end
+  if not any then return nil, "Eye has no skill colours for " .. prof .. ", so it cannot plan its skill-ups" end
   target = target or ns.Planner.Target(mine.skill, mine.max)
   if objective == true then objective = "balanced" elseif objective == false then objective = "cost" end
   local opts = {

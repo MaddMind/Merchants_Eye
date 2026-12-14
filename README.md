@@ -5,8 +5,15 @@
 Market intelligence and crafting decision support for WoW: Forever. It shows prices where you
 make decisions: recipe lists, the selected recipe, material shopping, tooltips and your bags.
 
-It does not scan the auction house itself. Prices come from addons you already run, through their
-public APIs, in the order you choose:
+It works on its own: no other addon is needed. Prices come from full auction house scans, which Eye
+reads whichever addon runs them. On your first auction house visit Eye asks who should run them:
+**Merchant's Eye** (it scans when no scan is recent, by default when the last is over 2 hours old,
+waits a few seconds after the auction house opens and steps aside if another addon scans then, and
+keeps to the server's one full scan every 15 minutes) or **another addon** (Eye only reads its
+scans). Settings > Auction house scans changes it; `/meye scan` or the Scan button in Merchant's
+Hand's title bar asks for one by hand.
+
+Price addons you already run can add to that, through their public APIs, in the order you choose:
 
 | Source | API used | What it supplies |
 | --- | --- | --- |
@@ -14,7 +21,9 @@ public APIs, in the order you choose:
 | Auctionator | `Auctionator.API.v1` | last scanned lowest price, days since seen |
 | auxForever | `AuxForeverAPI` v1 | latest market value, usual price, days since seen |
 
-If the first source has no price for an item, the next one is asked. A price always comes whole
+If the first source has no price for an item, the next one is asked. A newer scan of Eye's own still
+wins for what is listed now. Without a source that gives a sales pace, Vendor Flips and Bags still
+list items, marked "Sales pace unknown", rather than hide them. A price always comes whole
 from one source, so its age and market are consistent.
 
 **Compatibility: when TradeSkillMaster is off or not installed, Eye answers other addons' TSM price
@@ -59,9 +68,11 @@ In game:
   have visited, nearest first (click one for a map pin). A profession's page lists its recipes in
   your skill colour (Skill-up, Known, Not learned, All), with the materials' cost at today's prices,
   the profit a craft makes, and how it is learned: the trainer fee and trainer, or the vendors that
-  sell the pattern and its AH price. Recipes and their skill thresholds come from OneForAll's public
-  API while OneForAll is on (WoW: Forever's own client data, read live, nothing copied); without it,
-  from the recipes your own profession windows have listed. Skills are read at each login; known
+  sell the pattern and its AH price. Recipes and their skill thresholds come with Eye: the
+  embedded LibProfessionDB-1.0 holds WoW: Forever's recipes from the game client's own data (learn
+  levels it took from the original game are shown with a "~"; recipes that need a specialization
+  you don't have are never planned). What your own profession windows list wins for materials and
+  how many a craft makes. If OneForAll happens to be on, its public API fills anything missing. Skills are read at each login; known
   recipes when a profession window opens; trainer fees when a trainer's window opens.
   **Skill-up plan** (button on a profession's page): from your skill to a target (your cap by
   default), the recipe that costs least per skill point at each step at today's prices: a craft's
@@ -264,6 +275,9 @@ Prices from AHledger (ahledger.com).
 Merchant's Eye is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for the full text.
+
+Recipe data: LibProfessionDB-1.0 by Pimptasty (MIT), embedded unchanged in
+`Libs/LibProfessionDB-1.0` with its license; see [Libs/README.md](Libs/README.md).
 
 Credits: prices from AHledger (ahledger.com) are shown with the credit line its API asks for
 (`AHledgerAPI.CREDIT`); AHledger, Auctionator, auxForever, TradeSkillMaster, OneForAll and

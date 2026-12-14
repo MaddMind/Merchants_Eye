@@ -44,6 +44,8 @@ end
 
 -- args: vendor (copper per unit), quote (market quote or nil), feeBps, minProfit (copper),
 -- minPerDay (sales a day; 0 accepts unknown pace), stack (max stack size, optional),
+-- paceless (true: no source Eye has gives a sales pace, so an unknown pace is not held against a
+-- flip; it is still marked "Sales pace unknown"; default: asked of Sources.HasCap("pace")),
 -- demand(sale) -> Demand assessment for the sale price (optional, see Core/Services/Demand.lua).
 -- Returns nil without a vendor price or a sale price, else
 -- { sale, fee, profit, margin, perDay, listed, crowded, suggest, deal, why, demand, caution }.
@@ -79,9 +81,13 @@ function VD.Evaluate(args)
     r.suggest = n
   end
   local minProfit, minPerDay = args.minProfit or 100, args.minPerDay or 1
+  local paceless = args.paceless
+  if paceless == nil and ns.Sources and ns.Sources.HasCap then
+    paceless = not ns.Sources.HasCap("pace", ns.db and ns.db.settings and ns.db.settings.sources)
+  end
   if profit < minProfit then r.why = "under the minimum profit"
-  elseif minPerDay > 0 and not r.perDay then r.why = "sales pace unknown"
-  elseif minPerDay > 0 and r.perDay < minPerDay then r.why = "sells too slowly"
+  elseif minPerDay > 0 and not r.perDay and not paceless then r.why = "sales pace unknown"
+  elseif minPerDay > 0 and r.perDay and r.perDay < minPerDay then r.why = "sells too slowly"
   else r.deal = true end
   return r
 end
