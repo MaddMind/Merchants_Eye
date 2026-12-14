@@ -276,9 +276,35 @@ function Panel.EdgeReach()
   return reach
 end
 
+-- Where the panel lives: beside the game's profession window, or, while that window is open out
+-- of sight behind Eye (Eye as the crafting window, or a profession opened from Eye's Professions
+-- tab), beside Eye's own window, so the recipe details, material shopping and skill-up plan come
+-- with Eye's crafting window. The same panel either way.
+function Panel.Host()
+  local eye = ns.Craft and ns.Craft.Concealed() and ns.ProfessionsWindow and ns.ProfessionsWindow.IsVisible()
+    and (_G.MerchantsEyeMain and _G.MerchantsEyeMain:IsVisible() and _G.MerchantsEyeMain or _G.MerchantsEyeProfessions)
+  return eye or ProfessionsFrame, eye and true or false
+end
+function Panel.Docked() return frame ~= nil and frame.docked == true end
+
 -- Anchors panel and tab beyond anything on the edge. A manual offset (/meye offset) adds to it.
 function Panel.Place()
   if not frame then return end
+  local host, eye = Panel.Host()
+  frame.docked = eye
+  if frame:GetParent() ~= host then
+    frame:SetParent(host); tab:SetParent(host)
+    frame:SetFrameStrata(host:GetFrameStrata()); tab:SetFrameStrata(host:GetFrameStrata())
+  end
+  if eye then
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, 0)
+    frame:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", 4, 0)
+    tab:ClearAllPoints()
+    tab:SetPoint("TOPLEFT", host, "TOPRIGHT", 4, -40)
+    if not S().appearance.panelCollapsed then frame:Show() end
+    return
+  end
   local ok, reach = pcall(Panel.EdgeReach)
   if not ok then
     ns.Diagnostics.Record("panel edge scan", reach)

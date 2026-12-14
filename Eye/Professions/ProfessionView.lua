@@ -103,16 +103,47 @@ function PV.Learn(r, ctx)
   return { kind = "trainer", text = "Trainer" }
 end
 
--- One row per recipe: { recipe, colour, known, cost, value, profit, learn }.
+-- How a craft's profit adds up, from the same prices as PV.Value (the sale held to its usual price
+-- on a spike or a thin market, Market.CraftSale) and PV.Materials:
+-- { sale (gross, all the craft makes), fee (AH cut), value (after the cut), cost (materials),
+--   profit, margin (profit / sale), roi (profit / materials), perDay (the result's sales a day),
+--   held ("spike" | "thin" when the sale was held to its usual price), estimated (a material priced
+--   at its median) }. Fields are nil where a price is missing.
+function PV.Breakdown(r, ctx, cost)
+  local b = {}
+  if cost == nil then cost = PV.Materials(r, ctx) end
+  b.cost = cost
+  if r.itemID and ctx.prices and ctx.prices.sale then
+    local unit = ctx.prices.sale(r.itemID)
+    if unit then
+      b.sale = unit * (r.count or 1)
+      b.fee, b.value = ns.Profit.Cut(b.sale, ctx.feeBps or 0)
+    end
+    local q = ctx.quote and ctx.quote(r.itemID) or nil
+    if q then local _, warn = ns.Market.CraftSale(q, ns.db and ns.db.settings.profit.saleBasis); b.held = warn end
+    local pace = ctx.prices.pace and ctx.prices.pace(r.itemID) or nil
+    b.perDay = pace and pace.perDay or nil
+  end
+  if b.value and cost then
+    b.profit = b.value - cost
+    -- in percent, as Profit.Evaluate gives them (RowFormat.Tone, Currency.Percent)
+    b.margin = b.sale > 0 and b.profit / b.sale * 100 or nil
+    b.roi = cost > 0 and b.profit / cost * 100 or nil
+  end
+  return b
+end
+
+-- One row per recipe: { recipe, colour, known, cost, value, profit, margin, roi, perDay, learn }.
 function PV.Rows(recipes, ctx)
   local out = {}
   for _, r in ipairs(recipes or {}) do
     local cost = PV.Materials(r, ctx)
-    local value = PV.Value(r, ctx)
+    local b = PV.Breakdown(r, ctx, cost)
     local colour = ns.ProfessionInfo.Colour(ctx.skill, r)
     if not colour and ctx.colours and ctx.colours[r.spellID] then colour = ns.ProfessionInfo.RELATIVE[ctx.colours[r.spellID]] end
     out[#out + 1] = { recipe = r, colour = colour, known = ctx.known and ctx.known[r.spellID] or false,
-      cost = cost, value = value, profit = cost and value and (value - cost) or nil, learn = PV.Learn(r, ctx) }
+      cost = cost, value = b.value, profit = b.profit, margin = b.margin, roi = b.roi, perDay = b.perDay, held = b.held,
+      learn = PV.Learn(r, ctx) }
   end
   return out
 end
