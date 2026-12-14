@@ -935,6 +935,24 @@ screen("professions-craft-left", main, function()
   end
   MW.Open("professions")
 end)
+-- Eye as the crafting window: Tailoring opened from the spellbook shows Eye's page instead.
+screen("professions-replace", main, function()
+  MW.Hide(); ns.db.settings.planner.replaceWindow = true
+  windowOpen = true
+  M.FireEvent("TRADE_SKILL_SHOW"); ProfessionsFrame:Show(); M.Settle()
+  if not (ns.Craft.Concealed() and ns.ProfessionsWindow.IsVisible() and ns.ProfessionsWindow.Current() == "Tailoring") then
+    problems[#problems + 1] = { screen = "professions-replace", msg = "opening Tailoring did not show Eye's page with the game window hidden" }
+  end
+  if not ns.ProfessionsWindow._prof().reveal:IsShown() then problems[#problems + 1] = { screen = "professions-replace", msg = "no Show game window button" } end
+end)
+screen("professions-replace-revealed", main, function()
+  ns.ProfessionsWindow._prof().reveal:Click()
+  if ns.Craft.Concealed() or ns.ProfessionsWindow._prof().reveal:IsShown() then
+    problems[#problems + 1] = { screen = "professions-replace-revealed", msg = "Show game window did not show it" }
+  end
+  ns.db.settings.planner.replaceWindow = false
+  windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide()
+end)
 -- The recipe panel's Skill-up plan tab beside the game's window (opened the usual way: shown).
 screen("panel-plan", "MerchantsEyePanel", function()
   windowOpen = true

@@ -366,7 +366,7 @@ local function drawProfession()
 
   p.mode:SetText(planning and "Recipe list" or "Skill-up plan")
   p.list:SetShown(not planning); p.detailBox:SetShown(not planning); p.search:SetShown(not planning); p.plan:SetShown(planning)
-  if planning then return ns.PlanView.Draw(page, frame.ctx, mine) end
+  if planning then PW.DrawCraft(); return ns.PlanView.Draw(page, frame.ctx, mine) end
 
   local rows = ns.ProfessionView.Rows(recipes, frame.ctx)
   local have = {} -- one count per material for this redraw
@@ -421,6 +421,11 @@ local function buildProfession(parent)
 
   p.mode = W.Button(p, "Skill-up plan", 100, function() PW.Plan(not planning) end)
   p.mode:SetPoint("RIGHT", p.search, "LEFT", -10, 0)
+  -- while the game's profession window is open out of sight: bring it back
+  p.reveal = W.Button(p, "Show game window", 120, function() ns.Craft.Reveal(); PW.DrawCraft() end)
+  p.reveal:SetPoint("RIGHT", p.mode, "LEFT", -8, 0)
+  W.Tip(p.reveal, "Show game window", "The game's profession window is open behind Eye, out of sight, so Craft works. This shows it again.")
+  p.reveal:Hide()
   p.sub:SetPoint("RIGHT", p.mode, "LEFT", -10, 0)
   p.plan = ns.PlanView.Build(p, 40, DETAIL_W, function() PW.Refresh() end)
   p.plan:Hide()
@@ -458,6 +463,9 @@ function PW.DrawCraft()
   if not frame then return end
   local d, row = frame.detail, sel
   local bar = d.craft
+  local hidden = ns.Craft.Concealed()
+  frame.prof.reveal:SetShown(hidden)
+  frame.prof.sub:SetPoint("RIGHT", hidden and frame.prof.reveal or frame.prof.mode, "LEFT", -10, 0)
   bar:ClearAllPoints()
   bar:SetPoint("BOTTOMLEFT", frame.prof.detailBox, "BOTTOMLEFT", 10, row and 38 or 10)
   bar:SetPoint("RIGHT", frame.prof.detailBox, "RIGHT", -10, 0)
@@ -556,6 +564,7 @@ end
 function PW.Hide() if frame then frame:Hide() end end
 function PW.IsShown() return frame ~= nil and frame:IsShown() end
 function PW._detail() return frame and frame.detail end
+function PW._prof() return frame and frame.prof end
 function PW.IsVisible() return frame ~= nil and frame:IsVisible() end
 function PW.Toggle() if PW.IsShown() then PW.Hide() else PW.Show() end end
 

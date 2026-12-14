@@ -99,7 +99,7 @@ function Craft.Concealed() return concealed ~= nil end
 local function apply()
   if wantHidden and not concealed and ProfessionsFrame then concealed = W.Conceal(ProfessionsFrame) end
 end
--- Shows the game's window again (it stays open).
+-- Shows the game's window again (it stays open). "Show game window" on the Professions page.
 function Craft.Reveal()
   wantHidden = false
   if concealed and ProfessionsFrame then W.Reveal(ProfessionsFrame, concealed) end
@@ -110,13 +110,33 @@ function Craft.ShouldHide(p)
   return p ~= nil and now() - p.at < 10 and settings().hideGameWindow ~= false
     and p.from == "tab" and ns.ProfessionsWindow ~= nil and ns.ProfessionsWindow.IsVisible()
 end
+-- Eye as the crafting window (Settings > Skill-up planner, off until chosen): a profession
+-- opened any way (spellbook, action bar) opens Eye's Professions page for it, with the game's
+-- window open behind it, out of sight. "Show game window" on the page brings it back.
+function Craft.Replaces() return settings().replaceWindow == true and ns.ProfessionsWindow ~= nil end
+local function hide()
+  wantHidden = true
+  apply()
+  if C_Timer then C_Timer.After(0, apply) end -- the window may be built after this event
+end
+local replacing = false -- waiting for the window to say which profession it is
+local function openEye()
+  local prof = Craft.Window()
+  if not prof then return false end
+  replacing = false
+  if ns.MainWindow and ns.MainWindow.Open then ns.MainWindow.Open("professions") else ns.ProfessionsWindow.Show() end
+  ns.ProfessionsWindow.Page(prof)
+  return true
+end
 local function onShow()
   local p = pending
   pending = nil
   if Craft.ShouldHide(p) then
-    wantHidden = true
-    apply()
-    if C_Timer then C_Timer.After(0, apply) end -- the window may be built after this event
+    hide()
+  elseif not p and Craft.Replaces() and not combat() then
+    hide()
+    replacing = true
+    if not openEye() and C_Timer then C_Timer.After(0, function() if replacing then openEye() end end) end
   else
     Craft.Reveal()
   end
@@ -261,7 +281,9 @@ On("PLAYER_REGEN_ENABLED", function()
   Craft.Sync()
 end)
 On("TRADE_SKILL_SHOW", function() hookFrame(); onShow() end)
-On("TRADE_SKILL_CLOSE", function() Craft.Reveal() end)
+On("TRADE_SKILL_CLOSE", function() replacing = false; Craft.Reveal() end)
+-- the window can name its profession only once its list arrives
+On("TRADE_SKILL_LIST_UPDATE", function() if replacing then openEye() end end)
 On("ADDON_LOADED", function(_, name) if name == "Blizzard_Professions" then hookFrame() end end)
 
 return Craft
