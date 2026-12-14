@@ -129,6 +129,7 @@ function PV.Breakdown(r, ctx, cost)
     if q then local _, warn = ns.Market.CraftSale(q, ns.db and ns.db.settings.profit.saleBasis); b.held = warn end
     local pace = ctx.prices.pace and ctx.prices.pace(r.itemID) or nil
     b.perDay = pace and pace.perDay or nil
+    b.listed = q and q.quantity or (pace and pace.quantity) or nil
   end
   if b.value and cost then
     b.profit = b.value - cost
@@ -139,7 +140,7 @@ function PV.Breakdown(r, ctx, cost)
   return b
 end
 
--- One row per recipe: { recipe, colour, known, cost, value, profit, margin, roi, perDay, learn }.
+-- One row per recipe: { recipe, colour, known, cost, value, profit, margin, roi, perDay, listed, learn }.
 function PV.Rows(recipes, ctx)
   local out = {}
   for _, r in ipairs(recipes or {}) do
@@ -148,7 +149,7 @@ function PV.Rows(recipes, ctx)
     local colour = ns.ProfessionInfo.Colour(ctx.skill, r)
     if not colour and ctx.colours and ctx.colours[r.spellID] then colour = ns.ProfessionInfo.RELATIVE[ctx.colours[r.spellID]] end
     out[#out + 1] = { recipe = r, colour = colour, known = ctx.known and ctx.known[r.spellID] or false,
-      cost = cost, value = b.value, profit = b.profit, margin = b.margin, roi = b.roi, perDay = b.perDay, held = b.held,
+      cost = cost, value = b.value, profit = b.profit, margin = b.margin, roi = b.roi, perDay = b.perDay, listed = b.listed, held = b.held,
       learn = PV.Learn(r, ctx) }
   end
   return out

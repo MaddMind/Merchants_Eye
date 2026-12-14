@@ -25,6 +25,7 @@ local function applied()
   if ns.RecipeColumn then ns.RecipeColumn.Refresh(true) end
   if ns.DetailPanel then pcall(ns.DetailPanel.Refresh); pcall(ns.DetailPanel.Place) end
   if ns.MainWindow then ns.MainWindow.RefreshShown() end -- the open tab and the shopping list
+  if ns.CraftWindow then pcall(ns.CraftWindow.Refresh) end -- Eye's crafting window
   if ns.VendorMarkers then pcall(ns.VendorMarkers.Update) end
 end
 
@@ -148,6 +149,8 @@ local function entries()
   section("Profession window", "The profit column in the recipe list, and the panel beside the selected recipe.", "crafting")
   cycle("Column shows", ns.RowFormat.MODES, MODE_TEXT, P, "listMode")
   check("Also show sales pace", P, "showPace", "Units the market sells a day, beside the column")
+  check("Show listed and days to sell", P, "showSupply",
+    "A Listed column in Eye's crafting window and the Professions tab: how many are on the AH, then about how many days they take to sell (\"120 \194\183 3d\"). The same figures as the tooltip details")
   cycle("Can make counts materials in", ns.Crafting.MAKE_FROM,
     { bags = "Bags only", bank = "Bags and bank", alts = "Bags, bank and alts" }, P, "canMakeFrom",
     "For the Professions tab's Make column and the recipe panel's \"You can craft now\". Alts: your other characters on this realm and faction, as last seen")

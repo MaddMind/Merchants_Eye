@@ -51,11 +51,11 @@ local function build()
   -- The recipe list, with its tabs and a search on its top edge.
   local PW = ns.ProfessionsWindow
   local cols = {}
-  for _, k in ipairs({ "name", "profit", "margin", "make" }) do cols[#cols + 1] = PW.Column(k) end
+  for _, k in ipairs({ "name", "profit", "margin", "supply", "make" }) do cols[#cols + 1] = PW.Column(k) end
   local make = {}
-  for k, v in pairs(cols[4]) do make[k] = v end
+  for k, v in pairs(cols[5]) do make[k] = v end
   make.tip = "How many crafts the reagents in your bags make, vendor goods included."
-  cols[4] = make
+  cols[5] = make
   frame.list = W.Table(frame, { columns = cols, sort = "name",
     icon = function(row) return row.recipe.itemID and W.Icon(row.recipe.itemID) or nil end,
     item = function(row) return row.recipe.itemID end,

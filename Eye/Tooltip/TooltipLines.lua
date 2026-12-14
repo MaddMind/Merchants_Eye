@@ -34,7 +34,7 @@ function T.PaceText(perDay, quantity)
   if tier == "none" then return PACE_WORDS.none end
   local text = PACE_WORDS[tier] .. ": ~" .. (perDay < 1 and "<1" or T.Count(math.floor(perDay + 0.5))) .. " a day"
   if quantity and quantity > 0 then
-    local days = quantity / perDay
+    local days = ns.RowFormat.Days(perDay, quantity)
     local clear
     if days < 0.75 then clear = "under a day"
     elseif days < 1.5 then clear = "about a day"

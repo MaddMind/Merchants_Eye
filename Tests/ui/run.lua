@@ -893,6 +893,28 @@ do
 end
 screen("professions", main, function() MW.Open("professions"); ns.ProfessionsWindow.Page("overview") end)
 screen("professions-tailoring", main, function() ns.ProfessionsWindow.Page("Tailoring") end)
+-- The opt-in Listed column (Settings > Profession window): off by default, on adds it beside Profit.
+local function listedHead(where, list, want)
+  local h = list and list.heads and list.heads.supply
+  if (h and h:IsShown() and true or false) ~= want then
+    problems[#problems + 1] = { screen = where, msg = want and "no Listed column with the setting on" or "Listed column shown with the setting off" }
+  end
+end
+screen("professions-listed", main, function()
+  listedHead("professions-listed", _G.MerchantsEyeProfessions.prof.list, false)
+  ns.db.settings.profit.showSupply = true
+  local rows = ns.ProfessionsWindow.Refresh() or {}
+  local list = _G.MerchantsEyeProfessions.prof.list
+  listedHead("professions-listed", list, true)
+  local seen
+  for _, r in ipairs(rows) do if r.listed then seen = r end end
+  if not seen then problems[#problems + 1] = { screen = "professions-listed", msg = "no row has a listed count" } end
+end)
+screen("professions-listed-off", main, function()
+  ns.db.settings.profit.showSupply = false
+  ns.ProfessionsWindow.Refresh()
+  listedHead("professions-listed-off", _G.MerchantsEyeProfessions.prof.list, false)
+end)
 screen("professions-all-picked", main, function()
   ns.ProfessionsWindow.Group("all")
   local rows = ns.ProfessionsWindow.Refresh() or {}
@@ -1045,7 +1067,14 @@ screen("crafting-window", "MerchantsEyeCrafting", function()
     track:SetChecked(false); track:GetScript("OnClick")(track)
   end
 end)
+screen("crafting-window-listed", "MerchantsEyeCrafting", function()
+  listedHead("crafting-window-listed", _G.MerchantsEyeCrafting.list, false)
+  ns.db.settings.profit.showSupply = true
+  ns.CraftWindow.Refresh()
+  listedHead("crafting-window-listed", _G.MerchantsEyeCrafting.list, true)
+end)
 screen("crafting-window-list", "MerchantsEyeCrafting", function()
+  ns.db.settings.profit.showSupply = false
   -- like the game's window: only what you know, unlearned ones behind "Show unlearned" on All
   local function has(id) for _, r in ipairs(ns.CraftWindow.Refresh() or {}) do if r.recipe.spellID == id then return true end end end
   if has(9002) then problems[#problems + 1] = { screen = "crafting-window-list", msg = "an unlearned recipe is listed by default" } end

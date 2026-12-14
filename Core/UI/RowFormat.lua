@@ -8,11 +8,19 @@ RowFormat.MODES = { "percent", "money", "both", "margin", "pace", "dot", "hidden
 -- Tone thresholds on return on materials (percent).
 RowFormat.GOOD, RowFormat.LOSS, RowFormat.HEAVY = 10, -5, -25
 
+-- Days the listed stock lasts at the estimated daily sales: how long one more would wait in line.
+-- nil without a sales estimate or when nothing sells. The one sum behind the tooltip's "clears in",
+-- the pace tiers and the recipe lists' Listed column.
+function RowFormat.Days(perDay, quantity)
+  if not perDay or perDay <= 0 then return nil end
+  return (quantity or 0) / perDay
+end
+
 -- Pace tiers from days of listed stock at the estimated daily sales.
 function RowFormat.PaceTier(pace)
   if not pace or not pace.perDay then return nil end
   if pace.perDay <= 0 then return "none" end
-  local days = (pace.quantity or 0) / pace.perDay
+  local days = RowFormat.Days(pace.perDay, pace.quantity)
   if days < 1 then return "fast" end
   if days <= 3 then return "steady" end
   if days <= 14 then return "slow" end
@@ -45,6 +53,25 @@ function RowFormat.Pace(perDay)
     s, k = s:gsub("^(%d+)(%d%d%d)", "%1,%2")
     if k == 0 then return s end
   end
+end
+
+-- Days of stock in a few letters: "<1d", "3d", "12d", "60d+"; "--" without a sales estimate,
+-- "never" when nothing sells.
+function RowFormat.DaysShort(perDay, quantity)
+  if not perDay then return "--" end
+  local days = RowFormat.Days(perDay, quantity)
+  if not days then return "never" end
+  if days < 1 then return "<1d" end
+  if days >= 60 then return "60d+" end
+  return string.format("%dd", math.floor(days + 0.5))
+end
+
+-- The Listed column: "120 \194\183 3d" (how many are listed, then days of stock at the sales
+-- pace), or "--" when the market has no count.
+function RowFormat.Supply(perDay, quantity)
+  if not quantity then return "--" end
+  local n = quantity < 1000 and tostring(quantity) or ns.TooltipLines.Count(quantity)
+  return n .. " \194\183 " .. RowFormat.DaysShort(perDay, quantity)
 end
 
 local PACE_TONE = { fast = "good", steady = "neutral", slow = "warn", barely = "bad", none = "bad" }

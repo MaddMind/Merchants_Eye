@@ -268,6 +268,16 @@ local COLUMNS = {
     end, sort = function(row) return row.margin or -1e12 end },
   { key = "pace", label = "Sells", tip = "About how many of the result sell on the AH a day. A profit means little if it never sells.", width = 36, justify = "RIGHT",
     text = function(row) return row.perDay and ns.RowFormat.PerDay(row.perDay) or dim("--") end, sort = function(row) return row.perDay or -1 end },
+  -- Opt-in (Settings > Profession window): how many are listed and how long they take to sell, so a
+  -- small profit on something with weeks of stock up stands out. The tooltip's figures (Market.Quote).
+  { key = "supply", label = "Listed", width = 56, justify = "RIGHT",
+    show = function() return ns.db and ns.db.settings.profit.showSupply and true or false end,
+    tip = "How many are on the AH now, then about how many days the market takes to buy them all at its recent sales pace (the tooltip's \"clears in\"). Many days of stock means yours waits in line. 60d+: two months or more; never: no recent sales. Turn it off in Settings > Profession window.",
+    text = function(row)
+      if not row.listed then return dim("--") end
+      return rgb(C[ns.RowFormat.PaceTone({ perDay = row.perDay, quantity = row.listed })] or { 1, 1, 1 }, ns.RowFormat.Supply(row.perDay, row.listed))
+    end,
+    sort = function(row) return ns.RowFormat.Days(row.perDay, row.listed) or (row.perDay and 1e8 or 1e9) end },
   -- how many your materials make (Settings: bags, bank, or with alts)
   { key = "make", label = "Make", tip = "How many crafts the materials you have make (Settings: bags, bank, or with alts).", width = 36, justify = "RIGHT",
     text = function(row) return row.make and row.make > 0 and tostring(row.make) or dim(row.make and "0" or "-") end,
