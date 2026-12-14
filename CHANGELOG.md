@@ -1,202 +1,84 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.7.0
 
-- Search & Buy now shows as much as the Sell tab. Pick a result and you get the item's heading
-  with how many you own (hover for bags, bank and alts) and what the shopping list still needs; the
-  full listing ladder, with what buying down to each row costs and the rows Buy would take lit
-  (click a row to buy that many); and the money lines, led by You pay, with the average each
-  against the market, what one sells back for after the AH cut, what a vendor pays and what you
-  paid before. The sales pace, how old the market price is and the 7/30-day history are kept. The
-  Sell tab's heading, ladder and money lines are now the same shared pieces.
-- Sales pace reads sensibly: "Sells about 7,100 a day", not "7129.7". (That Briarthorn figure is
-  AHledger's own estimate for the server, which counts a listing gone between scans as sold; it is
-  in line with its other herbs, so Eye now rounds it instead of showing false precision.)
-- Fixed: the shopping list (and the main window) stayed above every other window. All windows
-  now share one layer: the one you last opened, clicked or moved is on top, and clicking another
-  brings that one up. Only questions waiting for an answer sit above.
-- Fixed: two open windows (the crafting window and Hand's auction window, for one) could draw
-  through each other, their lists and buttons mixed together. Every Eye and Hand window is now
-  made the same one way: the one you open or click comes fully on top.
-- Crafting window: the recipe list is grouped under the game's categories again (Camping,
-  Reagents, Potions, Elixirs...), in the game's order, each sorted by the column you pick. Click a
-  heading to fold it. Unlearned recipes (Show unlearned) come last under their own heading.
-- Fixed: "Game window" / "Show game window" brought the game's profession window back broken
-  (no reagents, no Create buttons, cut short). While Eye's crafting window is up, the game's window
-  is now kept at its real size off the screen instead of shrunk, so its own layout stays intact and
-  it comes back exactly where and as it was.
-- Crafting window, closer to the game's: the list shows only the recipes you know (All and
-  Skill-up), with "Show unlearned" on All to add the rest for planning. The right side opens on the
-  recipe itself as the game shows it: what it makes, its description, tools and cooldown, and every
-  reagent with how many your bags hold (vendor goods like Empty Vial included), with Eye's profit
-  line and Make buttons as accents. Profit, material shopping and the skill-up plan are the next
-  tabs; the shopping list's filters no longer hide reagents from the recipe.
-- Skill-up planner: the "Full resale" tab counted every craft as sold at today's AH price, so a
-  plan could show 80 robes as a big profit when the market buys about 12 a day. The tab is now
-  "Most profit". It counts only the sales the market takes in about 3 days, and only half of each
-  item's daily sales (other sellers sell to the same buyers), less again when the price may not
-  hold. Crafts past that count only at the vendor price, so the plan moves on to other recipes once
-  an item's market is used up. Balanced uses the same share. The side panel's "If you sell the
-  crafts" totals do this on every tab: AH sales for what sells, then "N more than sells: vendor".
+### Works on its own
+- Merchant's Eye no longer needs any other addon. The Professions tab and skill-up planner carry
+  WoW: Forever's recipes and skill colours (embedded LibProfessionDB, MIT), so OneForAll is no
+  longer needed. Learn levels not yet confirmed for Forever show with a "~".
+- Eye can run the full auction house scans itself. On your first AH visit it asks whether Eye or
+  another addon should scan. Eye scans only when the last scan is over 2 hours old, steps aside if
+  another addon scans, and keeps to the server's one scan every 15 minutes. There's a Scan button in
+  Merchant's Hand's title bar, and `/meye scan`.
+- Without a price addon that gives sales paces, Vendor Flips, the merchant marks and Bags show
+  profitable items as "Sales pace unknown" instead of hiding them. Settings only name addons you have.
 
-- Eye's own crafting window: with Eye as your crafting window, opening a profession now shows a
-  compact window laid out like the game's (skill bar, recipe list with search, the picked recipe's
-  details, Craft / Craft all at the bottom) in Eye's theme, instead of the whole Merchant's Eye
-  window. The list adds Profit, Margin and how many you can make; the right side is the recipe
-  panel (profit breakdown, material shopping with Make buttons, add to list) with its Skill-up plan
-  tab. "Game window" switches to the game's own window. Closing it closes the profession.
-- Profession recipe lists (Professions tab and the crafting window) now open on All; Skill-up is
-  the second tab.
-- Materials you craft yourself get a "Make N" button wherever materials are listed (the
-  Professions tab's recipe details, the recipe panel's material shopping, the skill-up plan's step):
-  when the open profession window can make it (Bolt of Linen Cloth for Tailoring) and your bags hold
-  less than needed, one click crafts the shortfall. Its tip says how many and why.
-- Ledger: "All characters / This character" toggle at the bottom left. This character narrows every
-  tab, the chart (gold on hand too) and the CSV export to the character you're logged in on. New
-  trades, returned auctions, repairs, postage and flights now record which character made them, and
-  the CSV has a character column. Auction house trades count for the character whose mailbox the
-  mail reaches (the one who bought or posted). An item's cost is still what you paid on any
-  character, since items move between them by mail. Trades recorded before this update aren't tied
-  to a character, so they show under All characters only.
-- Professions tab recipe list: new Margin (profit as a share of the sale, coloured like the profit
-  column in the game's window) and Sells (sales a day) columns, both sortable, with short money so
-  recipe names keep their room. A picked recipe's details now lead with how the profit adds up
-  (sells for, AH cut, materials, profit a craft), then margin and return, sales a day and what
-  buying it instead costs, then the materials and how it is learned. Every line has a hover tip,
-  and the sale is held to its usual price on a spike or a thin market, as everywhere else.
-- Skill-up plan beside the profession window: the recipe panel has a new "Skill-up plan" tab
-  (next to "Recipe") with the same plan as the Professions tab, worked out from the skill the window
-  shows, so it moves on as you craft. It leads with crafts left and gold up front, lists the steps
-  (the one you're on first, with how many crafts your bags make), and shows the picked step's
-  materials in your bags against what it needs, with Craft buttons. "Full plan" opens the
-  Professions tab for the objective, spending limit and target. Settings > Skill-up planner can
-  turn the tab off.
-- Craft from Eye: "Craft" and "Craft N" buttons on the Professions tab's recipe details and on the
-  plan's steps, while that profession's window is open (one click crafts one, or N in a row; moving
-  stops it). With the window closed, the button says "Open <profession>" and opens it. In combat
-  it waits, as the game only allows that out of combat.
-- A profession opened from Eye's Professions tab keeps the game's window out of sight (it has to
-  stay open for crafting), and leaving the tab closes it. Opening a profession any other way shows
-  the window as usual. Settings > Skill-up planner > "Open professions from Eye out of sight" turns
-  this off.
-- Eye as the crafting window: the first time you open a profession, Eye asks once whether it
-  should be your crafting window (like the auction house scan question). If you pick Merchant's
-  Eye, opening a profession any way (spellbook, action bar) shows its page in Eye's Professions tab
-  instead, with the game's window open behind it out of sight. "Show game window" on the page
-  brings it back; closing Eye closes the profession. Settings > Skill-up planner > Crafting window
-  changes the answer.
-- With Eye as the crafting window (or a profession opened from the Professions tab), the recipe
-  panel comes along: it docks beside Eye's window instead of the hidden game window, with its
-  Recipe tab (profit, selling, making, material shopping and Add to list) and its Skill-up plan
-  tab, and it follows the recipe you pick in Eye's list. Showing the game window moves it back.
-- Merchant's Eye now works fully on its own, with no other addon installed:
-  - The Professions tab and skill-up planner carry WoW: Forever's recipes and skill colours with
-    them (the embedded LibProfessionDB, MIT), so planning no longer needs OneForAll. Learn levels
-    not yet confirmed for Forever show with a "~", and recipes that need a specialization you don't
-    have are never planned. Your own profession windows still win for materials and yield.
-  - Full auction house scans: on your first auction house visit Eye asks whether it should run the
-    scans or another addon already does. If Eye does, it scans only when the last scan is over 2
-    hours old (Settings), waits a few seconds and steps aside if another addon scans, and keeps to
-    the server's one scan every 15 minutes. A Scan button in Merchant's Hand's title bar and
-    `/meye scan` ask for one by hand; the title bar shows the last scan's age.
-  - Without a price addon that gives sales paces, Vendor Flips, the merchant marks and Bags list
-    profitable items marked "Sales pace unknown" instead of hiding them all.
-  - Settings and windows only name other addons you actually have (AHledger options, price
-    sources); the Vendor Flips tab no longer suggests installing anything.
-- Hand's Sell tab warns when the chosen duration is likely too short: when none of what you post
-  would sell before the auction ends, or most of it would come back (losing its share of the
-  deposit), from the day's sales and the cheaper stock ahead of you. It names a longer duration when
-  one suits ("Sells in about 14 h at 3.0/day: 8h likely comes back mostly unsold, 24h suits it").
-  Otherwise it says nothing.
-- Watchlist price alerts: a new Alert box on each watchlist row, off until you tick it. Then a scan
-  or search that finds the item 15% or more under its usual lowest (the middle of your looks over
-  the last two weeks) says so in chat, at most once every six hours unless it falls further.
-- Disenchanting is left out of Bags and the tooltip when Eye knows your characters on this realm
-  and faction and none of them has Enchanting. Settings > Tooltips > "Disenchanting without an
-  enchanter" (or /meye disenchant always) shows it anyway, for an enchanter alt Eye hasn't seen;
-  /meye disenchant auto goes back.
-- Watchlist "Sells most" column and its overview follow the stricter advice rule (a day that clearly
-  stands out).
+### A crafting window of its own
+- Eye can be your crafting window. The first time you open a profession it asks once; Settings >
+  Skill-up planner > Crafting window changes the answer. Eye's window is laid out like the game's
+  (skill bar, recipes grouped under the game's categories, search, Craft / Craft all), with Profit,
+  Margin and how many you can make added. "Show unlearned" adds the rest for planning, and "Game
+  window" switches back to the game's own window.
+- The picked recipe shows as the game shows it: what it makes, its tools, cooldown and every reagent
+  with how many you hold. The profit breakdown, material shopping and the skill-up plan are on the
+  next tabs.
+- Craft and "Craft N" buttons on the Professions tab and on the plan's steps. "Make N" buttons
+  appear next to materials you can craft yourself (like Bolt of Linen Cloth) when your bags are short.
+- The recipe panel beside the game's window has a "Skill-up plan" tab that follows your skill as you
+  craft.
+- The Professions tab's recipe lists open on All, with new Margin and Sells (a day) columns.
 
-- Checked the logic behind every suggestion and fixed the ones that could mislead:
-  - Crafting profit (recipe panel, recipe lists, Professions tab, the planner's figures) counted a
-    single spiked or thin listing as the sale price, so a craft could look very profitable on one
-    silly listing. It now holds the price to its usual level, as vendor flips and Bags already did,
-    and the recipe panel says so.
-  - Vendor flips, the merchant "+18s" marks and Bags now say when the prices are over a day old
-    ("Prices from 3 d ago"), and the marks turn yellow: the lowest price and the count may have moved.
-  - Vendor Flips' "how many to buy" now takes off what you already have up on the AH, as Hand's Sell
-    tab does (a day's sales less your own listings). It says when you already have a day's sales up.
-  - Restock no longer says "Buy N" for a flip that has had no recent sales on the AH: it shows
-    "Not selling" instead.
-  - The watchlist's "list on Monday evening" advice spoke after 4 days of looks, so one busy
-    Tuesday was enough. It now needs most weekdays seen, the busiest on two dates, and that day
-    clearly above the rest; until then it says why there is no advice yet.
-  - Bags says when a stack would take more than a week of sales to sell on the AH ("about 50 days of
-    sales at 4/day").
-  - My Auctions: an undercut by someone selling under your floor (what you paid, else the vendor
-    price) is now "Under your floor", not "Undercut". It isn't offered to cancel, since a repost
-    couldn't beat them without a loss and cancelling loses the deposit. A repost is never priced
-    under your floor.
+### Skill-up planner
+- "Full resale" is now "Most profit", and it no longer counts more sales than the market takes. It
+  counts about 3 days of half the item's daily sales, and crafts past that at the vendor price, so a
+  plan won't promise profit on 80 robes when the market buys 12 a day.
+- The plan leads with gold up front and crafts. Cost, materials and where to learn are on the side
+  box's tabs.
 
-- Selling something you craft (never bought): Hand's price floor and "Your cost plus margin" now
-  count what its materials cost at today's AH prices (the recipe panel's figure, from recipes Eye
-  has seen in your profession windows), so the suggested price never goes under your materials.
-  The floor line says "(materials ...)". Settings > Selling > "Floor for items you craft" switches
-  back to the vendor price only. Items you bought still use what you paid; nothing goes under the
-  vendor price.
-- Fixed wrong figures found by a check of every computed number:
-  - Ledger By item, Resales and their totals for Today, 7, 30 or 90 days only charged what you
-    bought inside the period. An item bought before the period and sold in it counted its whole
-    sale as profit, so these tabs disagreed with the Summary tab. Profit now takes off your average
-    price paid over all your buys of it, as the Summary does, and Resales lists everything you
-    bought and then sold in the period.
-  - Ledger Summary's "Profit per day" divided by the calendar days the period touches (8 for 7
-    days, 31 for 30), so it read about 12% low on 7 days. It now divides by the period's length.
-  - Vendor purchases of goods sold in stacks were recorded at the rounded-up price of one times the
-    count: 200 arrows for 10c went in the ledger as 2s. They now record the stack's real price.
-  - "This version" prices of random-stat gear from an auction house search divided the price of
-    one by how many identical auctions were grouped at it (three at 40s each read as 13s 33c).
-  - The detailed tooltip's "Your N are worth" used the lowest listing before the AH cut, while
-    Inventory and Bags value the same items after the cut (spikes held to the usual price). It now
-    gives the Inventory figure and says it is after the cut.
-  - The shopping list's total tip said it included vendor goods; it doesn't (they show on their
-    rows), and now says so. Restock's Have tip now says it counts the bank too, as it always did.
+### Merchant's Hand
+- Search & Buy now shows as much as the Sell tab. Pick a result to see how many you own (hover for
+  bags, bank and alts) and what your list needs. Every listing is shown with what buying down to
+  that row costs; the rows Buy would take are lit, and clicking a row buys that many. The money lines
+  lead with You pay, then the average each against the market, what one sells back for after the AH
+  cut and what a vendor pays.
+- Sell warns when the chosen duration is likely too short, and names one that suits.
+- Crafted items you never bought are floored at what their materials cost today (Settings > Selling
+  can switch back to the vendor price).
+- My Auctions: an undercut below your floor is "Under your floor" and isn't offered to cancel.
+- Sales pace reads "Sells about 7,100 a day" instead of "7129.7".
 
-- Clearer at a glance, starting with the recipe panel and Vendor Flips (the Ledger Summary's approach
-  carried further). The recipe panel's Profit box opens on how the profit adds up: the sale before
-  the AH cut, the cut, the materials, then the profit after the cut. Sales pace, margin and buying
-  it instead are one click away on its Selling tab; what you can craft, levelling and the AH/vendor
-  split of the materials on Making. A picked vendor flip leads with its profit each (after the AH
-  cut), then the sum that makes it, then the rest under "Good to know". Every line has a hover tip,
-  and so do Vendor Flips' column titles.
-- The skill-up planner leads with two figures, gold up front and crafts (with the skill range).
-  What it costs (materials, recipes, total), the materials to get and where to learn moved behind
-  the side box's Cost, Materials and Learn tabs. What the crafts sell for sits apart as "If you
-  sell the crafts".
-- Inventory leads with your net worth, and its All tab shows one "Where" column (bags, bank, mail,
-  AH) in place of four count columns; each place's tab shows that place's count. Items, gold and
-  net worth at the bottom read as a sum.
-- Bags leads with "Best value, all of it", and the totals at the bottom add up to it (AH after the
-  cut, vendor, disenchant).
-- A picked Watchlist item leads with its advice ("Sells most on Tuesday..."), then the price chart,
-  with the day-by-day table on a By weekday tab.
-- The shopping list's money box reads as a sum (your gold, the list's cost, left after buying).
-- Hover tips on the column titles of Inventory, Bags, Watchlist and the planner, and on overview
-  cards.
-- Restock: the overview's expected flip profit counted each item's whole flipping history for
-  every one still to buy; it now uses the profit per item (all sales together, divided by how many
-  sold). The list's and detail box's "Flip profit" was that whole-history figure, so it now says
-  "Profit so far" with how many sold. The picked item's long names are cut to fit.
-- Hover tips on the column titles of Restock, the Ledger's By item, Resales and History tabs and the
-  profession recipe lists (before or after the AH cut, actual or estimate).
-- Merchant's Hand: Sell's money column reads as a sum (Buyers pay, AH cut, then You get in gold
-  with a line above it); the deposit sits apart. My Auctions no longer shows empty labels with
-  nothing picked, its picked auction's lines have tips, and the bottom's worth says it is at buyout,
-  before the AH cut. Search & Buy's "Mkt" column is now "% of market". Every one of these has a
-  hover tip.
-- Settings: hover tips added to the options that had none (the AH cut, what sales count at, the
-  merchant markers, restock marks, the bank as owned, keeping list items).
+### Ledger
+- New "All characters / This character" toggle. It narrows every tab, the chart and the CSV export
+  to the character you're logged in on. New trades record which character made them (older ones show
+  under All characters only).
+
+### Clearer at a glance
+- Figures lead with the one that matters, with the details one click away and a hover tip on every
+  line and column title: the recipe panel's profit, Vendor Flips, the planner, Inventory (net worth
+  first, one Where column), Bags (best value first), Watchlist (advice first, then the chart), the
+  shopping list's money box and Restock.
+
+### Watchlist
+- Price alerts you can tick per item. Eye tells you in chat when a scan or search finds the item 15%
+  or more under its usual lowest, at most every six hours.
+- "Sells most on..." advice now waits for enough days of data and a day that clearly stands out.
+
+### Fixes
+- Windows no longer draw through each other, and the shopping list no longer stays above everything.
+  The window you last opened, clicked or moved is on top.
+- Showing the game's profession window from Eye no longer brings it back broken.
+- Crafting profit no longer trusts a single spiked or thin listing; it uses the usual price, as
+  flips and Bags already did.
+- Vendor flips, merchant marks and Bags say when prices are over a day old. Flips' "how many to buy"
+  takes off what you already have listed. Restock says "Not selling" instead of "Buy N" for a flip
+  that isn't selling.
+- Ledger profit for Today/7/30/90 days now matches the Summary (cost from all your buys, not only
+  the period's). Profit per day no longer reads about 12% low, and vendor stacks (200 arrows for
+  10c) record their real price.
+- Random-stat gear prices from a search, the tooltip's "Your N are worth" (now after the AH cut, as
+  Inventory shows it) and Restock's expected profit are fixed.
+- Disenchanting is left out when none of your characters on this realm and faction enchants
+  (`/meye disenchant always` shows it anyway).
 
 ## 0.6.1
 
