@@ -308,10 +308,15 @@ function P.Words()
     if tostring(text or ""):gsub("[%s;]", "") == "" then return "Type a name, pick a category or set a filter" end
     return "|cffff5555" .. tostring(why) .. "|r"
   end
-  local out = {}
-  for _, q in ipairs(qs) do
-    out[#out + 1] = Q.Words(q)
+  local out, also = {}, {}
+  local function flush()
+    if #also > 0 then out[#out] = out[#out] .. ", plus gear named " .. table.concat(also, ", "); also = {} end
   end
+  for _, q in ipairs(Q.WithSuffixSearches(qs)) do
+    if q.suffixSearch then also[#also + 1] = '"' .. q.text .. '"'
+    else flush(); out[#out + 1] = Q.Words(q) end
+  end
+  flush()
   return table.concat(out, ";\n")
 end
 

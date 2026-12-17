@@ -218,7 +218,8 @@ function Browse.Run(queries)
   if not ns.Search.IsOpen() then return false, "Open the auction house first" end
   gen = gen + 1
   Browse.rows = {}
-  run = { queries = queries, i = 0, seen = {}, pending = {} }
+  -- Stat searches also look for random-suffix gear by name ("of Magic"): Query.WithSuffixSearches.
+  run = { queries = ns.Query.WithSuffixSearches(queries), i = 0, seen = {}, pending = {} }
   Browse.running = true
   nextSearch()
   return true

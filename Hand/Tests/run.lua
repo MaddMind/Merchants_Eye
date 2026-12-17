@@ -125,6 +125,28 @@ eq(Q.StatsMatch(Q.Parse("/+intellect")[1].stats, Q.WithSuffixStats(bare, "Honed 
 eq(#Q.WithSuffixStats(bare, "Honed Stiletto"), 4, "no suffix: lines unchanged")
 eq(Q.StatsMatch(Q.Parse("/+spell damage")[1].stats, Q.WithSuffixStats({}, "Robe of Shadow Wrath")), true, "wrath suffix is spell damage")
 eq(Q.StatsMatch({}, {}), true, "no stat filters keep everything")
+-- stat searches also look for random-suffix gear by name
+eq(Q.StatsMatch(Q.Parse("/+spell damage")[1].stats, Q.WithSuffixStats({}, "Jagged Dagger of Magic")), true, "of Magic is spell damage")
+eq(Q.StatsMatch(Q.Parse("/+healing")[1].stats, Q.WithSuffixStats({}, "Jagged Dagger of Magic")), true, "of Magic is healing too")
+eq(Q.StatFromText("spell damage")[1], "damage", "typed stat recognised")
+eq(Q.StatFromText("+10 Spell Damage") ~= nil, true, "amount and plus ignored")
+eq(Q.StatFromText("int")[1], "intellect", "short name")
+eq(Q.StatFromText("linen cloth"), nil, "a name is not a stat")
+local texts = {}
+for _, s in ipairs(Q.SuffixSearches({ { "damage", "spells" } })) do texts[#texts + 1] = s.text end
+eq(table.concat(texts, ","), "of magic,wrath", "spell damage -> of Magic and the wraths, wraths searched once")
+local ex = Q.WithSuffixSearches(Q.Parse("spell damage/weapon"))
+eq(#ex, 3, "typed stat: its own name search plus two suffix searches")
+eq(ex[1].text, "spell damage", "own name search kept"); eq(#ex[1].stats, 0, "and unfiltered")
+eq(ex[2].text, "of magic", "suffix search"); eq(ex[2].class, 2, "keeps filters"); eq(#ex[2].stats, 1, "carries the stat")
+eq(ex[2].suffixSearch, true, "marked")
+ex = Q.WithSuffixSearches(Q.Parse("/+agility"))
+local agi = {}
+for i = 2, #ex do agi[#agi + 1] = ex[i].text end
+eq(table.concat(agi, ","), "of agility,of the falcon,of the monkey,of the tiger,of the wolf", "agility suffixes")
+eq(#Q.WithSuffixSearches(Q.Parse("sword/+agility")), 1, "a named search stays as typed")
+eq(#Q.WithSuffixSearches(Q.Parse("spell damage/exact")), 1, "exact stays as typed")
+eq(#Q.WithSuffixSearches(Q.Parse("linen cloth")), 1, "plain names untouched")
 local recent = { "Wool", "Silk" }
 Q.Remember(recent, "silk"); eq(recent[1], "silk", "recent moves to front"); eq(#recent, 2, "no repeat")
 for i = 1, 12 do Q.Remember(recent, "q" .. i, 10) end; eq(#recent, 10, "recent capped")
