@@ -1,6 +1,6 @@
 # Merchant's Eye
 
-## Unreleased
+## 0.8.1
 
 - Stat searches find random-enchant gear. Typing a stat as the search ("spell damage", "+10 int",
   "agility") or using a stat filter with no name now also searches the auction house for every
