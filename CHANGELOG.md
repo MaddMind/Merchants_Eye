@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Stat searches find random-enchant gear. Typing a stat as the search ("spell damage", "+10 int",
+  "agility") or using a stat filter with no name now also searches the auction house for every
+  suffix that gives it ("of Magic" and the "... Wrath" suffixes for spell damage, "of the Monkey"
+  and friends for agility), with the stat filter on, so "Sword of Magic" shows up. The typed
+  words still get their own name search too. Added the "of Magic" suffix (spell damage and
+  healing).
 - Optional Listed column for recipe lists (asked for by a player). Turn on "Show listed and days to
   sell" in Settings > Profession window, and Eye's crafting window and the Professions tab show
   how many of each result are on the auction house and about how many days they take to sell

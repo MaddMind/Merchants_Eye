@@ -188,7 +188,7 @@ Query.SUFFIXES = {
   ["of agility"] = { "Agility" }, ["of strength"] = { "Strength" }, ["of stamina"] = { "Stamina" },
   ["of intellect"] = { "Intellect" }, ["of spirit"] = { "Spirit" }, ["of defense"] = { "Defense" },
   ["of power"] = { "Attack Power" }, ["of marksmanship"] = { "Ranged Attack Power" },
-  ["of healing"] = { "Healing done by spells" }, ["of concentration"] = { "Mana per 5 sec" },
+  ["of healing"] = { "Healing done by spells" }, ["of magic"] = { "Spell Damage and Healing done by spells" }, ["of concentration"] = { "Mana per 5 sec" },
   ["of regeneration"] = { "Health per 5 sec" },
   ["of arcane wrath"] = { "Damage done by Arcane spells" }, ["of fiery wrath"] = { "Damage done by Fire spells" },
   ["of frozen wrath"] = { "Damage done by Frost spells" }, ["of nature's wrath"] = { "Damage done by Nature spells" },
@@ -237,6 +237,83 @@ Query.STATS = {
   { "Shadow Resistance", { "shadow", "resistance" } }, { "Nature Resistance", { "nature", "resistance" } },
   { "Arcane Resistance", { "arcane", "resistance" } },
 }
+
+-- Words typed as a whole search that name a stat ("spell damage", "+10 int") -> the stat's words.
+Query.STAT_ALIASES = {
+  ["spell power"] = "spell damage", sp = "spell damage", ["spell dmg"] = "spell damage", spelldamage = "spell damage",
+  int = "intellect", agi = "agility", str = "strength", stam = "stamina", sta = "stamina", spi = "spirit",
+  ap = "attack power", mp5 = "mana regen", crit = "critical strike",
+}
+function Query.StatFromText(text)
+  local t = trim(tostring(text or ""):lower()):gsub("^%+?%s*%d*%s*", "")
+  t = Query.STAT_ALIASES[t] or t
+  for _, st in ipairs(Query.STATS) do
+    if st[1]:lower() == t then return st[2] end
+  end
+  return nil
+end
+
+local function copyQuery(q)
+  local c = {}
+  for k, v in pairs(q) do c[k] = v end
+  c.qualities, c.stats = {}, {}
+  for i, n in ipairs(q.qualities or {}) do c.qualities[i] = n end
+  for i, w in ipairs(q.stats or {}) do c.stats[i] = w end
+  return c
+end
+
+-- The name searches that find random-suffix gear for these stat filters: the suffixes whose stats
+-- satisfy any filter ("spell damage" -> "of Magic" and every "... Wrath"). Suffixes sharing a last
+-- word with another match ("wrath", "resistance") are searched by that word once; the stat filter
+-- on each search drops other names that happen to hold it. Returns { {text, label} }.
+function Query.SuffixSearches(stats)
+  local hit = {}
+  for suffix, gives in pairs(Query.SUFFIXES) do
+    local lines = {}
+    for i, g in ipairs(gives) do lines[i] = "+ " .. g end
+    for _, words in ipairs(stats or {}) do
+      if Query.StatsMatch({ words }, lines) then hit[#hit + 1] = suffix; break end
+    end
+  end
+  local byLast = {}
+  for _, s in ipairs(hit) do
+    local last = s:match("(%S+)$")
+    byLast[last] = byLast[last] or {}
+    table.insert(byLast[last], s)
+  end
+  local out = {}
+  for last, group in pairs(byLast) do
+    if #group > 1 then out[#out + 1] = { text = last, label = "... " .. last }
+    else out[#out + 1] = { text = group[1], label = group[1] } end
+  end
+  table.sort(out, function(a, b) return a.text < b.text end)
+  return out
+end
+
+-- Stat searches also look for random-suffix gear. Random enchants ("Sword of Magic") carry their
+-- stats in the suffix, which the auction house's name search and the item-key tooltip don't show,
+-- so a stat search (a stat typed as the whole search, or /+stat with no name) adds a name search
+-- per matching suffix, with the stat filter on it. A typed stat keeps its own name search too
+-- ("healing" still finds Healing Potions). Returns a new list; qs is not changed.
+function Query.WithSuffixSearches(qs)
+  local out = {}
+  for _, q in ipairs(qs or {}) do
+    out[#out + 1] = q
+    local typed = not q.exact and Query.StatFromText(q.text)
+    if typed or ((q.text or "") == "" and q.stats and #q.stats > 0) then
+      local base = copyQuery(q)
+      base.text = ""
+      if typed then base.stats[#base.stats + 1] = typed end
+      for _, s in ipairs(Query.SuffixSearches(base.stats)) do
+        local x = copyQuery(base)
+        x.text, x.suffixSearch = s.text, true
+        x.source = (q.source or "") .. " (" .. s.label .. ")"
+        out[#out + 1] = x
+      end
+    end
+  end
+  return out
+end
 
 -- The category tree, like the game's auction house: { label, class, sub, slot, children }.
 -- Armor types open into the slots they come in; jewelry and cloaks sit under Armor directly.
