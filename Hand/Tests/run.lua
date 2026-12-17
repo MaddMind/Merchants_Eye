@@ -147,6 +147,25 @@ eq(table.concat(agi, ","), "of agility,of the falcon,of the monkey,of the tiger,
 eq(#Q.WithSuffixSearches(Q.Parse("sword/+agility")), 1, "a named search stays as typed")
 eq(#Q.WithSuffixSearches(Q.Parse("spell damage/exact")), 1, "exact stays as typed")
 eq(#Q.WithSuffixSearches(Q.Parse("linen cloth")), 1, "plain names untouched")
+-- stats to leave out
+local nq = Q.Parse("/+spell damage/-holy spell damage/-frost spell damage")[1]
+eq(#nq.notStats, 2, "two left-out stats")
+local generic = { "+ Spell Damage and Healing done by spells" }
+local holy = { "Equip: Increases damage done by Holy spells and effects by up to 7." }
+eq(Q.StatsMatch(nq.stats, holy) and Q.StatsNone(nq.notStats, holy), false, "holy spell damage left out")
+eq(Q.StatsMatch(nq.stats, generic) and Q.StatsNone(nq.notStats, generic), true, "plain spell damage kept")
+eq(Q.StatsNone({}, holy), true, "nothing left out keeps everything")
+eq(Q.Parse("/-agility") ~= nil, true, "a left-out stat alone is a search")
+eq(Q.Parse("20-30")[1].text, "20-30", "a level-looking name is still a name")
+eq(Q.Parse("/20-30")[1].minLevel, 20, "level range unaffected")
+local only = Q.Parse("spell damage/-holy spell damage/-frost spell damage/-fire spell damage/-arcane spell damage/-nature spell damage/-shadow spell damage")
+local st = {}
+for _, x in ipairs(Q.WithSuffixSearches(only)) do st[#st + 1] = x.text end
+eq(table.concat(st, ","), "spell damage,of magic", "every school left out: no wrath search")
+eq(Q.ToText("", { notStats = { "Holy Spell Damage" } }), "/-holy spell damage", "left-out stat written as -")
+eq(Q.Words(nq):find("without Holy Spell Damage or Frost Spell Damage", 1, true) ~= nil, true, "in words")
+local merged = Q.ParseWith("", { notStats = { { "holy", "spell", "damage" } } })
+eq(merged and #merged[1].notStats, 1, "panel's left-out stats join the search")
 local recent = { "Wool", "Silk" }
 Q.Remember(recent, "silk"); eq(recent[1], "silk", "recent moves to front"); eq(#recent, 2, "no repeat")
 for i = 1, 12 do Q.Remember(recent, "q" .. i, 10) end; eq(#recent, 10, "recent capped")

@@ -20,7 +20,7 @@ local batch  -- buying several of an item, one auction at a time: { id, want, le
 local needs = {} -- [itemID] = quantity a caller (Eye's shopping list) asked to buy
 local function allQualities() local q = {}; for n = 0, 5 do q[n] = true end; return q end
 local function freshChoice()
-  return { stats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false, new = false, vendor = false, any = false }
+  return { stats = {}, notStats = {}, class = nil, sub = nil, slot = nil, quals = allQualities(), exact = false, usable = false, new = false, vendor = false, any = false }
 end
 local choice = freshChoice()
 local open = {}         -- tree nodes opened
@@ -85,8 +85,11 @@ local function extra()
     path = choice.node and Q.NodePath(choice.node), filters = choice.node and Q.NodeFilters(choice.node), exact = choice.exact, usable = choice.usable, new = choice.new or nil, stats = {},
     maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
     below = C.Parse(f.below:GetText()), vendor = choice.vendor or nil, tip = f.tip:GetText(), any = choice.any or nil }
-  for _, label in ipairs(choice.stats) do
-    for _, st in ipairs(Q.STATS) do if st[1] == label then x.stats[#x.stats + 1] = st[2] end end
+  x.notStats = {}
+  for _, pair in ipairs({ { choice.stats, x.stats }, { choice.notStats, x.notStats } }) do
+    for _, label in ipairs(pair[1]) do
+      for _, st in ipairs(Q.STATS) do if st[1] == label then pair[2][#pair[2] + 1] = st[2] end end
+    end
   end
   local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
   if lo or hi then x.minLevel, x.maxLevel = lo or 1, hi or lo end
@@ -290,7 +293,7 @@ function P.FilterCount()
   if #P.QualityList() > 0 then n = n + 1 end
   if choice.usable then n = n + 1 end
   if choice.new then n = n + 1 end
-  if #choice.stats > 0 then n = n + 1 end
+  if #choice.stats > 0 or #choice.notStats > 0 then n = n + 1 end
   if f.minLevel:GetText() ~= "" or f.maxLevel:GetText() ~= "" then n = n + 1 end
   if f.maxPrice:GetText() ~= "" then n = n + 1 end
   if f.maxPct:GetText() ~= "" then n = n + 1 end
@@ -767,22 +770,26 @@ local function build(parent)
     f.checks[#f.checks + 1] = c
   end
   f.checks[#f.checks + 1] = new -- after the rarities, which come in order
-  label(fv, "Stats, all of them", x0, -164)
+  -- Each stat cycles on a click: with it (+), without it (-), then not filtered.
+  label(fv, "Stats: click twice to leave one out", x0, -164)
+  local function indexOf(list, v) for i, l in ipairs(list) do if l == v then return i end end end
   local stat = W.Dropdown(fv, { width = 226, menuWidth = 200, multi = true,
-    label = function() return #choice.stats == 0 and "Any stats" or table.concat(choice.stats, ", ") end,
+    label = function()
+      if #choice.stats + #choice.notStats == 0 then return "Any stats" end
+      local parts = {}
+      for _, l in ipairs(choice.stats) do parts[#parts + 1] = l end
+      for _, l in ipairs(choice.notStats) do parts[#parts + 1] = "not " .. l end
+      return table.concat(parts, ", ")
+    end,
     items = function()
       local out = {}
       for _, st in ipairs(Q.STATS) do
-        local on = false
-        for _, l in ipairs(choice.stats) do if l == st[1] then on = true end end
-        out[#out + 1] = { text = st[1], value = st[1], checked = on }
+        out[#out + 1] = { text = st[1], value = st[1], checked = indexOf(choice.stats, st[1]) ~= nil,
+          excluded = indexOf(choice.notStats, st[1]) ~= nil }
       end
       return out
     end,
-    onPick = function(v)
-      for i, l in ipairs(choice.stats) do if l == v then table.remove(choice.stats, i); return end end
-      choice.stats[#choice.stats + 1] = v
-    end })
+    onPick = function(v) P.CycleStat(v) end })
   stat:SetPoint("TOPLEFT", x0, -180)
 
   -- Only show auctions where (all or any of these)
@@ -911,7 +918,7 @@ function P.FullText()
   local lo, hi = tonumber(f.minLevel:GetText()), tonumber(f.maxLevel:GetText())
   return Q.ToText(f.box:GetText(), { qualities = P.QualityList(), class = choice.class, sub = choice.sub, slot = choice.slot,
     path = choice.node and Q.NodePath(choice.node),
-    stats = choice.stats, minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable, new = choice.new,
+    stats = choice.stats, notStats = choice.notStats, minLevel = lo or (hi and 1), maxLevel = hi or lo, exact = choice.exact, usable = choice.usable, new = choice.new,
     maxPrice = C.Parse(f.maxPrice:GetText()), maxPct = tonumber(f.maxPct:GetText()),
     below = C.Parse(f.below:GetText()), vendor = choice.vendor, tip = f.tip:GetText(), any = choice.any })
 end
@@ -934,9 +941,21 @@ function P.Forget(text)
   P.Draw()
 end
 
+-- A stat in the Filter panel's list: not filtered -> with it -> without it -> not filtered.
+function P.CycleStat(v)
+  for i, l in ipairs(choice.stats) do
+    if l == v then table.remove(choice.stats, i); choice.notStats[#choice.notStats + 1] = v; return "without" end
+  end
+  for i, l in ipairs(choice.notStats) do
+    if l == v then table.remove(choice.notStats, i); return "off" end
+  end
+  choice.stats[#choice.stats + 1] = v
+  return "with"
+end
+
 -- Clears the side panel's filters (not the category or the search text).
 function P.ClearFilters()
-  choice.stats, choice.quals, choice.usable, choice.vendor, choice.any, choice.new = {}, allQualities(), false, false, false, false
+  choice.stats, choice.notStats, choice.quals, choice.usable, choice.vendor, choice.any, choice.new = {}, {}, allQualities(), false, false, false, false
   f.minLevel:SetText(""); f.maxLevel:SetText(""); f.maxPrice:SetText(""); f.maxPct:SetText("")
   f.below:SetText(""); f.tip:SetText("")
   P.Draw()

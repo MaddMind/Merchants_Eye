@@ -7,7 +7,8 @@
 -- a subtype (cloth leather mail plate shield, 1h 2h ranged, sword dagger staff bow ...), an armor
 -- slot (head chest feet finger ...),
 -- a level or level range (20, 20-30), a price cap (<1g 50s), a market cap (<80%) and stats read
--- from the tooltip (+agility, +shadow spell damage; every word on one tooltip line).
+-- from the tooltip (+agility, +shadow spell damage; every word on one tooltip line), and stats to
+-- leave out (-holy spell damage: no tooltip line has them).
 -- Pure: returns plain tables, no WoW calls.
 local _, ns = ...
 local Query = {}
@@ -68,6 +69,16 @@ end
 
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
+-- A stat's words: a dropdown label ("shadow spell damage") or any words typed.
+function Query.StatWords(stat)
+  for _, st in ipairs(Query.STATS or {}) do
+    if st[1]:lower() == stat then return st[2] end
+  end
+  local words = {}
+  for w in stat:gmatch("%a+") do words[#words + 1] = w end
+  return #words > 0 and words or nil
+end
+
 local function filter(q, tok)
   if tok == "exact" then q.exact = true; return true end
   if tok == "usable" then q.usable = true; return true end
@@ -106,14 +117,14 @@ local function filter(q, tok)
   end
   local n = tok:match("^(%d+)$")
   if n then q.minLevel, q.maxLevel = tonumber(n), tonumber(n); return true end
-  local stat = tok:match("^%+%s*(.+)$")
+  local sign, stat = tok:match("^([%+%-])%s*(%a.*)$")
   if stat then
-    for _, st in ipairs(Query.STATS or {}) do
-      if st[1]:lower() == stat then q.stats[#q.stats + 1] = st[2]; return true end
+    local words = Query.StatWords(stat)
+    if words then
+      local list = sign == "+" and q.stats or q.notStats
+      list[#list + 1] = words
+      return true
     end
-    local words = {}
-    for w in stat:gmatch("%a+") do words[#words + 1] = w end
-    if #words > 0 then q.stats[#q.stats + 1] = words; return true end
   end
   local pct = tok:match("^<%s*(%d+)%s*%%$")
   if pct then q.maxPct = tonumber(pct); return true end
@@ -134,14 +145,14 @@ function Query.Parse(text)
     if part ~= "" then
       local pieces = {}
       for p in (part .. "/"):gmatch("([^/]*)/") do pieces[#pieces + 1] = trim(p) end
-      local q = { text = pieces[1], qualities = {}, stats = {}, source = part }
+      local q = { text = pieces[1], qualities = {}, stats = {}, notStats = {}, source = part }
       for i = 2, #pieces do
         local tok = pieces[i]:lower()
         if tok ~= "" and not filter(q, tok) then
           return nil, "Not a filter: /" .. pieces[i] .. "  (try exact, usable, rare, weapon, 20-30, <1g, <80%)"
         end
       end
-      if q.text == "" and #q.qualities == 0 and not q.class and not q.path and not q.minLevel and not q.usable and #q.stats == 0
+      if q.text == "" and #q.qualities == 0 and not q.class and not q.path and not q.minLevel and not q.usable and #q.stats == 0 and #q.notStats == 0
         and not q.vendor and not q.tip and not q.new and not q.unlearned and not q.below and not q.maxPrice and not q.maxPct then
         return nil, "Type a name or a filter to search for"
       end
@@ -171,6 +182,14 @@ function Query.StatsMatch(stats, lines)
       if lineHas(l, words) then found = true; break end
     end
     if not found then return false end
+  end
+  return true
+end
+
+-- Whether no tooltip line has any of these stats (the "leave out" filters).
+function Query.StatsNone(notStats, lines)
+  for _, words in ipairs(notStats or {}) do
+    if Query.StatsMatch({ words }, lines) then return false end
   end
   return true
 end
@@ -256,9 +275,10 @@ end
 local function copyQuery(q)
   local c = {}
   for k, v in pairs(q) do c[k] = v end
-  c.qualities, c.stats = {}, {}
+  c.qualities, c.stats, c.notStats = {}, {}, {}
   for i, n in ipairs(q.qualities or {}) do c.qualities[i] = n end
   for i, w in ipairs(q.stats or {}) do c.stats[i] = w end
+  for i, w in ipairs(q.notStats or {}) do c.notStats[i] = w end
   return c
 end
 
@@ -266,11 +286,13 @@ end
 -- satisfy any filter ("spell damage" -> "of Magic" and every "... Wrath"). Suffixes sharing a last
 -- word with another match ("wrath", "resistance") are searched by that word once; the stat filter
 -- on each search drops other names that happen to hold it. Returns { {text, label} }.
-function Query.SuffixSearches(stats)
+-- A suffix whose stats are all left out (notStats) is not searched.
+function Query.SuffixSearches(stats, notStats)
   local hit = {}
   for suffix, gives in pairs(Query.SUFFIXES) do
     local lines = {}
     for i, g in ipairs(gives) do lines[i] = "+ " .. g end
+    if not Query.StatsNone(notStats, lines) then lines = {} end
     for _, words in ipairs(stats or {}) do
       if Query.StatsMatch({ words }, lines) then hit[#hit + 1] = suffix; break end
     end
@@ -304,7 +326,7 @@ function Query.WithSuffixSearches(qs)
       local base = copyQuery(q)
       base.text = ""
       if typed then base.stats[#base.stats + 1] = typed end
-      for _, s in ipairs(Query.SuffixSearches(base.stats)) do
+      for _, s in ipairs(Query.SuffixSearches(base.stats, base.notStats)) do
         local x = copyQuery(base)
         x.text, x.suffixSearch = s.text, true
         x.source = (q.source or "") .. " (" .. s.label .. ")"
@@ -460,7 +482,7 @@ Query.QUALITY_MENU = { { "Poor", 0 }, { "Common", 1 }, { "Uncommon", 2 }, { "Rar
 
 local function hasFilters(x)
   return x and ((x.qualities and #x.qualities > 0) or x.class or x.path or x.minLevel or x.maxLevel or x.usable
-    or (x.stats and #x.stats > 0) or x.maxPrice or x.maxPct or x.below or x.vendor or x.new or (x.tip and x.tip ~= ""))
+    or (x.stats and #x.stats > 0) or (x.notStats and #x.notStats > 0) or x.maxPrice or x.maxPct or x.below or x.vendor or x.new or (x.tip and x.tip ~= ""))
 end
 
 -- Parse plus the panel's dropdown choices (extra = the same fields a query has). A choice fills
@@ -469,7 +491,7 @@ function Query.ParseWith(text, extra)
   local blank = tostring(text or ""):gsub("[%s;]", "") == ""
   local qs, why
   if blank and hasFilters(extra) then
-    qs = { { text = "", qualities = {}, stats = {}, source = "filters" } }
+    qs = { { text = "", qualities = {}, stats = {}, notStats = {}, source = "filters" } }
   else
     qs, why = Query.Parse(text)
     if not qs then return nil, why end
@@ -491,6 +513,8 @@ function Query.ParseWith(text, extra)
     if not q.tip and extra.tip and extra.tip ~= "" then q.tip = extra.tip end
     q.any = q.any or extra.any or nil
     for _, st in ipairs(extra.stats or {}) do q.stats[#q.stats + 1] = st end
+    q.notStats = q.notStats or {}
+    for _, st in ipairs(extra.notStats or {}) do q.notStats[#q.notStats + 1] = st end
   end
   return qs
 end
@@ -517,6 +541,7 @@ function Query.ToText(text, choice)
   if choice.usable then f[#f + 1] = "usable" end
   if choice.new then f[#f + 1] = "new" end
   for _, l in ipairs(choice.stats or {}) do f[#f + 1] = "+" .. l:lower() end
+  for _, l in ipairs(choice.notStats or {}) do f[#f + 1] = "-" .. l:lower() end
   if choice.maxPrice then f[#f + 1] = "<" .. ns.Currency.Format(choice.maxPrice):gsub(" ", "") end
   if choice.maxPct then f[#f + 1] = "<" .. choice.maxPct .. "%" end
   if choice.below then f[#f + 1] = "below " .. ns.Currency.Format(choice.below):gsub(" ", "") end
@@ -601,6 +626,11 @@ function Query.Words(q)
     local names = {}
     for _, w in ipairs(q.stats) do names[#names + 1] = statName(w) end
     extra[#extra + 1] = "with " .. table.concat(names, " and ")
+  end
+  if q.notStats and #q.notStats > 0 then
+    local names = {}
+    for _, w in ipairs(q.notStats) do names[#names + 1] = statName(w) end
+    extra[#extra + 1] = "without " .. table.concat(names, " or ")
   end
   if #extra > 0 then s = s .. ", " .. table.concat(extra, ", ") end
   local conds = Query.ConditionWords(q)
