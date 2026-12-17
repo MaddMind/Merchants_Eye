@@ -92,6 +92,12 @@ local function menuFrame()
   return menu
 end
 
+-- The mark before a menu row: a gold + when ticked, a red - when left out (excluded = true).
+function W.MenuMark(it)
+  if it.excluded then return "|cffff5555-|r " end
+  return it.checked and (CW.Hex("gold") .. "+|r ") or "   "
+end
+
 -- A menu of choices under (or beside) anchor: items = { {text, value, checked} }, onPick(value, item).
 -- Closes on a pick or a click anywhere else.
 function W.OpenMenu(anchor, items, onPick, width)
@@ -109,7 +115,7 @@ function W.OpenMenu(anchor, items, onPick, width)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", m, "TOPLEFT", 4, -4 - (i - 1) * MENU_ROW)
     r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, -4 - (i - 1) * MENU_ROW)
-    r.text:SetText((it.checked and (CW.Hex("gold") .. "+|r ") or "   ") .. it.text)
+    r.text:SetText(W.MenuMark(it) .. it.text)
     r:SetScript("OnClick", function() closeMenu(); onPick(it.value, it) end)
     r:Show()
   end
@@ -123,7 +129,7 @@ function W.OpenMenu(anchor, items, onPick, width)
 end
 
 -- A dropdown. opts = {
---   width, items = function() -> { {text, value, checked} }, onPick(value, item),
+--   width, items = function() -> { {text, value, checked, excluded} }, onPick(value, item),
 --   multi = true keeps the menu open so several can be ticked, label = function() -> button text }
 function W.Dropdown(parent, opts)
   local b = CW.Button(parent, "", opts.width or 110)
@@ -154,7 +160,7 @@ function W.Dropdown(parent, opts)
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", m, "TOPLEFT", 4, -4 - (i - 1) * MENU_ROW)
       r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -4, -4 - (i - 1) * MENU_ROW)
-      r.text:SetText((it.checked and (CW.Hex("gold") .. "+|r ") or "   ") .. it.text)
+      r.text:SetText(W.MenuMark(it) .. it.text)
       r:SetScript("OnClick", function()
         opts.onPick(it.value, it)
         self:Refresh()

@@ -106,14 +106,15 @@ local function requestNames(rows)
   end
 end
 
-local function needsLines(q) return (q.stats and #q.stats > 0) or q.tip or q.new or q.unlearned end
+local function needsLines(q) return (q.stats and #q.stats > 0) or (q.notStats and #q.notStats > 0) or q.tip or q.new or q.unlearned end
 
 -- The checks that need the tooltip: stats, and "not collected yet" (or unlearned recipes).
 -- A random suffix's stats can be missing from the tooltip built from an item key, so the name's
 -- suffix ("of the Monkey") counts too.
 local function linesPass(row, q, lines)
-  if q.stats and #q.stats > 0 and not ns.Query.StatsMatch(q.stats, ns.Query.WithSuffixStats(lines, not row.unnamed and row.name or nil)) then
-    return false
+  if (q.stats and #q.stats > 0) or (q.notStats and #q.notStats > 0) then
+    local all = ns.Query.WithSuffixStats(lines, not row.unnamed and row.name or nil)
+    if not ns.Query.StatsMatch(q.stats, all) or not ns.Query.StatsNone(q.notStats, all) then return false end
   end
   if (q.new or q.unlearned) and not ns.Collect.IsNew(row.id, row.key, lines, q.unlearned) then return false end
   return true

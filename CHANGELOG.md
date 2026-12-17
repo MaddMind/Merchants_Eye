@@ -1,5 +1,12 @@
 # Merchant's Eye
 
+## Unreleased
+
+- Leave stats out of a search. In Search & Buy's Filter panel, click a stat once for "with it",
+  again for "without it" (marked with a red -), and a third time to clear it. So Spell Damage
+  without Holy, Frost, Fire, ... Spell Damage finds only the all-schools gear ("of Magic") and
+  skips the "... Wrath" searches. Typed searches take it too: `/-holy spell damage`.
+
 ## 0.8.1
 
 - Stat searches find random-enchant gear. Typing a stat as the search ("spell damage", "+10 int",
