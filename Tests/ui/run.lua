@@ -72,14 +72,14 @@ C_TradeSkillUI = {
   GetAllRecipeIDs = function() return { 77, 78, 79, 80, 81 } end,
 }
 AHledgerAPI = { VERSION = 1, CREDIT = "Prices from AHledger (ahledger.com)",
-  GetMarket = function() return "forever/normal/alliance/us" end, GetMarketLabel = function() return "Normal Alliance (US)" end,
+  GetMarket = function() return D.MARKET[1] end, GetMarketLabel = function() return D.MARKET[2] end,
   GetPrice = function(id)
     local it = item(id); if not it or not it[8] then return nil end
-    return { minBuyout = it[8], median = math.floor(it[8] * 1.04), updated = D.NOW - 3600, soldPerDay = it[9], quantity = 40,
+    return { minBuyout = it[8], median = math.floor(it[8] * 1.04), updated = D.NOW - 3600, soldPerDay = it[9], quantity = it[10] or 40,
       median7d = it[8], median30d = math.floor(it[8] * 1.1), low30d = math.floor(it[8] * 0.8), high30d = math.floor(it[8] * 1.5) }
   end,
   IsScannerOnly = function() return true end, RequestScannerOnly = function() return "on" end,
-  GetTableInfo = function() return { market = "forever/normal/alliance/us", count = #D.ITEMS, updated = D.NOW - 3600 } end,
+  GetTableInfo = function() return { market = D.MARKET[1], count = #D.ITEMS, updated = D.NOW - 3600 } end,
   GetAddonVersion = function() return "0.15.1" end }
 
 -- Bags: slot contents from the sample character's bag holdings.
@@ -634,7 +634,7 @@ local MW = ns.MainWindow
 local main = "MerchantsEyeMain"
 screen("shopping", main, function() MW.Open("shopping") end)
 for _, v in ipairs({ "summary", "chart", "items", "resales", "history" }) do
-  screen("ledger-" .. v, main, function() MW.Open("ledger"); ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.SetView(v); ns.LedgerWindow.Refresh() end)
+  screen("ledger-" .. v, main, function() MW.Open("ledger"); ns.LedgerWindow.SetPeriod(D.LEDGER_PERIOD); ns.LedgerWindow.SetView(v); ns.LedgerWindow.Refresh() end)
 end
 screen("ledger-items-picked", main, function()
   ns.LedgerWindow.SetPeriod("30"); ns.LedgerWindow.SetView("items"); ns.LedgerWindow.Refresh(); M.Settle()
@@ -712,7 +712,7 @@ screen("watchlist", main, function()
   MW.Open("watch")
 end)
 screen("watchlist-picked", main, function()
-  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == D.WATCH_PICK then ns.WatchWindow.Select(r) end end
 end)
 screen("watchlist-picked-days", main, function() ns.WatchWindow.SetView("days") end)
 screen("watchlist-few", main, function()
@@ -721,7 +721,7 @@ screen("watchlist-few", main, function()
 end)
 -- Stop watching asks first: its recorded prices go too.
 screen("watchlist-stop-sure", main, function()
-  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == 14047 then ns.WatchWindow.Select(r) end end
+  for _, r in ipairs(ns.WatchWindow.Refresh() or {}) do if r.id == D.WATCH_PICK then ns.WatchWindow.Select(r) end end
   ns.WatchWindow.AskRemove()
 end)
 screen("empty-watchlist", main, function()
@@ -730,18 +730,17 @@ screen("empty-watchlist", main, function()
 end)
 -- Vendor Flips: merchants you have visited, standing in Elwynn Forest, with a map that takes pins.
 local pins = {}
-local zoneNow = { 1429, "Elwynn Forest" }
+local zoneNow = { D.HERE.map }
 C_Map = {
   GetBestMapForUnit = function() return zoneNow[1] end,
-  GetMapInfo = function(id) return ({ [1429] = { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 },
-    [1446] = { name = "Tanaris", mapType = 3, parentMapID = 1414 } })[id] end,
-  GetPlayerMapPosition = function() return { GetXY = function() return 0.42, 0.65 end } end,
+  GetMapInfo = function(id) local m = D.MAPS[id]; return m and m.name and { name = m.name, mapType = 3, parentMapID = m.parent } end,
+  GetPlayerMapPosition = function() return { GetXY = function() return D.HERE.x, D.HERE.y end } end,
   SetUserWaypoint = function(p) pins[#pins + 1] = p end,
-  -- map spots as world yards: Eastern Kingdoms maps (Elwynn, Plaguelands) on continent 0, Tanaris on 1
+  -- map spots as world yards: each map at its own spot on its continent (D.MAPS)
   GetWorldPosFromMapPos = function(map, v)
-    local base = ({ [1429] = { 0, 0 }, [1423] = { 0, 30000 }, [1446] = { 1, 0 } })[map]
-    if not base then return nil end
-    return base[1], { GetXY = function() return base[2] + v.x * 3500, v.y * 2300 end }
+    local m = D.MAPS[map]
+    if not (m and m.at) then return nil end
+    return m.continent, { GetXY = function() return m.at + v.x * 3500, v.y * 2300 end }
   end,
 }
 CreateVector2D = CreateVector2D or function(x, y) return { x = x, y = y } end
@@ -790,7 +789,7 @@ screen("flips-other-zone", main, function()
   zoneNow[1] = 1446
   M.FireEvent("ZONE_CHANGED_NEW_AREA")
   ns.FlipsWindow.ShowGroup("here")
-  zoneNow[1] = 1429
+  zoneNow[1] = D.HERE.map
 end)
 -- ForeverDB installed (a few hand-written entries in its shapes): a merchant in Elwynn you have
 -- not visited, and Innkeeper Farley's Runecloth, which you never saw there.
@@ -1297,7 +1296,7 @@ screen("hand-search-picked", "MerchantsHandFrame", function()
     tiers[i] = { quantity = t[1], unitPrice = t[2] }
   end
   ns.Search.results[D.HAND_ROWS[1][1]] = { tiers = tiers, ownQty = 0 }
-  ns.SearchPanel.Select(ns.Browse.rows[1])
+  for _, r in ipairs(ns.Browse.rows) do if r.id == D.HAND_ROWS[1][1] then ns.SearchPanel.Select(r) end end
   local f = _G.MerchantsHandSearch
   f.qty:SetText("60"); ns.SearchPanel.Draw()
   local lit = 0
@@ -1308,6 +1307,76 @@ screen("hand-search-picked", "MerchantsHandFrame", function()
     problems[#problems + 1] = { screen = "hand-search-picked", msg = "no You pay line" }
   end
 end)
+
+-- Sell and My Auctions with the sample character's bags and auctions: an auction house built from
+-- the sample prices (each item's listings start at its AH price), your own listings among them.
+do
+  local function link(id) return "|cffffffff|Hitem:" .. id .. "|h[" .. D.ITEMS[id][1] .. "]|h|r" end
+  local function ladder(id)
+    local p = D.ITEMS[id] and D.ITEMS[id][8]
+    if not p then return {} end
+    return { { unitPrice = p, quantity = 6, numOwnerItems = 0 }, { unitPrice = math.floor(p * 1.02), quantity = 14, numOwnerItems = 0 },
+      { unitPrice = math.floor(p * 1.05), quantity = 9, numOwnerItems = 0 }, { unitPrice = math.floor(p * 1.12), quantity = 40, numOwnerItems = 0 } }
+  end
+  local function commodity(id) return (D.ITEMS[id][6] or 1) > 1 end
+  local mine = D.HOLDINGS[D.ME_KEY]
+  local owned = {}
+  local ids = {}
+  for id in pairs(mine.ah or {}) do if D.ITEMS[id] then ids[#ids + 1] = id end end
+  table.sort(ids)
+  for i, id in ipairs(ids) do
+    local p = D.ITEMS[id][8] or 10000
+    owned[i] = { auctionID = 900 + i, itemKey = { itemID = id }, quantity = mine.ah[id], itemLink = link(id),
+      buyoutAmount = math.floor(p * (i % 3 == 0 and 1.08 or 1)) * (commodity(id) and 1 or mine.ah[id]), status = 0, timeLeftSeconds = 3600 * (2 + i * 3) }
+  end
+  local function slotItem(b, s) return bagSlots[b .. ":" .. s] end
+  ItemLocation = { CreateFromBagAndSlot = function(_, b, s)
+    return { bag = b, slot = s, IsValid = function() return true end, GetBagAndSlot = function() return b, s end } end }
+  C_Item.GetItemID = function(loc) local i = slotItem(loc.bag, loc.slot); return i and i.itemID end
+  C_Item.GetCurrentItemLevel = function(loc) local i = slotItem(loc.bag, loc.slot); return i and D.ITEMS[i.itemID][3] end
+  local ah = {
+    MakeItemKey = function(id) return { itemID = id } end, IsThrottledMessageSystemReady = function() return true end,
+    SendSearchQuery = function() end, SendBrowseQuery = function() end, ReplicateItems = function() end, QueryOwnedAuctions = function() end,
+    GetBrowseResults = function() return {} end, HasFullBrowseResults = function() return true end,
+    GetNumCommoditySearchResults = function(id) return #ladder(id) end,
+    GetCommoditySearchResultInfo = function(id, i) return ladder(id)[i] end, HasFullCommoditySearchResults = function() return true end,
+    GetNumItemSearchResults = function(k) return #ladder(k.itemID) end,
+    GetItemSearchResultInfo = function(k, i) local t = ladder(k.itemID)[i]; return t and { auctionID = i, quantity = 1, buyoutAmount = t.unitPrice } end,
+    GetItemKeyInfo = function(k) local it = D.ITEMS[k.itemID]; return it and { itemName = it[1], quality = it[2], isCommodity = commodity(k.itemID), iconFileID = D.Icon(k.itemID) } end,
+    GetItemKeyFromItem = function(loc) local i = slotItem(loc.bag, loc.slot); return { itemID = i.itemID, itemLevel = D.ITEMS[i.itemID][3] } end,
+    GetItemCommodityStatus = function(loc) local i = slotItem(loc.bag, loc.slot); return (i and commodity(i.itemID)) and 2 or 1 end,
+    IsSellItemValid = function() return true end,
+    CalculateCommodityDeposit = function(id, d, q) return math.floor((D.ITEMS[id] and D.ITEMS[id][7] or 0) * 0.05 * d / 12) * q end,
+    CalculateItemDeposit = function(loc, d, q) local i = slotItem(loc.bag, loc.slot); return math.floor(D.ITEMS[i.itemID][7] * 0.05 * d / 12) * q end,
+    PostCommodity = function() end, PostItem = function() end,
+    GetNumOwnedAuctions = function() return #owned end, GetOwnedAuctionInfo = function(i) return owned[i] end,
+    CanCancelAuction = function() return true end, GetCancelCost = function() return 0 end, CancelAuction = function() end,
+    GetQuoteDurationRemaining = function() return 0 end,
+  }
+  local function withAH(fn) return function() C_AuctionHouse = ah; fn() end end
+  screen("hand-post-picked", "MerchantsHandFrame", withAH(function()
+    M.FireEvent("AUCTION_HOUSE_SHOW")
+    ns.Window.Show("post")
+    local rows = ns.PostWindow.Refresh() or {}
+    local pick
+    for _, r in ipairs(rows) do if r.id == D.SELL_PICK then pick = r end end
+    if not pick then problems[#problems + 1] = { screen = "hand-post-picked", msg = "nothing to sell from the bags" }; return end
+    ns.PostWindow.Select(pick)
+    M.FireEvent(commodity(pick.id) and "COMMODITY_SEARCH_RESULTS_UPDATED" or "ITEM_SEARCH_RESULTS_UPDATED", commodity(pick.id) and pick.id or { itemID = pick.id })
+  end))
+  screen("hand-auctions-picked", "MerchantsHandFrame", withAH(function()
+    ns.Window.Show("auctions")
+    ns.Owned.Refresh(true)
+    M.FireEvent("OWNED_AUCTIONS_UPDATED")
+    for _, id in ipairs(ids) do
+      if commodity(id) then M.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id) else M.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = id }) end
+    end
+    M.Settle()
+    local rows = ns.AuctionsPanel.Rows()
+    if #rows == 0 then problems[#problems + 1] = { screen = "hand-auctions-picked", msg = "your auctions are not listed" }
+    else ns.AuctionsPanel.Select(rows[1]) end
+  end))
+end
 
 -- Stacking: every Eye and Hand window is made by W.Window (one strata per kind, toplevel, raised
 -- when it opens), so two open windows never draw through each other. Not windows of their own: the

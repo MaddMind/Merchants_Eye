@@ -260,14 +260,23 @@ function W.ValueRow(parent)
   row:SetHeight(W.LINE)
   row.label = W.Text(row, "GameFontHighlightSmall", "LEFT")
   row.value = W.Text(row, "GameFontHighlightSmall", "RIGHT")
-  -- The label keeps its full width; a long value gives way (and the game marks it with "...").
+  -- The value (most often an amount of gold) shows whole: a label too long to leave it room is
+  -- cut with "..." first, down to 40% of the row; only past that does the value give way.
   row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
   row.value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
   row.value:SetPoint("LEFT", row.label, "RIGHT", W.GAP, 0)
+  local function wide(fs) return (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0) end
   function row:Set(label, value, r, g, b)
+    self.label:ClearAllPoints(); self.label:SetPoint("LEFT", self, "LEFT", 0, 0) -- back to its own width
     self.label:SetText(label)
     self.value:SetText(value or "")
     self.value:SetTextColor(r or 1, g or 1, b or 1)
+    local rw = self:GetWidth() or 0
+    local lw, vw = wide(self.label), wide(self.value)
+    if rw > 0 and vw > 0 and lw + W.GAP + vw > rw then
+      self.label:SetPoint("RIGHT", self, "LEFT", math.max(math.floor(rw * 0.4), rw - vw - W.GAP), 0)
+      W.Fit(self.label)
+    end
   end
   return row
 end

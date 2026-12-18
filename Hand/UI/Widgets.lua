@@ -296,6 +296,7 @@ end
 -- "Sells about 7,100 a day": the market's sales pace in words (RowFormat.Pace), or nil.
 function W.PaceText(perDay)
   local p = ns.RowFormat.Pace(perDay)
+  if p == "under 1" then return "Sells under 1 a day" end
   return p and ("Sells about " .. p .. " a day") or nil
 end
 

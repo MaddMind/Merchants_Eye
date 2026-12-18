@@ -4,7 +4,7 @@ local D = {}
 
 D.NOW = 1764200000 -- a fixed "now" so dates and periods are stable
 
--- id = { name, quality, ilvl, classID, equipLoc, stack, sellPrice, AH minBuyout, sold/day }
+-- id = { name, quality, ilvl, classID, equipLoc, stack, sellPrice, AH minBuyout, sold/day[, listed] }
 D.ITEMS = {
   [2589] = { "Linen Cloth", 1, 5, 7, "", 200, 13, 95, 40 },
   [2592] = { "Wool Cloth", 1, 15, 7, "", 200, 33, 240, 30 },
@@ -92,6 +92,8 @@ function D.Ledger(ledger, L)
 end
 
 -- Buys and sells repeated over the 40 days: { item, kind, source, quantity, total }
+-- The period the Ledger screens open on
+D.LEDGER_PERIOD = "30"
 D.LEDGER_PLAN = {
   { 12958, "buy", "vendor", 1, 4000000 }, { 12958, "sell", "ah", 1, 4999900 },
   { 14047, "buy", "ah", 200, 760000 }, { 5000, "sell", "ah", 3, 183000 },
@@ -107,6 +109,7 @@ D.LEDGER_PLAN = {
 D.ME, D.REALM, D.FACTION = "Ajtrader", "Nightslayer", nil
 D.ME_KEY = "Ajtrader-Nightslayer" -- whose bags the game shows
 D.MONEY = 123456789
+D.MARKET = { "forever/normal/alliance/us", "Normal Alliance (US)" } -- the price source's market
 D.GOLD = { ["Ajtrader-Nightslayer"] = 123456789, ["Ajsbankalt-Nightslayer"] = 4567890123 }
 function D.Icon() return 134400 end
 
@@ -118,6 +121,7 @@ D.VENDOR = { [12359] = { p = 123456, who = "Kuna Thunderhorn the Wanderer" } }
 
 -- Watchlist: three items, two weeks of looks for one of them (Tuesdays busy, Mondays dear).
 D.WATCH_IDS = { 14047, 13463, 15002 }
+D.WATCH_PICK = 14047 -- the one picked
 function D.WatchHistory(W, hist)
   local base = D.NOW - 14 * 86400
   for d = 0, 13 do
@@ -165,5 +169,14 @@ D.HAND_ROWS = { { 14047, "Runecloth", 1, 840, 1300 }, { 12359, "Thorium Bar", 1,
   { 13926, "Golden Pearl", 2, 12, 98000 }, { 1200, "Blade of the Wandering Ancient Monkey King", 4, 1, 1543210 } }
 D.HAND_TIERS = { { 4, 1150 }, { 44, 1200 }, { 44, 1240 }, { 89, 1250 }, { 51, 1260 }, { 20, 1270 }, { 80, 1280 },
   { 548, 1300 }, { 190, 1310 }, { 94, 1330 }, { 212, 1350 }, { 300, 1430 } }
+
+-- Sell tab: the bag item picked (Major Mana Potion: a stack)
+D.SELL_PICK = 13444
+
+-- Maps: where you stand, and each map's name, parent and spot in world yards (continent, offset):
+-- Eastern Kingdoms maps (Elwynn, Plaguelands) on continent 0, Tanaris on 1.
+D.HERE = { map = 1429, x = 0.42, y = 0.65 }
+D.MAPS = { [1429] = { name = "Elwynn Forest", parent = 1415, continent = 0, at = 0 },
+  [1446] = { name = "Tanaris", parent = 1414, continent = 1, at = 0 }, [1423] = { continent = 0, at = 30000 } }
 
 return D

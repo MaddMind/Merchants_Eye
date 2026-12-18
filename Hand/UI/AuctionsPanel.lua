@@ -109,7 +109,9 @@ local function counts()
   return n
 end
 
--- What cancelling an auction costs: the deposit it loses (the game keeps it), plus any fee.
+-- What cancelling an auction costs: the deposit it loses (the game keeps it), plus any fee. A
+-- second value, when there is one, is the why (shown as the line's hover tip, so the line stays
+-- one line above the Cancel buttons).
 function P.LoseText(r)
   if not r or r.sold then return "" end
   local dep, exact = ns.Owned.DepositFor(r)
@@ -118,11 +120,13 @@ function P.LoseText(r)
   local newer = r.status and r.status.state == "tied" and r.below and r.below.newer
   local undercut = r.status and r.status.state == "undercut" or (newer and newer > 0)
   local lead = undercut and "|cffff7755Cancel to repost loses|r " or "Cancelling loses "
-  if not dep then return lead .. "its deposit |cff888888(amount not known)|r" end
+  if not dep then return lead .. "its deposit", "The amount is not known." end
   local floor = r.status and r.status.state == "floor" and r.status.floor
-  return lead .. (exact and "" or "about ") .. C.Coins(dep) .. " deposit" .. (fee > 0 and (" + " .. C.Coins(fee) .. " fee") or "")
-    .. (undercut and " |cff888888(the new post puts down its own deposit, back if it sells)|r" or "")
-    .. (floor and (" |cff888888(they sell under your floor of " .. C.Coins(floor) .. ": a repost would not beat them)|r") or "")
+  local why = {}
+  if undercut then why[#why + 1] = "The new post puts down its own deposit, back if it sells." end
+  if floor then why[#why + 1] = "They sell under your floor of " .. C.Coins(floor) .. ": a repost would not beat them." end
+  return lead .. (exact and "" or "about ") .. C.Coins(dep) .. " deposit" .. (fee > 0 and (" + " .. C.Coins(fee) .. " fee") or ""),
+    #why > 0 and table.concat(why, " ") or nil
 end
 
 local function drawDetail()
@@ -149,7 +153,9 @@ local function drawDetail()
     sel.sold and "" or ns.Undercut.TimeText(sel.timeLeftSeconds, sel.timeLeft),
   }
   for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end
-  d.lose:SetText(P.LoseText(sel))
+  local lose, why = P.LoseText(sel)
+  CW.Fit(d.lose, why and (lose .. " |cff888888(?)|r") or lose)
+  CW.Tip(d.loseHit, "Cancelling", why)
   d.state:SetText(P.StatusText(sel))
   d.sell:SetShown(not sel.sold and ns.Modules.IsOn("sell")) -- Sell more opens the Sell tab
 end
@@ -168,7 +174,7 @@ function P.Draw()
     b.row = r
     if r then
       b.icon:SetTexture(r.icon)
-      b.name:SetText(coloured(r.name or "?", r.quality))
+      CW.Fit(b.name, coloured(r.name or "?", r.quality))
       b.qty:SetText(r.qty or "")
       b.each:SetText(r.unit and C.Short(r.unit) or "|cff888888bid only|r")
       local low = not r.sold and ns.Owned.Lowest(r)
@@ -203,10 +209,11 @@ function P.Draw()
       sum.sold > 0 and (", " .. sum.sold .. " sold") or "", sum.undercut > 0 and "|cffff5555" or "|cff55ff55",
       sum.undercut, ns.Owned.Checking() and "  |cff888888(checking prices...)|r" or ""))
   end
-  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value, { compact = 100 }) .. " at buyout, before the AH cut") or ""
+  -- Two short lines above Refresh: what it is all worth, and what reposting the undercut ones costs.
+  local worth = ns.Owned.loaded and #ns.Owned.rows > 0 and ("Worth " .. C.Coins(sum.value, { compact = 100 }) .. " at buyout, before the cut") or ""
   if sum.undercut > 0 then
     local dep, known = ns.Owned.UndercutDeposits()
-    worth = worth .. "\nReposting the undercut ones loses " .. (known and "" or "at least ") .. C.Coins(dep, { compact = 1 }) .. " in deposits"
+    worth = worth .. "\nReposting undercut: " .. (known and "" or "at least ") .. C.Coins(dep, { compact = 1 }) .. " in deposits"
   end
   f.worth:SetText(worth)
 
@@ -436,8 +443,10 @@ local function build(parent)
   d.hint = W.Text(db, "GameFontDisableSmall"); d.hint:SetPoint("TOPLEFT", 12, -58); d.hint:SetWidth(848 - DX - 24)
   if d.hint.SetWordWrap then d.hint:SetWordWrap(true) end
   d.hint:SetText("Pick an auction for its price, the cheapest other seller, how fast the cheaper ones sell, and what cancelling it loses.")
-  d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -190); d.lose:SetWidth(848 - DX - 24)
-  if d.lose.SetWordWrap then d.lose:SetWordWrap(true) end
+  d.lose = W.Text(db); d.lose:SetPoint("TOPLEFT", 12, -196); d.lose:SetWidth(848 - DX - 24)
+  if d.lose.SetWordWrap then d.lose:SetWordWrap(false) end
+  d.loseHit = CreateFrame("Frame", nil, db)
+  d.loseHit:SetPoint("TOPLEFT", d.lose, "TOPLEFT", 0, 2); d.loseHit:SetPoint("BOTTOMRIGHT", d.lose, "BOTTOMRIGHT", 0, -2)
   local half = math.floor((848 - DX - 28) / 2)
   f.cancel = W.Button(db, "Cancel auction", half, function() P.Cancel() end)
   f.cancel:SetPoint("TOPLEFT", 12, -220)

@@ -66,6 +66,7 @@ D.RECIPES = {
 
 -- Three characters on the PvE ruleset (Forever has no realm names), Alliance.
 D.ME, D.REALM, D.RULESET, D.FACTION = "Brindle", "", "PvE", "Alliance"
+D.MARKET = { "forever/pve/alliance/us", "PvE Alliance (US)" }
 local ME, BANK, ALT = "Brindle-PvE", "Copperpot-PvE", "Thessaly-PvE"
 D.HOLDINGS = {
   [ME] = { bags = { [14047] = 120, [14048] = 12, [14341] = 8, [8925] = 20, [15000] = 1, [15001] = 1, [13444] = 15, [2589] = 40, [15003] = 1 },
@@ -110,6 +111,8 @@ function D.Merchants()
     ["Wandering Trader@"] = { name = "Wandering Trader", t = seen, offers = { [13463] = { p = 1500 } } },
   }
 end
+
+D.MAPS[1453] = { name = "Stormwind City", parent = 1415, continent = 0, at = 1500 }
 
 -- Watchlist: Runecloth sells most on Tuesdays and is dearest on Mondays.
 D.WATCH_IDS = { 14047, 13463, 15002 }
@@ -207,6 +210,16 @@ local SHAPE = {
 -- { word, shape, tile colour, shape colour }: the first word found in the item's name or the icon's
 -- path wins, so the more particular words come first.
 local KINDS = {
+  { "Shield", "armor", "#4a4a52", "#e0e0e8" }, { "Shirt", "robe", "#6a4a2a", "#f4d2b0" }, { "Dress", "robe", "#5a5a6a", "#ffffff" },
+  { "Lexicon", "book", "#3a4a6a", "#dce4ff" }, { "Cookbook", "book", "#6a4a2a", "#f4d2b0" }, { "Expert", "book", "#3a5a4a", "#c8f0dc" },
+  { "Candle", "vial", "#6a6046", "#fff0b0" }, { "Rose", "leaf", "#6a2430", "#ff9aa4" }, { "Wildflowers", "leaf", "#5a3a6a", "#f0c8ff" },
+  { "Swiftthistle", "leaf", "#2f5a3a", "#b8f0c0" }, { "Mushroom", "leaf", "#5a4430", "#e8c898" }, { "Water", "potion", "#2a4a6a", "#cfe6ff" },
+  { "Cutlass", "sword", "#4a4a52", "#e8e8f0" }, { "Jambiya", "sword", "#4a4a52", "#e8e8f0" }, { "Staff", "sword", "#5a4430", "#e8c898" },
+  { "Stiletto", "sword", "#4a4a52", "#e8e8f0" }, { "Knife", "sword", "#4a4a52", "#e8e8f0" }, { "Poniard", "sword", "#4a4a52", "#e8e8f0" },
+  { "Dirk", "sword", "#4a4a52", "#e8e8f0" }, { "Broadsword", "sword", "#4a4a52", "#e8e8f0" }, { "Sword", "sword", "#4a4a52", "#e8e8f0" }, { "Scimitar", "sword", "#4a4a52", "#e8e8f0" },
+  { "Blade", "sword", "#4a4a52", "#e8e8f0" }, { "Tabar", "sword", "#4a4a52", "#e8e8f0" }, { "Mace", "hammer", "#4a4a52", "#e0d0a8" },
+  { "Blunderbuss", "sword", "#5a4430", "#e8c898" }, { "Bow", "sword", "#5a4430", "#e8c898" }, { "Axe", "sword", "#4a4a52", "#e8e8f0" },
+  { "Armor", "armor", "#5a4a3a", "#f0dcc0" }, { "Boots", "armor", "#5a4a3a", "#f0dcc0" }, { "Gloves", "armor", "#5a4a3a", "#f0dcc0" },
   { "Recipe", "scroll", "#6a5530", "#f4e2b0" }, { "Formula", "scroll", "#3a4a7a", "#dce4ff" }, { "Pattern", "scroll", "#5a3a5a", "#f2d6f2" },
   { "Bag", "bag", "#6a4a2a", "#f0cc98" }, { "Belt", "armor", "#40506a", "#d6e4ff" }, { "Robe", "robe", "#3d4a7a", "#e0e6ff" },
   { "Bracers", "armor", "#3a5a4a", "#c8f0dc" }, { "Greaves", "armor", "#5a4a3a", "#f0dcc0" }, { "Bandage", "bandage", "#6a6050", "#fff8ea" },
@@ -242,5 +255,10 @@ function D.DrawIcon(file, x, y, w, h, alpha)
     x, y, alpha, w, h, s * 0.12, k[3], w - 2, (h - 2) / 2, s * 0.1,
     (w - s) / 2 + s * 0.1, (h - s) / 2 + s * 0.1, s * 0.8 / 16, k[4], k[4], SHAPE[k[2]])
 end
+
+-- EYE_SHOWCASE_EXTRA=<file>: a Lua file returning function(D) that changes this data further, e.g.
+-- with a player's own prices and trades (kept out of the repository).
+local extra = os.getenv("EYE_SHOWCASE_EXTRA")
+if extra and extra ~= "" then assert(loadfile(extra))()(D) end
 
 return D
