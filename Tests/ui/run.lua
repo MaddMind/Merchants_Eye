@@ -7,11 +7,15 @@
 -- Text widths are estimates from a font a little wider than the game's, so a near miss is
 -- reported as a warning; --strict makes warnings fail too.
 local M = dofile("Tests/ui/wow.lua")
-local D = dofile("Tests/ui/data.lua")
+-- EYE_UI_DATA=showcase draws the screens with Tests/ui/showcase.lua's data (believable prices, plain
+-- names, drawn stand-ins for game icons) into Tests/ui/out/showcase/, for the addon's store page.
+-- The checks are written for the test data, so the showcase only reports what they find.
+local SHOWCASE = os.getenv("EYE_UI_DATA") == "showcase"
+local D = dofile(SHOWCASE and "Tests/ui/showcase.lua" or "Tests/ui/data.lua")
 local strict = arg and arg[1] == "--strict"
 -- EYE_THEME=slate draws every screen in that theme, into Tests/ui/out/slate/.
 local THEME = os.getenv("EYE_THEME")
-local OUT = "Tests/ui/out/" .. (THEME and THEME ~= "" and THEME ~= "lantern" and (THEME .. "/") or "")
+local OUT = "Tests/ui/out/" .. (SHOWCASE and "showcase/" or "") .. (THEME and THEME ~= "" and THEME ~= "lantern" and (THEME .. "/") or "")
 os.execute("mkdir -p " .. OUT)
 
 -- Globals the addon reads --------------------------------------------------------------------
@@ -24,7 +28,7 @@ function GameTooltip:IsOwned() return false end
 function time(t) if t then return os.time(t) end return D.NOW + math.floor(M.clock) end
 date = os.date
 function GetTime() return 1000 + M.clock end
-function GetMoney() return 123456789 end
+function GetMoney() return D.MONEY end
 function GetServerTime() return D.NOW end
 function IsShiftKeyDown() return false end; function IsAltKeyDown() return false end; function IsControlKeyDown() return false end
 C_Timer = { After = function(d, fn) M.After(d, fn) end, -- long ones wait for M.Advance
@@ -47,12 +51,12 @@ C_Item = {
   GetItemNameByID = function(id) return item(id) and item(id)[1] end,
   GetItemInfo = function(id)
     local it = item(id); if not it then return nil end
-    return it[1], "|cff|Hitem:" .. id .. "|h[" .. it[1] .. "]|h|r", it[2], it[3], 1, "", "", it[6], it[5], 134400, it[7], it[4]
+    return it[1], "|cff|Hitem:" .. id .. "|h[" .. it[1] .. "]|h|r", it[2], it[3], 1, "", "", it[6], it[5], D.Icon(id), it[7], it[4]
   end,
-  GetItemInfoInstant = function(id) local it = item(id); if it then return id, "", "", it[5], 134400, it[4], 0 end end,
+  GetItemInfoInstant = function(id) local it = item(id); if it then return id, "", "", it[5], D.Icon(id), it[4], 0 end end,
   GetItemQualityByID = function(id) return item(id) and item(id)[2] end,
-  GetItemIconByID = function() return 134400 end,
-  GetItemCount = function(id) local h = D.HOLDINGS["Ajtrader-Nightslayer"]; return (h.bags[id] or 0) + 0 end,
+  GetItemIconByID = function(id) return D.Icon(id) end,
+  GetItemCount = function(id) local h = D.HOLDINGS[D.ME_KEY]; return (h.bags[id] or 0) + 0 end,
   GetDetailedItemLevelInfo = function(id) return item(id) and item(id)[3] end,
   RequestLoadItemDataByID = function() end,
 }
@@ -82,15 +86,21 @@ AHledgerAPI = { VERSION = 1, CREDIT = "Prices from AHledger (ahledger.com)",
 local bagSlots = {}
 do
   local ids = {}
-  for id in pairs(D.HOLDINGS["Ajtrader-Nightslayer"].bags) do ids[#ids + 1] = id end
+  for id in pairs(D.HOLDINGS[D.ME_KEY].bags) do ids[#ids + 1] = id end
   table.sort(ids)
-  for i, id in ipairs(ids) do bagSlots["0:" .. i] = { itemID = id, stackCount = D.HOLDINGS["Ajtrader-Nightslayer"].bags[id], hyperlink = "item:" .. id } end
+  for i, id in ipairs(ids) do bagSlots["0:" .. i] = { itemID = id, stackCount = D.HOLDINGS[D.ME_KEY].bags[id], hyperlink = "item:" .. id } end
 end
 C_Container = { GetContainerNumSlots = function(b) return b == 0 and 16 or 0 end,
   GetContainerItemInfo = function(b, s) return bagSlots[b .. ":" .. s] end, UseContainerItem = function() end }
-function UnitName() return "Ajtrader" end
-function GetRealmName() return "Nightslayer" end
-function GetNormalizedRealmName() return "Nightslayer" end
+function UnitName() return D.ME end
+function GetRealmName() return D.REALM end
+function GetNormalizedRealmName() return D.REALM end
+if D.RULESET then -- Forever: no realm name, the ruleset stands in for it (Core/Faction.lua)
+  function RegionalUniqueNamesEnabled() return true end
+  Enum.GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 }
+  C_GameRules = { IsGameRuleActive = function(rule) return D.RULESET == "PvP" and rule == 1 end }
+end
+if D.FACTION then UnitFactionGroup = function() return D.FACTION end end
 
 -- The profession window: a frame where the game puts it, its recipe list rows, and the schematic.
 ProfessionsFrame = M.CreateFrame("Frame", "ProfessionsFrame", UIParent)
@@ -132,15 +142,17 @@ D.Ledger(ns.db.ledger, ns.Ledger)
 for who, places in pairs(D.HOLDINGS) do
   for place, counts in pairs(places) do ns.Holdings.Set(ns.db.holdings, who, place, counts, D.NOW - 7200) end
 end
-ns.Report.RecordGold(ns.db.gold, "Ajtrader-Nightslayer", 123456789, D.NOW - 3600)
-ns.Report.RecordGold(ns.db.gold, "Ajsbankalt-Nightslayer", 4567890123, D.NOW - 3600)
-ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 77, outputID = 5000, crafts = 12, reagents = { { id = 14047, qty = 5 }, { id = 4338, qty = 2 } } }, 1)
-ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = 78, outputID = 5002, crafts = 3, reagents = { { id = 14048, qty = 4 }, { id = 13463, qty = 2 }, { id = 12359, qty = 2 } } }, 1)
--- a vendor good on a recipe: shown on the list marked vendor, with a big price to test its width
-ns.db.vendor[12359] = { p = 123456, t = D.NOW - 3600, who = "Kuna Thunderhorn the Wanderer" }
+for who, gold in pairs(D.GOLD) do ns.Report.RecordGold(ns.db.gold, who, gold, D.NOW - 3600) end
+for _, l in ipairs(D.LIST_RECIPES) do
+  local r = D.RECIPES[l[1]]
+  local reagents = {}
+  for _, g in ipairs(r[3]) do reagents[#reagents + 1] = { id = g[1], qty = g[2] } end
+  ns.Lists.AddRecipe(ns.db.lists, nil, { recipeID = l[1], outputID = r[1], crafts = l[2], reagents = reagents }, 1)
+end
+for id, v in pairs(D.VENDOR) do ns.db.vendor[id] = { p = v.p, t = D.NOW - 3600, who = v.who, limited = v.limited } end
 -- a material you craft (Bolt of Runecloth from Runecloth), known from the profession window
 M.FireEvent("TRADE_SKILL_SHOW"); M.FireEvent("TRADE_SKILL_LIST_UPDATE")
-ns.Lists.Add(ns.db.lists, nil, { { id = 13461, buy = 20 } }, 1)
+ns.Lists.Add(ns.db.lists, nil, D.LIST_ITEMS, 1)
 
 -- Checks ---------------------------------------------------------------------------------------
 local LAYERS = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4 }
@@ -450,6 +462,8 @@ local function svg(name, root, found)
     local w, h = r.r - r.l, r.t - r.b
     if w <= 0 or h <= 0 then return end
     local alpha = alphaOf(o)
+    local stand = not art and D.DrawIcon and D.DrawIcon(o._file, X(r.l), Y(r.t), w, h, (o._desat and 0.5 or 1) * alpha)
+    if stand then out[#out + 1] = stand; return end
     if not art then
       out[#out + 1] = string.format('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#6a5236" stroke="#2a2016" stroke-width="1" opacity="%.2f"/>',
         X(r.l), Y(r.t), w, h, (o._desat and 0.5 or 1) * alpha)
@@ -690,16 +704,11 @@ screen("inventory-picked", main, function()
   local rows = ns.InventoryWindow.Refresh()
   if rows and rows[1] then ns.InventoryWindow.Select(rows[1]) end
 end)
--- Watchlist: three items, two weeks of looks for one of them (Tuesdays busy, Mondays dear).
+-- Watchlist: three items, two weeks of looks for one of them (D.WatchHistory).
 screen("watchlist", main, function()
   local W = ns.Watch
-  for _, id in ipairs({ 14047, 13463, 15002 }) do W.Add(ns.db.watchlist, id) end
-  local base = D.NOW - 14 * 86400
-  for d = 0, 13 do
-    local wd = tonumber(date("%w", base + d * 86400))
-    W.Record(ns.db.watchHist, 14047, base + d * 86400, wd == 2 and 40 or 220 + d, wd == 1 and 4600 or 3900)
-  end
-  W.Record(ns.db.watchHist, 13463, D.NOW - 3600, 1250, 11200)
+  for _, id in ipairs(D.WATCH_IDS) do W.Add(ns.db.watchlist, id) end
+  D.WatchHistory(W, ns.db.watchHist)
   MW.Open("watch")
 end)
 screen("watchlist-picked", main, function()
@@ -858,37 +867,22 @@ screen("list-buy-off", "MerchantsEyeList", function()
   ns.Modules.IsOn = isOn
 end)
 
--- Professions: OneForAll's recipe API stands in for the game's data; this character has Tailoring
--- and First Aid, an alt has more Tailoring; two trainers visited (one with a long name).
+-- Professions: OneForAll's recipe API stands in for the game's data (D.PROF_RECIPES): this
+-- character's professions, an alt's, and the trainers visited.
 do
-  local T = {
-    { profession = "Tailoring", spellID = 9001, name = "Bolt of Runecloth", itemID = 14048, count = 1, learnedAt = 250, yellow = 255, green = 257, grey = 260,
-      reagents = { { itemID = 14047, count = 4, name = "Runecloth" } } },
-    { profession = "Tailoring", spellID = 9002, name = "Runecloth Bag", itemID = 5000, count = 1, learnedAt = 260, yellow = 275, green = 282, grey = 290,
-      reagents = { { itemID = 14047, count = 5 }, { itemID = 4338, count = 2 } }, recipeItemID = 12958 },
-    { profession = "Tailoring", spellID = 9003, name = "Mooncloth Robe of the Unusually Long Recipe Name", itemID = 5002, count = 1, learnedAt = 270, yellow = 285, green = 292, grey = 300,
-      reagents = { { itemID = 14048, count = 4 }, { itemID = 13463, count = 2 }, { itemID = 12359, count = 2 } } },
-    { profession = "Tailoring", spellID = 9004, name = "Bolt of Wool", itemID = 2592, count = 1, learnedAt = 75, yellow = 90, green = 97, grey = 105,
-      reagents = { { itemID = 2592, count = 3 } }, knownFromStart = true },
-    { profession = "First Aid", spellID = 9101, name = "Heavy Runecloth Bandage", itemID = 6001, count = 1, learnedAt = 290, yellow = 290, green = 297, grey = 300,
-      reagents = { { itemID = 14047, count = 2 } } },
-  }
+  local T = D.PROF_RECIPES
   OneForAll_API = { version = 1,
     GetProfessions = function() return { "Tailoring", "First Aid" } end,
     GetRecipes = function(prof) local out = {}; for _, r in ipairs(T) do if r.profession == prof then out[#out + 1] = r end end; return out end }
   ns.RecipeBook.Invalidate()
   local me = ns.LedgerRecorder.Who()
-  ns.Skills.SetLines(ns.db.profs, me, { { name = "Tailoring", skill = 268, max = 300 }, { name = "First Aid", skill = 291, max = 300 } }, D.NOW, {})
-  ns.Skills.SetKnown(ns.db.profs, me, "Tailoring", 268, 300, { [9001] = true, [9004] = true }, D.NOW)
-  ns.Skills.SetLines(ns.db.profs, "Ajthealtwithalongername-Nightslayer", { { name = "Tailoring", skill = 300, max = 300 }, { name = "Mining", skill = 120, max = 150 } }, D.NOW, {})
-  ns.Skills.SetKnown(ns.db.profs, "Ajthealtwithalongername-Nightslayer", "Tailoring", 300, 300, { [9001] = true, [9003] = true }, D.NOW)
+  local tailoring = D.PROF_LINES[1]
+  ns.Skills.SetLines(ns.db.profs, me, D.PROF_LINES, D.NOW, {})
+  ns.Skills.SetKnown(ns.db.profs, me, "Tailoring", tailoring.skill, tailoring.max, D.PROF_KNOWN, D.NOW)
+  ns.Skills.SetLines(ns.db.profs, D.ALT.who, D.ALT.lines, D.NOW, {})
+  ns.Skills.SetKnown(ns.db.profs, D.ALT.who, "Tailoring", D.ALT.lines[1].skill, D.ALT.lines[1].max, D.ALT.known, D.NOW)
   local f = ns.Merchants.Faction()
-  ns.db.trainers[f] = {
-    ["1346"] = { name = "Georgio Bolero", npc = 1346, prof = "Tailoring", zone = "Elwynn Forest", map = 1429, x = 0.43, y = 0.66, t = D.NOW,
-      teaches = { ["mooncloth robe of the unusually long recipe name"] = { name = "x", cost = 45000, skill = 270 } } },
-    ["5150"] = { name = "Nissa Firestone the Extraordinarily Patient First Aid Trainer", npc = 5150, prof = "First Aid", zone = "Ironforge", t = D.NOW,
-      teaches = { ["heavy runecloth bandage"] = { name = "Heavy Runecloth Bandage", cost = 20000, skill = 290 } } },
-  }
+  ns.db.trainers[f] = D.Trainers()
   ns.db.merchants[f] = ns.db.merchants[f] or D.Merchants()
 end
 screen("professions", main, function() MW.Open("professions"); ns.ProfessionsWindow.Page("overview") end)
@@ -998,21 +992,26 @@ local crafted, closedSkill = {}, 0
 local windowOpen = false
 local baseInfo = C_TradeSkillUI.GetRecipeInfo
 C_TradeSkillUI.GetRecipeInfo = function(rid)
-  if rid == 9001 or rid == 9004 or rid == 9002 then return { recipeID = rid, learned = rid ~= 9002, numAvailable = rid == 9001 and 7 or 0, name = "x",
-    categoryID = rid == 9004 and 22 or 21 } end
+  local c = D.CRAFT[rid]
+  if c then return { recipeID = rid, learned = c.learned, numAvailable = c.available or 0, name = "x", categoryID = c.category } end
   return baseInfo(rid)
 end
 local baseSchematic = C_TradeSkillUI.GetRecipeSchematic
 C_TradeSkillUI.GetRecipeSchematic = function(rid)
-  if rid == 9002 then return { outputItemID = 5000, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagentType = 1, quantityRequired = 5, reagents = { { itemID = 14047 } } }, { reagentType = 1, quantityRequired = 2, reagents = { { itemID = 4338 } } } } } end
-  if rid == 9001 then return { outputItemID = 14048, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagentType = 1, quantityRequired = 4, reagents = { { itemID = 14047 } } } } } end
+  for _, r in ipairs(D.CRAFT[rid] and D.PROF_RECIPES or {}) do
+    if r.spellID == rid then
+      local slots = {}
+      for _, g in ipairs(r.reagents) do slots[#slots + 1] = { reagentType = 1, quantityRequired = g.count, reagents = { { itemID = g.itemID } } } end
+      return { outputItemID = r.itemID, quantityMin = r.count, quantityMax = r.count, reagentSlotSchematics = slots }
+    end
+  end
   return baseSchematic(rid)
 end
 C_TradeSkillUI.GetBaseProfessionInfo = function() if windowOpen then return { professionName = "Tailoring", skillLevel = 268, maxSkillLevel = 300 } end end
 C_TradeSkillUI.CraftRecipe = function(rid, n) crafted[#crafted + 1] = rid .. "x" .. n end
 C_TradeSkillUI.CloseTradeSkill = function() closedSkill = closedSkill + 1; windowOpen = false; M.FireEvent("TRADE_SKILL_CLOSE"); ProfessionsFrame:Hide() end
 C_TradeSkillUI.OpenRecipe = function() end
-C_TradeSkillUI.GetCategoryInfo = function(id) return ({ [21] = { categoryID = 21, name = "Cloth", uiOrder = 1 }, [22] = { categoryID = 22, name = "Reagents", uiOrder = 2 } })[id] end
+C_TradeSkillUI.GetCategoryInfo = function(id) return D.CATEGORIES[id] end
 local tracked = {}
 C_TradeSkillUI.IsRecipeTracked = function(rid) return tracked[rid] == true end
 C_TradeSkillUI.SetRecipeTracked = function(rid, on) tracked[rid] = on and true or nil end
@@ -1280,9 +1279,8 @@ for _, tab in ipairs({ "search", "post", "auctions" }) do
     ns.Window.Show(tab)
     if tab == "search" then -- a few results, so the list's rows are drawn in this theme too
       local rows = {}
-      for i, it in ipairs({ { 14047, "Runecloth", 1, 840, 1300 }, { 12359, "Thorium Bar", 1, 76, 2400 },
-          { 13926, "Golden Pearl", 2, 12, 98000 }, { 1200, "Blade of the Wandering Ancient Monkey King", 4, 1, 1543210 } }) do
-        rows[i] = { key = { itemID = it[1] }, id = it[1], name = it[2], quality = it[3], icon = 134400,
+      for i, it in ipairs(D.HAND_ROWS) do
+        rows[i] = { key = { itemID = it[1] }, id = it[1], name = it[2], quality = it[3], icon = D.Icon(it[1]),
           commodity = it[3] < 4, qty = it[4], price = it[5], market = it[5] * 1.1, pct = 91 }
       end
       ns.Browse.rows = rows
@@ -1295,11 +1293,10 @@ end
 screen("hand-search-picked", "MerchantsHandFrame", function()
   ns.Window.Show("search")
   local tiers = {}
-  for i, t in ipairs({ { 4, 1150 }, { 44, 1200 }, { 44, 1240 }, { 89, 1250 }, { 51, 1260 }, { 20, 1270 }, { 80, 1280 },
-      { 548, 1300 }, { 190, 1310 }, { 94, 1330 }, { 212, 1350 }, { 300, 1430 } }) do
+  for i, t in ipairs(D.HAND_TIERS) do
     tiers[i] = { quantity = t[1], unitPrice = t[2] }
   end
-  ns.Search.results[14047] = { tiers = tiers, ownQty = 0 }
+  ns.Search.results[D.HAND_ROWS[1][1]] = { tiers = tiers, ownQty = 0 }
   ns.SearchPanel.Select(ns.Browse.rows[1])
   local f = _G.MerchantsHandSearch
   f.qty:SetText("60"); ns.SearchPanel.Draw()
@@ -1395,6 +1392,6 @@ end
 for _, p in ipairs(problems) do if not p.fs then out("[error] " .. p.screen .. ": " .. p.msg) end end
 out(string.format("%d screens, %d problems, %d warnings", #screens, #problems, #warnings))
 f:close()
-local failed = #problems > 0 or (strict and #warnings > 0)
+local failed = not SHOWCASE and (#problems > 0 or (strict and #warnings > 0))
 print(failed and "UI test FAILED" or "UI test passed")
 os.exit(failed and 1 or 0)
