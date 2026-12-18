@@ -674,7 +674,7 @@ byID[501].floor = 51
 ns.Owned.Restatus()
 check(byID[501].status.state == "floor" and #ns.Owned.Undercut() == 1, "under your floor: shown, but not offered to cancel")
 check(ns.AuctionsPanel.StatusText(byID[501]):find("floor", 1, true), "says under your floor")
-check(ns.AuctionsPanel.LoseText(byID[501]):find("would not beat them", 1, true), "cancelling says a repost would not beat them")
+check((select(2, ns.AuctionsPanel.LoseText(byID[501])) or ""):find("would not beat them", 1, true), "cancelling says a repost would not beat them")
 check(ns.Reposts.PriceFor(byID[501], 50) == 51, "a repost is never priced under your floor")
 byID[501].floor = false
 ns.Owned.Restatus()

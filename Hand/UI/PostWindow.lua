@@ -22,6 +22,7 @@ local function S() return ns.hand.settings end
 
 local W = ns.HandWidgets
 local CW = ns.Widgets -- Eye\'s widgets and theme colours
+local QUEUE_TIP = "The cheapest listing sells first. At the same price the newest one does, so a new post at the lowest price goes to the front; only cheaper stock is ahead of it. Others at your price are competition: anyone posting after you at it sells first. This holds for stackable goods and, as seen in play, for gear's list too (your own listings get no special place). Gear buyers can still pick any listing; /meye tieorder shows the order your auction house lists gear in."
 local text, button, editBox, box = W.Text, W.Button, W.Edit, W.Box
 
 -- The AH cut is Merchant's Eye's setting (Profit math); 5% if it cannot be read.
@@ -311,14 +312,17 @@ local function build(parent)
   f.sumRows = CW.SumRows(top, #SUM, 0) -- the same "how it adds up" lines as the Search & Buy tab's
   f.sumX = tx
   Win.SetSum({})
+  f.post = button(top, "Post", 126, function() Win.Post() end)
+  f.post:SetHeight(30); f.post:SetPoint("BOTTOMRIGHT", -10, 10)
+  -- The line under the sum stops above Post: two short lines, the long story in its hover tip.
   f.totals = text(top); f.totals:SetPoint("TOPLEFT", tx, -92)
-  f.totals:SetPoint("TOPRIGHT", top, "TOPRIGHT", -10, -92)
+  f.totals:SetPoint("BOTTOMRIGHT", f.post, "TOPRIGHT", 0, 4)
+  f.totals:SetJustifyV("TOP")
   if f.totals.SetWordWrap then f.totals:SetWordWrap(true) end
   local tipHit = CreateFrame("Frame", nil, top)
   tipHit:SetPoint("TOPLEFT", f.totals, "TOPLEFT", 0, 2); tipHit:SetPoint("BOTTOMRIGHT", f.totals, "BOTTOMRIGHT", 0, -2)
-  CW.Tip(tipHit, "Your place in line", "The cheapest listing sells first. At the same price the newest one does, so a new post at the lowest price goes to the front; only cheaper stock is ahead of it. Others at your price are competition: anyone posting after you at it sells first. This holds for stackable goods and, as seen in play, for gear's list too (your own listings get no special place). Gear buyers can still pick any listing; /meye tieorder shows the order your auction house lists gear in.")
-  f.post = button(top, "Post", 126, function() Win.Post() end)
-  f.post:SetHeight(30); f.post:SetPoint("BOTTOMRIGHT", -10, 10)
+  f.totalsHit = tipHit
+  CW.Tip(tipHit, "Your place in line", QUEUE_TIP)
 
   -- Right, below: the live listings, cheapest first; click one to match its price
   local lb = box(f, RX, -176, 848 - RX, LIST_ROWS * LIST_H + 32)
@@ -474,7 +478,7 @@ function Win.DrawList()
       b.head:Hide(); b.icon:Show()
       b.icon:SetTexture(row.icon)
       local q = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(row.id)
-      b.name:SetText((e.dim and "|cff888888" or ("|cff" .. (QCOL[q or 1] or "ffffff"))) .. row.name .. "|r"
+      CW.Fit(b.name, (e.dim and "|cff888888" or ("|cff" .. (QCOL[q or 1] or "ffffff"))) .. row.name .. "|r"
         .. (row.ilvl and ("  |cffaaaaaa" .. row.ilvl .. "|r") or ""))
       local n = row.count
       b.count:SetText(n > 9999 and (math.floor(n / 1000) .. "k") or n > 999 and (string.format("%.1f", n / 1000):gsub("%.0$", "") .. "k") or n > 1 and n or "")
@@ -662,6 +666,8 @@ function Win.UpdateTotals()
       or tied
       or (dep and "|cff888888Deposit comes back if it sells, lost if it expires or you cancel|r" or "")
     f.totals:SetText(warn)
+    if hint and warn:find(hint.text, 1, true) then CW.Tip(f.totalsHit, "Time to sell", hint.detail .. "\n\n" .. QUEUE_TIP)
+    else CW.Tip(f.totalsHit, "Your place in line", QUEUE_TIP) end
     if Win.Guarded() then f.post:SetText("|cffffcc66Confirm low price|r")
     elseif ns.Poster.Warned() then -- the game's Confirm, set above
     elseif inRun(sel) and run.paused then f.post:SetText("|cffffcc66New price: OK|r")

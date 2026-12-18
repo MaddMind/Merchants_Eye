@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Auction house windows fit long names better. Sell and My Auctions cut long item names neatly
+  instead of running into the next column, the Sell window's time-to-sell hint is one short line
+  (the full reason is on hover) so it no longer covers the Post button, and My Auctions' "what you
+  lose by cancelling" line stays on one line with its reason in the tip.
+- Value rows (Bags, Inventory, detail boxes) always show the whole amount; a long label is cut
+  instead of the money.
+- "Sells under 1 a day" (was "Sells about under 1 a day").
+
 - Leave stats out of a search. In Search & Buy's Filter panel, click a stat once for "with it",
   again for "without it" (marked with a red -), and a third time to clear it. So Spell Damage
   without Holy, Frost, Fire, ... Spell Damage finds only the all-schools gear ("of Magic") and

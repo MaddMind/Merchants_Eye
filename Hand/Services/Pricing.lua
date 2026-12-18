@@ -151,7 +151,7 @@ end
 -- 0: nothing said); ahead: units that sell before yours (P.Queue's cheaper); qty: yours; hours: the
 -- chosen duration; choices: durations in hours, shortest first (default WoW Forever's 2, 8, 24).
 -- Returns nil or { hours (to sell all of yours), first (hours before yours start selling),
--- better (a longer choice that most of it sells in, or nil), text }.
+-- better (a longer choice that most of it sells in, or nil), text (short), detail }.
 P.DURATION_HOURS = { 2, 8, 24 }
 local function span(h)
   if h < 1 then return "under an hour" end
@@ -170,15 +170,19 @@ function P.DurationHint(perDay, ahead, qty, hours, choices)
     if h > hours and fits(h) then better = h; break end
   end
   local at = " at " .. (perDay >= 10 and tostring(floor(perDay + 0.5)) or string.format("%.1f", perDay)) .. "/day"
-  local text
+  -- text: short enough for two lines beside Post; detail: the whole story, for its hover tip
+  local text, detail
   if better then
-    text = "Sells in " .. span(need) .. at .. ": " .. hours .. "h likely comes back mostly unsold, " .. better .. "h suits it"
+    text = hours .. "h likely ends unsold: " .. better .. "h suits it"
+    detail = "Sells in " .. span(need) .. at .. ": " .. hours .. "h likely comes back mostly unsold, " .. better .. "h suits it"
   elseif first >= hours then
-    text = cap(span(first)) .. " of cheaper stock ahead" .. at .. ": likely back unsold"
+    text = "Cheaper stock ahead: likely back unsold"
+    detail = cap(span(first)) .. " of cheaper stock ahead" .. at .. ": likely back unsold"
   else
-    text = cap(span(need)) .. " to sell these" .. at .. ": most likely back unsold"
+    text = "Too many for " .. hours .. "h: likely back unsold"
+    detail = cap(span(need)) .. " to sell these" .. at .. ": most likely back unsold"
   end
-  return { hours = need, first = first, better = better, text = text }
+  return { hours = need, first = first, better = better, text = text, detail = detail }
 end
 
 return P

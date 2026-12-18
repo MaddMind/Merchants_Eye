@@ -4,7 +4,7 @@ local D = {}
 
 D.NOW = 1764200000 -- a fixed "now" so dates and periods are stable
 
--- id = { name, quality, ilvl, classID, equipLoc, stack, sellPrice, AH minBuyout, sold/day }
+-- id = { name, quality, ilvl, classID, equipLoc, stack, sellPrice, AH minBuyout, sold/day[, listed] }
 D.ITEMS = {
   [2589] = { "Linen Cloth", 1, 5, 7, "", 200, 13, 95, 40 },
   [2592] = { "Wool Cloth", 1, 15, 7, "", 200, 33, 240, 30 },
@@ -77,16 +77,7 @@ end
 function D.Ledger(ledger, L)
   local day = 86400
   local t0 = D.NOW - 40 * day
-  local plan = {
-    { 12958, "buy", "vendor", 1, 4000000 }, { 12958, "sell", "ah", 1, 4999900 },
-    { 14047, "buy", "ah", 200, 760000 }, { 5000, "sell", "ah", 3, 183000 },
-    { 13444, "sell", "ah", 5, 342500 }, { 13446, "sell", "ah", 10, 475000 },
-    { 20725, "sell", "ah", 1, 1255000 }, { 16204, "sell", "ah", 40, 580000 },
-    { 13463, "buy", "ah", 40, 448000 }, { 5001, "sell", "ah", 10, 399000 },
-    { 15000, "sell", "vendor", 1, 2850 }, { 4338, "buy", "ah", 60, 87000 },
-    { 13510, "sell", "ah", 1, 9876500 }, { 6001, "sell", "ah", 40, 140000 },
-    { 16252, "buy", "vendor", 1, 120000000 }, { 16252, "sell", "ah", 1, 129999900 },
-  }
+  local plan = D.LEDGER_PLAN
   for d = 0, 39 do
     for i, p in ipairs(plan) do
       if (d + i) % 3 == 0 or (d > 32 and i % 2 == 0) then
@@ -99,5 +90,93 @@ function D.Ledger(ledger, L)
     if d % 4 == 0 then L.AddExpense(ledger, { t = t0 + d * day + 70, kind = ({ "repair", "postage", "flight" })[d % 3 + 1], total = 1250 + d * 37 }) end
   end
 end
+
+-- Buys and sells repeated over the 40 days: { item, kind, source, quantity, total }
+-- The period the Ledger screens open on
+D.LEDGER_PERIOD = "30"
+D.LEDGER_PLAN = {
+  { 12958, "buy", "vendor", 1, 4000000 }, { 12958, "sell", "ah", 1, 4999900 },
+  { 14047, "buy", "ah", 200, 760000 }, { 5000, "sell", "ah", 3, 183000 },
+  { 13444, "sell", "ah", 5, 342500 }, { 13446, "sell", "ah", 10, 475000 },
+  { 20725, "sell", "ah", 1, 1255000 }, { 16204, "sell", "ah", 40, 580000 },
+  { 13463, "buy", "ah", 40, 448000 }, { 5001, "sell", "ah", 10, 399000 },
+  { 15000, "sell", "vendor", 1, 2850 }, { 4338, "buy", "ah", 60, 87000 },
+  { 13510, "sell", "ah", 1, 9876500 }, { 6001, "sell", "ah", 40, 140000 },
+  { 16252, "buy", "vendor", 1, 120000000 }, { 16252, "sell", "ah", 1, 129999900 },
+}
+
+-- The logged-in character and the game around it.
+D.ME, D.REALM, D.FACTION = "Ajtrader", "Nightslayer", nil
+D.ME_KEY = "Ajtrader-Nightslayer" -- whose bags the game shows
+D.MONEY = 123456789
+D.MARKET = { "forever/normal/alliance/us", "Normal Alliance (US)" } -- the price source's market
+D.GOLD = { ["Ajtrader-Nightslayer"] = 123456789, ["Ajsbankalt-Nightslayer"] = 4567890123 }
+function D.Icon() return 134400 end
+
+-- The shopping list: recipes with craft counts (materials from D.RECIPES), and loose items.
+D.LIST_RECIPES = { { 77, 12 }, { 78, 3 } }
+D.LIST_ITEMS = { { id = 13461, buy = 20 } }
+-- Vendor prices seen (a vendor good on a recipe, with a big price to test its width).
+D.VENDOR = { [12359] = { p = 123456, who = "Kuna Thunderhorn the Wanderer" } }
+
+-- Watchlist: three items, two weeks of looks for one of them (Tuesdays busy, Mondays dear).
+D.WATCH_IDS = { 14047, 13463, 15002 }
+D.WATCH_PICK = 14047 -- the one picked
+function D.WatchHistory(W, hist)
+  local base = D.NOW - 14 * 86400
+  for d = 0, 13 do
+    local wd = tonumber(os.date("%w", base + d * 86400))
+    W.Record(hist, 14047, base + d * 86400, wd == 2 and 40 or 220 + d, wd == 1 and 4600 or 3900)
+  end
+  W.Record(hist, 13463, D.NOW - 3600, 1250, 11200)
+end
+
+-- Professions (OneForAll's recipe API shape): this character has Tailoring and First Aid, an alt
+-- has more Tailoring; two trainers visited (one with a long name).
+D.PROF_RECIPES = {
+  { profession = "Tailoring", spellID = 9001, name = "Bolt of Runecloth", itemID = 14048, count = 1, learnedAt = 250, yellow = 255, green = 257, grey = 260,
+    reagents = { { itemID = 14047, count = 4, name = "Runecloth" } } },
+  { profession = "Tailoring", spellID = 9002, name = "Runecloth Bag", itemID = 5000, count = 1, learnedAt = 260, yellow = 275, green = 282, grey = 290,
+    reagents = { { itemID = 14047, count = 5 }, { itemID = 4338, count = 2 } }, recipeItemID = 12958 },
+  { profession = "Tailoring", spellID = 9003, name = "Mooncloth Robe of the Unusually Long Recipe Name", itemID = 5002, count = 1, learnedAt = 270, yellow = 285, green = 292, grey = 300,
+    reagents = { { itemID = 14048, count = 4 }, { itemID = 13463, count = 2 }, { itemID = 12359, count = 2 } } },
+  { profession = "Tailoring", spellID = 9004, name = "Bolt of Wool", itemID = 2592, count = 1, learnedAt = 75, yellow = 90, green = 97, grey = 105,
+    reagents = { { itemID = 2592, count = 3 } }, knownFromStart = true },
+  { profession = "First Aid", spellID = 9101, name = "Heavy Runecloth Bandage", itemID = 6001, count = 1, learnedAt = 290, yellow = 290, green = 297, grey = 300,
+    reagents = { { itemID = 14047, count = 2 } } },
+}
+D.PROF_LINES = { { name = "Tailoring", skill = 268, max = 300 }, { name = "First Aid", skill = 291, max = 300 } }
+D.PROF_KNOWN = { [9001] = true, [9004] = true } -- this character's Tailoring recipes
+D.ALT = { who = "Ajthealtwithalongername-Nightslayer", lines = { { name = "Tailoring", skill = 300, max = 300 }, { name = "Mining", skill = 120, max = 150 } },
+  known = { [9001] = true, [9003] = true } }
+function D.Trainers()
+  return {
+    ["1346"] = { name = "Georgio Bolero", npc = 1346, prof = "Tailoring", zone = "Elwynn Forest", map = 1429, x = 0.43, y = 0.66, t = D.NOW,
+      teaches = { ["mooncloth robe of the unusually long recipe name"] = { name = "x", cost = 45000, skill = 270 } } },
+    ["5150"] = { name = "Nissa Firestone the Extraordinarily Patient First Aid Trainer", npc = 5150, prof = "First Aid", zone = "Ironforge", t = D.NOW,
+      teaches = { ["heavy runecloth bandage"] = { name = "Heavy Runecloth Bandage", cost = 20000, skill = 290 } } },
+  }
+end
+-- The profession window's side of those recipes: which are learned, how many you can make now,
+-- and the game's category for each.
+D.CRAFT = { [9001] = { learned = true, available = 7, category = 21 }, [9004] = { learned = true, category = 22 },
+  [9002] = { learned = false, category = 21 } }
+D.CATEGORIES = { [21] = { categoryID = 21, name = "Cloth", uiOrder = 1 }, [22] = { categoryID = 22, name = "Reagents", uiOrder = 2 } }
+
+-- Merchant's Hand: Search & Buy results { id, name, quality, quantity, price } and the listings
+-- of the first one { quantity, price each }.
+D.HAND_ROWS = { { 14047, "Runecloth", 1, 840, 1300 }, { 12359, "Thorium Bar", 1, 76, 2400 },
+  { 13926, "Golden Pearl", 2, 12, 98000 }, { 1200, "Blade of the Wandering Ancient Monkey King", 4, 1, 1543210 } }
+D.HAND_TIERS = { { 4, 1150 }, { 44, 1200 }, { 44, 1240 }, { 89, 1250 }, { 51, 1260 }, { 20, 1270 }, { 80, 1280 },
+  { 548, 1300 }, { 190, 1310 }, { 94, 1330 }, { 212, 1350 }, { 300, 1430 } }
+
+-- Sell tab: the bag item picked (Major Mana Potion: a stack)
+D.SELL_PICK = 13444
+
+-- Maps: where you stand, and each map's name, parent and spot in world yards (continent, offset):
+-- Eastern Kingdoms maps (Elwynn, Plaguelands) on continent 0, Tanaris on 1.
+D.HERE = { map = 1429, x = 0.42, y = 0.65 }
+D.MAPS = { [1429] = { name = "Elwynn Forest", parent = 1415, continent = 0, at = 0 },
+  [1446] = { name = "Tanaris", parent = 1414, continent = 1, at = 0 }, [1423] = { continent = 0, at = 30000 } }
 
 return D
