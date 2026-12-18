@@ -58,7 +58,7 @@ D.ITEMS = {
 -- Recipes (the game's profession window): recipeID = { output, outputQty, reagents, difficulty }
 D.RECIPES = {
   [77] = { 5000, 1, { { 14047, 5 }, { 14341, 1 } }, 1 },
-  [78] = { 5002, 1, { { 14048, 4 }, { 14342, 4 }, { 14341, 2 } }, 2 },
+  [78] = { 5002, 1, { { 14048, 4 }, { 14342, 1 }, { 14341, 1 } }, 2 },
   [81] = { 14048, 1, { { 14047, 4 } }, 0 },
   [79] = { 6001, 1, { { 14047, 1 } }, 0 },
   [80] = { 5001, 1, { { 8831, 1 }, { 13463, 2 } }, 1 },
@@ -139,7 +139,7 @@ D.PROF_RECIPES = {
   recipe(9006, "Runecloth Robe", 13858, 260, 275, 282, 290, { { 14048, 5 }, { 14341, 1 } }),
   recipe(9007, "Mooncloth", 14342, 250, 270, 275, 280, { { 14256, 2 } }),
   recipe(9002, "Runecloth Bag", 5000, 260, 275, 282, 290, { { 14047, 5 }, { 14341, 1 } }, { recipeItemID = 14526 }),
-  recipe(9003, "Mooncloth Robe", 5002, 270, 285, 292, 300, { { 14048, 4 }, { 14342, 4 }, { 14341, 2 } }),
+  recipe(9003, "Mooncloth Robe", 5002, 270, 285, 292, 300, { { 14048, 4 }, { 14342, 1 }, { 14341, 1 } }),
   recipe(9004, "Bolt of Mageweave", 4339, 175, 180, 182, 185, { { 4338, 5 } }, { knownFromStart = true }),
   recipe(9008, "Bolt of Silk Cloth", 4305, 125, 135, 140, 145, { { 4306, 4 } }, { knownFromStart = true }),
   { profession = "First Aid", spellID = 9101, name = "Heavy Runecloth Bandage", itemID = 6001, count = 1, learnedAt = 290, yellow = 290, green = 297, grey = 300,
