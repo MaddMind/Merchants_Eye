@@ -617,6 +617,31 @@ do
   LG.Add(led, { t = 400, kind = "buy", src = "vendor", id = 7, name = "Weighted Throwing Axe", qty = 2, total = 200 })
   eq(LG.ForItem(led, 7).profit, 1980 - 98 - 200, "unsold stock not charged against profit")
   eq(LG.ForItem(led, 99, "nothing"), nil, "unknown item")
+  -- ForItem sums only the asked item's trades: the same figures as the whole ledger's Summary,
+  -- by id, by name in any case, and on one character's view (costs still from every character)
+  do
+    local big = LG.New({})
+    for i = 1, 300 do
+      local n = (i * 7) % 13
+      big.entries[#big.entries + 1] = { t = i, kind = i % 3 == 0 and "sell" or "buy", src = i % 2 == 0 and "ah" or "vendor",
+        id = n > 0 and n or nil, name = (i % 5 == 0 and "ITEM" or "Item") .. n, qty = 1 + i % 4, total = 10 * i, fee = i % 3 == 0 and i or 0,
+        who = i % 2 == 0 and "A-PvE" or "B-PvE" }
+    end
+    big.failed[1] = { t = 301, reason = "expired", id = 4, name = "item4", qty = 1, deposit = 5, who = "A-PvE" }
+    local same = true
+    for _, l in ipairs({ big, LG.View(big, "A-PvE") }) do
+      local by = {}
+      for _, s in ipairs(LG.Summary(l)) do by[s.name:lower()] = s end
+      for n = 0, 12 do
+        local want, got = by["item" .. n], LG.ForItem(l, nil, "item" .. n)
+        for _, f in ipairs({ "bought", "spent", "sold", "revenue", "fees", "profit", "avgCost", "failed", "saleRate", "last" }) do
+          if (want and want[f]) ~= (got and got[f]) then same = false end
+        end
+        if n > 0 and (LG.ForItem(l, n) or {}).profit ~= (want and want.profit) then same = false end
+      end
+    end
+    eq(same, true, "ForItem over only its own trades matches the whole Summary")
+  end
   -- auctions that came back: kept apart, counted in the sale rate, never as money
   LG.AddFailed(led, { t = 500, reason = "expired", name = "Weighted Throwing Axe", qty = 1 })
   LG.AddFailed(led, { t = 510, reason = "cancelled", name = "Weighted Throwing Axe" })
