@@ -52,7 +52,15 @@ function L.Expenses(ledger, from, to)
   return out
 end
 
-local function key(name) return name and name:lower() or nil end
+-- Item names, lowercased (grouping ignores case); remembered, as the same few hundred names are
+-- lowercased again on every pass over the ledger.
+local lower = {}
+local function key(name)
+  if not name then return nil end
+  local k = lower[name]
+  if not k then k = name:lower(); lower[name] = k end
+  return k
+end
 
 -- One character's part of the ledger, to hand to anything that reads a ledger (Summary,
 -- Report.Build, Expenses, History, Failed, CSV). who nil: the whole ledger, unchanged.
@@ -309,9 +317,31 @@ end
 
 -- One item's totals (by id or name), or nil when the ledger has nothing on it. opts as Summary;
 -- only this item is costed from materials (a tooltip should not price the whole ledger).
+-- Callers ask once per item (each tooltip, each Sell tab row, each of your auctions), and the
+-- ledger holds up to MAX_ENTRIES trades, so only this item's names are summed: the names whose
+-- trades carry this id or name, then every trade, return and all-time buy under those names.
+-- Summary groups by name, so its figures for them are the same as over the whole ledger.
 function L.ForItem(ledger, id, name, opts)
   local k = key(name)
-  for _, s in ipairs(L.Summary(ledger)) do
+  local names = {}
+  local function mark(list)
+    for _, x in ipairs(list or {}) do
+      local xk = key(x.name)
+      if xk and (xk == k or (id and x.id == id)) then names[xk] = true end
+    end
+  end
+  mark(ledger.entries); mark(ledger.failed)
+  if not next(names) then return nil end
+  local function pick(list)
+    local out = {}
+    for _, x in ipairs(list or {}) do
+      local xk = key(x.name)
+      if xk and names[xk] then out[#out + 1] = x end
+    end
+    return out
+  end
+  local mine = { entries = pick(ledger.entries), failed = pick(ledger.failed), all = { entries = pick(L.CostEntries(ledger)) } }
+  for _, s in ipairs(L.Summary(mine)) do
     if (id and s.id == id) or (k and key(s.name) == k) then
       if opts and opts.craftCost then fromMaterials(s, function(sid, sname) return opts.craftCost(sid or id, sname) end) end
       return s

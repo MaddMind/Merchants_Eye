@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Faster with a long ledger: the Sell tab, My Auctions and Shift tooltips look up one item's
+  trades instead of adding up the whole ledger for every row (about 3x quicker per item).
 - Auction house windows fit long names better. Sell and My Auctions cut long item names neatly
   instead of running into the next column, the Sell window's time-to-sell hint is one short line
   (the full reason is on hover) so it no longer covers the Post button, and My Auctions' "what you
