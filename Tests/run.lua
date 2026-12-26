@@ -34,6 +34,7 @@ eq(C.Icons(nil), "--", "coin icons: no value")
 eq(C.Format(123456789, { compact = 10 }), "12345g 67s", "compact drops copper")
 eq(C.Percent(-27.4), "-27%", "pct neg"); eq(C.Percent(15.5), "+16%", "pct round"); eq(C.Percent(0), "0%", "pct zero")
 eq(C.Percent(nil), "--", "pct nil")
+eq(C.Percent(-0.4), "0%", "pct: a loss under half a percent rounds to 0%, not -0%"); eq(C.Percent(-0.5), "-1%", "pct: half rounds away")
 
 -- Profit: spec example (Red Woolen Bag): cost 23s85c (22s50c AH + 1s35c vendor), sale 18s30c
 local bag = P.Compute({ reagents = {
@@ -240,6 +241,7 @@ eq(plain(st20.left), "AH Price: 26s 00c  (1s 30c each)", "inline: a stack shows 
 eq(st20.money, 2600, "inline: stack money is the total")
 eq(TL.Inline(tq, cm, 1).money, 130, "inline: a single item is unchanged")
 eq(TL.Count(950), "950", "count"); eq(TL.Count(1234), "1.2k", "count k"); eq(TL.Count(13456), "13k", "count 13k"); eq(TL.Count(2000), "2k", "count trims")
+eq(TL.Count(999600), "1m", "count: just under a million reads 1m, not 1000k"); eq(TL.Count(999400), "999k", "count: 999k")
 eq(TL.PaceText(10, 5), "Sells fast: ~10 a day, clears in under a day", "fast pace text")
 eq(TL.PaceText(2, 20), "Sells slowly: ~2 a day, clears in about 10 days", "slow pace text")
 eq(TL.PaceText(0, 4), "No recent sales", "no sales")
