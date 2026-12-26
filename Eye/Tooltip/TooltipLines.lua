@@ -21,7 +21,7 @@ local function gray(s) return GRAY .. s .. "|r" end
 function T.Count(n)
   if n < 1000 then return string.format("%d", n) end
   if n < 10000 then return (string.format("%.1f", n / 1000):gsub("%.0$", "")) .. "k" end
-  if n < 1000000 then return string.format("%.0f", n / 1000) .. "k" end
+  if n < 999500 then return string.format("%.0f", n / 1000) .. "k" end -- 999,600 is "1m", not "1000k"
   return (string.format("%.1f", n / 1000000):gsub("%.0$", "")) .. "m"
 end
 

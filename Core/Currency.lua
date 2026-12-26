@@ -8,7 +8,8 @@ local floor, abs = math.floor, math.abs
 -- Rounds toward the nearest integer copper; .5 rounds away from zero.
 function Currency.Round(x)
   if x >= 0 then return floor(x + 0.5) end
-  return -floor(-x + 0.5)
+  local r = -floor(-x + 0.5)
+  return r == 0 and 0 or r -- -0.4 rounds to 0, not -0 (which prints as "-0")
 end
 
 -- Splits copper into gold, silver, copper (all non-negative) and a sign (1 or -1).

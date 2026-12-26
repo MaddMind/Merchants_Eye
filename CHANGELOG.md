@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A craft that loses under half a percent shows "0%" instead of "-0%".
+- Counts just under a million read "1m" instead of "1000k".
 - Faster with a long ledger: the Sell tab, My Auctions and Shift tooltips look up one item's
   trades instead of adding up the whole ledger for every row (about 3x quicker per item).
 - Auction house windows fit long names better. Sell and My Auctions cut long item names neatly
