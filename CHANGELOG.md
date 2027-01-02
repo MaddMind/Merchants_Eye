@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- My Auctions: "Sells through in" was blank when nothing sells before yours. It now says
+  "none ahead", or "none cheaper" when others list at your price and their age isn't known.
+- Inventory: the picked item says "you never sold one" / "you last sold one 3 days ago" (was
+  "never sold", which read like nobody buys it), and wraps instead of running past the box.
 - A craft that loses under half a percent shows "0%" instead of "-0%".
 - Counts just under a million read "1m" instead of "1000k".
 - Faster with a long ledger: the Sell tab, My Auctions and Shift tooltips look up one item's

@@ -53,6 +53,19 @@ function P.SameText(r)
   return tostring(b.same) .. ((b.newer and b.newer > 0) and (", |cffffcc66" .. b.newer .. "+ newer|r") or "")
 end
 
+-- How long what sells before yours takes (Undercut.DaysText): "~2 days at 20/day"; "none
+-- ahead" when nothing cheaper or newer is listed ("none cheaper" while others at your price may
+-- be newer: their posting time is not known); "--" when not checked.
+function P.AheadText(r)
+  if not r or r.sold then return "" end
+  local b = r.below
+  if not b then return "|cff888888--|r" end
+  local days = ns.Undercut.DaysText(b)
+  if days then return days end
+  if (b.same or 0) > 0 and b.newer == nil then return "|cff888888none cheaper|r" end
+  return "|cff55ff55none ahead|r"
+end
+
 -- The list's Under column: units other sellers list under your price ("" for none or unchecked).
 function P.UnderCount(r)
   local b = not (r and r.sold) and r and r.below
@@ -149,7 +162,7 @@ local function drawDetail()
     low and C.Coins(low) or (low == false and "|cff888888nobody else|r" or "|cff888888--|r"),
     P.BelowText(sel),
     P.SameText(sel),
-    sel.sold and "" or (ns.Undercut.DaysText(sel.below) or ""),
+    P.AheadText(sel),
     sel.sold and "" or ns.Undercut.TimeText(sel.timeLeftSeconds, sel.timeLeft),
   }
   for i, v in ipairs(d.values) do v:SetText(vals[i] or "") end

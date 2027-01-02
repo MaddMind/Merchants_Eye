@@ -652,6 +652,11 @@ do
     "6 at your price, 4 posted after yours: " .. tostring(r.below.same) .. " " .. tostring(r.below.newer))
   check(ns.AuctionsPanel.SameText(r):find("4+ newer", 1, true), "At your price line: " .. ns.AuctionsPanel.SameText(r))
   check(ns.AuctionsPanel.StatusText(r):find("Tied: 4 newer sell first", 1, true), "tied status says newer ones sell first")
+  local AP = ns.AuctionsPanel
+  check(AP.AheadText({ below = { units = 0, same = 0 } }):find("none ahead", 1, true), "Sells through in: nothing ahead says so")
+  check(AP.AheadText({ below = { units = 0, same = 6 } }):find("none cheaper", 1, true), "Sells through in: at your price, age unknown")
+  check(AP.AheadText({}):find("--", 1, true) and AP.AheadText({ sold = true }) == "", "Sells through in: unchecked --, sold blank")
+  check(AP.AheadText({ below = { units = 5, same = 0, perDay = 10, days = 0.5 } }):find("under a day", 1, true), "Sells through in: days")
   check(ns.Poster.RememberedFor(2589) == nil or ns.Poster.RememberedFor(2589).each, "a record without a deposit is not used as one")
   results[2589] = saved
   ns.Search.Queue({ 2589 }, true); fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
