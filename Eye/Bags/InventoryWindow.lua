@@ -116,8 +116,8 @@ local function drawDetail(totalValue, gold)
   d.icon:SetTexture(icon(sel.id)); d.name:SetText(W.Quality(sel.name, sel.quality))
   local soldDays = daysSince(sel.lastSold, time())
   d.state:SetText((sel.unit and ((sel.how == "ah" and "AH " or "Vendor ") .. money(sel.unit) .. " each") or "|cff888888No price|r")
-    .. "  |cff888888" .. (not soldDays and "never sold" or soldDays < 1 and "sold today"
-      or ("last sold " .. soldDays .. (soldDays == 1 and " day" or " days") .. " ago")) .. "|r")
+    .. "  |cff888888" .. (not soldDays and "you never sold one" or soldDays < 1 and "you sold one today"
+      or ("you last sold one " .. soldDays .. (soldDays == 1 and " day" or " days") .. " ago")) .. "|r")
   local whos = {}
   for who in pairs(sel.chars) do whos[#whos + 1] = who end
   table.sort(whos)
@@ -197,7 +197,9 @@ local function build()
   frame.detail = d
   d.icon = db:CreateTexture(nil, "ARTWORK"); d.icon:SetSize(36, 36); d.icon:SetPoint("TOPLEFT", 10, -10)
   d.name = W.Text(db, "GameFontNormalLarge"); d.name:SetPoint("TOPLEFT", 52, -12); d.name:SetPoint("RIGHT", db, "RIGHT", -10, 0)
-  d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32)
+  -- the price and when you last sold one: wraps to a second line when long (room above the rows)
+  d.state = W.Text(db); d.state:SetPoint("TOPLEFT", 52, -32); d.state:SetPoint("RIGHT", db, "RIGHT", -10, 0)
+  d.state:SetJustifyH("LEFT"); if d.state.SetWordWrap then d.state:SetWordWrap(true) end
   for i = 1, 10 do
     local r = W.ValueRow(db)
     r:SetPoint("TOPLEFT", db, "TOPLEFT", 12, -60 - (i - 1) * 18); r:SetPoint("RIGHT", db, "RIGHT", -12, 0)
